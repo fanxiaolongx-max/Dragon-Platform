@@ -184,7 +184,7 @@ Doctor 通过；相关 Node 测试 33 项通过；四类 Electron 运行验证�
 | `data/custom-tools/tool-msqfplq0/index.html` | PDF 编辑器 Pro Ultra (增强版) | 亮色 | 35 | 通过 |
 | `data/custom-tools/tool-mtakhxqm/index.html` | 阿拉伯语/埃及口语 沉浸式互动学习 | 亮色 | 49 | 通过 |
 | `data/custom-tools/tool-mtpx4vtr/index.html` | 餐饮下单数据智能核对平台 - 完整规则版 | 亮色 | 23 | 通过 |
-| `data/custom-tools/tool-mttuw8kn/index.html` | 埃及行政 PMO 综合管控台 | 亮色 | 53 | 通过 |
+| `builtin-tools/tool-mttuw8kn/index.html` | 行政作战地图 | 亮色 | — | 通过 |
 | `data/custom-tools/tool-mu2t8i0i/index.html` | 薪资换汇盈亏计算器 (USD ⇌ EGP ⇌ CNY) | 亮色 | 5 | 通过 |
 | `data/custom-tools/tool-mu2t8wi3/index.html` | 微信账单就餐人数统计工具（分文件详表） | 亮色 | 2 | 通过 |
 | `data/custom-tools/tool-mumxi3px/index.html` | 强控业务比对产品查询系统 | 亮色 | 7 | 通过 |
