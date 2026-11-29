@@ -44,7 +44,7 @@ ${lines.join('\n')}
  * 只有附件工具的一轮回复（非管理员、或没有其他工具的首页对话）。
  * @returns {Promise<{text, usage, toolLog}>}
  */
-async function runTurn({ client, systemInstruction, messages, ctx, signal, onDelta, onEvent, maxOutputTokens, temperature, model, extras = null, vision = null }) {
+async function runTurn({ client, systemInstruction, messages, ctx, signal, onDelta, onEvent, maxOutputTokens, temperature, model, extras = null, vision = null, media = null }) {
     const allowed = ctx.toolAccess || await require('./agent-tool-access').forActor(ctx.user, ctx.owner);
     const files = toolset({ ...ctx, signal, toolAccess: allowed });
     if (!files) throw Object.assign(new Error('没有可读取的附件'), { code: 'AGENT_UPLOAD_MISSING' });
@@ -52,6 +52,7 @@ async function runTurn({ client, systemInstruction, messages, ctx, signal, onDel
     const result = await agentLoop.runToolLoop({
         extras, // 附加工具组：浏览器、MCP（管理员的首页对话）
         vision, // 看图：view_image 与工具取得的图片
+        media,  // 生图 / 生视频：generate_image、generate_video（仅在已配置模型时挂载）
         toolAccess: allowed,
         client, model, systemPrompt: redactText(`${systemInstruction}\n${files.prompt}`, { secrets: sensitiveValues }), messages, tools: files.definitions,
         write: event => (event.type === 'delta' ? onDelta?.(event.delta) : onEvent?.(event)),

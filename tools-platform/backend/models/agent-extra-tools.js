@@ -196,10 +196,11 @@ function confirmTitle(call, preview = {}) {
  * 频道对话（微信、WeLink 非完全访问）的一轮回复：只有附加工具（技能目录、平台工具向导、受信任的 MCP），没有文件和命令。
  * bufferText：微信一次性发送正文，工具之间的过渡语不逐字下发，结束时只发最终回复。
  */
-async function runChannelTurn({ extras, client, systemInstruction, messages, owner, chatSessionId, sensitiveValues = [], signal, onDelta, onEvent, maxOutputTokens, temperature, model, bufferText = false }) {
+async function runChannelTurn({ extras, client, systemInstruction, messages, owner, chatSessionId, sensitiveValues = [], signal, onDelta, onEvent, maxOutputTokens, temperature, model, bufferText = false, media = null }) {
+    const builtins = ['calculate', ...(media?.canImage ? ['generate_image'] : []), ...(media?.canVideo ? ['generate_video'] : [])];
     const result = await require('./agent-loop').runToolLoop({
-        extras, client, model, systemPrompt: systemInstruction, messages, tools: [],
-        builtins: ['calculate'], // 频道里没有任务清单和选项卡片
+        extras, media, client, model, systemPrompt: systemInstruction, messages, tools: [],
+        builtins, // 频道/轻量对话里没有任务清单和选项卡片
         write: event => (event.type === 'delta' ? (bufferText ? undefined : onDelta?.(event.delta)) : onEvent?.(event)),
         signal, maxOutputTokens, temperature, sensitiveValues, task: String(messages.at(-1)?.content || ''), callIdPrefix: 'channel',
         artifactOwner: owner, artifactSession: chatSessionId || 'channel',

@@ -1,14 +1,14 @@
 {
   "zh": [
-    "全局备份改用流式 ZIP 写入并排除缓存与浏览器运行目录，大幅降低大库备份时的内存占用；定时备份改为串行排队并自动清理超过 6 小时的遗留快照。",
-    "修复多租户并发写入时的 SQLite 锁冲突：服务状态记录改为按库串行排队并支持 SQLITE_BUSY 退避重试，告警中心初始化按租户库隔离，Kindle 额度同步只读连接增加忙等超时。",
-    "修复共享对话中拒绝邀请与拒绝技能授权请求时的用户昵称与通知目标读取异常。",
-    "泰山服务器开局工具的 iBMC 与 OS 实时终端流按主机独立隔离，避免多机并发执行时输出互相覆盖。"
+    "新增 Dragon Claw 对话内生图与生视频能力（generate_image / generate_video）：按全局设置「丹青 · 绘图模型」与「光影 · 视频模型」按需挂载，生成结果按账号隔离并在对话中自动渲染可放大预览图与内嵌视频播放器；支持昇腾 01 平台异步生图/生视频任务与连接测试探测，一键接入改为严格幂等并自动去重。",
+    "优化放映厅（Cinema）播放与字幕切换体验，并改进飞牛影视目录的按需刷新判断，减少无效重复同步。",
+    "TaiShan 批量开局工具新增 Mac 场景跳板机自动识别（/api/terminal/jump-hint）：手动勾选「经 SSH 跳板机 / 测试宿主中转」时，自动通过 mDNS（debian.local）与 2222 端口连通性探测当前 Debian 最新 IP 并填入端口 2222 与用户名 labops（免密登录，密码保持留空），支持一键重新探测且不覆盖自定义跳板机。",
+    "优化对话区窄屏（桌面分屏打开工作区 / 浏览器 / 终端或窄窗）下的提示与状态卡片排版：基于 @container dc-chat 重构 SKILL 草稿/已保存卡片、继续执行、恢复对话、工具行、文件卡、子智能体卡、审批卡与共享对话卡片的上下两段式布局与等高按钮换行，彻底避免窄屏文字被挤成单字竖排。"
   ],
   "en": [
-    "Global backups now use a streaming ZIP writer and exclude cache and live browser profile directories to lower memory usage; scheduled backups serialize cleanly and prune stale snapshots older than 6 hours.",
-    "Fixed SQLite lock contention under multi-tenant concurrency by serializing service-status writes with SQLITE_BUSY backoff retries, scoping alert-center initialization per tenant database, and adding a busy timeout to Kindle quota sync reads.",
-    "Fixed display-name and target-user resolution when declining a shared conversation invite or rejecting a shared skill request.",
-    "Isolated per-host iBMC and OS live terminal streams in the TaiShan provisioning tool so concurrent server runs do not overwrite each other's output."
+    "Added in-chat image and video generation tools (generate_image / generate_video) for Dragon Claw, automatically enabled when Image or Video models are configured in Global Settings with per-user isolated artifacts and inline preview/player rendering; added Ascend 01 async image/video task & connection probing plus idempotent Quick-Connect deduplication.",
+    "Improved Cinema player and subtitle switching UX, and refined Feiniu media catalog refresh checks to avoid redundant syncs.",
+    "Added automatic Mac lab jump-host detection (/api/terminal/jump-hint) for the TaiShan provisioning tool: manually checking the SSH jump-host relay on macOS dynamically discovers the current Debian IP via mDNS (debian.local) and port 2222 reachability and pre-fills port 2222 and user labops (leaving password blank), with a one-click refresh button that preserves custom bastions.",
+    "Improved narrow-chat layout (desktop split panes and narrow windows) for SKILL draft/saved cards and other inline prompt/status cards using @container dc-chat responsive stacking and full-width wrapping action bars, preventing single-character vertical text squishing."
   ]
 }

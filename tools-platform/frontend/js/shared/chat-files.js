@@ -9,6 +9,7 @@
 
     const LOCAL_PATH_RE = /^(?:file:\/\/)?(?:~\/|\/(?:Volumes|Users|private|tmp|home|var|opt|mnt|srv|data|root|Applications|workspace)\/|[A-Za-z]:[\\/])/;
     const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico'];
+    const VIDEO_EXT = ['mp4', 'webm', 'mov'];
     const TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'log', 'yaml', 'yml', 'xml', 'sql', 'ndjson', 'html', 'htm', 'py', 'js', 'ts', 'sh', 'ps1', 'css', 'jsx', 'tsx', 'vue', 'svelte', 'toml', 'ini', 'cfg', 'conf', 'c', 'h', 'cpp', 'hpp', 'java', 'kt', 'kts', 'swift', 'rb', 'go', 'rs', 'r', 'lua', 'bash', 'zsh']);
     // 正文里不带链接的裸路径只认常见产出物扩展名，避免把普通文字误判成文件
     const BARE_EXT = [...IMAGE_EXT, ...TEXT_EXT, 'pdf', 'xlsx', 'xls', 'xlsm', 'csv', 'tsv', 'docx', 'doc', 'pptx', 'ppt', 'zip', '7z', 'rar', 'gz', 'tgz', 'html', 'htm', 'md', 'txt', 'json', 'log', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a'];
@@ -60,6 +61,7 @@
         return name.lastIndexOf('.') > 0 ? name.split('.').pop().toLowerCase() : '';
     }
     const isImage = value => IMAGE_EXT.includes(extOf(String(value).split(/[?#]/)[0]));
+    const isVideo = value => VIDEO_EXT.includes(extOf(String(value).split(/[?#]/)[0]));
     const baseName = value => cleanPath(value).split(/[\\/]/).pop() || value;
     function fileUrl(filePath, download) {
         return `/api/agent-files/raw?path=${encodeURIComponent(cleanPath(filePath))}${download ? '&download=1' : ''}`;
@@ -132,6 +134,7 @@
     function chipHtml(rawPath, label) {
         const filePath = cleanPath(unwrap(rawPath));
         if (isImage(filePath)) return imageHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath));
+        if (isVideo(filePath)) return videoHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath), filePath);
         const name = baseName(filePath);
         const ext = extOf(filePath);
         const cat = fileCategoryOf(ext);
@@ -142,6 +145,11 @@
     function imageHtml(src, alt, downloadHref, name) {
         const label = alt || name || '';
         return `<span class="ai-md-image"><img src="${esc(src)}" alt="${esc(label)}" loading="lazy" data-ai-zoom="1" data-download="${esc(downloadHref || src)}" data-name="${esc(name || label || 'image')}" title="${esc(t('preview'))}"></span>`;
+    }
+
+    function videoHtml(src, label, downloadHref, name, filePath = '') {
+        const title = label && label !== filePath ? label : (name || 'video.mp4');
+        return `<span class="ai-md-video" data-ai-file="${esc(filePath)}"><video controls playsinline preload="metadata" src="${esc(src)}"></video><span class="ai-md-video-bar"><span class="ai-md-video-name" title="${esc(filePath || title)}">${esc(title)}</span><a class="ai-file-chip-download" href="${esc(downloadHref || src)}" download="${esc(name || 'video.mp4')}" title="${esc(t('download'))} ${esc(name || 'video.mp4')}"><span>${esc(t('download'))}</span></a></span></span>`;
     }
 
     /** 站外/站内图片地址：只放行 http(s)、站内绝对路径和 data:image */
@@ -845,8 +853,12 @@
         .ai-lightbox-bar button:hover, .ai-lightbox-bar a:hover { background: rgba(51, 65, 85, .95); }
         .ai-lightbox-bar a[data-lb="download"] { background: #7dd3fc; color: #0c4a6e; border-color: transparent; font-weight: 600; }
         .ai-lightbox-bar [hidden] { display: none; }
+        .ai-md-video { display: inline-flex; flex-direction: column; gap: 6px; max-width: min(460px, 100%); margin: 6px 0; padding: 8px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(15, 23, 42, 0.06); vertical-align: middle; }
+        .ai-md-video video { display: block; width: 100%; max-height: 300px; border-radius: 8px; background: #020617; }
+        .ai-md-video-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; }
+        .ai-md-video-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .82; }
     `;
     document.head.appendChild(style);
 
-    window.ChatFiles = { transformInline, chipHtml, imageHtml, isLocalFile, cleanPath, fileUrl, hydrate, openPreview, closePreview };
+    window.ChatFiles = { transformInline, chipHtml, imageHtml, videoHtml, isLocalFile, cleanPath, fileUrl, hydrate, openPreview, closePreview };
 })();

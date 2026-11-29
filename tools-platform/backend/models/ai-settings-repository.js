@@ -318,12 +318,48 @@ function uniqueProfileName(profiles, requested) {
     return `${requested} ${suffix}`;
 }
 
-// Profiles come in two categories: chat models (conversation, analysis, generation of text) and image models (drawing).
-// Older profiles without a category are sorted by model name, so an image model someone already added lands in the right one.
+// Profiles come in three categories: chat models (conversation, analysis, text), image models (drawing), and video models.
+// Older profiles without a category are sorted by model name, so an image or video model someone already added lands in the right one.
+const VALID_CATEGORIES = new Set(['chat', 'image', 'video']);
+const VIDEO_MODEL = /^(?:minimax-h\d+|veo|sora|kling|runway|pika|luma|wan-?video|cogvideo|hailuo|seedance)/i;
 const IMAGE_MODEL = /image|imagen|banana|gpt-image|dall-?e|flux|stable-?diffusion/i;
+const ASCEND_HOST_RE = /(^|\.)models\.ascend\.huawei\.com$/i;
+const ZERO_ONE_MODELS = {
+    chat: { name: '01 平台 · qwen3.8-27b', model: 'qwen3.8-27b' },
+    image: { name: '01 平台 · qwen-image-2.1', model: 'qwen-image-2.1' },
+    video: { name: '01 平台 · minimax-h3', model: 'minimax-h3' }
+};
+
+function isAscendUrl(rawUrl = '') {
+    try {
+        const text = String(rawUrl || '').trim();
+        if (!text) return false;
+        const parsed = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`);
+        return ASCEND_HOST_RE.test(parsed.hostname);
+    } catch {
+        return false;
+    }
+}
+
+function normalizeZeroOneUrl(rawUrl = '') {
+    let base = String(rawUrl || '').trim().replace(/\/+$/, '') || 'http://models.ascend.huawei.com';
+    if (!/^https?:\/\//i.test(base)) base = `http://${base}`;
+    base = base.replace(/\/+$/, '').replace(/\/(?:chat\/completions|images\/generations|videos(?:\/__probe__)?)$/i, '').replace(/\/+$/, '');
+    if (!/\/v\d+[a-z0-9]*$/i.test(base)) base = `${base}/v1`;
+    return base;
+}
+
+function activeKeyForCategory(category) {
+    if (category === 'image') return 'activeImageProfileId';
+    if (category === 'video') return 'activeVideoProfileId';
+    return 'activeProfileId';
+}
+
 function profileCategory(profile) {
-    if (profile && (profile.category === 'image' || profile.category === 'chat')) return profile.category;
-    return IMAGE_MODEL.test(String(profile && profile.model || '')) ? 'image' : 'chat';
+    if (profile && VALID_CATEGORIES.has(profile.category)) return profile.category;
+    const model = String(profile && profile.model || '').trim();
+    if (VIDEO_MODEL.test(model)) return 'video';
+    return IMAGE_MODEL.test(model) ? 'image' : 'chat';
 }
 
 function createProfileRecord(settings, name, id = crypto.randomUUID(), category = 'chat') {
@@ -331,7 +367,7 @@ function createProfileRecord(settings, name, id = crypto.randomUUID(), category 
     return {
         id: String(id),
         name: cleanProfileName(name, defaultProfileName(settings)),
-        category: category === 'image' ? 'image' : 'chat',
+        category: VALID_CATEGORIES.has(category) ? category : 'chat',
         ...normalizeSettings(settings),
         createdAt: now,
         updatedAt: now
@@ -370,33 +406,94 @@ async function sharedProfiles() {
 async function getProfileStore() {
     const raw = await readKV('sys', PROFILE_STORE_KEY, null);
     const shared = await sharedProfiles();
-    const meta = raw ? { activeProfileId: raw.activeProfileId, activeImageProfileId: raw.activeImageProfileId, autoSwitchEnabled: raw.autoSwitchEnabled === true } : {};
+    const meta = raw ? {
+        activeProfileId: raw.activeProfileId,
+        activeImageProfileId: raw.activeImageProfileId,
+        activeVideoProfileId: raw.activeVideoProfileId,
+        autoSwitchEnabled: raw.autoSwitchEnabled === true
+    } : {};
     if (raw && Array.isArray(raw.profiles) && raw.profiles.length) {
-        let healedLegacyGemini = false;
+        let needsPersist = false;
         const rawVersion = Number(raw.version || 0);
         const mapped = raw.profiles.map((item, idx) => {
             const norm = normalizeProfile(item, idx);
             if (rawVersion < 4 && norm.provider === 'gemini' && norm.authMode === 'bearer'
                 && (!norm.apiBaseUrl || /generativelanguage\.googleapis\.com/i.test(norm.apiBaseUrl))) {
                 norm.authMode = 'x-goog-api-key';
-                healedLegacyGemini = true;
+                needsPersist = true;
             }
             return { ...norm, locked: false };
         });
+
+        // v5 一次性无感升级：
+        // 1) 把之前因缺少 video 分类而误放在 chat/image 里的 01 平台视频模型（如 minimax-h3）自动归位到 video 分类；
+        // 2) 若已有 01 平台有效配置却漏配了生图（qwen-image-2.1）或视频（minimax-h3），自动复用同一地址和 Token 补齐。
+        if (rawVersion < 5) {
+            const chatCountBefore = mapped.filter(p => profileCategory(p) === 'chat').length;
+            let movedChatCount = 0;
+            for (const p of mapped) {
+                if (isAscendUrl(p.apiBaseUrl) && VIDEO_MODEL.test(String(p.model || '').trim()) && p.category !== 'video') {
+                    if (p.category === 'chat' && chatCountBefore - movedChatCount <= 1) continue;
+                    if (p.category === 'chat') movedChatCount += 1;
+                    p.category = 'video';
+                    needsPersist = true;
+                }
+            }
+            const ascendSeed = mapped.find(p => isAscendUrl(p.apiBaseUrl) && p.apiKey && isLikelyValidApiKey(p.apiKey));
+            if (ascendSeed) {
+                const seedBase = normalizeZeroOneUrl(ascendSeed.apiBaseUrl);
+                const hasImage = mapped.some(p => profileCategory(p) === 'image');
+                const hasVideo = mapped.some(p => profileCategory(p) === 'video');
+                if (!hasImage) {
+                    const imgProfile = createProfileRecord({
+                        provider: 'openai-compatible',
+                        authMode: 'bearer',
+                        verifySsl: ascendSeed.verifySsl === true,
+                        apiBaseUrl: seedBase,
+                        model: ZERO_ONE_MODELS.image.model,
+                        models: [ZERO_ONE_MODELS.image.model],
+                        apiKey: ascendSeed.apiKey
+                    }, uniqueProfileName(mapped, ZERO_ONE_MODELS.image.name), crypto.randomUUID(), 'image');
+                    imgProfile.locked = false;
+                    mapped.push(imgProfile);
+                    if (!meta.activeImageProfileId) meta.activeImageProfileId = imgProfile.id;
+                    needsPersist = true;
+                }
+                if (!hasVideo) {
+                    const vidProfile = createProfileRecord({
+                        provider: 'openai-compatible',
+                        authMode: 'bearer',
+                        verifySsl: ascendSeed.verifySsl === true,
+                        apiBaseUrl: seedBase,
+                        model: ZERO_ONE_MODELS.video.model,
+                        models: [ZERO_ONE_MODELS.video.model],
+                        apiKey: ascendSeed.apiKey
+                    }, uniqueProfileName(mapped, ZERO_ONE_MODELS.video.name), crypto.randomUUID(), 'video');
+                    vidProfile.locked = false;
+                    mapped.push(vidProfile);
+                    if (!meta.activeVideoProfileId) meta.activeVideoProfileId = vidProfile.id;
+                    needsPersist = true;
+                }
+            }
+            if (needsPersist) {
+                // 仅当确实发生了迁移/补齐时才落盘，避免对只读读取造成额外写入
+            }
+        }
+
         const profiles = [...shared, ...mapped];
-        const store = withActiveIds({ version: 4, ...meta, profiles });
-        if (healedLegacyGemini) {
+        const store = withActiveIds({ version: 5, ...meta, profiles });
+        if (needsPersist) {
             await writeProfileStore(store).catch(() => {});
         }
         return store;
     }
     // 新团队还没有自己的配置：直接使用公共模型，不生成空白配置
-    if (shared.length) return withActiveIds({ version: 4, ...meta, profiles: shared });
+    if (shared.length) return withActiveIds({ version: 5, ...meta, profiles: shared });
 
     // 无感迁移：历史单配置原样成为第一套方案，Token 不会丢失。
     const legacy = normalizeSettings(await readKV('sys', LEGACY_SETTINGS_KEY, DEFAULT_SETTINGS));
     const first = createProfileRecord(legacy, defaultProfileName(legacy), 'default');
-    const migrated = { version: 4, activeProfileId: first.id, autoSwitchEnabled: false, profiles: [first] };
+    const migrated = { version: 5, activeProfileId: first.id, activeImageProfileId: '', activeVideoProfileId: '', autoSwitchEnabled: false, profiles: [first] };
     // 团队还没有任何模型（超级管理员也没分配公共模型）：只给一套空白方案用于编辑，不落盘；
     // 否则之后分配的公共模型不会成为团队的默认模型
     if (!inDefaultTenant() && !await readKV('sys', LEGACY_SETTINGS_KEY, null)) return migrated;
@@ -404,13 +501,15 @@ async function getProfileStore() {
     return migrated;
 }
 
-// The active chat profile is always a chat profile (the first one when the stored id is gone or is an image profile);
-// the active image profile is an image profile, or empty when there is none.
+// The active chat profile is always a chat profile; image and video profiles each keep their own active id (or empty).
 function withActiveIds(store) {
-    const chats = store.profiles.filter(item => profileCategory(item) === 'chat'), pictures = store.profiles.filter(item => profileCategory(item) === 'image');
+    const chats = store.profiles.filter(item => profileCategory(item) === 'chat');
+    const pictures = store.profiles.filter(item => profileCategory(item) === 'image');
+    const videos = store.profiles.filter(item => profileCategory(item) === 'video');
     const activeProfileId = (chats.find(item => item.id === store.activeProfileId) || chats[0] || store.profiles[0]).id;
     const activeImageProfileId = (pictures.find(item => item.id === store.activeImageProfileId) || pictures[0] || { id: '' }).id;
-    return { ...store, activeProfileId, activeImageProfileId };
+    const activeVideoProfileId = (videos.find(item => item.id === store.activeVideoProfileId) || videos[0] || { id: '' }).id;
+    return { ...store, activeProfileId, activeImageProfileId, activeVideoProfileId };
 }
 
 async function writeProfileStore(store) {
@@ -431,9 +530,10 @@ async function writeProfileStore(store) {
         return p;
     });
     const normalized = {
-        version: 4,
+        version: 5,
         activeProfileId: active.id,
         activeImageProfileId: ids.activeImageProfileId,
+        activeVideoProfileId: ids.activeVideoProfileId,
         autoSwitchEnabled: store.autoSwitchEnabled === true,
         profiles: own
     };
@@ -525,15 +625,16 @@ function publicSettings(runtime) {
     };
 }
 
-function publicProfile(profile, activeProfileId, activeImageProfileId = '') {
+function publicProfile(profile, activeProfileId, activeImageProfileId = '', activeVideoProfileId = '') {
     const category = profileCategory(profile);
+    const activeId = category === 'image' ? activeImageProfileId : (category === 'video' ? activeVideoProfileId : activeProfileId);
     return {
         id: profile.id,
         name: profile.name,
         category,
         shared: Boolean(profile.shared), // 默认团队：已分配给所有团队；其他团队：来自超级管理员的公共模型
         locked: Boolean(profile.locked),
-        isActive: profile.id === (category === 'image' ? activeImageProfileId : activeProfileId),
+        isActive: profile.id === activeId,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,
         ...publicSettings(runtimeSettings(profileSettings(profile)))
@@ -575,7 +676,15 @@ async function getImageRuntimeSettings() {
     const store = await getProfileStore();
     const profile = store.activeImageProfileId && findProfile(store, store.activeImageProfileId);
     if (!profile) return null;
-    return runtimeSettings({ ...profileSettings(profile), profileId: profile.id, profileName: profile.name });
+    return runtimeSettings({ ...profileSettings(profile), category: 'image', profileId: profile.id, profileName: profile.name });
+}
+
+// The video model in use (for video generation), or null when no video profile is configured.
+async function getVideoRuntimeSettings() {
+    const store = await getProfileStore();
+    const profile = store.activeVideoProfileId && findProfile(store, store.activeVideoProfileId);
+    if (!profile) return null;
+    return runtimeSettings({ ...profileSettings(profile), category: 'video', profileId: profile.id, profileName: profile.name });
 }
 
 async function buildRuntimeSettings(payload = {}) {
@@ -595,7 +704,7 @@ async function buildRuntimeSettings(payload = {}) {
         nextPayload.apiKey = current.apiKey;
     }
     const normalized = normalizeSettings(nextPayload, current);
-    const category = payload.category === 'image' || payload.category === 'chat'
+    const category = VALID_CATEGORIES.has(payload.category)
         ? payload.category
         : (target ? profileCategory(target) : profileCategory({ model: normalized.model }));
     return runtimeSettings({ ...normalized, category });
@@ -608,8 +717,9 @@ async function getPublicSettings() {
         ...publicSettings(runtimeSettings(profileSettings(active))),
         activeProfileId: store.activeProfileId,
         activeImageProfileId: store.activeImageProfileId || '',
+        activeVideoProfileId: store.activeVideoProfileId || '',
         autoSwitchEnabled: store.autoSwitchEnabled === true,
-        profiles: store.profiles.map(item => publicProfile(item, store.activeProfileId, store.activeImageProfileId)),
+        profiles: store.profiles.map(item => publicProfile(item, store.activeProfileId, store.activeImageProfileId, store.activeVideoProfileId)),
         modelAliases: [] // Deprecated response field retained for older clients.
     };
 }
@@ -757,7 +867,7 @@ async function saveSettings(payload = {}) {
         throw error;
     }
     Object.assign(profile, normalized, {
-        category: payload.category === 'image' || payload.category === 'chat' ? payload.category : profileCategory(profile),
+        category: VALID_CATEGORIES.has(payload.category) ? payload.category : profileCategory(profile),
         name: Object.prototype.hasOwnProperty.call(payload, 'name') ? cleanProfileName(payload.name, profile.name) : profile.name,
         updatedAt: new Date().toISOString()
     });
@@ -783,11 +893,11 @@ async function createProfile(payload = {}) {
         if (!Object.prototype.hasOwnProperty.call(payload, 'extraBody') && !Object.prototype.hasOwnProperty.call(payload, 'extra_body')) settings.extraBody = {};
     }
     const requestedName = cleanProfileName(payload.name, source ? `${source.name} 副本` : defaultProfileName(settings));
-    const category = payload.category === 'image' || payload.category === 'chat' ? payload.category : (source ? profileCategory(source) : 'chat');
+    const category = VALID_CATEGORIES.has(payload.category) ? payload.category : (source ? profileCategory(source) : 'chat');
     const profile = createProfileRecord(settings, uniqueProfileName(store.profiles, requestedName), crypto.randomUUID(), category);
     if (inDefaultTenant() && payload.shared === true) profile.shared = true;
     store.profiles.push(profile);
-    if (payload.activate === true) store[category === 'image' ? 'activeImageProfileId' : 'activeProfileId'] = profile.id;
+    if (payload.activate === true) store[activeKeyForCategory(category)] = profile.id;
     await writeProfileStore(store);
     return { ...(await getPublicSettings()), createdProfileId: profile.id };
 }
@@ -796,9 +906,116 @@ async function activateProfile(profileId) {
     const store = await getProfileStore();
     const profile = findProfile(store, profileId);
     if (!profile) throw profileNotFoundError();
-    store[profileCategory(profile) === 'image' ? 'activeImageProfileId' : 'activeProfileId'] = profile.id;
+    store[activeKeyForCategory(profileCategory(profile))] = profile.id;
     await writeProfileStore(store);
     return getPublicSettings();
+}
+
+function isBuiltInSampleProfile(profile) {
+    if (!profile || profile.locked) return false;
+    if (profileCategory(profile) !== 'chat') return false;
+    if (profile.id !== 'default' && profile.id !== 'default-profile') return false;
+    if (profile.apiKey) return false;
+    if (String(profile.apiBaseUrl || '').trim()) return false;
+    const models = Array.isArray(profile.models) && profile.models.length ? profile.models : [profile.model].filter(Boolean);
+    if (models.length > 1) return false;
+    const modelName = models[0] || '';
+    return !modelName || modelName === 'gemini-2.5-flash' || modelName === 'gpt-4o-mini';
+}
+
+/**
+ * 幂等接入 / 一键重置 01 平台三套默认模型（对话 qwen3.8-27b、绘图 qwen-image-2.1、视频 minimax-h3）：
+ * - 已有对应 01 平台配置时原地更新并激活，绝不重复新增冗余项；
+ * - 之前误建在 chat/image 分类里的 minimax-h3（或误建在 chat 的 qwen-image-2.1）会自动归位；
+ * - 若历史操作已产生同分类同模型的 01 平台重复配置，自动收敛去重为单一激活项。
+ */
+async function upsertZeroOneQuickProfiles({ apiBaseUrl, apiKey, verifySsl } = {}) {
+    const token = String(apiKey || '').trim();
+    if (!token || !isLikelyValidApiKey(token)) {
+        const error = new Error('请先输入有效的 01 平台 API Token');
+        error.statusCode = 400;
+        throw error;
+    }
+    const baseUrl = normalizeZeroOneUrl(apiBaseUrl || 'http://models.ascend.huawei.com');
+    const resolvedVerifySsl = typeof verifySsl === 'boolean' ? verifySsl : true;
+    const store = await getProfileStore();
+    const now = new Date().toISOString();
+    const own = () => store.profiles.filter(p => !p.locked);
+    const usedIds = new Set();
+    const summary = { created: [], updated: [], deduplicated: 0 };
+
+    const findCandidates = category => {
+        const spec = ZERO_ONE_MODELS[category];
+        const allOwn = own().filter(p => !usedIds.has(p.id));
+        const exactSameCat = allOwn.filter(p => profileCategory(p) === category && (p.name === spec.name || String(p.model || '').toLowerCase() === spec.model.toLowerCase()) && (isAscendUrl(p.apiBaseUrl) || p.name === spec.name));
+        if (exactSameCat.length) return exactSameCat;
+        if (category === 'video') {
+            const misplacedVideo = allOwn.filter(p => isAscendUrl(p.apiBaseUrl) && VIDEO_MODEL.test(String(p.model || '').trim()));
+            if (misplacedVideo.length) return misplacedVideo;
+        }
+        if (category === 'image') {
+            const misplacedImage = allOwn.filter(p => isAscendUrl(p.apiBaseUrl) && IMAGE_MODEL.test(String(p.model || '').trim()));
+            if (misplacedImage.length) return misplacedImage;
+        }
+        const sameCatAscend = allOwn.filter(p => profileCategory(p) === category && isAscendUrl(p.apiBaseUrl));
+        if (sameCatAscend.length) return sameCatAscend;
+        if (category === 'chat') {
+            const sample = allOwn.length === 1 && isBuiltInSampleProfile(allOwn[0]) ? allOwn[0] : null;
+            if (sample) return [sample];
+        }
+        return [];
+    };
+
+    const specs = ['chat', 'image', 'video'];
+    for (const category of specs) {
+        const spec = ZERO_ONE_MODELS[category];
+        const candidates = findCandidates(category);
+        const primary = candidates[0] || null;
+        const baseSettings = normalizeSettings({
+            provider: 'openai-compatible',
+            authMode: 'bearer',
+            verifySsl: resolvedVerifySsl,
+            apiBaseUrl: baseUrl,
+            model: spec.model,
+            models: [spec.model],
+            apiKey: token
+        }, primary || DEFAULT_SETTINGS);
+
+        let targetId;
+        if (primary) {
+            Object.assign(primary, baseSettings, {
+                name: spec.name,
+                category,
+                updatedAt: now
+            });
+            targetId = primary.id;
+            usedIds.add(targetId);
+            summary.updated.push(category);
+
+            // 清理同一分类下完全重复的 01 平台同模型冗余项（只清同名或同默认模型的 01 平台副本，不动用户自定义其他模型）
+            const redundantIds = new Set(
+                candidates.slice(1)
+                    .filter(p => isAscendUrl(p.apiBaseUrl)
+                        && (p.name === spec.name || String(p.model || '').toLowerCase() === spec.model.toLowerCase())
+                        && (!Array.isArray(p.models) || p.models.length <= 1))
+                    .map(p => p.id)
+            );
+            if (redundantIds.size) {
+                store.profiles = store.profiles.filter(p => !redundantIds.has(p.id));
+                summary.deduplicated += redundantIds.size;
+            }
+        } else {
+            const created = createProfileRecord(baseSettings, uniqueProfileName(store.profiles, spec.name), crypto.randomUUID(), category);
+            store.profiles.push(created);
+            targetId = created.id;
+            usedIds.add(targetId);
+            summary.created.push(category);
+        }
+        store[activeKeyForCategory(category)] = targetId;
+    }
+
+    await writeProfileStore(store);
+    return { ...(await getPublicSettings()), quickConnectSummary: summary };
 }
 
 async function deleteProfile(profileId) {
@@ -828,9 +1045,11 @@ module.exports = {
     getStoredSettings,
     getRuntimeSettings,
     getImageRuntimeSettings,
+    getVideoRuntimeSettings,
     buildRuntimeSettings,
     getPublicSettings,
     saveSettings,
+    upsertZeroOneQuickProfiles,
     getModelAliases,
     getModelChoices,
     resolveModelChoice,

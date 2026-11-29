@@ -273,6 +273,7 @@ test('01 onboarding card, provider change preservation, HTTP domain auto verifyS
     let store = {
         activeProfileId: 'default',
         activeImageProfileId: '',
+        activeVideoProfileId: '',
         profiles: [
             {
                 id: 'default',
@@ -310,7 +311,7 @@ test('01 onboarding card, provider change preservation, HTTP domain auto verifyS
             }), { status: 200 });
         }
         if (url === '/api/ai-settings/profiles' && method === 'POST') {
-            const createdId = body.category === 'image' ? 'zeroone-img' : 'zeroone-chat';
+            const createdId = body.category === 'image' ? 'zeroone-img' : (body.category === 'video' ? 'zeroone-vid' : 'zeroone-chat');
             const created = {
                 id: createdId,
                 name: body.name,
@@ -332,6 +333,7 @@ test('01 onboarding card, provider change preservation, HTTP domain auto verifyS
                     if ((p.category || 'chat') === (created.category || 'chat')) p.isActive = false;
                 });
                 if (created.category === 'image') store.activeImageProfileId = createdId;
+                else if (created.category === 'video') store.activeVideoProfileId = createdId;
                 else store.activeProfileId = createdId;
             }
             store.profiles.push(created);
@@ -347,6 +349,7 @@ test('01 onboarding card, provider change preservation, HTTP domain auto verifyS
                 }
             });
             if (target.category === 'image') store.activeImageProfileId = id;
+            else if (target.category === 'video') store.activeVideoProfileId = id;
             else store.activeProfileId = id;
             return new Response(JSON.stringify(store), { status: 200 });
         }
@@ -412,16 +415,20 @@ test('01 onboarding card, provider change preservation, HTTP domain auto verifyS
     assert.equal(quickTestCall.body.model, 'qwen3.8-27b');
     assert.match(h.dom.document.getElementById('navAiQuickStatus').innerHTML, /连接成功 · Token 验证通过/);
 
-    // 3. Clicking Save configures & activates BOTH qwen3.8-27b (chat) and qwen-image-2.1 (image)
+    // 3. Clicking Save configures & activates qwen3.8-27b (chat), qwen-image-2.1 (image), and minimax-h3 (video)
     await h.win.saveZeroOneQuickConfig();
     const chatProfile = store.profiles.find(p => p.id === store.activeProfileId);
     const imgProfile = store.profiles.find(p => p.id === store.activeImageProfileId);
+    const vidProfile = store.profiles.find(p => p.id === store.activeVideoProfileId);
     assert.ok(chatProfile, 'active chat profile present');
     assert.ok(imgProfile, 'active image profile present');
+    assert.ok(vidProfile, 'active video profile present');
     assert.equal(chatProfile.model, 'qwen3.8-27b');
     assert.equal(chatProfile.isActive, true);
     assert.equal(imgProfile.model, 'qwen-image-2.1');
     assert.equal(imgProfile.isActive, true);
+    assert.equal(vidProfile.model, 'minimax-h3');
+    assert.equal(vidProfile.isActive, true);
     assert.doesNotMatch(h.dom.rootContent.innerHTML, /id="navAiQuickCard"/, 'collapses quick onboarding card once user has custom models');
 
     // 4. Switching provider preserves custom models and custom URL

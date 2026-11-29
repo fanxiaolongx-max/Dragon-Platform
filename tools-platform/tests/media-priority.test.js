@@ -82,8 +82,8 @@ test('管理端可修改优先级，影视展播使用服务端排序的第一�
 
     assert.match(navbarSource, /onchange="setMediaPriority\(/);
     assert.match(navbarSource, /body: JSON\.stringify\(\{ order \}\)/);
-    assert.match(cinemaSource, /const defaultFilm = allVideos\[0\]/);
-    assert.match(cinemaSource, /applyVideoToPage\(defaultFilm\)/);
+    assert.match(cinemaSource, /const first = allVideos\[0\]/);
+    assert.match(cinemaSource, /showWatchView\(first\.id, true\)/);
 });
 
 test('媒体管理不重复渲染全部分类，根目录分类使用分类 ID 筛选', () => {

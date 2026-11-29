@@ -101,7 +101,7 @@ test('无需配置：当媒体库引入新远端视频时，目录自动引入�
     assert.equal(addedKnowledge.src, '/assets/promotions/datacom/bgp-fundamentals-hd.mp4');
 });
 
-test('公开点播接口按平台类和知识类精准筛选，分类计数准确无交叉污染', async () => {
+test('公开点播接口按平台类和知识类精准筛选，分类计数准确无交叉污染', async t => {
     const wasEnabled = isMediaFeatureEnabled();
     const app = express();
     app.use('/api/media', router);
@@ -110,8 +110,25 @@ test('公开点播接口按平台类和知识类精准筛选，分类计数准�
         setMediaFeatureEnabled(false);
         const forbiddenRes = await request(app).get('/api/media/public/list').expect(403);
         assert.equal(forbiddenRes.body.code, 'MEDIA_FEATURE_DISABLED');
+        await request(app).get('/api/media/public/list?cached=1').expect(403);
 
         setMediaFeatureEnabled(true);
+        const upstream = t.mock.method(globalThis, 'fetch', () => {
+            throw new Error('Cached catalog must not contact the upstream server');
+        });
+        const syncSetting = process.env.TOOLS_DISABLE_FEINIU_SYNC;
+        delete process.env.TOOLS_DISABLE_FEINIU_SYNC;
+        let cachedRes;
+        try {
+            cachedRes = await request(app).get('/api/media/public/list?cached=1&category=platform').expect(200);
+        } finally {
+            if (syncSetting !== undefined) process.env.TOOLS_DISABLE_FEINIU_SYNC = syncSetting;
+            upstream.mock.restore();
+        }
+        assert.equal(upstream.mock.callCount(), 0);
+        assert.equal(typeof cachedRes.body.refreshPending, 'boolean');
+        assert.ok(cachedRes.body.data.length > 0);
+        assert.ok(cachedRes.body.data.every(v => v.category === 'platform'));
         const listRes = await request(app).get('/api/media/public/list').expect(200);
         assert.equal(listRes.body.success, true);
 

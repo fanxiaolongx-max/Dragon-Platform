@@ -1307,6 +1307,10 @@ async function handleChatRequest(req, res) {
         // 看图：对话模型能看图时，本条消息里的图片附件直接附给它；不能看图时先用绘图模型识别成文字附在消息末尾
         const vision = homeAgent && (!channelTurn || fullWeLink) ? await require('../models/agent-vision').forTurn({ chatSettings: aiSettings, signal: providerAbortController?.signal,
             allowExtraImageRoots: agentWorkspaceAccess.isAgentWorkspaceAllowed(req) && !require('../models/team-boundary').isConfined(req.user) }) : null;
+        // 生图 / 生视频：仅在全局设置中配置了可用的绘图或视频模型时，自动向对话开放 generate_image / generate_video
+        const media = homeAgent && !tourReportExample && (!channelTurn || fullWeLink)
+            ? await require('../models/agent-media-tools').forTurn({ signal: providerAbortController?.signal }).catch(() => null)
+            : null;
         const currentImages = vision ? agentArtifacts.uploadsIn(agentRunManager.ownerKey(req.user, getTenantId()), [lastMessage.content]).filter(require('../models/agent-vision').isImagePath) : [];
         if (currentImages.length && effectiveMessages.at(-1)?.role === 'user') {
             if (!vision.capable) writeStreamEvent({ type: 'status', status: '当前对话模型不能看图，正在用绘图模型识别图片…' });
@@ -1477,6 +1481,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             skillIds: loadedSkills.selected.map(item => item.id),
             sharedCapabilities,
             vision,
+            media,
             extraToolsets: followupSetup ? [{
                 id: 'followup', label: '当前频道会话的持续跟进任务', definitions: followupAgent.definitions(),
                 execute: async call => {
@@ -1736,6 +1741,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             ? await databaseAgent.runTurn({
                 extras: chatExtras,
                 vision,
+                media,
                 client: aiClient, systemInstruction, messages: effectiveMessages,
                 // 大结果存成本人的文件（按租户::账号隔离），模型可按行读取
                 ctx: { readOnly: false, sensitiveValues, memorySource: persist !== false && savedSessionId ? {sessionId:savedSessionId, messageId:memoryMessageId} : null, sharedMemoryTurn:isSharedConversation, user: req.user, owner: agentRunManager.ownerKey(req.user, getTenantId()), chatSessionId: savedSessionId || '', username: req.user?.username || '', uploads: uploadFiles },
@@ -1752,6 +1758,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             ? await filesAgent.runTurn({
                 extras: chatExtras,
                 vision,
+                media,
                 client: aiClient, systemInstruction: redactText(systemInstruction, { secrets: sensitiveValues }), messages: effectiveMessages,
                 ctx: { user: req.user, owner: agentRunManager.ownerKey(req.user, getTenantId()), uploads: uploadFiles, sensitiveValues, chatSessionId: savedSessionId || '' },
                 signal: providerAbortController?.signal, maxOutputTokens: aiSettings.maxOutputTokens, temperature: aiSettings.temperature, model: aiSettings.model,
@@ -1763,9 +1770,9 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             })
             : null;
         const extraResult = !agentResult && !analysisResult && !followupResult && !opsResult && !welinkCliResult && !netcareResult && !autoglmResult && !financeResult && !ppoResult && !voiceCreatorResult
-            && !databaseResult && !filesResult && (channelExtras || chatExtras)
+            && !databaseResult && !filesResult && (channelExtras || chatExtras || media)
             ? await require('../models/agent-extra-tools').runChannelTurn({
-                extras: channelExtras || chatExtras, bufferText: channelTurn?.channel === 'weixin', client: aiClient, systemInstruction: redactText(systemInstruction, { secrets: sensitiveValues }), messages: effectiveMessages,
+                extras: channelExtras || chatExtras, media, bufferText: channelTurn?.channel === 'weixin', client: aiClient, systemInstruction: redactText(systemInstruction, { secrets: sensitiveValues }), messages: effectiveMessages,
                 owner: agentRunManager.ownerKey(req.user, getTenantId()), chatSessionId: savedSessionId || '', sensitiveValues,
                 signal: providerAbortController?.signal, maxOutputTokens: aiSettings.maxOutputTokens, temperature: aiSettings.temperature, model: aiSettings.model,
                 onEvent: writeStreamEvent,

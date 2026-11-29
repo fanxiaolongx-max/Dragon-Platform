@@ -4,6 +4,7 @@ const { requireAdmin } = require('../middleware/auth');
 const { getTenantId, getDataDir } = require('../models/tenant-context');
 const { ownerKey } = require('../models/agent-run-manager');
 const terminals = require('../models/terminal-sessions');
+const jumpHint = require('../models/terminal-jump-hint');
 const tempToolTokens = require('../models/temp-tool-tokens-repository');
 const boundary = require('../models/team-boundary');
 
@@ -21,6 +22,10 @@ const handle = fn => async (req, res) => {
 };
 
 router.get('/info', handle(async (_req, res) => res.json(terminals.info())));
+router.get('/jump-hint', handle(async (req, res) => {
+    const allowLocalConfig = !boundary.isConfined(req.user) && !req.user?.tempToolToken;
+    res.json(await jumpHint.detectJumpHint({ allowLocalConfig }));
+}));
 router.get('/sessions', handle(async (req, res) => res.json({ items: terminals.list(owner(req)), ...terminals.info() })));
 router.post('/sessions', handle(async (req, res) => {
     const { shell, cwd, cols, rows, title } = req.body || {};

@@ -158,7 +158,7 @@ function injectPlatformTheme(html, { toolPath = '' } = {}) {
     return head ? source.slice(0, head.index + head[0].length) + tags + source.slice(head.index + head[0].length) : tags + source;
 }
 // 首页、登录页及自主管理明暗主题的页面
-const THEME_EXEMPT = new Set(['index.html', 'login.html', 'pages/login.html', 'pages/startup.html']);
+const THEME_EXEMPT = new Set(['index.html', 'login.html', 'pages/login.html', 'pages/startup.html', 'pages/cinema.html']);
 
 function createFrontendHtmlSender(publicDir) {
     return function sendFrontendHtml(res, relPath) {

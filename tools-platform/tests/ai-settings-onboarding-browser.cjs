@@ -70,6 +70,7 @@ app.whenReady().then(async () => {
                 if (p.id !== id && (p.category || 'chat') === (req.body.category || 'chat')) p.isActive = false;
             });
             if (req.body.category === 'image') store.activeImageProfileId = id;
+            else if (req.body.category === 'video') store.activeVideoProfileId = id;
             else store.activeProfileId = id;
         }
         res.status(201).json({ ...store, createdProfileId: id });
@@ -83,6 +84,7 @@ app.whenReady().then(async () => {
                 if ((p.category || 'chat') === (target.category || 'chat')) p.isActive = p.id === id;
             });
             if (target.category === 'image') store.activeImageProfileId = id;
+            else if (target.category === 'video') store.activeVideoProfileId = id;
             else store.activeProfileId = id;
         }
         res.json(store);
@@ -188,11 +190,12 @@ function showPlatformConfirm(){return Promise.resolve(true);}
         await new Promise(r => setTimeout(r, 480));
         assert.match(await run(() => document.getElementById('navAiQuickStatus').innerText), /连接成功 · Token 验证通过/);
 
-        // 3. Click Save configures & activates qwen3.8-27b (chat) + qwen-image-2.1 (image)
+        // 3. Click Save configures & activates qwen3.8-27b (chat) + qwen-image-2.1 (image) + minimax-h3 (video)
         await run(() => document.getElementById('navAiQuickSaveBtn').click());
         await new Promise(r => setTimeout(r, 250));
         assert.equal(store.profiles.find(p => p.id === store.activeProfileId)?.model, 'qwen3.8-27b');
         assert.equal(store.profiles.find(p => p.id === store.activeImageProfileId)?.model, 'qwen-image-2.1');
+        assert.equal(store.profiles.find(p => p.id === store.activeVideoProfileId)?.model, 'minimax-h3');
         assert.equal(await run(() => Boolean(document.getElementById('navAiQuickOpenBtn'))), true);
 
         // 4. Re-open card and verify Clear resets token + status

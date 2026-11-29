@@ -80,6 +80,10 @@ BUILTIN_DEFINITIONS.view_image = {
     description: '看一张图片：用户上传的图片、浏览器截图（工具结果里给出的完整路径），或工作目录里的图片（png / jpg / webp / gif）。当前模型能看图时图片会直接附给你；不能看图时由看图模型识别成文字返回，question 写你想从图里了解什么。',
     parameters: { type: 'object', properties: { path: { type: 'string' }, question: { type: 'string', description: '想从图里了解什么（可选）' } }, required: ['path'] }
 };
+// 生图 / 生视频：只在传了 media（agent-media-tools.forTurn）且对应模型已配置可用时提供
+const mediaTools = require('./agent-media-tools');
+BUILTIN_DEFINITIONS.generate_image = mediaTools.GENERATE_IMAGE_DEFINITION;
+BUILTIN_DEFINITIONS.generate_video = mediaTools.GENERATE_VIDEO_DEFINITION;
 const BUILTINS = Object.keys(BUILTIN_DEFINITIONS);
 // 同一步里相邻的只读调用并行执行，最多同时跑这么多个（子智能体也算）
 const PARALLEL_LIMIT = 4;
@@ -177,12 +181,13 @@ async function compactMessages({ client, plan, task, windowTokens, sensitiveValu
 async function runToolLoop({
     client, model = '', systemPrompt, messages: initialMessages, tools: toolSource = [], executeCall, write: emit,
     signal, maxOutputTokens, temperature, sensitiveValues = [], task = '', maxSteps = MAX_STEPS, callIdPrefix = 'call',
-    eventFields = {}, artifactOwner = '', artifactSession = '', spillable = () => true, maxEmptyNudges = MAX_EMPTY_NUDGES, builtins = BUILTINS, extras = null, vision = null, root = '',
+    eventFields = {}, artifactOwner = '', artifactSession = '', spillable = () => true, maxEmptyNudges = MAX_EMPTY_NUDGES, builtins = BUILTINS, extras = null, vision = null, media = null, root = '',
     review, fallback, toolsUnsupported, onToolCalls, afterCall, parallelSafe = () => false, subagent = null, sandboxSubagent = null, toolAccess
 }) {
     const allowed = toolAccess || extras?.allowed || await require('./agent-tool-access').forActor(null, artifactOwner);
     const secrets = { secrets: sensitiveValues };
     if (extras?.prompt) systemPrompt = `${systemPrompt}${extras.prompt}`;
+    if (media?.prompt) systemPrompt = `${systemPrompt}${media.prompt}`;
     const write = event => emit?.(redactValue(event, secrets));
     let activeClient = client;
     let messages = redactValue(initialMessages.map(item => ({ ...item })), secrets);
@@ -191,7 +196,13 @@ async function runToolLoop({
     const windowOf = () => Number(activeClient?.settings?.contextWindowTokens || client?.settings?.contextWindowTokens || 0);
     const modelName = () => model || activeClient?.model;
     let readerEnabled = false;
-    const builtinTools = builtins.filter(name => BUILTIN_DEFINITIONS[name] && (name !== 'view_image' || vision)).map(name => BUILTIN_DEFINITIONS[name]);
+    const builtinTools = builtins.filter(name => {
+        if (!BUILTIN_DEFINITIONS[name]) return false;
+        if (name === 'view_image') return Boolean(vision);
+        if (name === 'generate_image') return Boolean(media?.canImage);
+        if (name === 'generate_video') return Boolean(media?.canVideo);
+        return true;
+    }).map(name => BUILTIN_DEFINITIONS[name]);
     if (subagent) builtinTools.push(require('./agent-subagent').DEFINITION);
     if (sandboxSubagent) builtinTools.push(require('./agent-sandbox-subagent').DEFINITION);
     const nextIdentity = (subagent || sandboxSubagent) ? require('./agent-subagent').roster() : null;
@@ -225,6 +236,20 @@ async function runToolLoop({
                 return { content: `（当前对话模型不能直接看图，以下是看图模型对「${image.name}」的识别结果）\n${text}`, summary: `看图模型识别 ${image.name}`, previewPaths: [file] };
             } catch (error) {
                 return { content: `错误（${error.code || 'ERROR'}）：${error.message}`, summary: String(error.message || '').slice(0, 120), isError: true };
+            }
+        }
+        if (call.name === 'generate_image' && media?.canImage) {
+            try {
+                return await media.generateImage(args, { owner: artifactOwner, resolveImage, signal, write });
+            } catch (error) {
+                return { content: `生成图片失败（${error.code || 'IMAGE_ERROR'}）：${error.message}`, summary: String(error.message || '生成图片失败').slice(0, 120), isError: true };
+            }
+        }
+        if (call.name === 'generate_video' && media?.canVideo) {
+            try {
+                return await media.generateVideo(args, { owner: artifactOwner, resolveImage, signal, write });
+            } catch (error) {
+                return { content: `生成视频失败（${error.code || 'VIDEO_ERROR'}）：${error.message}`, summary: String(error.message || '生成视频失败').slice(0, 120), isError: true };
             }
         }
         if (call.name === 'task' && subagent) {

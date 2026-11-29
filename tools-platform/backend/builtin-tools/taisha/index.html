@@ -2150,12 +2150,15 @@
             <input type="checkbox" id="dcJumpEnabled" onchange="onDcJumpToggle()" style="width:15px;height:15px;accent-color:#0284c7;">
             <span>🔀 经 SSH 跳板机 / 测试宿主中转（如 Debian 测试机或机房堡垒机；笔记本桌面端直连交换机请保持不勾选）</span>
           </label>
-          <span id="dcJumpBadge" class="tag-pill dc-pill-idle">当前：宿主直连模式</span>
+          <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn-mini" id="dcBtnDetectDebianJump" style="display:none;padding:2px 8px;font-size:11.5px;" onclick="autoFillMacDebianJump({ force: true })" title="重新探测当前局域网 Debian 实验宿主的最新 IP 并自动填入 labops:2222（免密登录，密码保持留空）">🔄 自动识别 Debian IP</button>
+            <span id="dcJumpBadge" class="tag-pill dc-pill-idle">当前：宿主直连模式</span>
+          </div>
         </div>
         <div class="adv-grid" id="dcJumpFields" style="display:none;width:100%;margin-top:8px;">
-          <div class="adv-item"><label>跳板机 / Debian IP</label><input type="text" id="dcJumpIp" placeholder="例如 192.168.1.50" oninput="saveDcJumpPrefs()"></div>
-          <div class="adv-item"><label>SSH 端口</label><input type="number" id="dcJumpPort" value="22" min="1" max="65535" oninput="saveDcJumpPrefs()"></div>
-          <div class="adv-item"><label>跳板机用户名</label><input type="text" id="dcJumpUser" value="root" oninput="saveDcJumpPrefs()"></div>
+          <div class="adv-item"><label>跳板机 / Debian IP</label><input type="text" id="dcJumpIp" placeholder="例如 192.168.1.50" oninput="onDcJumpFieldInput('ip')"></div>
+          <div class="adv-item"><label>SSH 端口</label><input type="number" id="dcJumpPort" value="22" min="1" max="65535" oninput="onDcJumpFieldInput('port')"></div>
+          <div class="adv-item"><label>跳板机用户名</label><input type="text" id="dcJumpUser" value="root" oninput="onDcJumpFieldInput('user')"></div>
           <div class="adv-item"><label>跳板机密码 (已配公钥免密可留空)</label><input type="password" id="dcJumpPass" placeholder="已配 SSH 公钥免密可留空；否则填密码"></div>
         </div>
       </div>
@@ -9404,6 +9407,9 @@ bash batch_taishan.sh</div>
       getExecMode: () => activeExecMode,
       dcEngine: {
         probeDragonClawTerminal: (...args) => window.probeDragonClawTerminal(...args),
+        autoFillMacDebianJump: (...args) => window.autoFillMacDebianJump(...args),
+        onDcJumpToggle: (...args) => window.onDcJumpToggle(...args),
+        dcGetJumpConfig,
         dcParseIpInfo,
         dcParseStage2Output,
         dcEvaluateReachabilitySummary,
@@ -10002,13 +10008,22 @@ bash batch_taishan.sh</div>
 
     const DC_JUMP_PREF_KEY = "taisha_dc_jump_pref_v1";
     let dcLabNicFallbackUserSet = false;
+    let dcJumpManual = { ip: false, port: false, user: false };
+    let dcJumpLastAutoIp = "";
+    let dcJumpHintReqSeq = 0;
 
-    function dcIsMacLabEnv() {
+    function dcIsMacPlatformHost() {
+      if (dcEnvInfo?.platform === "darwin") return true;
+      if (dcEnvInfo?.platform && dcEnvInfo.platform !== "unknown") return false;
       const host = String(window.location?.hostname || "").toLowerCase();
       if (host === "cs.fanxiaolong.uk" || host.endsWith(".fanxiaolong.uk")) return true;
-      if (dcEnvInfo?.platform === "darwin") return true;
+      return false;
+    }
+
+    function dcIsMacLabEnv() {
+      if (dcIsMacPlatformHost()) return true;
       const j = dcGetJumpConfig();
-      if (j.enabled && j.ip === "192.168.100.174") return true;
+      if (j.enabled && (j.ip === "192.168.100.174" || (dcJumpLastAutoIp && j.ip === dcJumpLastAutoIp))) return true;
       return false;
     }
 
@@ -10034,6 +10049,17 @@ bash batch_taishan.sh</div>
       saveDcJumpPrefs();
     };
 
+    window.onDcJumpFieldInput = function(field) {
+      if (field === "ip") {
+        dcJumpManual.ip = Boolean((el("dcJumpIp")?.value || "").trim());
+      } else if (field === "port") {
+        dcJumpManual.port = Boolean((el("dcJumpPort")?.value || "").trim());
+      } else if (field === "user") {
+        dcJumpManual.user = Boolean((el("dcJumpUser")?.value || "").trim());
+      }
+      saveDcJumpPrefs();
+    };
+
     window.saveDcJumpPrefs = function() {
       const j = dcGetJumpConfig();
       const labNicFallback = Boolean(el("dcLabNicFallback")?.checked);
@@ -10044,6 +10070,10 @@ bash batch_taishan.sh</div>
           ip: j.ip,
           port: j.port,
           user: j.user,
+          ipManual: dcJumpManual.ip,
+          portManual: dcJumpManual.port,
+          userManual: dcJumpManual.user,
+          lastAutoIp: dcJumpLastAutoIp,
           labNicFallback,
           labNicFallbackUserSet: dcLabNicFallbackUserSet,
           solFastPaste: Boolean(el("dcSolFastPaste")?.checked),
@@ -10056,6 +10086,10 @@ bash batch_taishan.sh</div>
     function updateDcJumpBadge() {
       const j = dcGetJumpConfig();
       if (el("dcJumpFields")) el("dcJumpFields").style.display = j.enabled ? "grid" : "none";
+      const detectBtn = el("dcBtnDetectDebianJump");
+      if (detectBtn) {
+        detectBtn.style.display = (j.enabled && dcIsMacPlatformHost()) ? "inline-flex" : "none";
+      }
       const badge = el("dcJumpBadge");
       if (badge) {
         if (j.enabled) {
@@ -10068,8 +10102,92 @@ bash batch_taishan.sh</div>
       }
     }
 
+    window.autoFillMacDebianJump = async function({ force = false } = {}) {
+      if (typeof fetch !== "function") return { skipped: true, reason: "no-fetch" };
+      const seq = ++dcJumpHintReqSeq;
+      if (!dcEnvProbedOnce) {
+        try { await window.probeDragonClawTerminal(false); } catch (_) {}
+      }
+      if (seq !== dcJumpHintReqSeq || !el("dcJumpEnabled")?.checked) {
+        return { skipped: true, reason: "cancelled" };
+      }
+      if (!dcIsMacPlatformHost()) {
+        updateDcJumpBadge();
+        return { skipped: true, reason: "not-mac" };
+      }
+      const badge = el("dcJumpBadge");
+      const detectBtn = el("dcBtnDetectDebianJump");
+      const curIpBefore = (el("dcJumpIp")?.value || "").trim();
+      if (badge && (force || !curIpBefore || !dcJumpManual.ip)) {
+        badge.textContent = "中转模式：正在探测当前 Debian 跳板机 IP...";
+        badge.className = "tag-pill dc-pill-idle";
+      }
+      if (detectBtn) detectBtn.disabled = true;
+      try {
+        const hint = await dcApiFetch("/jump-hint");
+        if (seq !== dcJumpHintReqSeq || !el("dcJumpEnabled")?.checked) {
+          return { skipped: true, reason: "cancelled" };
+        }
+        if (!hint?.found || !hint.ip) {
+          updateDcJumpBadge();
+          if (force) showToast("⚠️ 当前局域网未探测到 Debian 跳板机（debian.local），请手动填写 IP");
+          return { found: false };
+        }
+        const ipEl = el("dcJumpIp");
+        const portEl = el("dcJumpPort");
+        const userEl = el("dcJumpUser");
+        const curIp = (ipEl?.value || "").trim();
+        const curPort = parseInt(portEl?.value, 10) || 22;
+        const curUser = (userEl?.value || "").trim();
+        let changed = false;
+
+        if (ipEl && (force || !dcJumpManual.ip || !curIp || (dcJumpLastAutoIp && curIp === dcJumpLastAutoIp))) {
+          if (ipEl.value !== hint.ip) changed = true;
+          ipEl.value = hint.ip;
+          dcJumpManual.ip = false;
+        }
+        const targetPort = String(hint.port || 2222);
+        if (portEl && (force || !dcJumpManual.port || curPort === 22)) {
+          if (String(portEl.value) !== targetPort) changed = true;
+          portEl.value = targetPort;
+          dcJumpManual.port = false;
+        }
+        const targetUser = String(hint.user || "labops");
+        if (userEl && (force || !dcJumpManual.user || !curUser || curUser === "root")) {
+          if (userEl.value !== targetUser) changed = true;
+          userEl.value = targetUser;
+          dcJumpManual.user = false;
+        }
+        // Password field is intentionally NOT auto-filled (Mac uses SSH key auth to labops@debian:2222).
+        dcJumpLastAutoIp = hint.ip;
+        saveDcJumpPrefs();
+        applyDefaultLabNicFallback();
+        applyDefaultSolFastPaste();
+        if (changed || force) {
+          const finalJump = dcGetJumpConfig();
+          if (hint.port2222Open === false) {
+            showToast(`⚠️ 已自动填入当前 Debian IP：${finalJump.user}@${finalJump.ip}:${finalJump.port}（密码留空），但 ${finalJump.port} 端口暂未连通，请确认实验跳板机已启动`);
+          } else {
+            showToast(`✅ 已自动识别当前 Debian 跳板机：${finalJump.user}@${finalJump.ip}:${finalJump.port}（免密登录，密码留空）`);
+          }
+        }
+        return { found: true, changed, hint };
+      } catch (_) {
+        updateDcJumpBadge();
+        if (force) showToast("⚠️ 探测当前 Debian IP 失败，请手动填写跳板机地址");
+        return { found: false };
+      } finally {
+        if (detectBtn) detectBtn.disabled = false;
+      }
+    };
+
     window.onDcJumpToggle = function() {
+      const enabled = Boolean(el("dcJumpEnabled")?.checked);
+      if (!enabled) dcJumpHintReqSeq++;
       saveDcJumpPrefs();
+      if (enabled) {
+        window.autoFillMacDebianJump({ force: false });
+      }
     };
 
     function dcMaskSecrets(text, cfg) {
@@ -10280,7 +10398,8 @@ bash batch_taishan.sh</div>
           reason: ""
         };
         applyDefaultLabNicFallback();
-      applyDefaultSolFastPaste();
+        applyDefaultSolFastPaste();
+        updateDcJumpBadge();
         if (bar) bar.classList.toggle("dc-env-warn", !dcEnvInfo.pty || avail === 0);
         if (stEl) {
           stEl.innerHTML = dcEnvInfo.pty
@@ -15031,6 +15150,16 @@ bash batch_taishan.sh</div>
           if (el("dcJumpIp") && savedJump.ip) el("dcJumpIp").value = savedJump.ip;
           if (el("dcJumpPort") && savedJump.port) el("dcJumpPort").value = String(savedJump.port);
           if (el("dcJumpUser") && savedJump.user) el("dcJumpUser").value = savedJump.user;
+          if (typeof savedJump.lastAutoIp === "string") dcJumpLastAutoIp = savedJump.lastAutoIp;
+          dcJumpManual.ip = typeof savedJump.ipManual === "boolean"
+            ? savedJump.ipManual
+            : Boolean(savedJump.ip && savedJump.ip !== "192.168.100.174");
+          dcJumpManual.port = typeof savedJump.portManual === "boolean"
+            ? savedJump.portManual
+            : Boolean(savedJump.port && Number(savedJump.port) !== 22 && Number(savedJump.port) !== 2222);
+          dcJumpManual.user = typeof savedJump.userManual === "boolean"
+            ? savedJump.userManual
+            : Boolean(savedJump.user && savedJump.user !== "root" && savedJump.user !== "labops");
           if (savedJump.labNicFallbackUserSet) {
             dcLabNicFallbackUserSet = true;
             if (el("dcLabNicFallback")) el("dcLabNicFallback").checked = Boolean(savedJump.labNicFallback);

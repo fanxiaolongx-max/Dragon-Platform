@@ -17,6 +17,7 @@ const {
     getPublicFeiniuConfig,
     updateFeiniuConfig,
     syncFeiniuCatalog,
+    feiniuCatalogNeedsRefresh,
     getCachedFeiniuCatalog,
     resolveFeiniuPlayback,
     ensureFeiniuHlsSession,
@@ -610,7 +611,10 @@ router.get('/public/subtitles/:id', requireMediaEnabled, async (req, res) => {
 
 router.get('/public/list', requireMediaEnabled, async (req, res) => {
     try {
-        const { categories, videos } = await scanMediaListAsync();
+        const cached = req.query.cached === '1';
+        if (cached) await loadFeiniuConfig();
+        const refreshPending = cached && feiniuCatalogNeedsRefresh();
+        const { categories, videos } = cached ? scanMediaList() : await scanMediaListAsync();
         const { category, q, access } = req.query;
         const selectedCategory = category && category !== 'all' ? findMediaCategory(categories, category) : null;
         if (selectedCategory?.protected && !verifyCategoryAccess(access, selectedCategory.id)) {
@@ -642,6 +646,7 @@ router.get('/public/list', requireMediaEnabled, async (req, res) => {
             success: true,
             count: filtered.length,
             total: videos.length,
+            ...(cached && { refreshPending }),
             categories: safeCategories,
             data: selectedCategory?.protected ? filtered.map(video => withCategoryAccess(video, access)) : filtered
         });

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const express = require('express');
+const { createFrontendHtmlSender } = require('../backend/models/asset-versioning');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'cinema-subtitle-browser-'));
 app.setPath('userData', path.join(temp, 'profile'));
 const frontend = path.join(__dirname, '../frontend');
@@ -30,10 +31,34 @@ app.whenReady().then(async () => {
         { language: 'en', vtt: 'WEBVTT\n\n00:00:00.000 --> 00:00:04.000\nHello\n' }
     ];
     const web = express();
-    web.get('/cinema', (_, res) => res.sendFile(path.join(frontend, 'pages/cinema.html')));
-    web.get('/fixture.mp4', (_, res) => res.sendFile(path.join(temp, 'fixture.mp4')));
-    web.get('/api/public/videos', (_, res) => res.json({ success: true, data: [fixture('film-a'), fixture('film-b'), fixture('slow'), fixture('empty')], categories: [] }));
+    const sendFrontendHtml = createFrontendHtmlSender(frontend);
+    let mediaRequests = 0;
+    let subtitleRequests = 0;
+    let hlsRequests = 0;
+    let hlsVersion;
+    let releaseRefresh;
+    const refresh = new Promise(resolve => { releaseRefresh = resolve; });
+    const films = [fixture('film-a'), fixture('film-b'), fixture('slow'), fixture('empty')];
+    web.get('/cinema', (_, res) => sendFrontendHtml(res, 'pages/cinema.html'));
+    web.get('/theme-fixture', (_, res) => res.send('<script>localStorage.setItem("tools_theme", "dark")</script>'));
+    web.get('/fixture.mp4', (_, res) => {
+        mediaRequests++;
+        res.sendFile(path.join(temp, 'fixture.mp4'));
+    });
+    web.get('/js/vendor/hls.min.js', (req, res) => {
+        hlsRequests++;
+        hlsVersion = req.query.v;
+        res.sendFile(path.join(frontend, 'js/vendor/hls.min.js'));
+    });
+    web.get('/api/public/videos', async (req, res) => {
+        if (req.query.cached === '1') {
+            return res.json({ success: true, data: films, categories: [], refreshPending: true });
+        }
+        await refresh;
+        res.json({ success: true, data: [...films, fixture('remote')], categories: [] });
+    });
     web.get('/api/media/public/subtitles/:id', async (req, res) => {
+        subtitleRequests++;
         if (req.params.id === 'slow') await wait(500);
         res.json({ success: true, tracks: req.params.id === 'empty' ? [] : tracks });
     });
@@ -41,7 +66,35 @@ app.whenReady().then(async () => {
     server = await new Promise(resolve => { const listener = web.listen(0, '127.0.0.1', () => resolve(listener)); });
     win = new BrowserWindow({ show: false, width: 1440, height: 1000, webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
     win.webContents.on('console-message', (_event, level, message) => { if (level >= 3 && !message.includes('404')) errors.push(message); });
-    await win.loadURL(`http://127.0.0.1:${server.address().port}/cinema`);
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await win.loadURL(origin + '/theme-fixture');
+    await win.loadURL(origin + '/cinema?standalone=1');
+    await until(() => document.querySelectorAll('.video-card').length === 4, 'cached films before remote sync');
+    assert.equal(mediaRequests, 0, 'hall does not request a video');
+    assert.equal(subtitleRequests, 0, 'hall does not request subtitles');
+    assert.equal(hlsRequests, 0, 'hall does not load hls.js');
+    assert.deepEqual(await evaluate(() => ({
+        scheme: getComputedStyle(document.documentElement).colorScheme,
+        background: getComputedStyle(document.body).backgroundColor,
+        toggle: getComputedStyle(document.querySelector('#themeToggleBtn')).display
+    })), { scheme: 'dark', background: 'rgb(15, 17, 21)', toggle: 'flex' });
+    await evaluate(() => document.querySelector('#themeToggleBtn').click());
+    assert.equal(await evaluate(() => localStorage.getItem('tools_theme')), 'light');
+    await evaluate(() => window.dispatchEvent(new StorageEvent('storage', { key: 'tools_theme', newValue: 'dark' })));
+    assert.equal(await evaluate(() => getComputedStyle(document.documentElement).colorScheme), 'dark');
+    await evaluate(() => {
+        const search = document.querySelector('#videoSearchInput');
+        search.value = 'remote';
+        search.dispatchEvent(new Event('input'));
+    });
+    releaseRefresh();
+    await until(() => document.querySelector('.card-title')?.textContent === 'remote' && document.querySelectorAll('.video-card').length === 1, 'refreshed films preserve the search query');
+    win.setSize(320, 844);
+    await until(() => innerWidth === 320, 'narrow cinema layout');
+    const narrowRight = await evaluate(() => document.querySelector('.nav-actions').getBoundingClientRect().right);
+    assert.ok(narrowRight <= 320, `Cinema header extends to ${narrowRight}px`);
+    win.setSize(1440, 1000);
+    await win.loadURL(origin + '/cinema?standalone=1&v=film-a');
     await until(() => document.querySelector('#mainVideo track')?.readyState === 2 && document.querySelector('#mainVideo').readyState >= 2, 'native subtitle load');
     assert.deepEqual(await evaluate(() => ({ mode: video.textTracks[0].mode, cues: video.textTracks[0].cues.length, text: video.textTracks[0].cues[0].text })), { mode: 'showing', cues: 1, text: '你好\nHello' });
     assert.equal(await evaluate(() => Array.from(video.textTracks).filter(track => track.mode === 'showing').length), 1);
@@ -100,9 +153,12 @@ app.whenReady().then(async () => {
         const select = document.querySelector('#subtitleSelect');
         const row = document.querySelector('.controls-row');
         const box = select.getBoundingClientRect();
-        return { overflow: row.scrollWidth - row.clientWidth, visible: box.width > 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight };
+        return { overflow: row.scrollWidth - row.clientWidth, visible: box.width > 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+            box: box.toJSON(), width: innerWidth, height: innerHeight,
+            headerFits: document.querySelector('.nav-actions').getBoundingClientRect().right <= innerWidth };
     });
-    assert.equal(layout.visible, true);
+    assert.equal(layout.visible, true, JSON.stringify(layout));
+    assert.equal(layout.headerFits, true, JSON.stringify(layout));
     assert.ok(layout.overflow <= 1, JSON.stringify(layout));
     const image = await win.webContents.capturePage();
     fs.writeFileSync('/tmp/cinema-subtitles-mobile.png', image.toPNG());
@@ -112,6 +168,13 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate(() => video.dataset.subtitleSize), 'large', 'size persists after reload');
     await evaluate(() => { const select = document.querySelector('#subtitleSizeSelect'); select.value = 'small'; select.dispatchEvent(new Event('change')); });
     assert.equal(await evaluate(() => video.dataset.subtitleSize), 'small');
+    assert.equal(hlsRequests, 0, 'direct playback does not load hls.js');
+    assert.equal(await evaluate(async () => {
+        await Promise.all([loadHlsLibrary(), loadHlsLibrary()]);
+        return typeof window.Hls;
+    }), 'function');
+    assert.equal(hlsRequests, 1);
+    assert.match(hlsVersion, /^[a-f0-9]{10}$/);
     // Simulate media errors at the same event boundary used by real hls.js.
     await evaluate(() => {
         window.testHlsInstances = [];

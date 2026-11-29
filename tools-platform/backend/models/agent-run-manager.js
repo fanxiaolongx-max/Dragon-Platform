@@ -1045,7 +1045,7 @@ function beginRun(session, write, signal) {
     return run;
 }
 
-async function runAgentTurn({ session, user, client, systemInstruction, historyMessages, write, signal, maxOutputTokens, temperature, model, sensitiveValues = [], chatSessionId = '', onRunStarted, skillCatalog, skillLanguage = 'zh', skillPrompt = '', skillIds = null, vision = null, extraToolsets = [], userEvents = [], sharedMemoryTurn = false, interactiveTerminal = false, sharedCapabilities = null }) {
+async function runAgentTurn({ session, user, client, systemInstruction, historyMessages, write, signal, maxOutputTokens, temperature, model, sensitiveValues = [], chatSessionId = '', onRunStarted, skillCatalog, skillLanguage = 'zh', skillPrompt = '', skillIds = null, vision = null, media = null, extraToolsets = [], userEvents = [], sharedMemoryTurn = false, interactiveTerminal = false, sharedCapabilities = null }) {
     const emit = write;
     write = event => emit(redactValue(event, { secrets: sensitiveValues }));
     const run = beginRun(session, write, signal);
@@ -1261,7 +1261,7 @@ async function runAgentTurn({ session, user, client, systemInstruction, historyM
         const loop = await agentLoop.runToolLoop({
             client, model, systemPrompt: fullSystem, messages, tools: () => registry.definitions(), executeCall, write, toolAccess: registry.allowed,
             signal, maxOutputTokens, temperature, sensitiveValues, task: String(currentUser?.content || ''),
-            eventFields: { runId: run.id }, artifactOwner: session.owner, artifactSession: chatSessionId || session.id, vision, root: session.root,
+            eventFields: { runId: run.id }, artifactOwner: session.owner, artifactSession: chatSessionId || session.id, vision, media, root: session.root,
             // 工具说明不存文件
             spillable: name => !registry.isMeta(name),
             parallelSafe: call => readOnlyCall(call.name, call.args),

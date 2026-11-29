@@ -441,6 +441,11 @@ async function collectPlayableItems(config, token) {
     return playableItems;
 }
 
+function feiniuCatalogNeedsRefresh() {
+    return cachedConfig.enabled !== false && process.env.TOOLS_DISABLE_FEINIU_SYNC !== '1' &&
+        (!catalogState.lastSyncAt || Date.now() - catalogState.lastSyncAt >= CATALOG_CACHE_TTL_MS);
+}
+
 async function syncFeiniuCatalog({ force = false, defaultMediaOrder = 1000 } = {}) {
     await loadFeiniuConfig();
     if (cachedConfig.enabled === false) {
@@ -455,8 +460,7 @@ async function syncFeiniuCatalog({ force = false, defaultMediaOrder = 1000 } = {
         return catalogState;
     }
 
-    const now = Date.now();
-    if (!force && catalogState.lastSyncAt > 0 && (now - catalogState.lastSyncAt < CATALOG_CACHE_TTL_MS)) {
+    if (!force && !feiniuCatalogNeedsRefresh()) {
         return catalogState;
     }
 
@@ -837,6 +841,7 @@ module.exports = {
     getPublicFeiniuConfig,
     updateFeiniuConfig,
     syncFeiniuCatalog,
+    feiniuCatalogNeedsRefresh,
     getCachedFeiniuCatalog,
     resolveFeiniuPlayback,
     ensureFeiniuHlsSession,

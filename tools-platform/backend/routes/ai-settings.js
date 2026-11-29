@@ -29,7 +29,12 @@ async function zeroOneGuard(req, res, next) {
 
 const IMAGE_TEST_MODEL_RE = /^(?:qwen-image|gpt-image|dall-e|imagen|flux)/i;
 
+function isAscendMediaTest(settings = {}) {
+    return aiProviderClient.isAscendAsyncMedia(settings);
+}
+
 function isOpenAiImageTest(settings = {}) {
+    if (isAscendMediaTest(settings)) return false;
     const provider = aiProviderClient.normalizeProvider(settings.provider);
     if (!['openai', 'openai-compatible'].includes(provider)) return false;
     return settings.category === 'image' || IMAGE_TEST_MODEL_RE.test(String(settings.model || ''));
@@ -38,6 +43,7 @@ function isOpenAiImageTest(settings = {}) {
 function expectedEndpointForSettings(settings = {}) {
     const provider = aiProviderClient.normalizeProvider(settings.provider);
     const base = aiProviderClient.getBaseUrl(settings);
+    if (isAscendMediaTest(settings)) return `${aiProviderClient.getAscendApiRoot(base)}/videos`;
     if (provider === 'anthropic') return `${base}/messages`;
     if (provider === 'gemini') return `${base}/models/${encodeURIComponent(settings.model || 'gemini-2.5-flash')}:generateContent`;
     if (isOpenAiImageTest(settings)) return `${base}/images/generations`;
@@ -175,6 +181,24 @@ router.get('/', async (req, res) => {
 router.get('/quick-connect', async (req, res) => {
     const network = await welinkNetwork().checkIntranet({ refresh: req.query.refresh === '1' }).catch(() => ({ intranet: false }));
     res.json({ available: Boolean(network.intranet), intranet: Boolean(network.intranet), hint: network.intranet ? '' : '01 平台仅限公司内网使用' });
+});
+
+// 01 平台一键接入 / 重置：幂等原地更新并激活对话（qwen3.8-27b）、绘图（qwen-image-2.1）、视频（minimax-h3）三套配置，绝不重复产生冗余项
+router.post('/quick-connect/apply', zeroOneGuard, async (req, res) => {
+    try {
+        const body = req.body || {};
+        const targetUrl = String(body.apiBaseUrl || 'http://models.ascend.huawei.com').trim() || 'http://models.ascend.huawei.com';
+        if (!pointsToZeroOne({ apiBaseUrl: targetUrl })) {
+            return res.status(400).json({ error: '仅支持接入 01 平台地址（models.ascend.huawei.com）' });
+        }
+        res.json(await repo.upsertZeroOneQuickProfiles({
+            apiBaseUrl: targetUrl,
+            apiKey: body.apiKey,
+            verifySsl: typeof body.verifySsl === 'boolean' ? body.verifySsl : true
+        }));
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ error: err.message || '保存 01 平台配置失败' });
+    }
 });
 
 router.get('/usage', async (req, res) => {
@@ -323,10 +347,13 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
         let result;
+        const ascendMediaTest = isAscendMediaTest(settings);
         const imageTest = isOpenAiImageTest(settings);
         try {
             const client = aiProviderClient.createClient(settings);
-            if (imageTest) {
+            if (ascendMediaTest) {
+                result = await client.probeAscendMedia({ signal: controller.signal });
+            } else if (imageTest) {
                 result = await client.generateImage({
                     prompt: 'A clean minimal geometric blue circle on white background',
                     aspectRatio: '1:1',
@@ -344,9 +371,11 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
         } finally {
             clearTimeout(timer);
         }
-        const replyText = imageTest
-            ? (Array.isArray(result?.images) && result.images.length ? `OK（已生成 ${result.images.length} 张测试图片）` : String(result?.text || '').trim())
-            : String(result?.text || '').trim();
+        const replyText = ascendMediaTest
+            ? String(result?.text || 'OK').trim()
+            : (imageTest
+                ? (Array.isArray(result?.images) && result.images.length ? `OK（已生成 ${result.images.length} 张测试图片）` : String(result?.text || '').trim())
+                : String(result?.text || '').trim());
         if (!replyText) {
             const err = new Error(result?.reasoningOnly
                 ? '模型已连通但本次输出仅包含思考过程（reasoning），未返回最终正文。'

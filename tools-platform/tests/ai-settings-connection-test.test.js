@@ -468,3 +468,137 @@ test('legacy Gemini profiles with anthropicAuthType default or v3 bearer acciden
         if (snapshot) await writeKV('sys', 'ai_settings_profiles', snapshot);
     }
 });
+
+test('Ascend 01 platform image generation uses async /v1/videos -> /v1/tasks -> artifact download while standard OpenAI keeps /v1/images/generations', async () => {
+    const realFetch = global.fetch;
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const calls = [];
+    let pollCount = 0;
+    try {
+        global.fetch = async (url, init = {}) => {
+            const textUrl = String(url);
+            const method = String(init.method || 'GET').toUpperCase();
+            const body = init.body ? JSON.parse(init.body) : null;
+            calls.push({ url: textUrl, method, headers: init.headers || {}, body });
+
+            if (textUrl === 'http://models.ascend.huawei.com/v1/videos' && method === 'POST') {
+                return new Response(JSON.stringify({ platform_id: 'task-ascend-001' }), {
+                    status: 200,
+                    headers: { 'content-type': 'application/json' }
+                });
+            }
+            if (textUrl === 'http://models.ascend.huawei.com/v1/tasks/task-ascend-001' && method === 'GET') {
+                pollCount += 1;
+                if (pollCount === 1) {
+                    return new Response(JSON.stringify({ status: 'in_progress', progress: 40 }), {
+                        status: 200,
+                        headers: { 'content-type': 'application/json' }
+                    });
+                }
+                return new Response(JSON.stringify({ status: 'completed', progress: 100, artifacts: [{ id: 'art-1' }] }), {
+                    status: 200,
+                    headers: { 'content-type': 'application/json' }
+                });
+            }
+            if (textUrl === 'http://models.ascend.huawei.com/v1/tasks/task-ascend-001/artifacts/art-1/content' && method === 'GET') {
+                return new Response(pngBytes, {
+                    status: 200,
+                    headers: { 'content-type': 'image/png' }
+                });
+            }
+            if (textUrl === 'https://std-image.example.test/v1/images/generations' && method === 'POST') {
+                return new Response(JSON.stringify({ data: [{ b64_json: pngBytes.toString('base64') }] }), {
+                    status: 200,
+                    headers: { 'content-type': 'application/json' }
+                });
+            }
+            return new Response('not found', { status: 404 });
+        };
+
+        // 1. Ascend 01 host automatically uses /v1/videos async flow (even if baseUrl omits /v1)
+        const ascendClient = createClient({
+            provider: 'openai-compatible',
+            category: 'image',
+            apiBaseUrl: 'http://models.ascend.huawei.com',
+            model: 'qwen-image-2.1',
+            apiKey: 'sk-ascend-test-token-123456'
+        });
+        const ascendRes = await ascendClient.generateImage({
+            prompt: 'A minimalist blue badge',
+            aspectRatio: '1:1',
+            images: [{ mimeType: 'image/png', data: pngBytes.toString('base64') }],
+            pollIntervalMs: 10
+        });
+        assert.equal(ascendRes.images.length, 1);
+        assert.equal(ascendRes.images[0].mimeType, 'image/png');
+        assert.equal(ascendRes.images[0].data, pngBytes.toString('base64'));
+        assert.equal(ascendRes.taskId, 'task-ascend-001');
+        assert.equal(calls[0].url, 'http://models.ascend.huawei.com/v1/videos');
+        assert.equal(calls[0].body.model, 'qwen-image-2.1');
+        assert.equal(calls[0].body.size, '1024x1024');
+        assert.match(calls[0].body.image, /^data:image\/png;base64,/);
+        assert.ok(calls[0].headers['X-Session']);
+        assert.equal(calls[0].headers.Authorization, 'Bearer sk-ascend-test-token-123456');
+
+        // 2. Standard OpenAI-compatible host keeps /v1/images/generations
+        const stdClient = createClient({
+            provider: 'openai-compatible',
+            category: 'image',
+            apiBaseUrl: 'https://std-image.example.test/v1',
+            model: 'gpt-image-1',
+            apiKey: 'sk-std-test-token-123456'
+        });
+        const stdRes = await stdClient.generateImage({ prompt: 'A red square', aspectRatio: '1:1' });
+        assert.equal(stdRes.images.length, 1);
+        assert.equal(stdRes.endpoint, 'https://std-image.example.test/v1/images/generations');
+    } finally {
+        global.fetch = realFetch;
+    }
+});
+
+test('POST /api/ai-settings/test probes Ascend /v1/models and /v1/videos/__probe__ for minimax-h3 and qwen-image-2.1', async t => {
+    const localBase = await startTestApp(t);
+    const welinkNet = require('../backend/models/channels/welink-network');
+    const origCheckIntranet = welinkNet.checkIntranet;
+    welinkNet.checkIntranet = async () => ({ intranet: true });
+    t.after(() => { welinkNet.checkIntranet = origCheckIntranet; });
+
+    await withUpstreamMock(localBase, async ({ url }) => {
+        if (url === 'http://models.ascend.huawei.com/v1/models') {
+            return new Response(JSON.stringify({ data: [{ id: 'minimax-h3' }, { id: 'qwen-image-2.1' }] }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' }
+            });
+        }
+        if (url === 'http://models.ascend.huawei.com/v1/videos/__probe__') {
+            return new Response(JSON.stringify({ video_ok: true, verified: true }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' }
+            });
+        }
+        return new Response(JSON.stringify({ error: { message: `unexpected endpoint ${url}` } }), {
+            status: 503,
+            headers: { 'content-type': 'application/json' }
+        });
+    }, async (outbound, realFetch) => {
+        // Test minimax-h3 even when provider is configured as minimax
+        const res = await realFetch(`${localBase}/api/ai-settings/test`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                provider: 'minimax',
+                apiBaseUrl: 'http://models.ascend.huawei.com/v1',
+                model: 'minimax-h3',
+                apiKey: 'sk-ascend-valid-token-123456'
+            })
+        });
+        assert.equal(res.status, 200);
+        const data = await res.json();
+        assert.equal(data.success, true);
+        assert.match(data.reply, /\/v1\/videos/);
+        assert.deepEqual(outbound.map(c => c.url), [
+            'http://models.ascend.huawei.com/v1/models',
+            'http://models.ascend.huawei.com/v1/videos/__probe__'
+        ]);
+    });
+});

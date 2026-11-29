@@ -1,7 +1,10 @@
 const https = require('node:https');
+const crypto = require('node:crypto');
 const { Readable } = require('node:stream');
 const NATIVE_FETCH = typeof globalThis.fetch === 'function' ? globalThis.fetch : null;
 const { parseToolArgs } = require('./ai-tool-arguments');
+const ASCEND_HOST_RE = /(^|\.)models\.ascend\.huawei\.com$/i;
+const ASCEND_ASYNC_MEDIA_MODEL_RE = /^(?:qwen-image|minimax-h\d+|gpt-image|dall-e|imagen|flux)/i;
 const DEFAULT_BASE_URLS = {
     gemini: 'https://generativelanguage.googleapis.com/v1beta',
     openai: 'https://api.openai.com/v1',
@@ -126,11 +129,56 @@ function trimSlash(value) {
     return String(value || '').replace(/\/+$/, '');
 }
 
+function isAscendHost(rawUrl = '') {
+    try {
+        const text = String(rawUrl || '').trim();
+        if (!text) return false;
+        const parsed = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`);
+        return ASCEND_HOST_RE.test(parsed.hostname);
+    } catch {
+        return false;
+    }
+}
+
+function isAscendAsyncMedia(settings = {}) {
+    if (!isAscendHost(settings.apiBaseUrl || '')) return false;
+    if (settings.category === 'image' || settings.category === 'video') return true;
+    return ASCEND_ASYNC_MEDIA_MODEL_RE.test(String(settings.model || '').trim());
+}
+
+function getAscendApiRoot(rawBase = '') {
+    let base = trimSlash(rawBase);
+    base = trimSlash(base.replace(/\/(?:chat\/completions|images\/generations|videos(?:\/__probe__)?)$/i, ''));
+    if (base && !/\/v\d+[a-z0-9]*$/i.test(base)) base = `${base}/v1`;
+    return base;
+}
+
+function sleepWithSignal(ms, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            const err = new Error('The operation was aborted.');
+            err.name = 'AbortError';
+            return reject(err);
+        }
+        const timer = setTimeout(() => {
+            if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        const onAbort = () => {
+            clearTimeout(timer);
+            const err = new Error('The operation was aborted.');
+            err.name = 'AbortError';
+            reject(err);
+        };
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    });
+}
+
 function getBaseUrl(settings = {}) {
     const provider = normalizeProvider(settings.provider);
     let base = trimSlash(settings.apiBaseUrl || DEFAULT_BASE_URLS[provider]);
-    if ((provider === 'openai' || provider === 'openai-compatible' || provider === 'minimax') && /\/(?:chat\/completions|images\/generations)$/i.test(base)) {
-        base = trimSlash(base.replace(/\/(?:chat\/completions|images\/generations)$/i, ''));
+    if ((provider === 'openai' || provider === 'openai-compatible' || provider === 'minimax') && /\/(?:chat\/completions|images\/generations|videos(?:\/__probe__)?)$/i.test(base)) {
+        base = trimSlash(base.replace(/\/(?:chat\/completions|images\/generations|videos(?:\/__probe__)?)$/i, ''));
     } else if (provider === 'anthropic') {
         if (/\/messages$/i.test(base)) base = trimSlash(base.replace(/\/messages$/i, ''));
         // 与 Anthropic SDK / Claude Code 的约定一致：基地址只填到域名或网关前缀（如 http://host:port、…/anthropic）时，
@@ -903,6 +951,8 @@ class AiProviderClient {
             : ((settings.extra_body && typeof settings.extra_body === 'object' && !Array.isArray(settings.extra_body)) ? settings.extra_body : {});
         this.usesMiniMaxProtocol = this.provider === 'minimax'
             || (this.provider === 'openai-compatible' && (/minimax/i.test(this.baseUrl) || /^MiniMax-/i.test(this.model)));
+        this.isAscendMediaHost = isAscendHost(this.baseUrl);
+        this.ascendSessionId = `dragon-${crypto.randomUUID()}`;
         this.reasoningKey = `${this.baseUrl}|${this.model}`;
     }
 
@@ -1130,9 +1180,12 @@ class AiProviderClient {
         return this.generateText({ messages, systemInstruction, maxOutputTokens, temperature, responseMimeType, json, thinkingBudget, onDelta, onReasoning, signal, tools, toolChoice });
     }
 
-    // Image generation with Gemini or OpenAI-compatible image models (e.g. qwen-image-2.1).
+    // Image generation with Gemini, Ascend 01 async /v1/videos, or OpenAI-compatible /images/generations.
     // Returns { images: [{ mimeType, data }], text, usage }.
-    async generateImage({ prompt, images = [], aspectRatio = '', signal } = {}) {
+    async generateImage({ prompt, images = [], aspectRatio = '', n = 1, size = '', seed, negativePrompt = '', signal, pollIntervalMs, timeoutMs } = {}) {
+        if (this.isAscendMediaHost && this.provider !== 'gemini' && this.provider !== 'anthropic') {
+            return this.generateAscendImage({ prompt, images, aspectRatio, n, size, seed, negativePrompt, signal, pollIntervalMs, timeoutMs });
+        }
         if (this.provider === 'openai' || this.provider === 'openai-compatible') {
             return this.generateOpenAiImage({ prompt, aspectRatio, signal });
         }
@@ -1230,6 +1283,451 @@ class AiProviderClient {
             },
             finishReason: 'stop',
             endpoint: safeEndpoint
+        };
+    }
+
+    buildAscendHeaders(extra = {}) {
+        return this.applyExtraHeaders(this.buildAuthHeaders({
+            'X-Session': this.ascendSessionId,
+            ...extra
+        }));
+    }
+
+    // Ascend 01 Platform (/v1/videos) lightweight connectivity probe:
+    // 1) GET /v1/models verifies token validity
+    // 2) POST /v1/videos/__probe__ verifies async image/video channel permission without incurring generation cost
+    async probeAscendMedia({ signal } = {}) {
+        const root = getAscendApiRoot(this.baseUrl);
+        const modelsUrl = `${root}/models`;
+        const safeModelsEndpoint = sanitizeEndpointUrl(modelsUrl, [this.apiKey]);
+        const modelsRes = await this.fetchUpstream(modelsUrl, {
+            method: 'GET',
+            headers: this.buildAscendHeaders(),
+            signal
+        });
+        if (!modelsRes.ok) await parseErrorResponse(modelsRes, { endpoint: safeModelsEndpoint });
+        let modelListed = null;
+        try {
+            const modelsData = await readProviderJson(modelsRes, { endpoint: safeModelsEndpoint });
+            const list = Array.isArray(modelsData?.data) ? modelsData.data : (Array.isArray(modelsData?.models) ? modelsData.models : []);
+            if (list.length) {
+                modelListed = list.some(item => String(item?.id || item?.name || item || '').trim().toLowerCase() === String(this.model || '').trim().toLowerCase());
+            }
+        } catch {
+            // /v1/models returned HTTP 200 without standard JSON list; continue to __probe__
+        }
+
+        const probeUrl = `${root}/videos/__probe__`;
+        const safeProbeEndpoint = sanitizeEndpointUrl(probeUrl, [this.apiKey]);
+        const probeRes = await this.fetchUpstream(probeUrl, {
+            method: 'POST',
+            headers: this.buildAscendHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(this.applyExtraBody({ model: this.model })),
+            signal
+        });
+
+        if (probeRes.status === 404 || probeRes.status === 405) {
+            return {
+                ok: true,
+                text: `OK（01 平台令牌验证通过，模型 ${this.model} 将走 /v1/videos 异步通道）`,
+                endpoint: safeProbeEndpoint,
+                usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
+                finishReason: 'stop',
+                raw: { modelsChecked: true, modelListed, probeSkippedStatus: probeRes.status }
+            };
+        }
+        if (!probeRes.ok) await parseErrorResponse(probeRes, { endpoint: safeProbeEndpoint });
+
+        let probeData = null;
+        const rawProbeText = await probeRes.text().catch(() => '');
+        if (rawProbeText.trim()) {
+            try {
+                probeData = JSON.parse(rawProbeText);
+            } catch {
+                probeData = { raw: rawProbeText.slice(0, 500) };
+            }
+        }
+        if (probeData && typeof probeData === 'object' && (probeData.video_ok === false || probeData.verified === false)) {
+            const err = new Error(probeData.message || probeData.error?.message || 'Token 无效或无权访问 01 平台图片/视频异步通道（请确认使用 default 分组令牌）');
+            err.status = 403;
+            err.statusCode = 403;
+            err.upstreamStatus = probeRes.status;
+            err.endpoint = safeProbeEndpoint;
+            err.rawBody = rawProbeText;
+            throw err;
+        }
+        return {
+            ok: true,
+            text: `OK（01 平台异步通道 /v1/videos 探测通过，模型 ${this.model}）`,
+            endpoint: safeProbeEndpoint,
+            usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
+            finishReason: 'stop',
+            raw: { modelsChecked: true, modelListed, probe: probeData }
+        };
+    }
+
+    // Ascend 01 Platform async media protocol:
+    // POST /v1/videos (with image model e.g. qwen-image-2.1) -> poll GET /v1/tasks/{platform_id}
+    // -> download GET /v1/tasks/{platform_id}/artifacts/{artifact_id}/content
+    async generateAscendImage({ prompt, images = [], aspectRatio = '', n = 1, size = '', seed, negativePrompt = '', signal, pollIntervalMs = 2000, timeoutMs = 180000 } = {}) {
+        const root = getAscendApiRoot(this.baseUrl);
+        const submitUrl = `${root}/videos`;
+        const safeSubmitEndpoint = sanitizeEndpointUrl(submitUrl, [this.apiKey]);
+        const ratioSizes = {
+            '1:1': '1024x1024',
+            '16:9': '1344x768',
+            '9:16': '768x1344',
+            '4:3': '1152x896',
+            '3:4': '896x1152'
+        };
+        const resolvedSize = String(size || '').trim() || ratioSizes[String(aspectRatio || '').trim()] || '1024x1024';
+        const body = {
+            model: this.model,
+            prompt: String(prompt || ''),
+            size: resolvedSize,
+            n: Math.min(Math.max(Math.round(Number(n) || 1), 1), 4)
+        };
+        if (Number.isFinite(Number(seed)) && Number(seed) !== 0) body.seed = Number(seed);
+        if (negativePrompt) body.negative_prompt = String(negativePrompt);
+        const validImages = (Array.isArray(images) ? images : [])
+            .filter(img => img && img.data && /^image\//.test(String(img.mimeType || '')))
+            .slice(0, 6)
+            .map(img => `data:${img.mimeType};base64,${img.data}`);
+        if (validImages.length === 1) {
+            body.image = validImages[0];
+        } else if (validImages.length > 1) {
+            body.image = validImages[0];
+            body.reference_images = validImages;
+        }
+
+        const submitRes = await this.fetchUpstream(submitUrl, {
+            method: 'POST',
+            headers: this.buildAscendHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(this.applyExtraBody(body)),
+            signal
+        });
+        if (!submitRes.ok) await parseErrorResponse(submitRes, { endpoint: safeSubmitEndpoint });
+        const submitData = await readProviderJson(submitRes, { endpoint: safeSubmitEndpoint });
+        const platformId = String(
+            submitData?.platform_id || submitData?.id || submitData?.task_id
+            || submitData?.data?.platform_id || submitData?.data?.id || ''
+        ).trim();
+
+        const extractInlineImages = items => {
+            const out = [];
+            for (const item of (Array.isArray(items) ? items : [])) {
+                if (!item || typeof item !== 'object') continue;
+                const rawB64 = item.b64_json || (typeof item.data === 'string' ? item.data : '');
+                if (rawB64) {
+                    const m = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(String(rawB64));
+                    out.push(m ? { mimeType: m[1], data: m[2] } : { mimeType: item.mime_type || item.mimeType || 'image/png', data: String(rawB64) });
+                } else if (typeof item.url === 'string' && /^data:image\//i.test(item.url)) {
+                    const m = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(item.url);
+                    if (m) out.push({ mimeType: m[1], data: m[2] });
+                }
+            }
+            return out;
+        };
+
+        if (!platformId) {
+            const immediate = extractInlineImages(submitData?.data || submitData?.images || submitData?.artifacts);
+            if (immediate.length) {
+                return {
+                    images: immediate,
+                    text: '',
+                    usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
+                    finishReason: 'stop',
+                    endpoint: safeSubmitEndpoint
+                };
+            }
+            const err = new Error('01 平台 /v1/videos 未返回任务 ID（platform_id）');
+            err.status = 502;
+            err.statusCode = 502;
+            err.endpoint = safeSubmitEndpoint;
+            err.rawBody = JSON.stringify(submitData);
+            throw err;
+        }
+
+        const taskUrl = `${root}/tasks/${encodeURIComponent(platformId)}`;
+        const safeTaskEndpoint = sanitizeEndpointUrl(taskUrl, [this.apiKey]);
+        const deadline = Date.now() + Math.max(5000, Number(timeoutMs) || 180000);
+        const interval = Math.max(10, Number(pollIntervalMs) || 2000);
+        let taskData = null;
+        let lastStatus = 'queued';
+
+        while (true) {
+            if (signal?.aborted) {
+                const abortErr = new Error('The operation was aborted.');
+                abortErr.name = 'AbortError';
+                throw abortErr;
+            }
+            const pollRes = await this.fetchUpstream(taskUrl, {
+                method: 'GET',
+                headers: this.buildAscendHeaders(),
+                signal
+            });
+            if (!pollRes.ok) await parseErrorResponse(pollRes, { endpoint: safeTaskEndpoint });
+            taskData = await readProviderJson(pollRes, { endpoint: safeTaskEndpoint });
+            lastStatus = String(taskData?.status || taskData?.state || '').trim().toLowerCase();
+            if (['completed', 'succeeded', 'success', 'done'].includes(lastStatus)) break;
+            if (['failed', 'error', 'cancelled', 'canceled', 'timeout'].includes(lastStatus)) {
+                const reason = String(taskData?.fail_reason || taskData?.error?.message || taskData?.error || taskData?.message || `任务状态 ${lastStatus}`).trim();
+                const err = new Error(`01 平台生图任务失败：${reason}`);
+                err.status = 502;
+                err.statusCode = 502;
+                err.endpoint = safeTaskEndpoint;
+                err.rawBody = JSON.stringify(taskData);
+                throw err;
+            }
+            if (Date.now() >= deadline) {
+                const err = new Error(`01 平台生图任务轮询超时（任务 ${platformId}，当前状态 ${lastStatus || 'unknown'}）`);
+                err.status = 504;
+                err.statusCode = 504;
+                err.endpoint = safeTaskEndpoint;
+                err.rawBody = JSON.stringify(taskData);
+                throw err;
+            }
+            await sleepWithSignal(interval, signal);
+        }
+
+        const artifacts = Array.isArray(taskData?.artifacts)
+            ? taskData.artifacts
+            : (Array.isArray(taskData?.result?.artifacts)
+                ? taskData.result.artifacts
+                : (Array.isArray(taskData?.output?.artifacts) ? taskData.output.artifacts : []));
+
+        const imagesOut = [];
+        const downloadBinaryImage = async (downloadUrl, withAuth = true) => {
+            const imgRes = await this.fetchUpstream(downloadUrl, {
+                method: 'GET',
+                ...(withAuth ? { headers: this.buildAscendHeaders() } : {}),
+                signal
+            });
+            if (!imgRes.ok) return null;
+            const buf = Buffer.from(await imgRes.arrayBuffer());
+            if (!buf.length) return null;
+            const mime = String(imgRes.headers?.get?.('content-type') || 'image/png').split(';')[0].trim();
+            return { mimeType: mime.startsWith('image/') ? mime : 'image/png', data: buf.toString('base64') };
+        };
+
+        for (const artifact of artifacts) {
+            if (!artifact) continue;
+            if (typeof artifact === 'string') {
+                const downloaded = await downloadBinaryImage(`${root}/tasks/${encodeURIComponent(platformId)}/artifacts/${encodeURIComponent(artifact)}/content`, true);
+                if (downloaded) imagesOut.push(downloaded);
+                continue;
+            }
+            if (typeof artifact === 'object') {
+                const inline = extractInlineImages([artifact]);
+                if (inline.length) {
+                    imagesOut.push(...inline);
+                    continue;
+                }
+                const aid = String(artifact.id || artifact.artifact_id || '').trim();
+                if (aid) {
+                    const downloaded = await downloadBinaryImage(`${root}/tasks/${encodeURIComponent(platformId)}/artifacts/${encodeURIComponent(aid)}/content`, true);
+                    if (downloaded) {
+                        imagesOut.push(downloaded);
+                        continue;
+                    }
+                }
+                const directUrl = String(artifact.url || artifact.content_url || '').trim();
+                if (/^https?:\/\//i.test(directUrl)) {
+                    const downloaded = await downloadBinaryImage(directUrl, isAscendHost(directUrl));
+                    if (downloaded) imagesOut.push(downloaded);
+                }
+            }
+        }
+
+        if (!imagesOut.length) {
+            const fallbackUrl = `${root}/videos/${encodeURIComponent(platformId)}/content`;
+            const fallbackRes = await this.fetchUpstream(fallbackUrl, {
+                method: 'GET',
+                headers: this.buildAscendHeaders(),
+                signal
+            }).catch(() => null);
+            if (fallbackRes && fallbackRes.ok) {
+                const mime = String(fallbackRes.headers?.get?.('content-type') || '').split(';')[0].trim();
+                if (mime.startsWith('image/')) {
+                    const buf = Buffer.from(await fallbackRes.arrayBuffer());
+                    if (buf.length) imagesOut.push({ mimeType: mime, data: buf.toString('base64') });
+                }
+            }
+        }
+
+        return {
+            images: imagesOut,
+            text: '',
+            usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
+            finishReason: 'stop',
+            endpoint: safeSubmitEndpoint,
+            taskId: platformId
+        };
+    }
+
+    // Video generation with Ascend 01 Platform (/v1/videos) async task protocol.
+    // Returns { videos: [{ mimeType, buffer, sizeBytes }], text, usage, finishReason, endpoint, taskId }.
+    async generateVideo({ prompt, seconds = 5, size = '720p-16:9', seed, negativePrompt = '', firstFrame = null, lastFrame = null, referenceImages = [], referenceAudios = [], signal, pollIntervalMs = 3000, timeoutMs = 300000 } = {}) {
+        if (!this.isAscendMediaHost) {
+            const error = new Error(`视频模型目前支持 01 平台（models.ascend.huawei.com）的 /v1/videos 异步任务协议；当前地址是 ${this.baseUrl}`);
+            error.status = 400;
+            throw error;
+        }
+        return this.generateAscendVideo({ prompt, seconds, size, seed, negativePrompt, firstFrame, lastFrame, referenceImages, referenceAudios, signal, pollIntervalMs, timeoutMs });
+    }
+
+    async generateAscendVideo({ prompt, seconds = 5, size = '720p-16:9', seed, negativePrompt = '', firstFrame = null, lastFrame = null, referenceImages = [], referenceAudios = [], signal, pollIntervalMs = 3000, timeoutMs = 300000 } = {}) {
+        const root = getAscendApiRoot(this.baseUrl);
+        const submitUrl = `${root}/videos`;
+        const safeSubmitEndpoint = sanitizeEndpointUrl(submitUrl, [this.apiKey]);
+        const clampedSeconds = Math.min(Math.max(Math.round(Number(seconds) || 5), 1), 15);
+        const resolvedSize = String(size || '').trim() || '720p-16:9';
+        const toDataUrl = img => {
+            if (!img) return '';
+            if (typeof img === 'string' && /^data:image\//i.test(img)) return img;
+            if (img && img.data && /^image\//.test(String(img.mimeType || ''))) return `data:${img.mimeType};base64,${img.data}`;
+            return '';
+        };
+        const body = {
+            model: this.model,
+            prompt: String(prompt || ''),
+            seconds: clampedSeconds,
+            size: resolvedSize
+        };
+        if (Number.isFinite(Number(seed)) && Number(seed) !== 0) body.seed = Number(seed);
+        if (negativePrompt) body.negative_prompt = String(negativePrompt);
+        const firstUrl = toDataUrl(firstFrame);
+        if (firstUrl) body.first_frame = firstUrl;
+        const lastUrl = toDataUrl(lastFrame);
+        if (lastUrl) body.last_frame = lastUrl;
+        const refs = (Array.isArray(referenceImages) ? referenceImages : []).map(toDataUrl).filter(Boolean).slice(0, 6);
+        if (refs.length) body.reference_images = refs;
+        const audios = (Array.isArray(referenceAudios) ? referenceAudios : []).filter(v => typeof v === 'string' && v.trim()).slice(0, 3);
+        if (audios.length) body.reference_audios = audios;
+
+        const submitRes = await this.fetchUpstream(submitUrl, {
+            method: 'POST',
+            headers: this.buildAscendHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(this.applyExtraBody(body)),
+            signal
+        });
+        if (!submitRes.ok) await parseErrorResponse(submitRes, { endpoint: safeSubmitEndpoint });
+        const submitData = await readProviderJson(submitRes, { endpoint: safeSubmitEndpoint });
+        const platformId = String(
+            submitData?.platform_id || submitData?.id || submitData?.task_id
+            || submitData?.data?.platform_id || submitData?.data?.id || ''
+        ).trim();
+        if (!platformId) {
+            const err = new Error('01 平台 /v1/videos 未返回任务 ID（platform_id）');
+            err.status = 502;
+            err.statusCode = 502;
+            err.endpoint = safeSubmitEndpoint;
+            err.rawBody = JSON.stringify(submitData);
+            throw err;
+        }
+
+        const taskUrl = `${root}/tasks/${encodeURIComponent(platformId)}`;
+        const safeTaskEndpoint = sanitizeEndpointUrl(taskUrl, [this.apiKey]);
+        const deadline = Date.now() + Math.max(5000, Number(timeoutMs) || 300000);
+        const interval = Math.max(10, Number(pollIntervalMs) || 3000);
+        let taskData = null;
+        let lastStatus = 'queued';
+
+        while (true) {
+            if (signal?.aborted) {
+                const abortErr = new Error('The operation was aborted.');
+                abortErr.name = 'AbortError';
+                throw abortErr;
+            }
+            const pollRes = await this.fetchUpstream(taskUrl, {
+                method: 'GET',
+                headers: this.buildAscendHeaders(),
+                signal
+            });
+            if (!pollRes.ok) await parseErrorResponse(pollRes, { endpoint: safeTaskEndpoint });
+            taskData = await readProviderJson(pollRes, { endpoint: safeTaskEndpoint });
+            lastStatus = String(taskData?.status || taskData?.state || '').trim().toLowerCase();
+            if (['completed', 'succeeded', 'success', 'done'].includes(lastStatus)) break;
+            if (['failed', 'error', 'cancelled', 'canceled', 'timeout'].includes(lastStatus)) {
+                const reason = String(taskData?.fail_reason || taskData?.error?.message || taskData?.error || taskData?.message || `任务状态 ${lastStatus}`).trim();
+                const err = new Error(`01 平台视频生成任务失败：${reason}`);
+                err.status = 502;
+                err.statusCode = 502;
+                err.endpoint = safeTaskEndpoint;
+                err.rawBody = JSON.stringify(taskData);
+                throw err;
+            }
+            if (Date.now() >= deadline) {
+                const err = new Error(`01 平台视频生成任务轮询超时（任务 ${platformId}，当前状态 ${lastStatus || 'unknown'}）`);
+                err.status = 504;
+                err.statusCode = 504;
+                err.endpoint = safeTaskEndpoint;
+                err.rawBody = JSON.stringify(taskData);
+                throw err;
+            }
+            await sleepWithSignal(interval, signal);
+        }
+
+        const downloadBinaryVideo = async (downloadUrl, withAuth = true) => {
+            const vidRes = await this.fetchUpstream(downloadUrl, {
+                method: 'GET',
+                ...(withAuth ? { headers: this.buildAscendHeaders() } : {}),
+                signal
+            });
+            if (!vidRes.ok) return null;
+            const buf = Buffer.from(await vidRes.arrayBuffer());
+            if (!buf.length) return null;
+            const rawMime = String(vidRes.headers?.get?.('content-type') || 'video/mp4').split(';')[0].trim();
+            const mimeType = rawMime.startsWith('video/') ? rawMime : 'video/mp4';
+            return { mimeType, buffer: buf, sizeBytes: buf.length };
+        };
+
+        const videosOut = [];
+        const primaryUrl = `${root}/videos/${encodeURIComponent(platformId)}/content`;
+        const primary = await downloadBinaryVideo(primaryUrl, true).catch(() => null);
+        if (primary) videosOut.push(primary);
+
+        if (!videosOut.length) {
+            const artifacts = Array.isArray(taskData?.artifacts)
+                ? taskData.artifacts
+                : (Array.isArray(taskData?.result?.artifacts)
+                    ? taskData.result.artifacts
+                    : (Array.isArray(taskData?.output?.artifacts) ? taskData.output.artifacts : []));
+            for (const artifact of artifacts) {
+                if (!artifact) continue;
+                if (typeof artifact === 'string') {
+                    const dl = await downloadBinaryVideo(`${root}/tasks/${encodeURIComponent(platformId)}/artifacts/${encodeURIComponent(artifact)}/content`, true);
+                    if (dl) videosOut.push(dl);
+                } else if (typeof artifact === 'object') {
+                    const aid = String(artifact.id || artifact.artifact_id || '').trim();
+                    if (aid) {
+                        const dl = await downloadBinaryVideo(`${root}/tasks/${encodeURIComponent(platformId)}/artifacts/${encodeURIComponent(aid)}/content`, true);
+                        if (dl) { videosOut.push(dl); continue; }
+                    }
+                    const directUrl = String(artifact.url || artifact.content_url || '').trim();
+                    if (/^https?:\/\//i.test(directUrl)) {
+                        const dl = await downloadBinaryVideo(directUrl, isAscendHost(directUrl));
+                        if (dl) videosOut.push(dl);
+                    }
+                }
+            }
+        }
+
+        if (!videosOut.length) {
+            const err = new Error(`01 平台视频任务已完成（${platformId}），但未能下载到视频产物`);
+            err.status = 502;
+            err.statusCode = 502;
+            err.endpoint = sanitizeEndpointUrl(primaryUrl, [this.apiKey]);
+            throw err;
+        }
+
+        return {
+            videos: videosOut,
+            text: '',
+            usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
+            finishReason: 'stop',
+            endpoint: safeSubmitEndpoint,
+            taskId: platformId
         };
     }
 
@@ -1773,6 +2271,9 @@ module.exports = {
     DEFAULT_BASE_URLS,
     configureUpstreamFetch,
     getBaseUrl,
+    isAscendHost,
+    isAscendAsyncMedia,
+    getAscendApiRoot,
     sanitizeEndpointUrl,
     normalizeProvider,
     normalizeMessages,

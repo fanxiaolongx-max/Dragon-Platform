@@ -7,21 +7,30 @@
     <title>🎬 Tools Cinema - 光影点播大厅</title>
     <meta name="description" content="Dragon Claw 影视作品点播中心，超清流畅、免登录随时随地畅快观影。">
     <link rel="icon" href="/favicon.ico">
+    <script>
+        // 与登录页、工作台共用同一主题偏好，在首次绘制前应用。
+        try {
+            document.documentElement.dataset.theme = localStorage.getItem('tools_theme') === 'dark' ? 'dark' : 'light';
+        } catch (_) {}
+    </script>
+    <script defer src="/js/shared/elegant-scrollbars.js"></script>
     <style>
         :root {
+            color-scheme: light;
             --bg-base: #f6f7f8;
             --bg-surface: #ffffff;
             --bg-card: #ffffff;
             --bg-card-hover: #ffffff;
             --border-color: #e3e5e7;
             --border-glass: rgba(0, 0, 0, 0.08);
-            --border-glass-hover: rgba(0, 174, 236, 0.4);
+            --border-glass-hover: rgba(8, 127, 98, 0.4);
             --text-main: #18191c;
             --text-sub: #61666d;
-            --text-muted: #9499a0;
-            --primary: #00aeec;
-            --primary-hover: #40c5f1;
-            --primary-light: #e1f5fe;
+            --text-muted: #69717d;
+            --primary: #087f62;
+            --on-primary: #fff;
+            --primary-hover: #06674f;
+            --primary-light: #e5f5ef;
             --accent: #fb7299;
             --accent-pink: #ec4899;
             --tag-bg: #f1f2f3;
@@ -38,20 +47,22 @@
             --player-height: 580px;
         }
 
-        [data-theme="dark"] {
-            --bg-base: #0f1015;
-            --bg-surface: #181922;
+        :root[data-theme="dark"] {
+            color-scheme: dark;
+            --bg-base: #0f1115;
+            --bg-surface: #171a20;
             --bg-card: #1f202b;
             --bg-card-hover: #262836;
             --border-color: #2b2d3a;
             --border-glass: rgba(255, 255, 255, 0.08);
-            --border-glass-hover: rgba(56, 189, 248, 0.4);
+            --border-glass-hover: rgba(62, 207, 158, 0.4);
             --text-main: #f8fafc;
             --text-sub: #cbd5e1;
             --text-muted: #94a3b8;
-            --primary: #38bdf8;
-            --primary-hover: #7dd3fc;
-            --primary-light: rgba(56, 189, 248, 0.15);
+            --primary: #3ecf9e;
+            --on-primary: #0f1115;
+            --primary-hover: #67e0b6;
+            --primary-light: rgba(62, 207, 158, 0.15);
             --accent: #f472b6;
             --accent-pink: #ec4899;
             --tag-bg: rgba(255, 255, 255, 0.08);
@@ -99,7 +110,7 @@
             left: 10%;
             width: 550px;
             height: 550px;
-            background: radial-gradient(circle, #38bdf8 0%, #6366f1 70%, transparent 100%);
+            background: radial-gradient(circle, #3ecf9e 0%, #6366f1 70%, transparent 100%);
         }
 
         .sphere-2 {
@@ -138,7 +149,7 @@
 
         .brand-icon {
             font-size: 26px;
-            filter: drop-shadow(0 2px 6px rgba(0, 174, 236, 0.3));
+            filter: drop-shadow(0 2px 6px rgba(8, 127, 98, 0.3));
             animation: gentleFloat 4s ease-in-out infinite;
         }
 
@@ -197,7 +208,7 @@
         .search-box input:focus {
             background: var(--bg-surface);
             border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(0, 174, 236, 0.15);
+            box-shadow: 0 0 0 3px rgba(8, 127, 98, 0.15);
         }
 
         .search-box svg {
@@ -263,14 +274,14 @@
 
         .btn-nav.primary {
             background: var(--primary);
-            color: #ffffff;
+            color: var(--on-primary);
             border: none;
-            box-shadow: 0 2px 8px rgba(0, 174, 236, 0.3);
+            box-shadow: 0 2px 8px rgba(8, 127, 98, 0.3);
         }
 
         .btn-nav.primary:hover {
             background: var(--primary-hover);
-            box-shadow: 0 4px 12px rgba(0, 174, 236, 0.45);
+            box-shadow: 0 4px 12px rgba(8, 127, 98, 0.45);
         }
 
         /* --- 页面主体容器 --- */
@@ -334,9 +345,9 @@
         .tab-item.active {
             background: var(--primary);
             border-color: var(--primary);
-            color: #ffffff;
+            color: var(--on-primary);
             font-weight: 600;
-            box-shadow: 0 2px 10px rgba(0, 174, 236, 0.35);
+            box-shadow: 0 2px 10px rgba(8, 127, 98, 0.35);
         }
 
         .catalog-meta-info {
@@ -354,6 +365,15 @@
             font-size: 12px;
             color: var(--text-sub);
         }
+
+        .catalog-status {
+            padding: 40px 0;
+            text-align: center;
+            color: var(--text-muted);
+        }
+
+        .catalog-status[hidden], .catalog-retry[hidden] { display: none; }
+        .catalog-retry { display: flex; margin: 0 auto 16px; }
 
         /* --- 视频网格：B站 clean card grid 样式 --- */
         .video-grid {
@@ -457,13 +477,13 @@
             top: 7px;
             left: 7px;
             background: var(--primary);
-            color: #ffffff;
+            color: var(--on-primary);
             font-size: 11px;
             font-weight: 600;
             padding: 2px 7px;
             border-radius: 4px;
             z-index: 2;
-            box-shadow: 0 2px 6px rgba(0, 174, 236, 0.45);
+            box-shadow: 0 2px 6px rgba(8, 127, 98, 0.45);
         }
 
         .card-badge-res {
@@ -497,7 +517,7 @@
             width: 44px;
             height: 44px;
             border-radius: 50%;
-            background: rgba(0, 174, 236, 0.92);
+            background: rgba(8, 127, 98, 0.92);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -902,7 +922,7 @@
             opacity: 0;
             transform: scale(0.85);
             pointer-events: none;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 25px rgba(0, 174, 236, 0.3);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 25px rgba(8, 127, 98, 0.3);
         }
 
         .center-action-btn.visible {
@@ -913,7 +933,7 @@
 
         .center-action-btn:hover {
             transform: scale(1.1);
-            background: rgba(0, 174, 236, 0.85);
+            background: rgba(8, 127, 98, 0.85);
             border-color: #fff;
         }
 
@@ -1259,7 +1279,7 @@
 
         .resume-btn {
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
             border: none;
             padding: 4px 10px;
             border-radius: 4px;
@@ -1339,7 +1359,7 @@
         }
 
         .episode-item.active {
-            background: rgba(0, 174, 236, 0.2);
+            background: rgba(8, 127, 98, 0.2);
             border-color: var(--primary);
             color: var(--primary);
             font-weight: 600;
@@ -1499,14 +1519,14 @@
             width: 48px;
             height: 48px;
             border-radius: 50%;
-            background: linear-gradient(135deg, #00aeec 0%, #fb7299 100%);
+            background: linear-gradient(135deg, #087f62 0%, #fb7299 100%);
             display: flex;
             align-items: center;
             justify-content: center;
             font-size: 22px;
             color: #ffffff;
             flex-shrink: 0;
-            box-shadow: 0 4px 12px rgba(0, 174, 236, 0.3);
+            box-shadow: 0 4px 12px rgba(8, 127, 98, 0.3);
         }
 
         .up-info {
@@ -1557,7 +1577,7 @@
         .btn-follow {
             padding: 6px 16px;
             background: var(--primary);
-            color: #ffffff;
+            color: var(--on-primary);
             border: none;
             border-radius: var(--radius-full);
             font-size: 13px;
@@ -1569,7 +1589,7 @@
 
         .btn-follow:hover {
             background: var(--primary-hover);
-            box-shadow: 0 2px 8px rgba(0, 174, 236, 0.4);
+            box-shadow: 0 2px 8px rgba(8, 127, 98, 0.4);
         }
 
         .btn-follow.followed {
@@ -1636,8 +1656,8 @@
         }
 
         .side-video-card.active {
-            background: rgba(0, 174, 236, 0.08);
-            border: 1px solid rgba(0, 174, 236, 0.3);
+            background: rgba(8, 127, 98, 0.08);
+            border: 1px solid rgba(8, 127, 98, 0.3);
         }
 
         .side-cover-wrap {
@@ -1674,7 +1694,7 @@
             top: 4px;
             left: 4px;
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
             font-size: 9.5px;
             font-weight: 600;
             padding: 1px 5px;
@@ -1907,7 +1927,7 @@
 
         .continue-actions button.primary {
             background: var(--primary);
-            color: #fff;
+            color: var(--on-primary);
             border: none;
             font-weight: 600;
         }
@@ -1982,6 +2002,34 @@
             .brand-sub {
                 display: none;
             }
+            .nav-actions {
+                gap: 6px;
+            }
+            .nav-actions .btn-nav {
+                padding: 7px 9px;
+                white-space: nowrap;
+            }
+            .btn-theme-toggle {
+                width: 32px;
+                height: 32px;
+                flex-shrink: 0;
+            }
+            .player-controls {
+                padding: 14px 8px 8px;
+            }
+            .controls-row, .controls-right {
+                flex-wrap: wrap;
+                gap: 4px;
+            }
+            .controls-left {
+                gap: 4px;
+            }
+            .controls-right .ctrl-btn {
+                padding-inline: 5px;
+            }
+            .episode-nav-text {
+                display: none;
+            }
             .video-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 14px 10px;
@@ -2008,6 +2056,12 @@
         }
 
         @media (max-width: 480px) {
+            header.cinema-nav { padding-inline: 10px; }
+            .nav-brand { gap: 6px; flex-shrink: 1; min-width: 0; }
+            .brand-icon { font-size: 20px; }
+            .brand-text { min-width: 0; }
+            .brand-title { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .nav-actions .btn-nav { padding-inline: 6px; font-size: 12px; }
             .video-grid {
                 grid-template-columns: 1fr;
             }
@@ -2065,7 +2119,6 @@
     <main class="cinema-container">
         <!-- 隐藏保留的 Hero Banner 容器，确保兼容既有技术指标测试 -->
         <div class="hero-banner-hidden" id="heroBanner" aria-hidden="true">
-            <img id="heroBackdrop" src="/assets/videos/龙餐馆_backdrop.jpg" alt="">
             <span id="heroResolutionBadge">720P 超清</span>
             <span id="heroCodecBadge">HEVC / AAC</span>
             <h1 id="heroTitle">龙 餐 馆</h1>
@@ -2085,7 +2138,7 @@
                     <button class="tab-item active" onclick="filterCategory('all', this)">全部可见</button>
                 </div>
                 <div class="catalog-meta-info">
-                    <span class="section-count" id="videoCountBadge">共 0 部影片</span>
+                    <span class="section-count" id="videoCountBadge" hidden></span>
                 </div>
             </div>
 
@@ -2099,6 +2152,8 @@
             </div>
 
             <!-- 视频作品卡片网格 -->
+            <p class="catalog-status" id="catalogStatus" role="status">正在加载影片…</p>
+            <button type="button" class="btn-nav catalog-retry" id="catalogRetry" onclick="initVideos()" hidden>重试</button>
             <div class="video-grid" id="videoGrid">
                 <!-- 动态卡片 -->
             </div>
@@ -2154,7 +2209,7 @@
 
                             <div class="player-wrapper">
                                 <div class="video-box paused" id="videoBox">
-                                    <video id="mainVideo" preload="metadata" poster="/assets/videos/龙餐馆_poster.jpg" playsinline>
+                                    <video id="mainVideo" preload="metadata" playsinline>
                                         <source src="/assets/videos/龙餐馆_1334x720.mp4" type="video/mp4">
                                         您的浏览器暂不支持 HTML5 视频播放。
                                     </video>
@@ -2173,7 +2228,7 @@
                                             <span class="player-badge-spec" id="playerVideoSpec">720P · HEVC</span>
                                         </div>
                                         <div style="display:flex; align-items:center; gap:8px;">
-                                            <button class="ctrl-btn" id="topExitTheaterBtn" onclick="toggleTheaterMode()" style="display:none; background:rgba(0, 174, 236, 0.35); border:1px solid rgba(0, 174, 236, 0.65); color:#fff; font-weight:600;" title="退出宽屏剧场模式 (T / Esc)" aria-label="退出剧场模式">
+                                            <button class="ctrl-btn" id="topExitTheaterBtn" onclick="toggleTheaterMode()" style="display:none; background:rgba(8, 127, 98, 0.35); border:1px solid rgba(8, 127, 98, 0.65); color:#fff; font-weight:600;" title="退出宽屏剧场模式 (T / Esc)" aria-label="退出剧场模式">
                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                                     <line x1="18" y1="6" x2="6" y2="18"></line>
                                                     <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -2518,7 +2573,7 @@
     <div class="modal-backdrop" id="continueWatchingModal" onclick="handleContinueWatchingBackdrop(event)">
         <div class="continue-dialog" role="dialog" aria-modal="true" aria-labelledby="continueWatchingTitle">
             <div class="continue-preview">
-                <img id="continueWatchingPoster" src="/assets/videos/龙餐馆_poster.jpg" alt="">
+                <img id="continueWatchingPoster" alt="">
             </div>
             <div class="continue-body">
                 <div class="continue-kicker">继续上次观看</div>
@@ -2532,39 +2587,22 @@
         </div>
     </div>
 
-    <script src="/js/vendor/hls.min.js"></script>
+    <template id="hlsLibrary"><script src="/js/vendor/hls.min.js"></script></template>
     <script src="/js/cinema/subtitles.js"></script>
     <script src="/js/cinema/ambient-light.js"></script>
     <script>
         let activeHlsInstance = null;
-        // --- 全局片库数据 ---
-        let allVideos = [
-            {
-                id: 'long-restaurant',
-                title: '龙餐馆',
-                englishTitle: 'Dragon Restaurant',
-                year: '2026',
-                duration: 8250,
-                durationFormatted: '02:17:30',
-                resolution: '1334x720 (720P HD)',
-                codec: 'HEVC / AAC',
-                category: 'action',
-                categoryName: '动作 / 美食 / 剧情',
-                rating: '9.8',
-                tags: ['超清', '独家首播', '剧情'],
-                src: '/assets/videos/龙餐馆_1334x720.mp4',
-                poster: '/assets/videos/龙餐馆_poster.jpg',
-                backdrop: '/assets/videos/龙餐馆_backdrop.jpg',
-                description: '深夜老街深处，一家只在特定时刻亮灯的餐馆。掌勺的老板身怀绝技，锅勺起伏间翻涌着江湖旧梦与人间烟火。每一道菜肴都是一次试炼，每一个食客都带着未解的心事...'
-            }
-        ];
+        let hlsLibraryPromise;
+        let playbackRequest = 0;
+        let allVideos = [];
+        let catalogReady = false;
 
         const LAST_WATCH_KEY = 'cinema_last_watch_v1';
         const CATEGORY_ACCESS_KEY = 'cinema_category_access_v1';
         let mediaCategories = [];
         let pendingProtectedCategory = null;
         let pendingProtectedCategoryButton = null;
-        let currentVideo = allVideos[0];
+        let currentVideo = null;
         let pendingResumeTime = 0;
         let pendingLastWatch = null;
         let resumeDismissTimer = null;
@@ -2604,28 +2642,40 @@
         const hallView = document.getElementById('hallView');
         const watchView = document.getElementById('watchView');
 
-        // --- 主题切换 ---
-        function initTheme() {
-            const savedTheme = localStorage.getItem('cinema_theme') || 'light';
-            setTheme(savedTheme);
+        function cinemaText(zh, en) {
+            try {
+                if (localStorage.getItem('tools_lang')?.startsWith('en')) return en;
+            } catch (_) {}
+            return zh;
         }
 
         function setTheme(theme) {
+            document.documentElement.dataset.theme = theme;
             const btn = document.getElementById('themeToggleBtn');
-            if (theme === 'dark') {
-                document.documentElement.setAttribute('data-theme', 'dark');
-                if (btn) btn.textContent = '☀️';
-            } else {
-                document.documentElement.removeAttribute('data-theme');
-                if (btn) btn.textContent = '🌙';
-            }
-            localStorage.setItem('cinema_theme', theme);
+            const isDark = theme === 'dark';
+            const label = isDark
+                ? cinemaText('切换为浅色模式', 'Switch to light mode')
+                : cinemaText('切换为深色模式', 'Switch to dark mode');
+            btn.textContent = isDark ? '☀️' : '🌙';
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
         }
 
         function toggleTheme() {
-            const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-            setTheme(current === 'dark' ? 'light' : 'dark');
+            const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            setTheme(theme);
+            try { localStorage.setItem('tools_theme', theme); } catch (_) {}
         }
+
+        setTheme(document.documentElement.dataset.theme || 'light');
+        window.addEventListener('storage', event => {
+            if (event.key === 'tools_theme' || event.key === null) {
+                setTheme(event.newValue === 'dark' ? 'dark' : 'light');
+            } else if (event.key === 'tools_lang') {
+                setTheme(document.documentElement.dataset.theme);
+            }
+        });
+        window.addEventListener('tools:languagechange', () => setTheme(document.documentElement.dataset.theme));
 
         // --- 提示浮窗 ---
         function showToast(msg) {
@@ -2773,39 +2823,74 @@
             return { likes, coins, favs, shares };
         }
 
-        // --- 初始化加载 ---
-        async function initVideos() {
-            initTheme();
-            try {
-                const res = await fetch('/api/public/videos');
-                if (res.ok) {
-                    const json = await res.json();
-                    if (json.success && Array.isArray(json.data)) {
-                        allVideos = json.data;
-                        const defaultFilm = allVideos[0];
-                        if (defaultFilm) {
-                            currentVideo = defaultFilm;
-                            applyVideoToPage(defaultFilm);
-                        } else {
-                            currentVideo = null;
-                            cinemaSubtitles.clear();
-                            video.removeAttribute('src');
-                            video.load();
-                        }
-                    }
-                    if (json.categories && Array.isArray(json.categories)) {
-                        mediaCategories = json.categories;
-                        renderCategoryTabs(json.categories);
-                    }
-                }
-            } catch (e) {
-                console.warn('[Cinema] 读取服务端视频列表失败，采用本地默认配置:', e);
-            }
-            renderVideoGrid(allVideos);
-            updateEpisodeNavigation();
+        async function fetchCatalog(query = '') {
+            const response = await fetch('/api/public/videos' + query, {
+                signal: query ? AbortSignal.timeout?.(15000) : undefined
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const catalog = await response.json();
+            if (!catalog.success || !Array.isArray(catalog.data)) throw new Error('Invalid cinema catalog');
+            return catalog;
+        }
 
-            // 路由处理：根据 URL 决定是否直接进入播放页
+        function applyCatalog(catalog) {
+            const selected = document.querySelector('.tab-item.active')?.dataset.categoryId || 'all';
+            mediaCategories = catalog.categories || [];
+            const protectedIds = new Set(mediaCategories.filter(category => category.protected).map(category => category.id));
+            const publicIds = new Set(catalog.data.map(item => item.id));
+            allVideos = catalog.data.concat(allVideos.filter(item => protectedIds.has(item.category) && !publicIds.has(item.id)));
+            catalogReady = true;
+            renderCategoryTabs(mediaCategories);
+            const tabs = [...document.querySelectorAll('#categoryTabs .tab-item')];
+            const active = tabs.find(tab => tab.dataset.categoryId === selected) || tabs[0];
+            activateCategoryTab(active);
+            if (pendingProtectedCategory) {
+                pendingProtectedCategoryButton = tabs.find(tab => tab.dataset.categoryId === pendingProtectedCategory.id);
+            }
+            updateCategorySummaryBanner(active.dataset.categoryId);
+            handleSearch(document.getElementById('videoSearchInput').value);
+            if (watchView.style.display === 'block' && currentVideo) {
+                updateEpisodeNavigation();
+                renderSidebarPlaylist(currentVideo);
+            }
+        }
+
+        async function initVideos() {
+            const status = document.getElementById('catalogStatus');
+            const retry = document.getElementById('catalogRetry');
+            retry.textContent = cinemaText('重试', 'Retry');
+            retry.hidden = true;
+            status.hidden = false;
+            status.textContent = cinemaText('正在加载影片…', 'Loading films…');
+
+            let catalog;
+            try {
+                catalog = await fetchCatalog('?cached=1');
+            } catch (_) {
+                status.textContent = cinemaText('影片列表加载失败，请重试。', 'Could not load films. Please retry.');
+                retry.hidden = false;
+                return;
+            }
+
+            applyCatalog(catalog);
+            const initialUrl = location.href;
+            const watchId = getWatchIdFromUrl();
+            const previousWatchId = readLastWatch()?.videoId;
             handleRoute();
+            status.hidden = !catalog.refreshPending || catalog.data.length > 0;
+            if (!catalog.refreshPending) return;
+            status.textContent = cinemaText('正在同步飞牛片库…', 'Syncing the Feiniu library…');
+            try {
+                applyCatalog(await fetchCatalog());
+                if (location.href === initialUrl && watchView.style.display !== 'block') {
+                    if (watchId && allVideos.some(item => item.id === watchId)) handleRoute();
+                    else if (!catalog.data.some(item => item.id === previousWatchId)) offerLastWatchResume();
+                }
+            } catch (error) {
+                console.warn('[Cinema] 同步片库失败:', error);
+            } finally {
+                status.hidden = true;
+            }
         }
 
         // --- URL 路由分发 ---
@@ -2829,7 +2914,7 @@
                 }
             }
             showHallView(false);
-            if (currentVideo && !offerLastWatchResume()) checkResumeProgress(currentVideo.id);
+            if (catalogReady) offerLastWatchResume();
         }
 
         window.addEventListener('popstate', () => {
@@ -2838,6 +2923,7 @@
 
         // --- 视图切换：返回大厅 ---
         function showHallView(updateHistory = true) {
+            playbackRequest++;
             if (!video.paused) {
                 video.pause();
             }
@@ -2851,7 +2937,7 @@
         }
 
         // --- 视图切换：进入播放详情页 ---
-        function showWatchView(videoId, autoplay = true) {
+        async function showWatchView(videoId, autoplay = true) {
             const item = allVideos.find(v => v.id === videoId);
             if (!item) return;
 
@@ -2859,8 +2945,10 @@
                 saveResumeProgress(currentVideo.id, video.currentTime);
             }
 
+            const request = ++playbackRequest;
+            dismissContinueWatching();
+            dismissResume();
             currentVideo = item;
-            applyVideoToPage(item);
 
             hallView.style.display = 'none';
             watchView.style.display = 'block';
@@ -2875,6 +2963,20 @@
             document.title = `${item.title} - Tools Cinema`;
 
             window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            if (item.hlsSrc && item.needsTranscode && !window.Hls && !video.canPlayType('application/vnd.apple.mpegurl')) {
+                video.pause();
+                if (activeHlsInstance) {
+                    activeHlsInstance.destroy();
+                    activeHlsInstance = null;
+                }
+                cinemaSubtitles.clear();
+                video.removeAttribute('src');
+                video.load();
+                await loadHlsLibrary();
+                if (request !== playbackRequest) return;
+            }
+            applyVideoToPage(item);
 
             if (autoplay) {
                 video.play().catch(e => console.log('Autoplay prevent:', e));
@@ -2953,7 +3055,7 @@
                 return `
                     <div class="side-video-card ${isCurrent ? 'active' : ''}" onclick="selectVideo('${item.id}')">
                         <div class="side-cover-wrap">
-                            <img class="side-cover-img" src="${item.poster || '/assets/videos/龙餐馆_poster.jpg'}" onerror="this.onerror=null;this.src='/assets/videos/龙餐馆_poster.jpg'" alt="${escapeCinemaHtml(item.title)}" loading="lazy">
+                            <img class="side-cover-img" src="${item.poster || '/assets/videos/龙餐馆_poster.jpg'}" onerror="this.onerror=null;this.src='/assets/videos/龙餐馆_poster.jpg'" alt="${escapeCinemaHtml(item.title)}" loading="lazy" decoding="async">
                             <span class="side-duration">${item.durationFormatted || '精选'}</span>
                             ${isCurrent ? '<span class="side-playing-badge">正在播放</span>' : ''}
                         </div>
@@ -3056,6 +3158,7 @@
 
         // --- 渲染视频网格 (参考图 1 风格) ---
         function renderVideoGrid(videos) {
+            videoCountBadge.hidden = false;
             videoCountBadge.textContent = `共 ${videos.length} 部影片`;
             if (videos.length === 0) {
                 videoGrid.innerHTML = `
@@ -3070,7 +3173,7 @@
             videoGrid.innerHTML = videos.map(item => `
                 <div class="video-card" onclick="selectVideo('${item.id}')">
                     <div class="card-cover-wrap">
-                        <img class="card-cover" src="${item.poster || '/assets/videos/龙餐馆_poster.jpg'}" onerror="this.onerror=null;this.src='/assets/videos/龙餐馆_poster.jpg'" alt="${escapeCinemaHtml(item.title)}" loading="lazy">
+                        <img class="card-cover" src="${item.poster || '/assets/videos/龙餐馆_poster.jpg'}" onerror="this.onerror=null;this.src='/assets/videos/龙餐馆_poster.jpg'" alt="${escapeCinemaHtml(item.title)}" loading="lazy" decoding="async">
                         <div class="card-overlay-gradient"></div>
                         <span class="card-badge-res">${item.resolution ? item.resolution.split(' ')[0] : 'HD'}</span>
                         ${item.episodeFormatted ? `<span class="card-badge-ep">${escapeCinemaHtml(item.episodeFormatted)}</span>` : ''}
@@ -3112,6 +3215,24 @@
             `).join('');
         }
 
+        function loadHlsLibrary() {
+            if (!hlsLibraryPromise) {
+                const src = document.getElementById('hlsLibrary').content.querySelector('script').getAttribute('src');
+                hlsLibraryPromise = new Promise(resolve => {
+                    const script = document.createElement('script');
+                    script.src = src;
+                    script.onload = resolve;
+                    script.onerror = () => {
+                        hlsLibraryPromise = null;
+                        script.remove();
+                        resolve();
+                    };
+                    document.head.appendChild(script);
+                });
+            }
+            return hlsLibraryPromise;
+        }
+
         function applyVideoToPage(item) {
             cinemaAmbientLight.reset();
             lastProgressSavedSecond = -1;
@@ -3147,12 +3268,6 @@
             if (heroTitle) heroTitle.textContent = item.title;
             const heroDesc = document.getElementById('heroDesc');
             if (heroDesc) heroDesc.textContent = item.description;
-            const backdrop = item.backdrop || item.poster;
-            const heroBackdrop = document.getElementById('heroBackdrop');
-            if (heroBackdrop && backdrop) {
-                heroBackdrop.src = backdrop;
-            }
-
             // 更新视频源（支持本地直链、飞牛原生 Range 流与飞牛 HLS 自适应转码流）
             if (activeHlsInstance) {
                 try { activeHlsInstance.destroy(); } catch (_) {}
@@ -3198,7 +3313,7 @@
             } else {
                 video.src = item.src;
             }
-            if (item.poster) video.poster = item.poster;
+            video.poster = item.poster || '';
             if (item.duration && Number(item.duration) > 0) {
                 timeTotal.textContent = formatSeconds(item.duration);
             }
@@ -3283,9 +3398,8 @@
         }
 
         function playHeroVideo() {
-            if (currentVideo) {
-                showWatchView(currentVideo.id, true);
-            }
+            const first = allVideos[0];
+            if (first) showWatchView(first.id, true);
         }
 
         // --- 播放器核心控制逻辑 ---
@@ -3632,7 +3746,9 @@
         }
 
         function playFromTime(time) {
+            const request = playbackRequest;
             const startPlayback = () => {
+                if (request !== playbackRequest) return;
                 const maxTime = Number.isFinite(video.duration) ? Math.max(0, video.duration - 1) : time;
                 video.currentTime = Math.min(time, maxTime);
                 video.play().catch(error => console.log('Autoplay prevent:', error));
@@ -3641,13 +3757,14 @@
             else video.addEventListener('loadedmetadata', startPlayback, { once: true });
         }
 
-        function continueLastWatching() {
+        async function continueLastWatching() {
             if (!pendingLastWatch) return;
             const { item, time } = pendingLastWatch;
             continueWatchingModal.classList.remove('open');
             pendingLastWatch = null;
-            showWatchView(item.id, false);
-            playFromTime(time);
+            const request = playbackRequest + 1;
+            await showWatchView(item.id, false);
+            if (playbackRequest === request) playFromTime(time);
         }
 
         function checkResumeProgress(videoId) {
@@ -3685,6 +3802,7 @@
 
         // --- 快捷键支持 ---
         document.addEventListener('keydown', (e) => {
+            if (e.code !== 'Escape' && watchView.style.display !== 'block') return;
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
 
             switch (e.code) {
@@ -3782,12 +3900,15 @@
 
         // --- 搜索筛选 ---
         function handleSearch(query) {
+            if (!catalogReady) return;
+            const category = document.querySelector('.tab-item.active')?.dataset.categoryId || 'all';
+            const videos = category === 'all' ? allVideos : allVideos.filter(item => item.category === category || item.folder === category);
             const q = query.trim().toLowerCase();
             if (!q) {
-                renderVideoGrid(allVideos);
+                renderVideoGrid(videos);
                 return;
             }
-            const filtered = allVideos.filter(item => {
+            const filtered = videos.filter(item => {
                 const desc = getVideoDescription(item);
                 return (item.title && item.title.toLowerCase().includes(q)) ||
                        (desc && desc.toLowerCase().includes(q)) ||
@@ -3909,15 +4030,11 @@
             activateCategoryTab(btn);
             updateCategorySummaryBanner(cat);
 
-            if (cat === 'all') {
-                renderVideoGrid(allVideos);
-            } else {
-                renderVideoGrid(allVideos.filter(v => v.folder === cat || v.category === cat));
-            }
+            handleSearch(document.getElementById('videoSearchInput').value);
         }
 
         // 启动时载入
-        window.addEventListener('DOMContentLoaded', initVideos);
+        void initVideos();
     </script>
 </body>
 
