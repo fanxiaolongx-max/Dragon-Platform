@@ -1319,6 +1319,12 @@ html.platform-home .dc-skill-draft-icon,
     border: 1px solid rgba(244, 114, 182, 0.28) !important;
 }
 
+html.platform-home .dc-skill-draft.is-saved .dc-skill-draft-icon,
+.dc-skill-draft.is-saved .dc-skill-draft-icon {
+    background: rgba(16, 185, 129, 0.12) !important;
+    border-color: rgba(16, 185, 129, 0.32) !important;
+}
+
 html.platform-home .dc-skill-draft-body b,
 .dc-skill-draft-body b {
     color: var(--v2-ink, #0f172a) !important;
@@ -1333,6 +1339,15 @@ html.platform-home .dc-skill-draft-body span,
 html.platform-home .dc-skill-draft-status,
 .dc-skill-draft-status {
     color: var(--v2-ink3, #64748b) !important;
+}
+
+html.platform-home .dc-skill-draft.is-saved .dc-skill-draft-status,
+.dc-skill-draft.is-saved .dc-skill-draft-status {
+    color: #059669 !important;
+}
+
+html.platform-home[data-theme="dark"] .dc-skill-draft.is-saved .dc-skill-draft-status {
+    color: #34d399 !important;
 }
 /* 6. 侧栏对话列表：任务与空间分类（缩进、可折叠、新建项目对话加号） */
 .home-chat-category {

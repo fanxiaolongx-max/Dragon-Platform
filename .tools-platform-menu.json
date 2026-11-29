@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "5bff9035e8ab5d8c48bd6cd540b20bab05b2b689e93fcfe5c64731684d6e5360",
-      "updatedAt": "2026-11-29T03:11:55.345Z"
+      "fingerprint": "f655d57ce48101035e83180115e41a50ca2837ec95f112c56dcc1ee2f7205861",
+      "updatedAt": "2026-11-29T13:11:55.115Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "87ad8874b9905681c294b824ccde7c1b4bf93c6f1ec33a27079ebe9a9413038a",
-      "updatedAt": "2026-11-29T03:11:56.240Z"
+      "fingerprint": "eb0c134917e6041e71979f23575e522743bc2adc62367c9a62c82d94ba9e7f6b",
+      "updatedAt": "2026-11-29T13:11:56.037Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "9011c9d7953eeeaa68e85cd6594ab30d5b1c7a02087dd9040d354cb7e49cdf16",
-      "updatedAt": "2026-11-29T03:11:56.525Z"
+      "fingerprint": "c76db0758f63af465f117be930a23196abc4bd412f0d27d822d4bbaf166fcdf5",
+      "updatedAt": "2026-11-29T13:11:56.284Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "63fe17edec40a8bf819b1fbc7e9ee0d90628ec0020404cf7f7d000a18563fa9c",
-      "updatedAt": "2026-11-29T03:11:56.679Z"
+      "fingerprint": "f55f3c80bc6cc5f39c590a30c1ff5c0f9c08cc58a73032a75e87db7285bb057a",
+      "updatedAt": "2026-11-29T13:11:56.436Z"
     },
     {
       "slug": "monthly",
@@ -549,8 +549,8 @@
       "description": "用于 TaiShan 服务器集群的批量并发配置模拟，支持通过 SSH 自动下发交换机 VLAN 配置，并模拟 iBMC 与 OS 串口登录，自动完成 Bond4 网络链路聚合与路由设置，适用于大规模服务器部署的流程验证与压力测试。",
       "href": "./taisha/index.html",
       "encrypted": false,
-      "fingerprint": "88781c9e44cf1b2a382d8541ba30fe0f6d4459445c5cc4937e362c6ee4fb2b1b",
-      "updatedAt": "2026-11-28T07:12:00.849Z"
+      "fingerprint": "cc01db8bef632684cdeeb85a5378927295ac2636bfd346ab84f94c6a53370587",
+      "updatedAt": "2026-11-29T13:12:04.441Z"
     },
     {
       "slug": "tool-mw7yh0dh",
