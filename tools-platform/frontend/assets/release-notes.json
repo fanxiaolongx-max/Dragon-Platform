@@ -1,12 +1,12 @@
 {
   "zh": [
     "大幅升级内置工具「行政作战地图」（tool-mttuw8kn）：新增专属场景化视图框架（scenes.js/scenes.css）与统一应用内交互层（ui.js/ui.css），全面替换浏览器原生弹窗，新增全局搜索（Ctrl/⌘+K）、今日与本周待办面板及按业务域定制的运营/工作台交互体验。",
-    "增强「TaiSha 服务器批量开局台」阶段一连通性预检：新增组网错配智能诊断提示（dcTopologyHints），自动识别堆叠/M-LAG/多 TOR 组网与映射表不符、重复管理 IP、误填业务网关、未定义交换机及副交换机不可达等问题。",
+    "增强「TaiSha 服务器批量开局台」智能组网体检与一键修正：新增向导实时组网体检条、SW2 网段错配与同机双 TOR 二层环路检测、连通性探测自动发现同网段存活对端管理交换机（如 SW2 192.168.56.253）及一键应用全部推荐修正（改 SW2 IP / 移除多余 SW3 / 均衡分配主机）。",
     "更新「行政作战地图」与「TaiSha」内置工具使用指南说明（builtin-tool-guides.json）。"
   ],
   "en": [
     "Major upgrade to the built-in Admin Battle Map tool (tool-mttuw8kn): added scene-specific navigation shells (scenes.js/scenes.css) and a unified in-app interaction layer (ui.js/ui.css) replacing native browser alerts/prompts with theme-aware overlays, plus global search (Ctrl/⌘+K) and a Today/This-Week follow-up drawer.",
-    "Enhanced TaiSha Batch Provisioner Stage 1 reachability pre-check with smart topology mismatch diagnostics (dcTopologyHints) detecting stack vs M-LAG/multi-TOR mismatches, duplicate switch IPs, business gateway misconfigurations, undefined switches, and unreachable secondary switches.",
+    "Enhanced TaiSha Batch Provisioner with real-time topology diagnostics, peer TOR auto-discovery (e.g. SW2 192.168.56.253), same-server dual-TOR VLAN loop detection, and one-click auto-fix (update SW2 IP, remove extra/business SW3, balance hosts across SW1/SW2).",
     "Updated built-in tool guides for Admin Battle Map and TaiSha (builtin-tool-guides.json)."
   ]
 }
