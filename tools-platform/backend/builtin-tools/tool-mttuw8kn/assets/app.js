@@ -1,12 +1,12 @@
 /* Admin Battle Map — vanilla SPA
- * Persistence: localStorage + /api/custom-tools/:slug/state
+ * Persistence: tenant-scoped /api/custom-tools/:slug/state
  */
 (function () {
   'use strict';
 
   // ─── Constants ───────────────────────────────────────────────
   var SLUG = 'tool-mttuw8kn';
-  var LOCAL_KEY = 'admin-battle-map-v2';
+  var revision = null;
   var SAVE_DEBOUNCE_MS = 800;
   var MONTHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
   var STATUS_CYCLE = ['', '●', '✓', '!', '✗'];
@@ -29,12 +29,15 @@
 
   // ─── State ───────────────────────────────────────────────────
   var state = null;
-  var currentView = 'cover';
+  var currentView = 'work';
   var calMonth = 1;
   var saveTimer = null;
   var saveInFlight = false;
   var dirty = false;
-  var remoteOk = false;
+  var workbench = window.createAdminWorkbench({
+    getState: () => state, esc: esc, navigate: setView,
+    save: () => { recomputeB0(); markDirty(); renderView(); }
+  });
 
   var el = {
     nav: null,
@@ -122,36 +125,18 @@
   }
 
   // ─── Persistence ─────────────────────────────────────────────
-  function saveLocal() {
-    try {
-      localStorage.setItem(LOCAL_KEY, JSON.stringify(state));
-    } catch (e) {
-      console.warn('localStorage save failed', e);
-    }
-  }
-
-  function readLocal() {
-    try {
-      var raw = localStorage.getItem(LOCAL_KEY);
-      if (!raw) return null;
-      var parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch (e) {
-      return null;
-    }
-  }
-
   async function loadServerState() {
     var res = await fetch('/api/custom-tools/' + encodeURIComponent(SLUG) + '/state', {
       headers: authHeaders()
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     var body = await res.json();
-    remoteOk = true;
+    revision = body.updatedAt || null;
     var data = body && body.data;
     if (data && typeof data === 'object' && data.meta && Array.isArray(data.modules)) {
       return data;
     }
+    if (data && Object.keys(data).length) throw new Error('无法识别已有数据');
     return null;
   }
 
@@ -162,12 +147,13 @@
       body: JSON.stringify({
         data: state,
         reason: reason || '自动保存',
-        createSnapshot: false
+        expectedUpdatedAt: revision,
+        createSnapshot: reason === '恢复初始数据'
       })
     });
     var body = await res.json().catch(function () { return {}; });
-    if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
-    remoteOk = true;
+    if (!res.ok) throw new Error(res.status === 409 ? '版本冲突，请先导出再刷新' : '保存失败，请重试');
+    revision = body.updatedAt || null;
     return body;
   }
 
@@ -182,23 +168,21 @@
   }
 
   async function doSave(reason) {
-    if (saveInFlight) {
-      scheduleSave();
-      return;
-    }
+    if (!state || saveInFlight) return;
     saveInFlight = true;
+    document.getElementById('btn-reset').disabled = true;
+    dirty = false;
     setSaveStatus('保存中…', 'saving');
-    saveLocal();
     try {
       await writeServerState(reason);
-      dirty = false;
-      setSaveStatus('已保存', 'ok');
+      if (dirty) scheduleSave();
+      else setSaveStatus('已保存', 'ok');
     } catch (e) {
-      console.warn('cloud save failed', e);
-      dirty = false;
-      setSaveStatus('本地已存·云端失败', 'warn');
+      dirty = true;
+      setSaveStatus(e.message || '保存失败，请重试', 'err');
     } finally {
       saveInFlight = false;
+      document.getElementById('btn-reset').disabled = false;
     }
   }
 
@@ -214,6 +198,7 @@
       mod.tasks.forEach(function (t) {
         var v = t.months && t.months[monthKey];
         if (isCountable(v)) out.push(v);
+        else if (v && t.followUp?.[monthKey]?.status) out.push(t.followUp[monthKey].status);
       });
     } else if ((mod.type === 'calendar' || mod.type === 'catering') && Array.isArray(mod.events)) {
       var mi = Number(monthKey);
@@ -227,6 +212,9 @@
         }
       });
     }
+    (mod.orders || []).forEach(order => {
+      if (order.month === Number(monthKey) && isCountable(order.status)) out.push(order.status);
+    });
     return out;
   }
 
@@ -379,7 +367,8 @@
   // ─── Navigation ──────────────────────────────────────────────
   function navItems() {
     var items = [
-      { id: 'cover', label: '封面总览', group: '总览' },
+      { id: 'work', label: '行政执行台', group: '日常工作' },
+      { id: 'cover', label: '年度档案', group: '年度规划与回顾' },
       { id: 'a1', label: 'A1 年度总结', group: 'PART A · 2026' },
       { id: 'a2', label: 'A2 实绩看板', group: 'PART A · 2026' },
       { id: 'a3', label: 'A3 专项成果', group: 'PART A · 2026' },
@@ -403,6 +392,7 @@
     var lastGroup = null;
     items.forEach(function (it) {
       if (it.group !== lastGroup) {
+        if (lastGroup) html += '</div>';
         lastGroup = it.group;
         html += '<div class="nav-section"><div class="nav-section-title">' + esc(it.group) + '</div>';
       }
@@ -417,7 +407,7 @@
   }
 
   function setView(id, pushHash) {
-    currentView = id || 'cover';
+    currentView = id || 'work';
     if (pushHash !== false) {
       var hash = '#' + currentView;
       if (location.hash !== hash) {
@@ -435,9 +425,9 @@
 
   function viewFromHash() {
     var h = (location.hash || '').replace(/^#/, '');
-    if (!h) return 'cover';
+    if (!h) return 'work';
     var ids = navItems().map(function (x) { return x.id; });
-    return ids.indexOf(h) >= 0 ? h : 'cover';
+    return ids.indexOf(h) >= 0 ? h : 'work';
   }
 
   // ─── Shared render helpers ───────────────────────────────────
@@ -1389,7 +1379,8 @@
   // ─── Render router ───────────────────────────────────────────
   function renderView() {
     var html = '';
-    if (currentView === 'cover') html = renderCover();
+    if (currentView === 'work') html = workbench.render();
+    else if (currentView === 'cover') html = renderCover();
     else if (currentView === 'a1') html = renderA1();
     else if (currentView === 'a2') html = renderA2();
     else if (currentView === 'a3') html = renderA3();
@@ -1439,6 +1430,7 @@
   function onRootInput(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
+    if (e.type === 'change' && t.dataset.filter) return workbench.filter(t);
     var path = t.getAttribute('data-path');
     if (!path) return;
 
@@ -1481,6 +1473,8 @@
   }
 
   function onRootClick(e) {
+    var actionButton = e.target.closest('[data-work]');
+    if (actionButton) return workbench.click(actionButton);
     var t = e.target.closest('[data-status-path], [data-progress-path], [data-action], [data-goto], [data-nav]');
     if (!t) return;
 
@@ -1708,6 +1702,7 @@
 
   // ─── Toolbar ─────────────────────────────────────────────────
   async function onExport() {
+    if (!state) return;
     if (typeof window.exportAdminBattleExcel !== 'function') {
       alert('导出模块未加载');
       return;
@@ -1725,10 +1720,11 @@
   }
 
   function onReset() {
-    if (!confirm('确定恢复为初始种子数据？当前编辑将丢失（本地与云端会随后保存为种子）。')) return;
+    if (!state || !confirm('确定恢复为初始种子数据？当前编辑将丢失（将保存恢复前快照）。')) return;
     state = deepClone(window.ADMIN_BATTLE_SEED);
     recomputeB0();
-    markDirty();
+    clearTimeout(saveTimer);
+    saveTimer = null;
     setView(currentView);
     doSave('恢复初始数据');
   }
@@ -1764,7 +1760,7 @@
     el.root.addEventListener('change', onRootInput);
     el.root.addEventListener('click', onRootClick);
     window.addEventListener('hashchange', function () {
-      setView(viewFromHash(), false);
+      if (state) setView(viewFromHash(), false);
     });
 
     setSaveStatus('加载中…', 'saving');
@@ -1773,49 +1769,19 @@
       loaded = await loadServerState();
       if (loaded) setSaveStatus('已从云端加载', 'ok');
     } catch (e) {
-      console.warn('server state unavailable', e);
-      remoteOk = false;
+      setSaveStatus('加载失败', 'err');
+      el.root.innerHTML = '<p>无法读取当前工作区。请检查登录状态与网络后刷新。</p><button class="btn" id="retry-load">重新加载</button>';
+      document.getElementById('retry-load').onclick = () => location.reload();
+      return;
     }
-    if (!loaded) {
-      loaded = readLocal();
-      if (loaded) setSaveStatus('已从本地加载', 'warn');
-    }
-    if (!loaded) {
-      if (!window.ADMIN_BATTLE_SEED) {
-        el.root.innerHTML = '<p class="loading-banner">种子数据缺失</p>';
-        return;
-      }
-      loaded = deepClone(window.ADMIN_BATTLE_SEED);
-      setSaveStatus('已加载初始数据', 'ok');
-    }
-
-    // 新种子版本优先：覆盖旧本地/云端缓存，保证餐饮进展表等结构到位
-    var seed = window.ADMIN_BATTLE_SEED;
-    var seedVer = seed && Number(seed.version) || 0;
-    var loadedVer = loaded && Number(loaded.version) || 0;
-    if (seed && seedVer > loadedVer) {
-      loaded = deepClone(seed);
-      setSaveStatus('已同步新版种子 v' + seedVer, 'ok');
-    }
-
-    state = loaded;
-    // 统筹更正：封面 / A1 副标题统一为兰小梅（不影响各模块 Owner，如走出去仍可为范晓龙）
-    var coordinatorFixed = false;
-    if (state.cover && state.cover.owner === '范晓龙') {
-      state.cover.owner = '兰小梅';
-      coordinatorFixed = true;
-    }
-    if (state.a1 && typeof state.a1.subtitle === 'string' && state.a1.subtitle.indexOf('统筹：范晓龙') >= 0) {
-      state.a1.subtitle = state.a1.subtitle.replace('统筹：范晓龙', '统筹：兰小梅');
-      coordinatorFixed = true;
-    }
-    if (state.cover && state.cover.owner !== '兰小梅') {
-      state.cover.owner = '兰小梅';
-      coordinatorFixed = true;
-    }
+    state = loaded || deepClone(window.ADMIN_BATTLE_SEED);
+    if (!loaded) setSaveStatus('已加载年度模板', 'ok');
+    window.addEventListener('beforeunload', event => {
+      if (dirty || saveInFlight) { event.preventDefault(); event.returnValue = ''; }
+    });
     recomputeB0();
     setView(viewFromHash(), false);
-    if (coordinatorFixed || (seed && seedVer > loadedVer)) scheduleSave();
+
   }
 
   window.AdminBattleApp = {

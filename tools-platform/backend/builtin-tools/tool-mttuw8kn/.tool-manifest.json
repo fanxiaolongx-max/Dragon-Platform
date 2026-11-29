@@ -5,8 +5,8 @@
     "name": "行政作战地图",
     "nameEn": "Admin Battle Map",
     "icon": "🗺️",
-    "description": "埃及代表处行政服务 2026 总结与 2027 作战地图：15 模块任务/日历在线编辑，Summary 看板联动，节假日联动，一键导出多 Sheet Excel。",
-    "descriptionEn": "Egypt Rep Office admin 2026 review & 2027 battle map: editable 15-module tasks/calendars, linked Summary board, holiday sync, multi-sheet Excel export.",
+    "description": "按月份、模块和责任人管理埃及代表处行政事项，跟进异常与交付结果，导出执行清单及年度档案。",
+    "descriptionEn": "Track Egypt office work by month, service and owner, resolve exceptions, record outcomes and export the execution register and annual plans.",
     "tags": [
       "行政",
       "作战地图",
@@ -18,7 +18,7 @@
     "filePath": "/custom-tools/tool-mttuw8kn/index.html",
     "publicAccess": false,
     "createdAt": "2026-11-02T19:08:15.000Z",
-    "updatedAt": "2026-11-29T15:17:09.164Z"
+    "updatedAt": "2026-11-29T17:50:55.503Z"
   },
   "history": {
     "id": "builtin-tool-mttuw8kn",

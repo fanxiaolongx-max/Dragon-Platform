@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="tools-tool-theme" content="light" />
   <title>行政作战地图 · Admin Battle Map</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --teal: #0F766E;
@@ -992,6 +989,7 @@
       .btn-label-hide { display: none; }
     }
   </style>
+  <link rel="stylesheet" href="./assets/workbench.css" />
 </head>
 <body>
   <div class="app" id="app">
@@ -1002,6 +1000,7 @@
         <div class="en">Admin Battle Map</div>
       </div>
       <nav class="nav" id="sidebar-nav"></nav>
+      <button type="button" class="nav-item" id="btn-reset">恢复初始数据…</button>
     </aside>
     <div class="overlay" id="sidebar-overlay"></div>
 
@@ -1013,7 +1012,7 @@
       <div class="save-status" id="save-status" role="status">加载中…</div>
       <button type="button" class="btn btn-primary" id="btn-save">保存</button>
       <button type="button" class="btn" id="btn-export">下载 Excel</button>
-      <button type="button" class="btn btn-ghost" id="btn-reset">恢复初始数据</button>
+
     </header>
 
     <main class="main" id="main">
@@ -1023,6 +1022,8 @@
 
   <script src="./assets/exceljs.min.js"></script>
   <script src="./assets/seed-data.js"></script>
+  <script src="./assets/worklist.js"></script>
+  <script src="./assets/workbench.js"></script>
   <script src="./assets/excel-export.js"></script>
   <script src="./assets/app.js"></script>
 </body>

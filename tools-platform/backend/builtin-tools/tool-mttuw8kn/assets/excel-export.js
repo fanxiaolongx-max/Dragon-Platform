@@ -313,7 +313,7 @@
       r++;
     }
 
-    ws.getRow(r).values = ['Date', 'Title', 'Status', 'Tags', 'Owner'];
+    ws.getRow(r).values = ['日期', '活动事项', '状态', '标签', '责任人'];
     applyHeaderRow(ws.getRow(r), 5);
     var headerRow = r;
     r++;
@@ -365,7 +365,7 @@
       r++;
     }
 
-    ws.getRow(r).values = ['Date', 'Title', 'Category', 'Status', 'Tags', 'Owner'];
+    ws.getRow(r).values = ['日期', '活动事项', '分类', '状态', '标签', '责任人'];
     applyHeaderRow(ws.getRow(r), 6);
     var headerRow = r;
     r++;
@@ -548,6 +548,44 @@
     ws.views = [{ state: 'frozen', ySplit: 4 }];
   }
 
+  function writeExecution(wb, state) {
+    const ws = wb.addWorksheet('执行清单');
+    const rows = window.AdminWorklist.collect(state);
+    const labels = window.AdminWorklist.labels;
+    const widths = [12, 18, 34, 22, 16, 14, 14, 48, 36, 38];
+    setColWidths(ws, widths);
+    const open = rows.filter(row => row.status !== '✓').length;
+    addTitleBlock(ws, [
+      { text: state.meta.year + '  行政执行清单', merge: 10, height: 38 },
+      { text: '导出日期  ' + window.AdminWorklist.localDate() + '     /     待办  ' + open + '     /     异常  ' + rows.filter(row => row.rank <= 1).length +
+        '     /     已完成  ' + (rows.length - open), merge: 10, height: 26 }
+    ]);
+    ws.getRow(4).values = ['计划月份','业务模块','事项','责任人','截止日期','执行状态','跟进提示','执行要求','下一步行动','交付结果 / 异常原因'];
+    applyHeaderRow(ws.getRow(4), widths.length);
+    for (const r of rows) {
+      const row = ws.addRow([r.month, r.mod.name, r.title, r.owner, r.due ? new Date(r.due + 'T00:00:00Z') : null,
+        labels[r.status] || r.status, r.flag, r.instructions, r.action || (r.status === '✓' ? '' : '建议 · ' + window.AdminWorklist.guidance(r)), r.result]);
+      row.getCell(5).numFmt = 'yyyy-mm-dd';
+      row.getCell(1).numFmt = '0"月"';
+      let lines = 1;
+      row.eachCell((cell, col) => {
+        cell.font = BODY_FONT;
+        cell.alignment = { vertical: 'middle', wrapText: true };
+        if (typeof cell.value === 'string') {
+          lines = Math.max(lines, cell.value.split('\n').reduce((n, line) =>
+            n + Math.max(1, Math.ceil(line.replace(/[^\x00-\x7F]/g, 'xx').length / (widths[col-1]-2))), 0));
+        }
+        const color = col === 7 ? ['FFFCE5DF','FFFCE5DF','FFFFF1CD','FFE5F1EE','FFF0F2F1','FFE0F2E7'][r.rank] :
+          row.number % 2 ? 'FFFFFFFF' : 'FFF2F7F6';
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: color } };
+      });
+      row.height = Math.min(409, Math.max(28, lines * 16 + 6));
+    }
+    ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 4 }];
+    ws.autoFilter = { from: 'A4', to: 'J' + ws.rowCount };
+    ws.pageSetup.printTitlesRow = '1:4';
+  }
+
   function downloadBlob(blob, filename) {
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -575,6 +613,7 @@
     wb.creator = 'Admin Battle Map';
     wb.created = new Date();
 
+    writeExecution(wb, state);
     writeCover(wb, state);
     writeA1(wb, state);
     writeBoard(
@@ -604,6 +643,31 @@
 
     writeHolidays(wb, state);
 
+    wb.worksheets.forEach(ws => {
+      ws.views = ws.views.map(view => ({ ...view, showGridLines: false }));
+      ws.pageSetup = { ...ws.pageSetup, orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+      ws.headerFooter.oddFooter = '&L' + ws.name + '&R&P / &N';
+      if (ws.name !== '执行清单') {
+        ws.eachRow(row => {
+          row.eachCell((cell, index) => {
+            if (cell.isMerged || typeof cell.value !== 'string' || cell.font?.bold) return;
+            const width = ws.getColumn(index).width || 12;
+            const lines = cell.value.split('\n').reduce((total, line) => total +
+              Math.max(1, Math.ceil(line.replace(/[^\x00-\x7F]/g, 'xx').length / Math.max(3, width - 2))), 0);
+            row.height = Math.min(409, Math.max(row.height || 22, lines * 15 + 5));
+            cell.alignment = { ...cell.alignment, wrapText: true, vertical: 'middle' };
+            if (!cell.fill?.pattern && row.number % 2 === 0) {
+              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F7F6' } };
+            }
+          });
+        });
+      }
+      const title = ws.getCell('A1');
+      title.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF164C48' } };
+      title.font = { ...HEADER_FONT, size: 16 };
+      title.alignment = { indent: 1, vertical: 'middle' };
+      ws.getRow(1).height = 36;
+    });
     var buf = await wb.xlsx.writeBuffer();
     var blob = new Blob([buf], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

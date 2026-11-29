@@ -492,6 +492,9 @@ async function getToolState(slug, { distributed = false } = {}) {
 async function saveToolState(slug, data, options = {}) {
     const previous = await getToolState(slug, options);
     if (!previous) return null;
+    const guarded = options.expectedUpdatedAt !== undefined;
+    const conflict = () => Object.assign(new Error('数据已由其他会话更新'), { status: 409 });
+    if (guarded && options.expectedUpdatedAt !== previous.updatedAt) throw conflict();
     const nextData = normalizeToolState(data);
     const snapshots = Array.isArray(previous.snapshots) ? previous.snapshots.slice() : [];
     if (options.createSnapshot !== false && previous.updatedAt) {
@@ -502,8 +505,18 @@ async function saveToolState(slug, data, options = {}) {
             data: normalizeToolState(previous.data)
         });
     }
-    const next = { data: nextData, snapshots: snapshots.slice(0, 20), updatedAt: new Date().toISOString() };
-    await writeKV('custom_tool_state', slug, next);
+    const timestamp = Math.max(Date.now(), (Date.parse(previous.updatedAt) || 0) + 1);
+    const next = { data: nextData, snapshots: snapshots.slice(0, 20), updatedAt: new Date(timestamp).toISOString() };
+    if (guarded) {
+        const args = ['custom_tool_state', slug, JSON.stringify(next)];
+        const result = previous.updatedAt === null
+            ? await run('INSERT OR IGNORE INTO sys_kv_store (category, key, value) VALUES (?, ?, ?)', args)
+            : await run("UPDATE sys_kv_store SET value = ? WHERE category = ? AND key = ? AND json_extract(value, '$.updatedAt') = ?",
+                [args[2], args[0], slug, previous.updatedAt]);
+        if (!result.changes) throw conflict();
+    } else {
+        await writeKV('custom_tool_state', slug, next);
+    }
     return next;
 }
 

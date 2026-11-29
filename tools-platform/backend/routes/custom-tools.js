@@ -794,12 +794,13 @@ router.put('/:slug/state', async (req, res) => {
         const state = await repo.saveToolState(req.params.slug, req.body && req.body.data, {
             distributed: req.distributedTool,
             reason: req.body && req.body.reason,
+            expectedUpdatedAt: req.body?.expectedUpdatedAt,
             createSnapshot: req.body && req.body.createSnapshot !== false
         });
         if (!state) return res.status(404).json({ error: '自定义工具不存在' });
         res.json({ success: true, updatedAt: state.updatedAt, snapshots: state.snapshots.map(({ data, ...item }) => item) });
     } catch (err) {
-        res.status(400).json({ error: err.message || '保存日程失败' });
+        res.status(err.status === 409 ? 409 : 400).json({ error: err.message || '保存日程失败' });
     }
 });
 
