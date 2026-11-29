@@ -984,7 +984,7 @@ function normalizeZeroOneBaseUrl(rawUrl) {
 
 function isBuiltInSampleAiProfile(profile) {
     if (!profile || profile.locked) return false;
-    if (profile.category === 'image') return false;
+    if (profile.category === 'image' || profile.category === 'video') return false;
     if (profile.id !== 'default' && profile.id !== 'default-profile') return false;
     if (profile.apiKeySource === 'stored' || profile.hasToken) return false;
     if (String(profile.apiBaseUrl || '').trim()) return false;
@@ -1026,7 +1026,7 @@ function renderZeroOneOnboardingCard({ hasOwnModels = false } = {}) {
     const showCard = !hasOwnModels || navState.aiQuickForceOpen === true;
     if (!showCard) {
         return `<div class="nav-ai-quick-collapsed-bar">
-            <span>${navEscape(navLocaleText('需要快速接入 01 平台或一键重置文字与生图默认模型？', 'Need quick 01 Platform setup for text & image models?'))}</span>
+            <span>${navEscape(navLocaleText('需要快速接入 01 平台或一键重置/补齐文字、生图与视频默认模型？', 'Need quick 01 Platform setup for text, image & video models?'))}</span>
             <button type="button" class="nav-settings-add secondary" id="navAiQuickOpenBtn" onclick="toggleZeroOneQuickCard(true)">⚡ ${navEscape(navLocaleText('01平台接入', '01 Platform Setup'))}</button>
         </div>`;
     }
@@ -1035,7 +1035,7 @@ function renderZeroOneOnboardingCard({ hasOwnModels = false } = {}) {
         : `<div id="navAiQuickStatus" class="nav-ai-quick-status" aria-live="polite" hidden></div>`;
     return `
         <section class="nav-ai-quick-card" id="navAiQuickCard">
-            ${!hasOwnModels ? `<div class="nav-ai-quick-guide-banner">${navEscape(navLocaleText('检测到当前仅含系统默认样例配置，尚未新增自定义模型：可直接接入「01平台」，一键自动完成全局文字与生图 AI 模型配置。', 'No custom models added yet (only the built-in sample exists). Connect to 01 Platform below to configure both global text and image models automatically.'))}</div>` : ''}
+            ${!hasOwnModels ? `<div class="nav-ai-quick-guide-banner">${navEscape(navLocaleText('检测到当前仅含系统默认样例配置，尚未新增自定义模型：可直接接入「01平台」，一键自动完成全局文字、生图与视频 AI 模型配置（已有配置会原地更新，不会重复新建）。', 'No custom models added yet (only the built-in sample exists). Connect to 01 Platform below to configure global text, image, and video models automatically.'))}</div>` : ''}
             <div class="nav-ai-quick-head">
                 <div class="nav-ai-quick-title">
                     <span class="nav-ai-quick-badge">01</span>
@@ -1066,9 +1066,10 @@ function renderZeroOneOnboardingCard({ hasOwnModels = false } = {}) {
                 <small>${navEscape(navLocaleText('平台地址填到域名即可，不用带 /v1（接口路径已内置；带了也会自动兼容）', 'Enter the platform domain only without /v1 (built in; trailing /v1 is also compatible)'))}</small>
             </div>
             <div class="nav-ai-quick-models-preview">
-                <span>${navEscape(navLocaleText('保存后将自动配置并启用全局设置：', 'Saving automatically activates global settings:'))}</span>
+                <span>${navEscape(navLocaleText('保存后将自动配置并启用全局设置（已存在则原地更新不重复）：', 'Saving automatically configures & activates global settings without duplicates:'))}</span>
                 <code>💬 qwen3.8-27b</code>
                 <code>🎨 qwen-image-2.1</code>
+                <code>🎬 minimax-h3</code>
             </div>
         </section>
     `;
@@ -1080,7 +1081,7 @@ async function renderAiSettings(content) {
         const settingsStore = await fetchAiSettingsForNav();
         const allProfiles = Array.isArray(settingsStore.profiles) ? settingsStore.profiles : [];
         const hasOwnModels = hasUserAddedAiModels(allProfiles);
-        // Two categories as tabs: 文心 (chat models) and 丹青 (image models); each lists, creates and activates its own.
+        // Three categories as tabs: 文心 (chat), 丹青 (image), and 光影 (video); each lists, creates and activates its own.
         const picked = allProfiles.find(item => item.id === navState.aiSelectedProfileId);
         const category = navState.aiCategory || picked?.category || 'chat';
         navState.aiCategory = category;
@@ -1088,34 +1089,51 @@ async function renderAiSettings(content) {
         const settings = profiles.find(item => item.id === navState.aiSelectedProfileId) || profiles.find(item => item.isActive) || profiles[0] || null;
         if (settings) navState.aiSelectedProfileId = settings.id;
         const isImage = category === 'image';
+        const isVideo = category === 'video';
+        const isMedia = isImage || isVideo;
         const isActiveProfile = !!settings?.isActive;
         const isUsageExpanded = !!navState.aiUsageExpanded;
         // 公共模型（超级管理员分配给所有团队）在团队里只读；超级管理员在自己的空间里可勾选「分配给所有团队」
         const lockedProfile = !!settings?.locked;
         const canShare = isNavSuperAdmin() && !navState.viewingTeam;
-        const chatCount = allProfiles.filter(item => (item.category || 'chat') === 'chat').length, imageCount = allProfiles.length - chatCount;
+        const chatCount = allProfiles.filter(item => (item.category || 'chat') === 'chat').length;
+        const imageCount = allProfiles.filter(item => item.category === 'image').length;
+        const videoCount = allProfiles.filter(item => item.category === 'video').length;
         const tabs = `<div class="nav-ai-tabs" role="tablist" aria-label="${navEscape(navT('nav.ai.categoryLabel'))}">
-            <button type="button" role="tab" class="nav-ai-tab ${isImage ? '' : 'is-active'}" aria-selected="${!isImage}" onclick="switchAiCategory('chat')"><span class="nav-ai-tab-icon">${navEscape(navT('nav.ai.chatIcon'))}</span><span><b>${navEscape(navT('nav.ai.chatTitle'))}</b><small>${navEscape(navT('nav.ai.chatSummary', { count: chatCount }))}</small></span></button>
+            <button type="button" role="tab" class="nav-ai-tab ${category === 'chat' ? 'is-active' : ''}" aria-selected="${category === 'chat'}" onclick="switchAiCategory('chat')"><span class="nav-ai-tab-icon">${navEscape(navT('nav.ai.chatIcon'))}</span><span><b>${navEscape(navT('nav.ai.chatTitle'))}</b><small>${navEscape(navT('nav.ai.chatSummary', { count: chatCount }))}</small></span></button>
             <button type="button" role="tab" class="nav-ai-tab ${isImage ? 'is-active' : ''}" aria-selected="${isImage}" onclick="switchAiCategory('image')"><span class="nav-ai-tab-icon">${navEscape(navT('nav.ai.imageIcon'))}</span><span><b>${navEscape(navT('nav.ai.imageTitle'))}</b><small>${navEscape(navT('nav.ai.imageSummary', { count: imageCount }))}</small></span></button>
+            <button type="button" role="tab" class="nav-ai-tab ${isVideo ? 'is-active' : ''}" aria-selected="${isVideo}" onclick="switchAiCategory('video')"><span class="nav-ai-tab-icon">${navEscape(navT('nav.ai.videoIcon'))}</span><span><b>${navEscape(navT('nav.ai.videoTitle'))}</b><small>${navEscape(navT('nav.ai.videoSummary', { count: videoCount }))}</small></span></button>
         </div>`;
         const quickCardHtml = renderZeroOneOnboardingCard({ hasOwnModels });
         if (!settings) {
-            content.innerHTML = `${tabs}${quickCardHtml}<div class="nav-ai-tab-empty"><strong>${navEscape(navT('nav.ai.imageEmpty'))}</strong><span>${navEscape(navT('nav.ai.imageEmptyHelp'))}</span><button type="button" class="nav-settings-add" onclick="createAiProfile()">${navEscape(navT('nav.ai.imageNew'))}</button></div>`;
+            const emptyTitle = isVideo ? navT('nav.ai.videoEmpty') : navT('nav.ai.imageEmpty');
+            const emptyHelp = isVideo ? navT('nav.ai.videoEmptyHelp') : navT('nav.ai.imageEmptyHelp');
+            const emptyNew = isVideo ? navT('nav.ai.videoNew') : navT('nav.ai.imageNew');
+            content.innerHTML = `${tabs}${quickCardHtml}<div class="nav-ai-tab-empty"><strong>${navEscape(emptyTitle)}</strong><span>${navEscape(emptyHelp)}</span><button type="button" class="nav-settings-add" onclick="createAiProfile()">${navEscape(emptyNew)}</button></div>`;
             return;
         }
         const effectiveAuthMode = resolveAiAuthModeForUi(settings);
         const tokenPlaceholder = settings.maskedApiKey
             ? `${navT('nav.ai.plhKeep')}${settings.maskedApiKey}`
             : (effectiveAuthMode === 'none' ? navT('nav.ai.plhTokenNone') : navT('nav.ai.plhToken'));
+        const catHelp = isVideo ? navT('nav.ai.videoHelp') : (isImage ? navT('nav.ai.imageHelp') : navEscape(navT('nav.ai.help')));
+        const catProfilesTitle = isVideo ? navT('nav.ai.videoProfiles') : (isImage ? navT('nav.ai.imageProfiles') : navT('nav.ai.chatProfiles'));
+        const catProfilesHelp = isVideo ? navT('nav.ai.videoProfilesHelp') : (isImage ? navT('nav.ai.imageProfilesHelp') : navT('nav.ai.chatProfilesHelp'));
+        const activeBtnText = isActiveProfile
+            ? (isVideo ? navT('nav.ai.videoActive') : (isImage ? navT('nav.ai.imageActive') : navT('nav.ai.chatActive')))
+            : (isVideo ? navT('nav.ai.videoActivate') : (isImage ? navT('nav.ai.imageActivate') : navT('nav.ai.chatActivate')));
+        const activeStatusText = isActiveProfile
+            ? (isVideo ? navT('nav.ai.videoStatus') : (isImage ? navT('nav.ai.imageStatus') : navT('nav.ai.chatStatus')))
+            : navT('nav.ai.inactiveStatus');
         content.innerHTML = `
             ${tabs}
             ${quickCardHtml}
-            <div class="nav-settings-help">${isImage ? navT('nav.ai.imageHelp') : navEscape(navT('nav.ai.help'))}</div>
+            <div class="nav-settings-help">${catHelp}</div>
             <section class="nav-ai-profile-panel">
                 <div class="nav-ai-profile-head">
                     <div>
-                        <strong>${isImage ? navT('nav.ai.imageProfiles') : navT('nav.ai.chatProfiles')}</strong>
-                        <span>${isImage ? navT('nav.ai.imageProfilesHelp') : navT('nav.ai.chatProfilesHelp')}</span>
+                        <strong>${catProfilesTitle}</strong>
+                        <span>${catProfilesHelp}</span>
                     </div>
                     <div class="nav-ai-profile-head-actions">
                         <button type="button" class="nav-settings-add" onclick="createAiProfile()">${navEscape(navT('nav.ai.profileNew'))}</button>
@@ -1137,7 +1155,7 @@ async function renderAiSettings(content) {
                         </button>
                     `;}).join('')}
                 </div>
-                ${isImage ? '' : `<label class="nav-settings-check nav-ai-autoswitch-check" style="margin-top:8px;padding:9px 10px;border:1px solid var(--v2-line, rgba(129,140,248,.24));border-radius:10px;background:var(--v2-chip, rgba(255,255,255,.68));display:flex;align-items:center;gap:8px;color:var(--v2-ink, inherit);">
+                ${isMedia ? '' : `<label class="nav-settings-check nav-ai-autoswitch-check" style="margin-top:8px;padding:9px 10px;border:1px solid var(--v2-line, rgba(129,140,248,.24));border-radius:10px;background:var(--v2-chip, rgba(255,255,255,.68));display:flex;align-items:center;gap:8px;color:var(--v2-ink, inherit);">
                     <input id="navAiAutoSwitch" type="checkbox" ${settingsStore.autoSwitchEnabled ? 'checked' : ''} onchange="scheduleAiSettingsSave()">
                     <span><b>${navEscape(navT('nav.ai.autoSwitch'))}</b><small style="display:block;margin-top:2px;color:var(--v2-ink3, #64748b);font-weight:500;">${navEscape(navT('nav.ai.autoSwitchHelp'))}</small></span>
                 </label>`}
@@ -1148,8 +1166,8 @@ async function renderAiSettings(content) {
                     </label>
                     <div>
                         <button type="button" class="nav-settings-add" onclick="testAiSettingsNow()">${navEscape(navT('nav.ai.testConnection'))}</button>
-                        <button type="button" class="nav-settings-add activate" onclick="activateAiProfile()" ${isActiveProfile ? 'disabled' : ''}>${isActiveProfile ? (isImage ? navT('nav.ai.imageActive') : navT('nav.ai.chatActive')) : (isImage ? navT('nav.ai.imageActivate') : navT('nav.ai.chatActivate'))}</button>
-                        ${lockedProfile ? '' : `<button type="button" class="nav-settings-add danger" onclick="deleteAiProfile()" ${!isImage && profiles.length <= 1 ? 'disabled' : ''}>${navEscape(navT('nav.ai.profileDelete'))}</button>`}
+                        <button type="button" class="nav-settings-add activate" onclick="activateAiProfile()" ${isActiveProfile ? 'disabled' : ''}>${activeBtnText}</button>
+                        ${lockedProfile ? '' : `<button type="button" class="nav-settings-add danger" onclick="deleteAiProfile()" ${!isMedia && profiles.length <= 1 ? 'disabled' : ''}>${navEscape(navT('nav.ai.profileDelete'))}</button>`}
                     </div>
                 </div>
                 ${canShare ? `<label class="nav-settings-check" style="margin-top:8px;display:flex;align-items:center;gap:8px">
@@ -1158,9 +1176,9 @@ async function renderAiSettings(content) {
                 </label>` : ''}
                 ${lockedProfile ? `<div class="nav-settings-help" style="margin-top:8px">${navEscape(navLocaleText('这是超级管理员提供的公共模型：可以选用、测试连通性，但不能修改或删除。需要别的模型可以点「新建」添加团队自己的配置。', 'This public model is provided by the super admin: you can use and test it but not edit or delete it. Click New to add your team’s own model.'))}</div>` : ''}
             </section>
-            ${isImage ? '' : `<p class="nav-settings-help">${navEscape(navT('nav.ai.modelIdentityHelp'))}</p>`}
+            ${isMedia ? '' : `<p class="nav-settings-help">${navEscape(navT('nav.ai.modelIdentityHelp'))}</p>`}
             <div class="nav-ai-status">
-                <span>${isActiveProfile ? (isImage ? navT('nav.ai.imageStatus') : navT('nav.ai.chatStatus')) : navT('nav.ai.inactiveStatus')}</span>
+                <span>${activeStatusText}</span>
                 <span>${navEscape(navT('nav.ai.sourcePrefix'))}${navEscape(sourceLabelForAiSettings(settings.apiKeySource))}</span>
                 <span class="${settings.hasApiKey && !settings.keyLooksValid ? 'warning' : ''}">${navEscape(keyHealthLabelForAiSettings(settings))}</span>
             </div>
@@ -1439,9 +1457,14 @@ window.createAiProfile = async function () {
         await saveAiSettingsNow();
         navState.currentEditingModels = null;
         if (indicator) indicator.textContent = navT('nav.ai.creating');
+        const createBody = navState.aiCategory === 'image'
+            ? { name: navT('nav.ai.newImageName'), category: 'image', provider: 'gemini' }
+            : (navState.aiCategory === 'video'
+                ? { name: navT('nav.ai.newVideoName'), category: 'video', provider: 'openai-compatible', model: 'minimax-h3', models: ['minimax-h3'] }
+                : { name: navT('nav.ai.newChatName'), category: 'chat' });
         const data = await requestAiProfile('/api/ai-settings/profiles', {
             method: 'POST',
-            body: JSON.stringify(navState.aiCategory === 'image' ? { name: navT('nav.ai.newImageName'), category: 'image', provider: 'gemini' } : { name: navT('nav.ai.newChatName'), category: 'chat' })
+            body: JSON.stringify(createBody)
         });
         navState.aiSettings = data;
         navState.aiSelectedProfileId = data.createdProfileId;
@@ -2077,83 +2100,80 @@ window.saveZeroOneQuickConfig = async function () {
     clearTimeout(navState.aiSaveTimer);
     clearTimeout(navState.aiQuickTestTimer);
     try {
-        renderZeroOneQuickStatus('testing', navLocaleText('正在保存并启用全局文字模型（qwen3.8-27b）与生图模型（qwen-image-2.1）…', 'Saving and activating global text (qwen3.8-27b) & image (qwen-image-2.1) models…'));
-        const allProfiles = Array.isArray(navState.aiSettings?.profiles) ? navState.aiSettings.profiles : [];
-        const own = allProfiles.filter(p => !p.locked);
-        const existingChatTarget = own.find(p => (p.category || 'chat') === 'chat' && (p.name === '01 平台 · qwen3.8-27b' || /models\.ascend\.huawei\.com/i.test(p.apiBaseUrl || '')))
-            || (own.length === 1 && isBuiltInSampleAiProfile(own[0]) ? own[0] : null);
-        const chatPayload = {
-            name: '01 平台 · qwen3.8-27b',
-            category: 'chat',
-            provider: 'openai-compatible',
-            authMode: 'bearer',
-            verifySsl,
-            apiBaseUrl: baseUrl,
-            model: 'qwen3.8-27b',
-            models: ['qwen3.8-27b'],
-            apiKey: token
-        };
-        let chatRes;
-        if (existingChatTarget) {
-            chatRes = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(existingChatTarget.id)}`, {
-                method: 'PUT',
-                body: JSON.stringify(chatPayload)
-            });
-            chatRes = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(existingChatTarget.id)}/activate`, {
-                method: 'POST'
-            });
+        renderZeroOneQuickStatus('testing', navLocaleText('正在保存并启用全局文字（qwen3.8-27b）、生图（qwen-image-2.1）与视频（minimax-h3）模型…', 'Saving and activating global text (qwen3.8-27b), image (qwen-image-2.1) & video (minimax-h3) models…'));
+        let latestStore = null;
+        // 优先走原子幂等接口：原地更新并去重，不会产生冗余配置
+        const applyRes = await fetch('/api/ai-settings/quick-connect/apply', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeaderForNav() },
+            body: JSON.stringify({ apiBaseUrl: baseUrl, apiKey: token, verifySsl })
+        });
+        if (applyRes.ok) {
+            latestStore = await applyRes.json();
+        } else if (applyRes.status !== 404) {
+            const errBody = await applyRes.json().catch(() => ({}));
+            throw new Error(errBody.error || `HTTP ${applyRes.status}`);
         } else {
-            chatRes = await requestAiProfile('/api/ai-settings/profiles', {
-                method: 'POST',
-                body: JSON.stringify({ ...chatPayload, activate: true })
-            });
-        }
-
-        const existingImgTarget = own.find(p => (p.category || 'chat') === 'image' && (p.name === '01 平台 · qwen-image-2.1' || /models\.ascend\.huawei\.com/i.test(p.apiBaseUrl || '')));
-        const imagePayload = {
-            name: '01 平台 · qwen-image-2.1',
-            category: 'image',
-            provider: 'openai-compatible',
-            authMode: 'bearer',
-            verifySsl,
-            apiBaseUrl: baseUrl,
-            model: 'qwen-image-2.1',
-            models: ['qwen-image-2.1'],
-            apiKey: token
-        };
-        let imgRes;
-        if (existingImgTarget) {
-            imgRes = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(existingImgTarget.id)}`, {
-                method: 'PUT',
-                body: JSON.stringify(imagePayload)
-            });
-            imgRes = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(existingImgTarget.id)}/activate`, {
-                method: 'POST'
-            });
-        } else {
-            imgRes = await requestAiProfile('/api/ai-settings/profiles', {
-                method: 'POST',
-                body: JSON.stringify({ ...imagePayload, activate: true })
-            });
-            const createdImgId = imgRes?.createdProfileId
-                || (imgRes?.profiles || []).find(p => !p.locked && p.category === 'image' && p.name === imagePayload.name)?.id;
-            if (createdImgId && imgRes?.activeImageProfileId !== createdImgId) {
-                imgRes = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(createdImgId)}/activate`, {
-                    method: 'POST'
+            // 兼容旧后端 / 测试环境：按三类分别防重查找并更新或新建
+            const allProfiles = Array.isArray(navState.aiSettings?.profiles) ? navState.aiSettings.profiles : [];
+            const own = allProfiles.filter(p => !p.locked);
+            const usedIds = new Set();
+            const upsertOne = async ({ category, name, model, allowSample = false }) => {
+                const target = own.find(p => !usedIds.has(p.id) && (p.category || 'chat') === category && (p.name === name || String(p.model || '').toLowerCase() === model.toLowerCase() || /models\.ascend\.huawei\.com/i.test(p.apiBaseUrl || '')))
+                    || (category === 'video' ? own.find(p => !usedIds.has(p.id) && /models\.ascend\.huawei\.com/i.test(p.apiBaseUrl || '') && /^minimax-h\d+/i.test(String(p.model || ''))) : null)
+                    || (allowSample && own.length === 1 && isBuiltInSampleAiProfile(own[0]) ? own[0] : null);
+                const payload = {
+                    name,
+                    category,
+                    provider: 'openai-compatible',
+                    authMode: 'bearer',
+                    verifySsl,
+                    apiBaseUrl: baseUrl,
+                    model,
+                    models: [model],
+                    apiKey: token
+                };
+                if (target) {
+                    usedIds.add(target.id);
+                    await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(target.id)}`, {
+                        method: 'PUT',
+                        body: JSON.stringify(payload)
+                    });
+                    return requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(target.id)}/activate`, {
+                        method: 'POST'
+                    });
+                }
+                let resStore = await requestAiProfile('/api/ai-settings/profiles', {
+                    method: 'POST',
+                    body: JSON.stringify({ ...payload, activate: true })
                 });
-            }
+                const createdId = resStore?.createdProfileId
+                    || (resStore?.profiles || []).find(p => !p.locked && (p.category || 'chat') === category && p.name === name)?.id;
+                const activeField = category === 'image' ? 'activeImageProfileId' : (category === 'video' ? 'activeVideoProfileId' : 'activeProfileId');
+                if (createdId && resStore?.[activeField] !== createdId) {
+                    resStore = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(createdId)}/activate`, {
+                        method: 'POST'
+                    });
+                }
+                return resStore;
+            };
+            latestStore = await upsertOne({ category: 'chat', name: '01 平台 · qwen3.8-27b', model: 'qwen3.8-27b', allowSample: true });
+            latestStore = await upsertOne({ category: 'image', name: '01 平台 · qwen-image-2.1', model: 'qwen-image-2.1' });
+            latestStore = await upsertOne({ category: 'video', name: '01 平台 · minimax-h3', model: 'minimax-h3' });
         }
 
-        navState.aiSettings = imgRes || chatRes;
+        navState.aiSettings = latestStore;
         navState.currentEditingModels = null;
         navState.aiSelectedProfileId = navState.aiCategory === 'image'
-            ? (navState.aiSettings?.activeImageProfileId || imgRes?.createdProfileId)
-            : (navState.aiSettings?.activeProfileId || existingChatTarget?.id || chatRes?.createdProfileId);
+            ? (navState.aiSettings?.activeImageProfileId || null)
+            : (navState.aiCategory === 'video'
+                ? (navState.aiSettings?.activeVideoProfileId || null)
+                : (navState.aiSettings?.activeProfileId || null));
         navState.aiQuickForceOpen = false;
         navState.aiQuickDraftToken = '';
         navState.aiQuickLastStatus = {
             tone: 'ok',
-            text: navLocaleText('连接成功 · 已保存并激活全局文字（qwen3.8-27b）与生图（qwen-image-2.1）模型配置', 'Saved & activated global text (qwen3.8-27b) and image (qwen-image-2.1) models')
+            text: navLocaleText('连接成功 · 已保存并激活全局文字（qwen3.8-27b）、生图（qwen-image-2.1）与视频（minimax-h3）模型配置', 'Saved & activated global text (qwen3.8-27b), image (qwen-image-2.1) and video (minimax-h3) models')
         };
         if (indicator) indicator.textContent = navT('nav.ai.saved');
         await renderAiSettings(document.getElementById('navSettingsContent'));
@@ -2222,7 +2242,7 @@ async function saveAiSettingsNow(options = {}) {
     const status = document.querySelector('.nav-ai-status');
     if (status) {
         status.innerHTML = `
-            <span>${navEscape(navT(savedProfile?.isActive ? (savedProfile.category === 'image' ? 'nav.ai.imageStatus' : 'nav.ai.chatStatus') : 'nav.ai.inactiveStatus'))}</span>
+            <span>${navEscape(navT(savedProfile?.isActive ? (savedProfile.category === 'video' ? 'nav.ai.videoStatus' : (savedProfile.category === 'image' ? 'nav.ai.imageStatus' : 'nav.ai.chatStatus')) : 'nav.ai.inactiveStatus'))}</span>
             <span>${navEscape(navT('nav.ai.sourcePrefix'))}${navEscape(sourceLabelForAiSettings(savedProfile?.apiKeySource))}</span>
             <span class="${savedProfile?.hasApiKey && !savedProfile?.keyLooksValid ? 'warning' : ''}">${navEscape(keyHealthLabelForAiSettings(savedProfile || {}))}</span>
         `;

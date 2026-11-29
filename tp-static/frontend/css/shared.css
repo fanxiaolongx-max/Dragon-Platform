@@ -6360,10 +6360,10 @@ html[data-theme="dark"] .builtin-sync-error-card p { color: #fca5a5; }
     font-size: 11px;
     font-family: ui-monospace, SFMono-Regular, monospace;
 }
-/* AI settings: model categories as tab cards (文心 · 对话模型 / 丹青 · 绘图模型) at the top of the right-hand pane. */
+/* AI settings: model categories as tab cards (文心 · 对话模型 / 丹青 · 绘图模型 / 光影 · 视频模型) at the top of the right-hand pane. */
 .nav-ai-tabs {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 12px;
     padding: 4px;

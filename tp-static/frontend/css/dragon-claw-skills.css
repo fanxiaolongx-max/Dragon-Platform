@@ -178,6 +178,10 @@ body.light-theme .dc-skill-draft .dc-action:not(.dc-action--primary) { color: va
         border-top: 1px dashed rgba(148, 163, 184, 0.24);
     }
 }
+@container dc-chat (max-width: 540px) {
+    .dc-skill-draft-actions { align-items: stretch; }
+    .dc-skill-draft-actions .dc-action { flex: 1 1 120px; }
+}
 @container dc-chat (max-width: 440px) {
     .dc-skill-draft {
         grid-template-columns: 32px minmax(0, 1fr);
@@ -185,7 +189,6 @@ body.light-theme .dc-skill-draft .dc-action:not(.dc-action--primary) { color: va
         padding: 11px 12px;
     }
     .dc-skill-draft-icon { width: 32px; height: 32px; border-radius: 9px; font-size: 15px; }
-    .dc-skill-draft-actions .dc-action { flex: 1 1 120px; }
 }
 @media (max-width: 640px) {
     .dc-skill-draft {
@@ -204,6 +207,10 @@ body.light-theme .dc-skill-draft .dc-action:not(.dc-action--primary) { color: va
         border-top: 1px dashed rgba(148, 163, 184, 0.24);
     }
 }
+@media (max-width: 540px) {
+    .dc-skill-draft-actions { align-items: stretch; }
+    .dc-skill-draft-actions .dc-action { flex: 1 1 120px; }
+}
 @media (max-width: 420px) {
     .dc-skill-draft {
         grid-template-columns: 32px minmax(0, 1fr);
@@ -211,7 +218,6 @@ body.light-theme .dc-skill-draft .dc-action:not(.dc-action--primary) { color: va
         padding: 11px 12px;
     }
     .dc-skill-draft-icon { width: 32px; height: 32px; border-radius: 9px; font-size: 15px; }
-    .dc-skill-draft-actions .dc-action { flex: 1 1 120px; }
 }
 
 /* 技能来源小圆点：内置 / 对话创建 / 导入 / 外部命令生成；技能卡片、技能中心、@ 菜单共用 */

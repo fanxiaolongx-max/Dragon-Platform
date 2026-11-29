@@ -62,8 +62,8 @@
       "description": "数通协议知识库：OSPF、Juniper 跨厂商策略等知识的分类整理，配合二维拓扑、报文时序、按位图解与分步实验，理解复杂协议机制。",
       "href": "./datacom-protocol-expert/index.html",
       "encrypted": false,
-      "fingerprint": "7bf10b53c0521b01f923b3bd3f8f92974bfde3ec82b79824512b7ba3d2c5586f",
-      "updatedAt": "2026-11-28T17:12:06.894Z"
+      "fingerprint": "7d1c40b839c23ba46b63a4d7a9c97771a6150b67dfc9693dd209960faf173b58",
+      "updatedAt": "2026-11-29T23:12:04.635Z"
     },
     {
       "slug": "department-reward-penalty",
@@ -71,8 +71,8 @@
       "description": "用于维护部门负向事件与违规记录、扣罚规则、人员名册与操作审计日志，支持草稿发布、规则分类筛选和人员 CSV 导入导出。",
       "href": "./department-reward-penalty/index.html",
       "encrypted": false,
-      "fingerprint": "981846a5f33c7271714e9e3a119374545a8ae0979d90124ad459c28ca3a3f65e",
-      "updatedAt": "2026-11-28T17:12:06.188Z"
+      "fingerprint": "8fe71fe685b8f752ef91bd5b9d6ced18c16b29f1fcc8c530766f0b4c1fb13594",
+      "updatedAt": "2026-11-29T23:12:03.880Z"
     },
     {
       "slug": "reward-program",
@@ -107,8 +107,8 @@
       "description": "查询产品是否属于强控业务比对范围，支持产品数据导入导出、服务器保存、模糊检索和静态快照同步。",
       "href": "./tool-mumxi3px/index.html",
       "encrypted": false,
-      "fingerprint": "4e1e55f35897e767e888af66580094ff04135660e8f17fb7363079ebd9c3a7ca",
-      "updatedAt": "2026-11-28T17:12:06.718Z"
+      "fingerprint": "ed310091cf939547f8fa56a1d3a53af88b1795bba0daf4b6c866ec3595fb22ff",
+      "updatedAt": "2026-11-29T23:12:04.478Z"
     },
     {
       "slug": "tool-mqp55fna",
@@ -385,12 +385,12 @@
     },
     {
       "slug": "tool-mttuw8kn",
-      "name": "行政智控",
-      "description": "面向埃及行政运营的综合管控界面，覆盖任务进度、满意度反馈、餐饮月报、活动方案和影像归档等日常管理场景。",
+      "name": "行政作战地图",
+      "description": "按月份、模块和责任人管理埃及代表处行政事项，跟进异常与交付结果，导出执行清单及年度档案。",
       "href": "./tool-mttuw8kn/index.html",
       "encrypted": false,
-      "fingerprint": "ccde08bd63da3c488253ec105b25215282de21b5901995b02130ce849d443b46",
-      "updatedAt": "2026-10-25T15:10:46.845Z"
+      "fingerprint": "27795346ed243258c8fb71165d8424b907a096678879d9268421832c8426bc15",
+      "updatedAt": "2026-11-29T23:12:05.401Z"
     },
     {
       "slug": "tool-mu2t8i0i",
@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "f655d57ce48101035e83180115e41a50ca2837ec95f112c56dcc1ee2f7205861",
-      "updatedAt": "2026-11-29T13:11:55.115Z"
+      "fingerprint": "6a4df68c0a6161d13f0b685bf24f266e7230cdcab661d1c49fd270d4ef048a78",
+      "updatedAt": "2026-11-29T23:11:55.553Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "eb0c134917e6041e71979f23575e522743bc2adc62367c9a62c82d94ba9e7f6b",
-      "updatedAt": "2026-11-29T13:11:56.037Z"
+      "fingerprint": "b1450c7636e098ed46feea445c8cba751e418b4f51edd60447ba107c933ddeee",
+      "updatedAt": "2026-11-29T23:11:56.414Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "c76db0758f63af465f117be930a23196abc4bd412f0d27d822d4bbaf166fcdf5",
-      "updatedAt": "2026-11-29T13:11:56.284Z"
+      "fingerprint": "a6cb7d9d56c4bc734c2700177b9c65e7ea2f0ab9ce38814fd5f86d82f446cd8c",
+      "updatedAt": "2026-11-29T23:11:56.729Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "f55f3c80bc6cc5f39c590a30c1ff5c0f9c08cc58a73032a75e87db7285bb057a",
-      "updatedAt": "2026-11-29T13:11:56.436Z"
+      "fingerprint": "d6f6d5b2cec5710e209bbbef325684c623431678b71096caced8547d52d8b4d4",
+      "updatedAt": "2026-11-29T23:11:56.888Z"
     },
     {
       "slug": "monthly",
@@ -466,8 +466,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./monthly/index.html",
       "encrypted": false,
-      "fingerprint": "419df2cd97ce78cd7f94e101ced9f485546803c575fcce4580c9d72478b53f9c",
-      "updatedAt": "2026-11-27T14:29:33.255Z"
+      "fingerprint": "58ed4fc850d1d175cba808c540aeb2fc6324d1ae4243485329820d16a8393f03",
+      "updatedAt": "2026-11-29T23:11:57.655Z"
     },
     {
       "slug": "topic-analysis",
@@ -476,8 +476,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./topic-analysis/index.html",
       "encrypted": false,
-      "fingerprint": "34de60edf6ea4eb025ca410fe8e1587be5dc33fce3abd8e87dea13d428ef5eeb",
-      "updatedAt": "2026-11-24T16:29:35.500Z"
+      "fingerprint": "9b5d302398d9e5daf49aa6f5028572ce94cdb392e08a61ef04390a47819105b1",
+      "updatedAt": "2026-11-29T23:11:57.728Z"
     },
     {
       "slug": "bigscreen",
@@ -485,8 +485,8 @@
       "description": "当前报表、趋势、负责人和中英文配置的只读大屏。",
       "href": "./bigscreen/index.html",
       "encrypted": false,
-      "fingerprint": "8697e5f1f10a4d2568e2e3ac100806d628b39ce9629788b0ad28a9cf7952c95d",
-      "updatedAt": "2026-11-24T16:29:35.789Z"
+      "fingerprint": "1d24c76acd59ed3583b99eda9425dc0995b746bdd944223f9fd82cf2a39de66b",
+      "updatedAt": "2026-11-29T23:11:58.044Z"
     },
     {
       "slug": "picture-island",
@@ -549,8 +549,8 @@
       "description": "用于 TaiShan 服务器集群的批量并发配置模拟，支持通过 SSH 自动下发交换机 VLAN 配置，并模拟 iBMC 与 OS 串口登录，自动完成 Bond4 网络链路聚合与路由设置，适用于大规模服务器部署的流程验证与压力测试。",
       "href": "./taisha/index.html",
       "encrypted": false,
-      "fingerprint": "cc01db8bef632684cdeeb85a5378927295ac2636bfd346ab84f94c6a53370587",
-      "updatedAt": "2026-11-29T13:12:04.441Z"
+      "fingerprint": "bf5f3008bb642ea792f72dfceb544cf56a752994cc83db105c9d048c704d86aa",
+      "updatedAt": "2026-11-29T23:12:05.052Z"
     },
     {
       "slug": "tool-mw7yh0dh",

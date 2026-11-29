@@ -628,7 +628,7 @@ body.dc-chatting .dc-todo-dock.is-visible + .dc-composer { margin-top: 0; }
 .dc-approval-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .dc-approval-actions .dc-action { justify-content: center; height: auto; min-height: 32px; max-width: 100%; padding: 5px 12px; line-height: 1.35; white-space: normal; text-align: center; }
 /* 窄卡片（右侧面板或窄对话里的审批）：允许 / 拒绝并排等宽，「本次会话总是允许」独占一行 */
-@container (max-width: 380px) {
+@container (max-width: 340px) {
     .dc-approval-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dc-approval-actions [data-decision="always"] { grid-column: 1 / -1; order: 1; }
     .dc-approval-actions .dc-action { width: 100%; }
@@ -745,7 +745,7 @@ body.dc-workspace-enabled .wsp-fab:not([hidden]) { display: inline-flex; }
 .dc-approval-never { display: inline-flex; align-items: stretch; }
 .dc-approval-never .dc-action { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .dc-approval-scope { min-width: 0; padding: 0 8px; border: 1px solid rgba(148, 163, 184, 0.3); border-left: 0; border-radius: 0 9px 9px 0; background: rgba(2, 6, 23, 0.55); color: var(--dc-text, #e2e8f0); font: inherit; font-size: 12px; cursor: pointer; }
-@container (max-width: 380px) {
+@container (max-width: 340px) {
     .dc-approval-never { grid-column: 1 / -1; order: 1; max-width: 100%; }
     .dc-approval-never .dc-action { flex: 1; }
 }
