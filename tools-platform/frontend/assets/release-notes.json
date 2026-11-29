@@ -1,12 +1,12 @@
 {
   "zh": [
-    "升级内置工具「TaiSha 服务器批量开局台」至 iBMC v10.6 + OS v19.7（覆盖 DragonClaw 直连、PowerShell 与 MobaXterm 三引擎）：阶段二新增 LACP (Bond4) / 主备模式 (单 10G net-static) 双选、精确集合拆旧 Bond（仅拆 10G 网口直属旧连接，不误伤宿主机其他 Bond）及 SSHD/SELinux 加固（首次备份 .bak.v3、自动补 ECDSA 密钥、sshd -t 与重启强校验）。",
-    "增强 TaiSha 阶段一多 TOR 能力与视觉体验：支持动态新增任意多台 TOR 交换机（未定义即 Fail-Fast 拦截，禁止静默回落 SW1）、全特殊字符 VRP 提示符兼容、序号防撞名日志、全列 CSV 清洗、CIDR/掩码简写解析与 500 台主机导入上限；新增动态 EOR→多 TOR 联动拓扑图（支持实时编辑 PC 双网段 IP）与暗底绿字单机命令实时预览。",
-    "优化「行政作战地图」执行台与运营首页：支持按月分配跟进清单、并发保存版本防冲突保护、服务目录重构及负责人姓名统一。"
+    "大幅升级内置工具「行政作战地图」（tool-mttuw8kn）：新增专属场景化视图框架（scenes.js/scenes.css）与统一应用内交互层（ui.js/ui.css），全面替换浏览器原生弹窗，新增全局搜索（Ctrl/⌘+K）、今日与本周待办面板及按业务域定制的运营/工作台交互体验。",
+    "增强「TaiSha 服务器批量开局台」阶段一连通性预检：新增组网错配智能诊断提示（dcTopologyHints），自动识别堆叠/M-LAG/多 TOR 组网与映射表不符、重复管理 IP、误填业务网关、未定义交换机及副交换机不可达等问题。",
+    "更新「行政作战地图」与「TaiSha」内置工具使用指南说明（builtin-tool-guides.json）。"
   ],
   "en": [
-    "Upgraded the built-in TaiSha Batch Provisioner to iBMC v10.6 + OS v19.7 across DragonClaw Direct, PowerShell, and MobaXterm engines: added Stage 2 LACP (Bond4) / Active-Standby (single-10G net-static) dual network modes, surgical exact-set 10G-only bond unbinding (never touching unrelated host bonds), and hardened SSHD/SELinux checks (one-time .bak.v3 backup, auto ECDSA keygen, strict sshd -t and restart gating).",
-    "Enhanced TaiSha Stage 1 multi-TOR safety and UI: added dynamic multi-TOR switches with strict Fail-Fast on undefined switches (no silent fallback to SW1), full special-char VRP prompt compatibility, indexed sanitized logs, full-column CSV sanitization, CIDR shorthand normalization, 500-host capacity, dynamic EOR-to-TOR SVG topology with editable PC IPs, and dark-green live CLI command previews.",
-    "Refined the Admin Battle Map execution workbench and operations homepage with monthly follow-up worklists, revision-checked concurrent saves, service catalog layout, and unified owner names."
+    "Major upgrade to the built-in Admin Battle Map tool (tool-mttuw8kn): added scene-specific navigation shells (scenes.js/scenes.css) and a unified in-app interaction layer (ui.js/ui.css) replacing native browser alerts/prompts with theme-aware overlays, plus global search (Ctrl/⌘+K) and a Today/This-Week follow-up drawer.",
+    "Enhanced TaiSha Batch Provisioner Stage 1 reachability pre-check with smart topology mismatch diagnostics (dcTopologyHints) detecting stack vs M-LAG/multi-TOR mismatches, duplicate switch IPs, business gateway misconfigurations, undefined switches, and unreachable secondary switches.",
+    "Updated built-in tool guides for Admin Battle Map and TaiSha (builtin-tool-guides.json)."
   ]
 }

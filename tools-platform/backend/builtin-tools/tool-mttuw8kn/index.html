@@ -991,6 +991,8 @@
   </style>
   <link rel="stylesheet" href="./assets/workbench.css" />
   <link rel="stylesheet" href="./assets/operations.css" />
+  <link rel="stylesheet" href="./assets/ui.css" />
+  <link rel="stylesheet" href="./assets/scenes.css" />
 </head>
 <body>
   <div class="app" id="app">
@@ -1010,8 +1012,10 @@
         <span></span><span></span><span></span>
       </button>
       <div class="toolbar-title" id="toolbar-title">行政作战地图</div>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-search" title="全局搜索（Ctrl/⌘ + K）">⌕ <span class="btn-label-hide">搜索</span></button>
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-today" title="查看今日与本周待办">◷ <span class="btn-label-hide">今日待办</span></button>
       <div class="save-status" id="save-status" role="status">加载中…</div>
-      <button type="button" class="btn btn-primary" id="btn-save">保存</button>
+      <button type="button" class="btn btn-primary" id="btn-save" title="立即保存（Ctrl/⌘ + S）">保存</button>
       <button type="button" class="btn" id="btn-export">下载 Excel</button>
 
     </header>
@@ -1024,6 +1028,8 @@
   <script src="./assets/exceljs.min.js"></script>
   <script src="./assets/seed-data.js"></script>
   <script src="./assets/worklist.js"></script>
+  <script src="./assets/ui.js"></script>
+  <script src="./assets/scenes.js"></script>
   <script src="./assets/workbench.js"></script>
   <script src="./assets/excel-export.js"></script>
   <script src="./assets/operations.js"></script>

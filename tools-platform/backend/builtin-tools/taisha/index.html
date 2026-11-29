@@ -12904,6 +12904,44 @@ bash batch_taishan.sh</div>
       }
     }
 
+    // Flags a topology choice (stack vs M-LAG / multi-TOR) that does not match the mapping table or what the probe saw.
+    function dcTopologyHints(cfg, hosts, swResults) {
+      const hints = [];
+      const mode = cfg.topoMode || "stack";
+      const switches = getActiveSwitches(cfg);
+      if (mode === "stack") {
+        const otherTags = [...new Set(hosts.map(h => normalizeSwTag(h.swTag, "SW1")).filter(t => swKey(t) !== "SW1"))];
+        if (otherTags.length) {
+          hints.push(`映射表里有服务器标在 ${otherTags.join(" / ")}，但组网选的是「堆叠 / 单台」，这些服务器的管理口会被下发到 SW1。现场如果是两台管理交换机，请把组网改为 M-LAG（或多台 TOR）并填写 SW2 的管理 IP。`);
+        }
+        return hints;
+      }
+      const label = mode === "mlag" ? "M-LAG" : "多台 TOR";
+      const firstByIp = new Map();
+      for (const sw of switches) {
+        if (!sw.ip) continue;
+        if (firstByIp.has(sw.ip)) hints.push(`${firstByIp.get(sw.ip)} 和 ${sw.name} 填了同一个管理 IP ${sw.ip}，请核对第二台管理交换机的地址。`);
+        else firstByIp.set(sw.ip, sw.name);
+      }
+      const bizGateways = new Set([cfg.gw, ...hosts.map(h => h.osGw)].filter(Boolean));
+      for (const sw of switches) {
+        if (bizGateways.has(sw.ip)) hints.push(`${sw.name} 的 IP ${sw.ip} 是业务网关地址。阶段一只登录管理交换机，这里要填管理交换机的管理 IP，不要填业务交换机。`);
+      }
+      const usedTags = new Set(hosts.map(h => swKey(normalizeSwTag(h.swTag, "SW1"))));
+      const idle = switches.filter(sw => !usedTags.has(swKey(sw.name))).map(sw => sw.name);
+      if (idle.length) {
+        hints.push(`组网选的是 ${label}，但映射表里没有服务器标在 ${idle.join(" / ")}。如果现场只有一台管理交换机或是堆叠，请改选「堆叠 / 单台」；如果确实有多台，请在映射表的 SW 列标明每台服务器接在哪台交换机上。`);
+      }
+      const undefinedTags = getUndefinedSwitchTags(hosts, cfg);
+      if (undefinedTags.length) hints.push(`映射表里的 ${undefinedTags.join(" / ")} 没有在交换机列表里定义，请先补充它的管理 IP，或修正映射表。`);
+      const sw1 = swResults.find(r => swKey(r.tag) === "SW1");
+      const unreachable = swResults.filter(r => swKey(r.tag) !== "SW1" && !r.pingOk && !r.sshOk);
+      if (sw1 && (sw1.pingOk || sw1.sshOk) && unreachable.length) {
+        hints.push(`SW1 可达，但 ${unreachable.map(r => `${r.tag} (${r.ip})`).join("、")} 不可达。如果现场只有一台管理交换机或是堆叠，请把组网改为「堆叠 / 单台」；如果确实是 ${label}，请核对这台交换机的管理 IP 以及到它的路由。`);
+      }
+      return hints;
+    }
+
     function dcEvaluateReachabilitySummary({ s1On, s2On, swResults, totalHosts, ibmcReachCnt, osReachCnt, hostLine, cfg }) {
       const swTotal = swResults.length;
       const swSshOkCnt = swResults.filter(s => s.sshOk).length;
@@ -13207,6 +13245,19 @@ bash batch_taishan.sh</div>
         const verdict = dcEvaluateReachabilitySummary({
           s1On, s2On, swResults, totalHosts: hosts.length, ibmcReachCnt, osReachCnt, hostLine, cfg
         });
+        const topoHints = s1On ? dcTopologyHints(cfg, hosts, swResults) : [];
+        if (topoHints.length) {
+          topoHints.forEach(t => dcAppendLine("sw", "warn", `[组网提示] ${t}`, cfg));
+          verdict.detail += ` 组网提示：${topoHints.map((t, i) => `${"①②③④⑤⑥"[i] || `(${i + 1})`} ${t}`).join(" ")}`;
+          verdict.chips = [...(verdict.chips || []), { cls: "dc-pill-warn", text: "⚠️ 组网选择可能不对" }];
+          if (verdict.state === "pass") {
+            verdict.state = "warn";
+            verdict.title = verdict.title.replace(/^✅/, "⚠️") + " · 请核对组网选择";
+            verdict.swBadge = "⚠️ 请核对组网选择";
+            verdict.swBadgeCls = "dc-pill-warn";
+          }
+          verdict.toast = `${verdict.toast} · ⚠️ 组网选择可能不对：${topoHints[0]}`;
+        }
         dcSetSwStatus(verdict.swBadge, verdict.swBadgeCls);
         dcRenderReachBanner(verdict);
         dcAppendLine("sw", verdict.state === "pass" ? "ok" : (verdict.state === "warn" ? "warn" : "err"), `[综合探测结论] ${verdict.title} — ${verdict.detail}`, cfg);

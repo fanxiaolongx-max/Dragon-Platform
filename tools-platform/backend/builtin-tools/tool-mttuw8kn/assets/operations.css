@@ -70,3 +70,36 @@ html,body{background:var(--paper)}
 @media(max-width:520px){.desk-metrics{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:16px}.desk-metrics button:nth-child(3){border:0;padding-left:0}}
 
 .context-tabs button[aria-pressed="true"]{border-color:#276789;color:#1c506e;font-weight:700}
+
+/* ─── Everyday-use: today strip, recents, catalogue search ───── */
+.today-strip{display:flex;align-items:center;flex-wrap:wrap;gap:0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 16px;margin-bottom:14px}
+.today-date{display:grid;gap:2px;padding-right:18px;margin-right:6px;border-right:1px solid var(--line)}
+.today-date b{font-size:26px;line-height:1;color:var(--ink);font-variant-numeric:tabular-nums}
+.today-date span{font-size:11px;color:var(--ink-muted)}
+.today-strip>button{display:grid;gap:2px;text-align:left;border:0;background:transparent;padding:4px 18px;border-right:1px solid var(--line)}
+.today-strip>button b{font-size:22px;color:var(--teal);font-variant-numeric:tabular-nums;line-height:1.2}
+.today-strip>button span{font-size:11.5px;color:var(--ink-muted)}
+.today-strip>button:hover b{text-decoration:underline}
+.today-strip>button.has-risk b{color:#b3261e}
+.today-actions{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.recent-strip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 16px;font-size:12px;color:var(--ink-muted)}
+.recent-chip{border:1px solid var(--line);background:#fff;border-radius:20px;padding:5px 11px;font-size:12px;color:var(--teal)}
+.recent-chip:hover{border-color:var(--teal);background:var(--teal-soft)}
+.home-hint{margin:18px 0 0;font-size:11.5px;color:#9aa8b4}
+.home-hint kbd{border:1px solid var(--line);border-bottom-width:2px;background:#fff;border-radius:4px;padding:1px 5px;font:inherit;font-size:11px;color:#52657a}
+.priority-item em.flag-risk{background:#ffebe1;color:#963d19}
+.priority-item em.flag-today{background:#fff1ca;color:#75500a}
+.catalog-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:6px}
+.catalog-search{display:flex;align-items:center;gap:8px;flex:1 1 260px;max-width:420px;border:1px solid #c8d3dd;border-radius:8px;padding:7px 11px;background:#fbfdfe}
+.catalog-search>span{font-size:18px;color:var(--teal);line-height:1}
+.catalog-search input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:13.5px;color:var(--ink)}
+.catalog-stats{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--ink-muted)}
+.catalog-stats b{font-size:16px;color:var(--ink);margin-right:3px;font-variant-numeric:tabular-nums}
+.catalog-stats .is-risk b{color:#b3261e}
+.catalog-empty{padding:34px;text-align:center;color:#8a9aa8;font-size:13px}
+.service-section h3{display:flex;align-items:baseline;gap:8px}
+.service-section h3 small{font-size:11.5px;font-weight:400;color:#9aa8b4}
+.service-card em{font-style:normal;color:#b3261e}
+.service-card:hover{border-color:var(--teal);box-shadow:0 3px 12px rgba(34,93,130,.1)}
+[hidden]{display:none!important}
+@media(max-width:700px){.today-strip{padding:10px 12px}.today-strip>button{padding:4px 11px}.today-date{padding-right:11px}.today-actions{margin-left:0;width:100%;margin-top:8px}.catalog-toolbar{padding:10px}.catalog-stats{gap:10px}}

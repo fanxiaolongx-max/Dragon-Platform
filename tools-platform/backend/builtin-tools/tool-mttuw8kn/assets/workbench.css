@@ -36,3 +36,16 @@
 
 .work-guide {margin-top:16px;border-left:3px solid #398077;background:#eef5f1;padding:10px 12px;color:#365a50;font-size:13px;line-height:1.55}
 .content:has(.work) {animation:none}
+
+/* ─── Inline search, smart focus, inline validation ─────────── */
+.work-results {display:contents}
+.work-search {flex:1 1 210px}
+.work-search input {width:100%;min-width:0}
+.work-smart {display:flex;align-items:center;gap:12px;margin:14px 0 0;padding:9px 13px;border:1px dashed #9dbdb2;background:#f0f8f4;border-radius:8px;font-size:12.5px;color:#395953}
+.work-smart b {color:#18564c}
+.work-smart .btn {margin-left:auto}
+.work-form-error {margin-top:14px;display:grid;gap:4px;padding:10px 12px;border-left:3px solid #b3261e;background:#fdecea;border-radius:0 7px 7px 0;color:#8f1d17;font-size:12.5px;line-height:1.5}
+.work-form-error[hidden] {display:none}
+.work-form-error span {display:block}
+.work-dialog form {max-height:76vh;overflow:auto;padding-right:4px}
+@media(max-width:650px){.work-smart{flex-wrap:wrap}.work-smart .btn{margin-left:0}}

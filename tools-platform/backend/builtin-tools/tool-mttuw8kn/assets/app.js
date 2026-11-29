@@ -31,6 +31,11 @@
   var state = null;
   var currentView = 'home';
   var calMonth = 1;
+  var selectedDate = null;
+  var activeCat = '';
+  var activeSite = '';
+  var holidayMonth = 0;
+  var offline = false;
   var quarters = { a2: 0, b0: 0, holidays: 0 };
   var saveTimer = null;
   var saveInFlight = false;
@@ -69,6 +74,51 @@
 
   function uid(prefix) {
     return (prefix || 'id') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  // ─── Scene context & everyday helpers ────────────────────────
+  function sceneCtx() {
+    return {
+      state: state,
+      esc: esc,
+      year: YEAR,
+      month: calMonth,
+      view: currentView,
+      quarters: quarters[currentView] || 0,
+      holidayMonth: holidayMonth,
+      selectedDate: selectedDate,
+      collect: function () { return window.AdminWorklist.collect(state); }
+    };
+  }
+
+  function rememberRecent(id) {
+    if (!/^(mod|profile|tracking)-/.test(id)) return;
+    var moduleId = id.slice(id.indexOf('-') + 1);
+    try {
+      var list = JSON.parse(localStorage.getItem('abm-recent') || '[]').filter(function (x) { return x !== moduleId; });
+      list.unshift(moduleId);
+      localStorage.setItem('abm-recent', JSON.stringify(list.slice(0, 8)));
+    } catch (e) { /* storage unavailable */ }
+  }
+
+  function removeWithUndo(list, index, label) {
+    if (!list || index < 0 || index >= list.length) return;
+    var removed = list.splice(index, 1)[0];
+    recomputeB0();
+    markDirty();
+    renderView();
+    window.AdminUI.toast('已删除「' + label + '」', {
+      type: 'success', actionLabel: '撤销', duration: 7000,
+      onAction: function () {
+        list.splice(Math.min(index, list.length), 0, removed);
+        recomputeB0(); markDirty(); renderView();
+        window.AdminUI.toast('已恢复「' + label + '」', { type: 'success' });
+      }
+    });
+  }
+
+  function toast(text, type) {
+    window.AdminUI.toast(text, { type: type || 'info' });
   }
 
   function authHeaders() {
@@ -164,6 +214,7 @@
 
   function scheduleSave() {
     dirty = true;
+    if (offline) { setSaveStatus('预览模式 · 更改仅在本页有效', 'warn'); return; }
     setSaveStatus('有未保存更改…', 'saving');
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
@@ -174,6 +225,7 @@
 
   async function doSave(reason) {
     if (!state || saveInFlight) return;
+    if (offline) { setSaveStatus('预览模式 · 更改仅在本页有效', 'warn'); return; }
     saveInFlight = true;
     document.getElementById('btn-reset').disabled = true;
     dirty = false;
@@ -384,7 +436,12 @@
   }
 
   function setView(id, pushHash) {
+    var prev = currentView;
     currentView = id || 'home';
+    var prevModule = /^(mod|profile|tracking)-/.test(prev) ? prev.slice(prev.indexOf('-') + 1) : '';
+    var nextModule = /^(mod|profile|tracking)-/.test(currentView) ? currentView.slice(currentView.indexOf('-') + 1) : '';
+    if (prevModule !== nextModule) { selectedDate = null; activeCat = ''; activeSite = ''; }
+    rememberRecent(currentView);
     if (pushHash !== false) {
       var hash = '#' + currentView;
       if (location.hash !== hash) {
@@ -450,10 +507,7 @@
   }
 
   function quarterMenu() {
-    return '<nav class="context-tabs" aria-label="按季度查看">' +
-      ['全年','第一季度','第二季度','第三季度','第四季度'].map((label,i) =>
-        '<button type="button" data-quarter="'+i+'" aria-pressed="'+(quarters[currentView]===i)+'">'+label+'</button>'
-      ).join('') + '</nav>';
+    return window.AdminScenes.quarterNav(currentView, sceneCtx());
   }
 
   function monthHeaders(months = MONTHS) {
@@ -859,8 +913,8 @@
       if (isWeekend(dateObj)) cls += ' weekend';
       if (holMap[iso]) cls += ' holiday';
       html +=
-        '<div class="' + cls + '" data-action="cal-day-add" data-mi="' + esc(mod.id) +
-        '" data-date="' + iso + '" title="点击空白处添加节点">';
+        '<div class="' + cls + '" data-action="cal-day-select" data-mi="' + esc(mod.id) +
+        '" data-date="' + iso + '" title="点击查看当日节点，点 + 新增">';
       html +=
         '<div class="cal-daynum"><span>' + day + '</span>' +
         '<button type="button" class="cal-add" data-action="cal-day-add" data-mi="' + esc(mod.id) +
@@ -922,8 +976,8 @@
       if (dow === 5) cls += ' fri-col';
       if (holMap[iso]) cls += ' holiday';
       html +=
-        '<div class="' + cls + '" data-action="cal-day-add" data-mi="' + esc(mod.id) +
-        '" data-date="' + iso + '" title="点击空白处添加节点">';
+        '<div class="' + cls + '" data-action="cal-day-select" data-mi="' + esc(mod.id) +
+        '" data-date="' + iso + '" title="点击查看当日节点，点 + 新增">';
       html +=
         '<div class="cal-daynum"><span>' + day +
         (dow === 5 ? '<em class="fri-tag">周五</em>' : '') +
@@ -940,7 +994,7 @@
         var ecls = 'cal-evt cat-' + cat + eventStatusClass(ev.status || '', ev);
         var tip = esc(ev.title) + ' · ' + esc(cateringCatLabel(mod, cat));
         html +=
-          '<button type="button" class="' + ecls + '" style="background:' + cateringCatColor(mod, cat) +
+          '<button type="button" class="' + ecls + '" data-cat="' + esc(cat) + '" style="background:' + esc(cateringCatColor(mod, cat)) +
           '" data-action="cal-evt-cycle" data-mi="' + esc(mod.id) + '" data-eid="' + esc(ev.id) +
           '" title="' + tip + '">' +
           '<span class="cal-evt-text">' + esc(ev.title) + '</span>' +
@@ -992,7 +1046,7 @@
       (m.items || []).forEach(function (it, iIdx) {
         var ip = mp + '.items.' + iIdx;
         html +=
-          '<div class="prog-item" style="border-left-color:' + cateringCatColor(mod, it.category) + '">' +
+          '<div class="prog-item" style="border-left-color:' + esc(cateringCatColor(mod, it.category)) + '">' +
           '<span class="prog-cat">' + esc(cateringCatLabel(mod, it.category)) + '</span>' +
           '<span class="prog-node">' + esc(it.node) + '</span>' +
           progressBtn(it.status, ip + '.status') +
@@ -1027,7 +1081,7 @@
     order.forEach(function (pair) {
       var st = stats.byCat[pair[0]] || { total: 0, done: 0, fail: 0, pending: 0 };
       html +=
-        '<div class="prog-sum-card" style="border-top-color:' + cateringCatColor(mod, pair[0]) + '">' +
+        '<div class="prog-sum-card" style="border-top-color:' + esc(cateringCatColor(mod, pair[0])) + '">' +
         '<div class="label">' + esc(pair[1]) + '</div>' +
         '<div class="nums"><b>' + st.done + '</b>/' + st.total + '</div>' +
         '<div class="meta">待办 ' + st.pending + ' · 未完成 ' + st.fail + '</div></div>';
@@ -1174,8 +1228,7 @@
     if (backdrop) backdrop.remove();
   }
 
-  function openCalEventEditor(modId, eventId) {
-    closeCalPopover();
+  async function openCalEventEditor(modId, eventId) {
     var mi = moduleIndexById(modId);
     if (mi < 0) return;
     var mod = state.modules[mi];
@@ -1183,126 +1236,82 @@
     if (ei < 0) return;
     var ev = mod.events[ei];
 
-    var backdrop = document.createElement('div');
-    backdrop.className = 'cal-backdrop';
-    backdrop.id = 'cal-backdrop';
-    backdrop.addEventListener('click', closeCalPopover);
-
-    var pop = document.createElement('div');
-    pop.className = 'cal-popover';
-    pop.id = 'cal-popover';
-    var catSelect = '';
+    var fields = [
+      { name: 'title', label: '节点标题', value: ev.title || '', required: true, maxlength: 200, placeholder: '例如：★1 月行政月报' },
+      { name: 'date', label: '日期', type: 'date', value: (ev.date || '').slice(0, 10), required: true },
+      { name: 'status', label: '执行状态', type: 'select', value: ev.status || '', options: [
+        ['', '空白 · 待更新 / 节假日'], ['●', '● 计划'], ['✓', '✓ 已完成'], ['!', '! 需协调'], ['✗', '✗ 未达成']
+      ] },
+      { name: 'owner', label: '责任人', value: ev.owner || mod.owner || '' },
+      { name: 'star', label: '标记', type: 'checkbox', value: !!(ev.tags && ev.tags.indexOf('star') >= 0), checkLabel: '设为 ★ 重点交付节点' }
+    ];
     if (mod.type === 'catering' && mod.categories && mod.categories.length) {
-      catSelect =
-        '<label>分类</label><select class="field-input" id="cal-edit-category">' +
-        mod.categories.map(function (c) {
-          return (
-            '<option value="' + esc(c.key) + '"' +
-            (ev.category === c.key ? ' selected' : '') + '>' + esc(c.label) + '</option>'
-          );
-        }).join('') +
-        '</select>';
+      fields.splice(3, 0, {
+        name: 'category', label: '供餐分类', type: 'select', value: ev.category || 'ops',
+        options: mod.categories.map(function (c) { return [c.key, c.label]; })
+      });
     }
-    pop.innerHTML =
-      '<h4>编辑节点</h4>' +
-      '<label>日期</label><input class="field-input" id="cal-edit-date" type="date" value="' + esc((ev.date || '').slice(0, 10)) + '" />' +
-      '<label>标题</label><input class="field-input" id="cal-edit-title" value="' + esc(ev.title || '') + '" />' +
-      catSelect +
-      '<label>状态（也可在日历上单击循环）</label>' +
-      '<select class="field-input" id="cal-edit-status">' +
-      ['', '●', '✓', '!', '✗'].map(function (s) {
-        return '<option value="' + esc(s) + '"' + (ev.status === s ? ' selected' : '') + '>' +
-          (s || '（空白）') + '</option>';
-      }).join('') +
-      '</select>' +
-      '<label>责任人</label><input class="field-input" id="cal-edit-owner" value="' + esc(ev.owner || '') + '" />' +
-      '<div class="cal-popover-actions">' +
-      '<button type="button" class="btn btn-ghost" id="cal-edit-cancel">取消</button>' +
-      '<button type="button" class="btn btn-danger" id="cal-edit-delete">删除</button>' +
-      '<button type="button" class="btn btn-primary" id="cal-edit-save">保存</button>' +
-      '</div>';
-
-    document.body.appendChild(backdrop);
-    document.body.appendChild(pop);
-    var rect = { top: Math.max(24, window.innerHeight / 2 - 160), left: Math.max(12, window.innerWidth / 2 - 170) };
-    pop.style.top = rect.top + 'px';
-    pop.style.left = rect.left + 'px';
-
-    document.getElementById('cal-edit-cancel').onclick = closeCalPopover;
-    document.getElementById('cal-edit-delete').onclick = function () {
-      if (!confirm('删除该节点？')) return;
-      mod.events.splice(ei, 1);
-      closeCalPopover();
-      recomputeB0();
-      markDirty();
-      renderView();
-    };
-    document.getElementById('cal-edit-save').onclick = function () {
-      var dateVal = document.getElementById('cal-edit-date').value;
-      var titleVal = document.getElementById('cal-edit-title').value.trim();
-      var statusVal = document.getElementById('cal-edit-status').value;
-      var ownerVal = document.getElementById('cal-edit-owner').value.trim();
-      if (!titleVal) {
-        alert('请填写标题');
-        return;
-      }
-      if (dateVal && /^\d{4}-\d{2}-\d{2}/.test(dateVal)) {
-        ev.date = dateVal.slice(0, 10);
-        ev.month = Number(dateVal.slice(5, 7));
-        ev.day = Number(dateVal.slice(8, 10));
-        calMonth = ev.month;
-      }
-      ev.title = titleVal;
-      ev.status = statusVal;
-      ev.owner = ownerVal;
-      var catEl = document.getElementById('cal-edit-category');
-      if (catEl) ev.category = catEl.value;
-      if (ev.title.indexOf('★') >= 0 && (!ev.tags || ev.tags.indexOf('star') < 0)) {
-        ev.tags = (ev.tags || []).concat(['star']);
-      }
-      closeCalPopover();
-      recomputeB0();
-      markDirty();
-      renderView();
-    };
-    setTimeout(function () {
-      var input = document.getElementById('cal-edit-title');
-      if (input) { input.focus(); input.select(); }
-    }, 0);
+    var v = await window.AdminUI.form({
+      kicker: '编辑排期节点', title: mod.name + ' · ' + (ev.date || '').slice(5),
+      fields: fields, submitText: '保存节点',
+      note: '删除节点请点击日历上该节点右侧的 ×，删除后可在提示条里撤销。'
+    });
+    if (!v) return;
+    var d = String(v.date || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      ev.date = d;
+      ev.month = Number(d.slice(5, 7));
+      ev.day = Number(d.slice(8, 10));
+      calMonth = ev.month;
+      selectedDate = d;
+    }
+    ev.title = v.title;
+    ev.status = v.status;
+    ev.owner = v.owner;
+    if (v.category !== undefined) ev.category = v.category;
+    var tags = (ev.tags || []).filter(function (x) { return x !== 'star'; });
+    if (v.star || v.title.indexOf('★') >= 0) tags.push('star');
+    ev.tags = tags;
+    recomputeB0(); markDirty(); renderView();
+    toast('节点已更新', 'success');
   }
 
-  function addCalendarEventAt(modId, isoDate, title) {
+  function addCalendarEventAt(modId, isoDate, values) {
     var mi = moduleIndexById(modId);
     if (mi < 0) return;
     var mod = state.modules[mi];
     mod.events = mod.events || [];
     var d = String(isoDate || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    var v = values || {};
     var month = Number(d.slice(5, 7));
     var day = Number(d.slice(8, 10));
-    var text = (title || '').trim() || '新节点';
-    if (text.indexOf('★') < 0) text = '★' + text;
+    var text = String(v.title || '').trim() || '新节点';
+    if (v.star && text.indexOf('★') < 0) text = '★' + text;
+    var starred = !!v.star || text.indexOf('★') >= 0;
     var pushed = {
       id: uid(mod.id + '-e'),
       date: d,
       month: month,
       day: day,
       title: text,
-      status: '●',
-      tags: ['star'],
-      owner: mod.owner || ''
+      status: v.status || '●',
+      tags: starred ? ['star'] : [],
+      owner: v.owner || mod.owner || ''
     };
     if (mod.type === 'catering') {
-      pushed.category = dateObjIsFriday(d) ? 'friday' : 'ops';
+      pushed.category = v.category || (dateObjIsFriday(d) ? 'friday' : 'ops');
       if (pushed.category === 'friday' && text.indexOf('周五') < 0) {
         pushed.title = text.replace(/^★?/, '★周五:');
       }
     }
     mod.events.push(pushed);
     calMonth = month;
+    selectedDate = d;
     recomputeB0();
     markDirty();
     renderView();
+    toast('已新增节点：' + text, 'success');
   }
 
   function renderThemesModule(mod, mi) {
@@ -1310,13 +1319,13 @@
     var html = '';
     html += legendHtml();
     html += '<div class="table-wrap"><table class="data"><thead><tr>';
-    html += '<th>月份</th><th>SV</th><th>CFC</th><th>Odin</th><th>安朴</th><th>状态</th><th></th></tr></thead><tbody>';
+    html += '<th>月份</th><th data-site-col="SV">SV</th><th data-site-col="CFC">CFC</th><th data-site-col="Odin">Odin</th><th data-site-col="安朴">安朴</th><th>状态</th><th></th></tr></thead><tbody>';
     (mod.themes || []).forEach(function (th, ti) {
       var tp = path + '.themes.' + ti;
       html += '<tr>';
       html += '<td><input class="field-inline" data-path="' + tp + '.month" value="' + esc(th.month) + '" /></td>';
-      ['sv', 'cfc', 'odin', 'anpu'].forEach(function (k) {
-        html += '<td><textarea class="field-textarea" data-path="' + tp + '.' + k + '" rows="2">' + esc(th[k]) + '</textarea></td>';
+      [['sv','SV'], ['cfc','CFC'], ['odin','Odin'], ['anpu','安朴']].forEach(function (pair) {
+        html += '<td data-site-col="' + pair[1] + '"><textarea class="field-textarea" data-path="' + tp + '.' + pair[0] + '" rows="2">' + esc(th[pair[0]]) + '</textarea></td>';
       });
       html += '<td class="col-month">' + statusBtn(th.status || '', tp + '.status') + '</td>';
       html +=
@@ -1351,8 +1360,12 @@
     html += '<div class="table-wrap"><table class="data"><thead><tr>';
     html += '<th>日期</th><th>星期</th><th>名称</th><th>类别</th><th>放假</th><th>影响</th><th></th></tr></thead><tbody>';
     (h.items || []).forEach(function (it, i) {
-      if (quarters.holidays && !parseHolidayDates(it.date, YEAR).some(date =>
-        quarterMonths().includes(String(Number(date.slice(5,7)))))) return;
+      var dates = parseHolidayDates(it.date, YEAR);
+      if (holidayMonth) {
+        if (!dates.some(function (d) { return Number(d.slice(5, 7)) === holidayMonth; })) return;
+      } else if (quarters.holidays && !dates.some(function (date) {
+        return quarterMonths().indexOf(String(Number(date.slice(5, 7)))) >= 0;
+      })) return;
       displayed++;
       var p = 'holidays.items.' + i;
       html += '<tr>';
@@ -1391,16 +1404,39 @@
       const index = moduleIndexById(id), mod = state.modules[index];
       if (mod) {
         const path = 'modules.' + index;
-        html = operations.moduleMenu(mod,currentView) +
+        html =
           (profile ? renderModuleHeader(mod,path) + renderCateringSystem(mod) + renderExtras(mod,path) :
            currentView.startsWith('tracking-') ? renderCateringProgress(mod,index) : renderModule(id));
       }
     }
     else html = '<p>未知视图</p>';
-    if (operations.parent(currentView) === 'cover') html = operations.archiveMenu(currentView) + html;
-    el.root.className = 'content';
-    el.root.innerHTML = html;
+    el.root.className = 'content ' + window.AdminScenes.sceneClass(currentView, state);
+    el.root.innerHTML = window.AdminScenes.wrap(currentView, html, sceneCtx());
+    restoreSceneFilters();
+  }
 
+  function restoreSceneFilters() {
+    if (activeCat) {
+      document.querySelectorAll('.cal-evt[data-cat]').forEach(function (el) {
+        el.hidden = el.getAttribute('data-cat') !== activeCat;
+      });
+      document.querySelectorAll('[data-cat-filter]').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-cat-filter') === activeCat);
+      });
+    }
+    if (activeSite) {
+      document.querySelectorAll('[data-site-col]').forEach(function (el) {
+        el.hidden = el.getAttribute('data-site-col') !== activeSite;
+      });
+      document.querySelectorAll('[data-site-filter]').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-site-filter') === activeSite);
+      });
+    }
+    if (selectedDate) {
+      document.querySelectorAll('.cal-cell[data-date]').forEach(function (c) {
+        c.classList.toggle('selected-day', c.getAttribute('data-date') === selectedDate);
+      });
+    }
   }
 
   // ─── Path get/set ────────────────────────────────────────────
@@ -1432,9 +1468,30 @@
   }
 
   // ─── Event handling ──────────────────────────────────────────
+  function filterCatalog(q) {
+    var needle = String(q || '').trim().toLowerCase();
+    var shown = 0;
+    document.querySelectorAll('.service-card[data-search-text]').forEach(function (card) {
+      var hit = !needle || (card.getAttribute('data-search-text') || '').indexOf(needle) >= 0;
+      card.hidden = !hit;
+      if (hit) shown++;
+    });
+    document.querySelectorAll('.service-section').forEach(function (sec) {
+      var any = Array.prototype.some.call(sec.querySelectorAll('.service-card'), function (c) { return !c.hidden; });
+      sec.hidden = !any;
+    });
+    var empty = document.getElementById('catalog-empty');
+    if (empty) empty.hidden = shown > 0;
+  }
+
   function onRootInput(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
+    if (t.hasAttribute('data-catalog-search')) return filterCatalog(t.value);
+    if (t.getAttribute('data-filter') === 'q') {
+      workbench.refreshQuery(t.value);
+      return;
+    }
     if (e.type === 'change' && t.hasAttribute('data-period')) return operations.setPeriod(t.value);
     if (e.type === 'change' && t.dataset.filter) return workbench.filter(t);
     var path = t.getAttribute('data-path');
@@ -1478,6 +1535,16 @@
     }
   }
 
+  function statusMenuItems() {
+    return [
+      { value: '', label: '空白 / 待更新', mark: '—', hint: '清除状态标记' },
+      { value: '●', label: '计划', mark: '●', tone: 'plan', hint: '已排期，尚未执行' },
+      { value: '✓', label: '已完成', mark: '✓', tone: 'ok', hint: '交付完成' },
+      { value: '!', label: '需协调', mark: '!', tone: 'warn', hint: '部分完成 / 存在阻塞' },
+      { value: '✗', label: '未达成', mark: '✗', tone: 'bad', hint: '未完成，需补救' }
+    ];
+  }
+
   function onRootClick(e) {
     var quarterButton = e.target.closest('[data-quarter]');
     if (quarterButton) {
@@ -1485,6 +1552,28 @@
       renderView();
       return;
     }
+    var holidayBtn = e.target.closest('[data-holiday-month]');
+    if (holidayBtn) {
+      holidayMonth = Number(holidayBtn.getAttribute('data-holiday-month'));
+      quarters.holidays = 0;
+      renderView();
+      return;
+    }
+    var monthButton = e.target.closest('[data-scene-month]');
+    if (monthButton) {
+      calMonth = Number(monthButton.dataset.sceneMonth);
+      selectedDate = null;
+      renderView();
+      return;
+    }
+    var quick = e.target.closest('[data-quick]');
+    if (quick) return handleQuick(quick.getAttribute('data-quick'));
+    var catBtn = e.target.closest('[data-cat-filter]');
+    if (catBtn) return toggleCatFilter(catBtn);
+    var siteBtn = e.target.closest('[data-site-filter]');
+    if (siteBtn) return toggleSiteFilter(siteBtn);
+    var rowBtn = e.target.closest('[data-row-key]');
+    if (rowBtn) return openRowByKey(rowBtn.getAttribute('data-row-key'));
     var deskButton = e.target.closest('[data-lane],[data-service-queue],[data-priority]');
     if (deskButton) return operations.click(deskButton);
     var actionButton = e.target.closest('[data-work]');
@@ -1500,71 +1589,173 @@
 
     var progressPath = t.getAttribute('data-progress-path');
     if (progressPath) {
-      var pcur = getByPath(state, progressPath);
-      setByPath(state, progressPath, nextProgressStatus(pcur || '☐'));
-      markDirty();
-      renderView();
+      window.AdminUI.menu(t, [
+        { value: '☐', label: '待办', mark: '☐' },
+        { value: '☑', label: '已完成', mark: '☑', tone: 'ok' },
+        { value: '☒', label: '未完成', mark: '☒', tone: 'bad' }
+      ], { title: '设置核验结果' }).then(function (picked) {
+        if (!picked) return;
+        setByPath(state, progressPath, picked.value);
+        markDirty();
+        renderView();
+      });
       return;
     }
 
     var statusPath = t.getAttribute('data-status-path');
     if (statusPath) {
-      var cur = getByPath(state, statusPath);
-      var next;
-      if (isCountable(cur) || cur === '' || cur == null) {
-        next = nextStatus(cur || '');
-      } else {
-        // free text → clear to blank so user can cycle
-        next = '';
-      }
-      setByPath(state, statusPath, next);
-
-      // Manual edit of B0 cell disables auto for that row
-      var b0Match = statusPath.match(/^b0\.rows\.(\d+)\.months\./);
-      if (b0Match) {
-        var row = state.b0.rows[Number(b0Match[1])];
-        if (row) row.auto = false;
-      } else if (
-        statusPath.indexOf('modules.') === 0 ||
-        statusPath.indexOf('.months.') >= 0 ||
-        /\.status$/.test(statusPath)
-      ) {
-        recomputeB0();
-      }
-
-      markDirty();
-      renderView();
+      window.AdminUI.menu(t, statusMenuItems(), { title: '设置执行状态' }).then(function (picked) {
+        if (!picked) return;
+        setByPath(state, statusPath, picked.value);
+        // Manual edit of B0 cell disables auto for that row
+        var b0Match = statusPath.match(/^b0\.rows\.(\d+)\.months\./);
+        if (b0Match) {
+          var row = state.b0.rows[Number(b0Match[1])];
+          if (row) row.auto = false;
+        } else if (
+          statusPath.indexOf('modules.') === 0 ||
+          statusPath.indexOf('.months.') >= 0 ||
+          /\.status$/.test(statusPath)
+        ) {
+          recomputeB0();
+        }
+        markDirty();
+        renderView();
+      });
       return;
     }
 
     var action = t.getAttribute('data-action');
     if (!action) return;
 
-    if (action === 'cal-evt-del' || action === 'cal-evt-edit' || action === 'cal-day-add') {
+    if (action === 'cal-evt-del' || action === 'cal-evt-edit' || action === 'cal-day-add' || action === 'cal-day-select') {
       e.stopPropagation();
     }
-    if (action === 'cal-day-add' && e.target.closest('.cal-evt')) return;
+    if ((action === 'cal-day-add' || action === 'cal-day-select') && e.target.closest('.cal-evt')) return;
 
     handleAction(action, t);
+  }
+
+  function handleQuick(key) {
+    if (key === 'new') return workbench.edit(null);
+    if (key === 'export') return onExport();
+    if (key === 'work' || key === 'catalog' || key === 'b0' || key === 'holidays' || key === 'home') return setView(key);
+    if (key === 'today' || key === 'overdue' || key === 'week' || key === 'risk') {
+      // "risk" is a lane, not a due-date focus; passing it as smart would show a raw "risk" chip.
+      workbench.openQueue(0, '', key === 'risk' ? 'risk' : 'open', '', key === 'risk' ? '' : key);
+      return;
+    }
+  }
+
+  function toggleCatFilter(btn) {
+    var key = btn.getAttribute('data-cat-filter');
+    activeCat = activeCat === key ? '' : key;
+    document.querySelectorAll('[data-cat-filter]').forEach(function (b) {
+      b.classList.toggle('active', !!activeCat && b.getAttribute('data-cat-filter') === activeCat);
+    });
+    document.querySelectorAll('.cal-evt[data-cat]').forEach(function (el) {
+      el.hidden = !!activeCat && el.getAttribute('data-cat') !== activeCat;
+    });
+    if (activeCat) toast('已按分类筛选，再点一次取消');
+  }
+
+  function toggleSiteFilter(btn) {
+    var key = btn.getAttribute('data-site-filter');
+    var active = !btn.classList.contains('active');
+    activeSite = active ? key : '';
+    document.querySelectorAll('[data-site-filter]').forEach(function (b) { b.classList.remove('active'); });
+    if (active) btn.classList.add('active');
+    document.querySelectorAll('[data-site-col]').forEach(function (el) {
+      el.hidden = active && el.getAttribute('data-site-col') !== key;
+    });
+  }
+
+  function openRowByKey(key) {
+    var parts = String(key || '').split('|');
+    var row = window.AdminWorklist.collect(state).find(function (r) {
+      return r.mod.id === parts[0] && r.kind === parts[1] &&
+        String(r.month) === parts[2] && String(r.title || '') === parts.slice(3).join('|');
+    });
+    if (row) workbench.edit(row);
+    else toast('该事项已变更，请到事项队列中查找', 'warn');
+  }
+
+  function selectCalendarDay(modId, isoDate) {
+    var mi = moduleIndexById(modId);
+    if (mi < 0) return;
+    var mod = state.modules[mi];
+    selectedDate = isoDate;
+    var side = document.getElementById('scene-side');
+    if (side) {
+      var tmp = document.createElement('div');
+      tmp.innerHTML = window.AdminScenes.dayPanel(mod, isoDate, sceneCtx());
+      var fresh = tmp.firstElementChild;
+      if (fresh) side.replaceWith(fresh);
+    }
+    document.querySelectorAll('.cal-cell[data-date]').forEach(function (c) {
+      c.classList.toggle('selected-day', c.getAttribute('data-date') === isoDate);
+    });
+  }
+
+  async function promptNewEvent(t) {
+    var modId = t.getAttribute('data-mi');
+    var date = t.getAttribute('data-date');
+    var mi = moduleIndexById(modId);
+    if (mi < 0) return;
+    var mod = state.modules[mi];
+    var fields = [
+      { name: 'title', label: '节点标题', required: true, value: '', maxlength: 200, placeholder: '例如：春节团餐 / 月度内控简报' },
+      { name: 'date', label: '日期', type: 'date', required: true, value: date },
+      { name: 'status', label: '执行状态', type: 'select', value: '●', options: [
+        ['●', '● 计划'], ['✓', '✓ 已完成'], ['!', '! 需协调'], ['✗', '✗ 未达成'], ['', '空白 · 节假日']
+      ] },
+      { name: 'owner', label: '责任人', value: mod.owner || '' },
+      { name: 'star', label: '标记', type: 'checkbox', value: true, checkLabel: '设为 ★ 重点交付节点' }
+    ];
+    if (mod.type === 'catering' && mod.categories && mod.categories.length) {
+      fields.splice(3, 0, {
+        name: 'category', label: '供餐分类', type: 'select',
+        value: dateObjIsFriday(date) ? 'friday' : 'ops',
+        options: mod.categories.map(function (c) { return [c.key, c.label]; })
+      });
+    }
+    var v = await window.AdminUI.form({
+      kicker: '新增排期节点', title: mod.name + ' · ' + String(date).slice(5),
+      fields: fields, submitText: '添加节点',
+      note: '添加后会自动汇总到年度计划看板；可在日历上单击节点快速改状态。'
+    });
+    if (!v) return;
+    addCalendarEventAt(modId, v.date || date, v);
   }
 
   function handleAction(action, t) {
     var mi, mod, i;
     if (action === 'cal-prev') {
       calMonth = calMonth <= 1 ? 12 : calMonth - 1;
+      selectedDate = null;
       renderView();
       return;
     }
     if (action === 'cal-next') {
       calMonth = calMonth >= 12 ? 1 : calMonth + 1;
+      selectedDate = null;
       renderView();
       return;
     }
+    if (action === 'cal-today') {
+      var now = new Date();
+      calMonth = now.getFullYear() === YEAR ? now.getMonth() + 1 : (now.getFullYear() < YEAR ? 1 : 12);
+      selectedDate = now.getFullYear() === YEAR ? window.AdminWorklist.localDate(now) : null;
+      renderView();
+      toast('已回到 ' + calMonth + ' 月');
+      return;
+    }
+    if (action === 'cal-day-select') {
+      selectCalendarDay(t.getAttribute('data-mi'), t.getAttribute('data-date'));
+      return;
+    }
     if (action === 'cal-day-add') {
-      var addDate = t.getAttribute('data-date');
-      var title = window.prompt('新增节点标题（将标为 ★ 交付节点）', '★新活动');
-      if (title == null) return;
-      addCalendarEventAt(t.getAttribute('data-mi'), addDate, title);
+      promptNewEvent(t);
       return;
     }
     if (action === 'cal-evt-cycle') {
@@ -1589,11 +1780,7 @@
       mod = state.modules[mi];
       i = findEventIndex(mod, t.getAttribute('data-eid'));
       if (i < 0) return;
-      if (!confirm('删除「' + (mod.events[i].title || '节点') + '」？')) return;
-      mod.events.splice(i, 1);
-      recomputeB0();
-      markDirty();
-      renderView();
+      removeWithUndo(mod.events, i, mod.events[i].title || '节点');
       return;
     }
     if (action === 'add-a1-mod') {
@@ -1603,8 +1790,8 @@
     }
     if (action === 'del-a1-mod') {
       i = Number(t.getAttribute('data-i'));
-      state.a1.modules.splice(i, 1);
-      markDirty(); renderView(); return;
+      removeWithUndo(state.a1.modules, i, (state.a1.modules[i] && state.a1.modules[i].name) || '模块行');
+      return;
     }
     if (action === 'add-a3') {
       var sec = t.getAttribute('data-sec');
@@ -1616,8 +1803,11 @@
       markDirty(); renderView(); return;
     }
     if (action === 'del-a3') {
-      state.a3[t.getAttribute('data-sec')].splice(Number(t.getAttribute('data-i')), 1);
-      markDirty(); renderView(); return;
+      var a3list = state.a3[t.getAttribute('data-sec')];
+      i = Number(t.getAttribute('data-i'));
+      var a3row = a3list[i] || {};
+      removeWithUndo(a3list, i, a3row.name || a3row.item || a3row.category || a3row.event || '记录');
+      return;
     }
     if (action === 'add-task') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
@@ -1634,8 +1824,10 @@
     }
     if (action === 'del-task') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
-      state.modules[mi].tasks.splice(Number(t.getAttribute('data-ti')), 1);
-      recomputeB0(); markDirty(); renderView(); return;
+      i = Number(t.getAttribute('data-ti'));
+      var taskList = state.modules[mi].tasks;
+      removeWithUndo(taskList, i, (taskList[i] && taskList[i].item) || '任务');
+      return;
     }
     if (action === 'add-event') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
@@ -1658,8 +1850,10 @@
     }
     if (action === 'del-event') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
-      state.modules[mi].events.splice(Number(t.getAttribute('data-ei')), 1);
-      recomputeB0(); markDirty(); renderView(); return;
+      i = Number(t.getAttribute('data-ei'));
+      var evList = state.modules[mi].events;
+      removeWithUndo(evList, i, (evList[i] && evList[i].title) || '节点');
+      return;
     }
     if (action === 'add-theme') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
@@ -1677,8 +1871,10 @@
     }
     if (action === 'del-theme') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
-      state.modules[mi].themes.splice(Number(t.getAttribute('data-ti')), 1);
-      recomputeB0(); markDirty(); renderView(); return;
+      i = Number(t.getAttribute('data-ti'));
+      var themeList = state.modules[mi].themes;
+      removeWithUndo(themeList, i, (themeList[i] && themeList[i].month) || '月份主题');
+      return;
     }
     if (action === 'add-extra-row') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
@@ -1693,13 +1889,15 @@
     }
     if (action === 'del-extra-row') {
       mi = moduleIndexById(t.getAttribute('data-mi'));
-      state.modules[mi].extras[Number(t.getAttribute('data-ei'))].rows.splice(Number(t.getAttribute('data-ri')), 1);
-      markDirty(); renderView(); return;
+      var extraRows = state.modules[mi].extras[Number(t.getAttribute('data-ei'))].rows;
+      i = Number(t.getAttribute('data-ri'));
+      removeWithUndo(extraRows, i, '附表第 ' + (i + 1) + ' 行');
+      return;
     }
     if (action === 'add-holiday') {
       state.holidays.items = state.holidays.items || [];
       state.holidays.items.push({
-        date: YEAR + '-' + quarterMonths()[0].padStart(2, '0') + '-01',
+        date: YEAR + '-' + String(holidayMonth || Number(quarterMonths()[0])).padStart(2, '0') + '-01',
         weekday: '',
         name: '新节假日',
         category: '',
@@ -1709,38 +1907,151 @@
       markDirty(); renderView(); return;
     }
     if (action === 'del-holiday') {
-      state.holidays.items.splice(Number(t.getAttribute('data-i')), 1);
-      markDirty(); renderView(); return;
+      i = Number(t.getAttribute('data-i'));
+      removeWithUndo(state.holidays.items, i, (state.holidays.items[i] && state.holidays.items[i].name) || '节假日');
+      return;
     }
   }
 
-  // ─── Toolbar ─────────────────────────────────────────────────
+  // ─── Toolbar & global commands ───────────────────────────────
   async function onExport() {
     if (!state) return;
     if (typeof window.exportAdminBattleExcel !== 'function') {
-      alert('导出模块未加载');
+      toast('导出模块未加载，请刷新页面后重试', 'error');
       return;
     }
     var btn = document.getElementById('btn-export');
     btn.disabled = true;
+    toast('正在生成 Excel…');
     try {
       await window.exportAdminBattleExcel(state);
+      toast('Excel 已开始下载', 'success');
     } catch (e) {
       console.error(e);
-      alert('导出失败：' + (e.message || e));
+      toast('导出失败：' + (e.message || e), 'error');
     } finally {
       btn.disabled = false;
     }
   }
 
-  function onReset() {
-    if (!state || !confirm('确定恢复为初始种子数据？当前编辑将丢失（将保存恢复前快照）。')) return;
+  async function onReset() {
+    if (!state) return;
+    var ok = await window.AdminUI.confirm({
+      kicker: '危险操作', title: '恢复为年度模板？',
+      message: '当前工作区的全部编辑会被初始种子数据覆盖，且不能通过「撤销」找回。',
+      items: ['模块任务、日历节点、跟进记录', '年度总结与专项案例的修改', '节假日与责任人调整'],
+      note: '系统会在恢复前自动保存一份快照，可从历史版本找回。',
+      confirmText: '确认恢复', danger: true
+    });
+    if (!ok) return;
     state = deepClone(window.ADMIN_BATTLE_SEED);
     recomputeB0();
     clearTimeout(saveTimer);
     saveTimer = null;
+    // If an autosave started while the confirm dialog was open, doSave() below
+    // is skipped; marking dirty makes the in-flight save re-queue the reset.
+    dirty = true;
     setView(currentView);
     doSave('恢复初始数据');
+    toast('已恢复年度模板', 'success');
+  }
+
+  function paletteItems() {
+    var items = [];
+    var pages = [
+      ['home', '运营首页', '今日聚焦 · 月度概览', '⌂'],
+      ['work', '事项队列', '按月份 / 模块 / 责任人跟进', '☷'],
+      ['catalog', '服务目录', '15 项行政服务', '▦'],
+      ['b0', '年度计划', '2027 自检看板', '▤'],
+      ['holidays', '节假日安排', '埃及节假日与影响', '▥'],
+      ['cover', '年度档案 · 卷首', '编制说明与成熟度', '▧'],
+      ['a1', 'A1 年度总结', '战略主线与成果', 'A1'],
+      ['a2', 'A2 月度实绩', '全年自检看板', 'A2'],
+      ['a3', 'A3 专项与案例', '六大专项与关键事件', 'A3']
+    ];
+    pages.forEach(function (p) {
+      items.push({ id: p[0], label: p[1], hint: p[2], group: '页面', icon: p[3], keywords: p[1] + ' ' + p[2] });
+    });
+    [
+      ['new', '＋ 新建事项', '把临时任务加入年度计划', '＋'],
+      ['today', '◷ 今日 / 临期待办', '打开事项队列并聚焦临期', '◷'],
+      ['save', '⤓ 立即保存', '同步到当前工作区', '⤓'],
+      ['export', '⇩ 下载 Excel', '导出完整年度工作簿', '⇩']
+    ].forEach(function (p) {
+      items.push({ id: 'cmd:' + p[0], label: p[1], hint: p[2], group: '快捷操作', icon: p[3], keywords: p[1] + ' ' + p[2] });
+    });
+    state.modules.forEach(function (m) {
+      items.push({ id: 'mod-' + m.id, label: m.name, hint: (window.AdminScenes.groupOf(m.id)) + ' · ' + (m.owner || '待分派'),
+        group: '服务模块', icon: '▦', keywords: m.name + ' ' + (m.owner || '') });
+    });
+    // Every row is searchable; the palette itself caps what it draws.
+    window.AdminWorklist.collect(state).forEach(function (r) {
+      if (!r.title) return;
+      items.push({ id: 'row:' + [r.mod.id, r.kind, r.month, r.title].join('|'), label: r.title,
+        hint: r.mod.name + ' · ' + r.month + ' 月 · ' + (r.owner || '待分派') + ' · ' + r.flag,
+        group: '事项', icon: r.status || '●', keywords: r.title + ' ' + r.mod.name + ' ' + (r.owner || '') });
+    });
+    return items;
+  }
+
+  async function openPalette() {
+    if (!state) { toast('数据尚未加载完成，请稍候', 'warn'); return; }
+    var picked = await window.AdminUI.palette({
+      kicker: '全局搜索', title: '找服务、找事项、执行命令',
+      placeholder: '搜索服务 / 事项 / 页面，或输入命令…', items: paletteItems()
+    });
+    if (!picked) return;
+    var id = picked.id;
+    if (id.indexOf('cmd:') === 0) {
+      var cmd = id.slice(4);
+      if (cmd === 'new') workbench.edit(null);
+      else if (cmd === 'today') workbench.openQueue(0, '', 'open', '', 'today');
+      else if (cmd === 'save') { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } doSave('手动保存'); }
+      else if (cmd === 'export') onExport();
+      return;
+    }
+    if (id.indexOf('row:') === 0) return openRowByKey(id.slice(4));
+    setView(id);
+  }
+
+  function isTypingTarget(target) {
+    if (!target) return false;
+    var tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
+  function onGlobalKey(e) {
+    var mod = e.metaKey || e.ctrlKey;
+    if (mod && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      if (!window.AdminUI.hasOpenLayers() && !document.querySelector('dialog[open]')) openPalette();
+      return;
+    }
+    if (mod && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      doSave('手动保存');
+      return;
+    }
+    // The follow-up editor is a native <dialog>; single-key shortcuts must not
+    // fire behind it (e.g. "N" on a focused button would stack a second editor).
+    if (window.AdminUI.hasOpenLayers() || !state || document.querySelector('dialog[open]')) return;
+    if (e.altKey || mod) return;
+    if (isTypingTarget(e.target)) return;
+    if (e.key === 'n' || e.key === 'N') { e.preventDefault(); workbench.edit(null); return; }
+    if (e.key === '?' || e.key === '/') {
+      e.preventDefault();
+      toast('快捷键：Ctrl/⌘ K 搜索 · N 新建 · Ctrl/⌘ S 保存 · ← → 切月');
+      return;
+    }
+    var calendarScene = /^mod-/.test(currentView) &&
+      /scene-calendar|scene-catering/.test(el.root.className);
+    if (calendarScene && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault();
+      calMonth = e.key === 'ArrowLeft' ? (calMonth <= 1 ? 12 : calMonth - 1) : (calMonth >= 12 ? 1 : calMonth + 1);
+      selectedDate = null;
+      renderView();
+    }
   }
 
   // ─── Boot ────────────────────────────────────────────────────
@@ -1758,6 +2069,11 @@
     });
     document.getElementById('btn-export').addEventListener('click', onExport);
     document.getElementById('btn-reset').addEventListener('click', onReset);
+    document.getElementById('btn-search').addEventListener('click', openPalette);
+    document.getElementById('btn-today').addEventListener('click', function () {
+      workbench.openQueue(0, '', 'open', '', 'today');
+    });
+    document.addEventListener('keydown', onGlobalKey);
     document.getElementById('btn-menu').addEventListener('click', function () {
       el.sidebar.classList.toggle('open');
       el.overlay.classList.toggle('show');
@@ -1783,9 +2099,23 @@
       loaded = await loadServerState();
       if (loaded) setSaveStatus('已从云端加载', 'ok');
     } catch (e) {
-      setSaveStatus('加载失败', 'err');
-      el.root.innerHTML = '<p>无法读取当前工作区。请检查登录状态与网络后刷新。</p><button class="btn" id="retry-load">重新加载</button>';
-      document.getElementById('retry-load').onclick = () => location.reload();
+      console.warn('无法读取云端状态，提供本地预览入口', e);
+      setSaveStatus('未连接工作区', 'warn');
+      el.root.className = 'content';
+      el.root.innerHTML = '<div class="preview-gate"><div class="preview-gate-card">' +
+        '<div class="ui-kicker">离线预览</div><h2>未连接到工作区</h2>' +
+        '<p>当前页面读不到云端数据。可以先用年度模板完整查看改造后的界面与交互；预览期间的所有改动只在本页生效，<b>不会写入云端</b>。</p>' +
+        '<div class="preview-gate-actions"><button class="btn btn-primary" id="preview-start">以年度模板预览</button>' +
+        '<button class="btn" id="retry-load">重新加载</button></div></div></div>';
+      document.getElementById('retry-load').onclick = function () { location.reload(); };
+      document.getElementById('preview-start').onclick = function () {
+        offline = true;
+        state = deepClone(window.ADMIN_BATTLE_SEED);
+        recomputeB0();
+        setSaveStatus('预览模式 · 不会保存', 'warn');
+        setView(viewFromHash(), false);
+        toast('已进入预览模式，改动不会写入云端', 'warn');
+      };
       return;
     }
     state = loaded || deepClone(window.ADMIN_BATTLE_SEED);
@@ -1795,8 +2125,19 @@
       if (serialized.includes('范晓龙')) state = JSON.parse(serialized.replaceAll('范晓龙', '兰小梅'));
     }
     if (!loaded) setSaveStatus('已加载年度模板', 'ok');
-    window.addEventListener('beforeunload', event => {
-      if (dirty || saveInFlight) { event.preventDefault(); event.returnValue = ''; }
+    // No native "leave site?" dialog: changes auto-save, and we make a final
+    // best-effort save when the tab is hidden or closed instead.
+    window.addEventListener('pagehide', function () {
+      if (dirty || saveTimer) {
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        doSave('离开页面前自动保存');
+      }
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden' && (dirty || saveTimer)) {
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        doSave('切换标签前自动保存');
+      }
     });
     recomputeB0();
     setView(viewFromHash(), false);
