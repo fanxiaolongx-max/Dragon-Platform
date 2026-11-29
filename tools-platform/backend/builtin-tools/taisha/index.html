@@ -1855,6 +1855,58 @@
       margin-bottom: 4px;
     }
     @media (max-width: 640px) { .wiz-topo-inputs { grid-template-columns: 1fr; } }
+    .wiz-topo-diag {
+      margin-top: 8px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-left: 4px solid #f59e0b;
+      background: rgba(245, 158, 11, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text);
+    }
+    .wiz-topo-diag.has-err {
+      border-color: rgba(248, 113, 113, 0.55);
+      border-left-color: #ef4444;
+      background: rgba(239, 68, 68, 0.1);
+    }
+    body[data-ui-skin="light"] .wiz-topo-diag {
+      background: #fffbeb;
+      border-color: #fde68a;
+      border-left-color: #d97706;
+      color: #78350f;
+    }
+    body[data-ui-skin="light"] .wiz-topo-diag.has-err {
+      background: #fef2f2;
+      border-color: #fecaca;
+      border-left-color: #dc2626;
+      color: #7f1d1d;
+    }
+    .wiz-topo-diag-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-weight: 700;
+    }
+    .wiz-topo-diag-list {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      line-height: 1.5;
+    }
+    .wiz-topo-diag-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
     .wiz-echo {
       margin: 0; padding: 10px 12px; border-radius: 8px;
       background: #0d1117; color: #cbd5e1;
@@ -2150,6 +2202,7 @@
           <div class="adv-item wiz-sw2-field" style="display:none;"><label>SW2 SSH 密码</label><input type="password" id="wizSw2Pass" oninput="syncWizardParam('cfgSw2Pass', this.value)"></div>
         </div>
         <div class="tor-sw-list" id="wizExtraSwitchList" style="display:none;"></div>
+        <div class="wiz-topo-diag" id="wizTopoDiagBanner" style="display:none;" role="status" aria-live="polite"></div>
       </div>
 
       <!-- Common Credentials + Stage 2 Global Params -->
@@ -2581,7 +2634,7 @@
                 <option value="0">⏭️ 仅 Ping 新 IP，跳过二次 SSH 核验</option>
               </select>
             </div>
-            <div class="adv-item sw2-field" style="display:none;"><label>SW2 管理交换机 IP</label><input type="text" value="192.168.10.2" id="cfgSw2Ip"></div>
+            <div class="adv-item sw2-field" style="display:none;"><label>SW2 管理交换机 IP</label><input type="text" value="192.168.56.253" id="cfgSw2Ip"></div>
             <div class="adv-item sw2-field" style="display:none;"><label>SW2 SSH 用户名</label><input type="text" value="admin" id="cfgSw2User"></div>
             <div class="adv-item sw2-field" style="display:none;"><label>SW2 SSH 密码</label><input type="password" value="Admin@123" id="cfgSw2Pass"></div>
           </div>
@@ -5406,7 +5459,7 @@ bash batch_taishan.sh</div>
 
     function buildSwitchListFromCfg(cfg) {
       const sw1 = { name: "SW1", ip: cleanTsvField(cfg?.swIp || "192.168.56.254"), user: cleanTsvField(cfg?.swUser || "admin"), pass: cleanTsvPass(cfg?.swPass ?? "Admin@123") };
-      const sw2 = { name: "SW2", ip: cleanTsvField(cfg?.sw2Ip || "192.168.10.2"), user: cleanTsvField(cfg?.sw2User || "admin"), pass: cleanTsvPass(cfg?.sw2Pass ?? "Admin@123") };
+      const sw2 = { name: "SW2", ip: cleanTsvField(cfg?.sw2Ip || "192.168.56.253"), user: cleanTsvField(cfg?.sw2User || "admin"), pass: cleanTsvPass(cfg?.sw2Pass ?? "Admin@123") };
       const mode = cfg?.topoMode || "stack";
       if (mode === "stack") return [sw1];
       const list = [sw1, sw2];
@@ -5717,7 +5770,7 @@ bash batch_taishan.sh</div>
       const swIp = el("cfgSwIp")?.value.trim() || "192.168.56.254";
       const swUser = el("cfgSwUser")?.value.trim() || "admin";
       const swPass = el("cfgSwPass")?.value ?? "Admin@123";
-      const sw2Ip = el("cfgSw2Ip")?.value.trim() || "192.168.10.2";
+      const sw2Ip = el("cfgSw2Ip")?.value.trim() || "192.168.56.253";
       const sw2User = el("cfgSw2User")?.value.trim() || "admin";
       const sw2Pass = el("cfgSw2Pass")?.value ?? "Admin@123";
       const cfg = {
@@ -10795,6 +10848,7 @@ bash batch_taishan.sh</div>
       if (el("wizSrcStage1") && s1On && activeExecMode === "mobaxterm") el("wizSrcStage1").textContent = customScriptOverrides.sh1 ?? generateMobaXtermStage1Script();
       if (el("wizSrcStage2") && s2On && activeExecMode === "mobaxterm") el("wizSrcStage2").textContent = customScriptOverrides.sh2 ?? generateMobaXtermStage2Script();
       if (el("wizSrcPsLive") && activeExecMode === "powershell") el("wizSrcPsLive").textContent = customScriptOverrides.liveps1 ?? generatePowerShellLiveMonitorScript();
+      renderWizardTopoDiagBanner();
     }
 
     window.updateWizardSingleHostPreviews = function() {
@@ -12894,9 +12948,21 @@ bash batch_taishan.sh</div>
       }
       const actEl = el("dcReachActions");
       if (actEl) {
+        const btns = [];
+        if (verdict.autoFixes && verdict.autoFixes.length) {
+          if (verdict.autoFixes.length > 1) {
+            btns.push(`<button class="btn-start" style="padding:4px 10px;font-size:11.5px;" onclick="applyTopologyAutoFix('apply_all')">✨ 一键应用全部 ${verdict.autoFixes.length} 项推荐修正</button>`);
+          }
+          verdict.autoFixes.forEach(f => {
+            btns.push(`<button class="btn-mini" style="padding:4px 9px;font-size:11.5px;" onclick="applyTopologyAutoFix('${escapeHtml(f.id)}')">${escapeHtml(f.label)}</button>`);
+          });
+        }
         if (verdict.retainedPtys > 0) {
+          btns.push(`<button class="btn-stop" style="padding:4px 10px;font-size:11.5px;" onclick="stopDragonClawRun()">⏹ 释放全部 ${verdict.retainedPtys} 个保留终端</button>`);
+        }
+        if (btns.length) {
           actEl.style.display = "flex";
-          actEl.innerHTML = `<button class="btn-stop" style="padding:4px 10px;font-size:11.5px;" onclick="stopDragonClawRun()">⏹ 释放全部 ${verdict.retainedPtys} 个保留终端</button>`;
+          actEl.innerHTML = btns.join("");
         } else {
           actEl.innerHTML = "";
           actEl.style.display = "none";
@@ -12904,42 +12970,352 @@ bash batch_taishan.sh</div>
       }
     }
 
-    // Flags a topology choice (stack vs M-LAG / multi-TOR) that does not match the mapping table or what the probe saw.
-    function dcTopologyHints(cfg, hosts, swResults) {
-      const hints = [];
+    let dcLastDiscoveredPeers = [];
+    let dcLastReachSwResults = [];
+    let dcParentLabTopology = null;
+
+    function dcSameSlash24(ipA, ipB) {
+      const a = String(ipA || "").trim().split(".");
+      const b = String(ipB || "").trim().split(".");
+      return a.length === 4 && b.length === 4 && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+    }
+
+    function dcSuggestPeerIpFromSw1(sw1Ip) {
+      const m = /^(\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{1,3})$/.exec(String(sw1Ip || "").trim());
+      if (!m) return "";
+      const last = Number(m[2]);
+      if (last === 254) return `${m[1]}.253`;
+      if (last === 253) return `${m[1]}.254`;
+      if (last >= 2 && last <= 252) return `${m[1]}.${last + 1}`;
+      if (last === 1) return `${m[1]}.2`;
+      return "";
+    }
+
+    // Analyzes topology & mapping table mismatches (both live before running and enriched after probing),
+    // returning human-readable issues + safe one-click auto-fix actions.
+    function dcAnalyzeTopologyFixes(cfg, hosts, swResults = [], discoveredPeers = []) {
+      const issues = [];
+      const fixes = [];
       const mode = cfg.topoMode || "stack";
       const switches = getActiveSwitches(cfg);
-      if (mode === "stack") {
-        const otherTags = [...new Set(hosts.map(h => normalizeSwTag(h.swTag, "SW1")).filter(t => swKey(t) !== "SW1"))];
-        if (otherTags.length) {
-          hints.push(`映射表里有服务器标在 ${otherTags.join(" / ")}，但组网选的是「堆叠 / 单台」，这些服务器的管理口会被下发到 SW1。现场如果是两台管理交换机，请把组网改为 M-LAG（或多台 TOR）并填写 SW2 的管理 IP。`);
+      const list = Array.isArray(hosts) ? hosts : getEnabledHostSpecs();
+
+      // 0. Optional parent Dragon Lab topology sync hint (when embedded & parent sent taisha:lab-topology)
+      if (dcParentLabTopology && Array.isArray(dcParentLabTopology.switches) && dcParentLabTopology.switches.length) {
+        const pSws = dcParentLabTopology.switches;
+        const curSig = switches.map(s => `${swKey(s.name)}=${s.ip}`).join("|");
+        const parSig = pSws.map(s => `${swKey(s.name)}=${s.ip}`).join("|");
+        if (curSig !== parSig) {
+          issues.push({
+            level: "warn",
+            text: `检测到外层实验拓扑已变更（当前实验管理 TOR：${pSws.map(s => `${s.name} ${s.ip}`).join("、")}），与表单不一致。`
+          });
+          fixes.push({
+            id: "sync_parent_topo",
+            label: `🔄 一键同步实验拓扑 (${pSws.map(s => s.name).join("+")})`
+          });
         }
-        return hints;
       }
+
+      // 1. Same-server dual-TOR Layer-2 loop detection (same iBMC IP on 2+ TORs -> VLAN 10 loop!)
+      if (mode !== "stack") {
+        const byIbmc = new Map();
+        for (const h of list) {
+          const ip = String(h?.ibmcIp || "").trim();
+          if (!ip) continue;
+          const t = swKey(normalizeSwTag(h.swTag, "SW1"));
+          if (!byIbmc.has(ip)) byIbmc.set(ip, new Set());
+          byIbmc.get(ip).add(t);
+        }
+        const loopIps = [...byIbmc.entries()].filter(([, set]) => set.size > 1).map(([ip, set]) => `${ip} (${[...set].join("+")})`);
+        if (loopIps.length) {
+          issues.push({
+            level: "err",
+            text: `检测到同一台服务器同时指定了多台管理 TOR：${loopIps.join("、")}！同一台服务器在两台 TOR 同时切进 VLAN ${cfg.vlan} 会形成二层环路，每台服务器只能指定一台 TOR。`
+          });
+          fixes.push({ id: "dedup_loop_hosts", label: "🛡️ 一键去重防环路" });
+        }
+      }
+
+      if (mode === "stack") {
+        const otherTags = [...new Set(list.map(h => normalizeSwTag(h.swTag, "SW1")).filter(t => swKey(t) !== "SW1"))];
+        if (otherTags.length) {
+          const needMulti = otherTags.some(t => swKey(t) !== "SW2");
+          issues.push({
+            level: "warn",
+            text: `映射表里有服务器标在 ${otherTags.join(" / ")}，但组网选的是「堆叠 / 单台」，这些服务器的管理口会被下发到 SW1。现场如果是多台管理交换机，请改为 ${needMulti ? "多台 TOR" : "M-LAG"}。`
+          });
+          fixes.push({
+            id: needMulti ? "switch_to_multi" : "switch_to_mlag",
+            label: `🔀 一键切换为 ${needMulti ? "多台 TOR" : "M-LAG"}`
+          });
+        }
+        return { issues, fixes };
+      }
+
       const label = mode === "mlag" ? "M-LAG" : "多台 TOR";
+      const sw1 = switches[0];
+      const sw2 = switches[1];
+      const bizGateways = new Set([cfg.gw, ...list.map(h => h.osGw)].filter(Boolean));
+      const usedTags = new Set(list.map(h => swKey(normalizeSwTag(h.swTag, "SW1"))));
+
+      // 2. SW2 IP subnet mismatch or discovered live peer in SW1's /24
+      if (sw1?.ip && sw2) {
+        const sw1Res = swResults.find(r => swKey(r.tag) === "SW1");
+        const sw2Res = swResults.find(r => swKey(r.tag) === "SW2");
+        const livePeer = (discoveredPeers || []).find(p => p.sshOk && p.ip !== sw1.ip && p.ip !== sw2.ip);
+        if (livePeer && sw2Res && !sw2Res.pingOk && !sw2Res.sshOk) {
+          issues.push({
+            level: "warn",
+            text: `SW2 当前填的 ${sw2.ip} 不可达，但已在 SW1 同网段自动发现存活管理交换机 ${livePeer.ip}（Ping=OK / SSH22=OPEN）！建议直接将 SW2 改为 ${livePeer.ip}。`
+          });
+          fixes.push({ id: `fix_sw2_ip:${livePeer.ip}`, label: `✨ 一键改 SW2 为 ${livePeer.ip}` });
+        } else if (!sw2.ip || !dcSameSlash24(sw1.ip, sw2.ip)) {
+          const suggested = dcSuggestPeerIpFromSw1(sw1.ip);
+          if (suggested && suggested !== sw1.ip && !bizGateways.has(suggested)) {
+            issues.push({
+              level: "warn",
+              text: `SW2 管理 IP (${sw2.ip || "未填"}) 与 SW1 (${sw1.ip}) 不在同一网段（常见于沿用旧默认占位地址）。若为同网段管理 TOR，建议改为 ${suggested}（注意 EOR 透传交换机无需填写）。`
+            });
+            fixes.push({ id: `fix_sw2_ip:${suggested}`, label: `✨ 一键改 SW2 为 ${suggested}` });
+          }
+        }
+      }
+
+      // 3. Duplicate management IPs
       const firstByIp = new Map();
       for (const sw of switches) {
         if (!sw.ip) continue;
-        if (firstByIp.has(sw.ip)) hints.push(`${firstByIp.get(sw.ip)} 和 ${sw.name} 填了同一个管理 IP ${sw.ip}，请核对第二台管理交换机的地址。`);
-        else firstByIp.set(sw.ip, sw.name);
+        if (firstByIp.has(sw.ip)) {
+          issues.push({ level: "err", text: `${firstByIp.get(sw.ip)} 和 ${sw.name} 填了同一个管理 IP ${sw.ip}，请核对第二台管理交换机的地址。` });
+        } else {
+          firstByIp.set(sw.ip, sw.name);
+        }
       }
-      const bizGateways = new Set([cfg.gw, ...hosts.map(h => h.osGw)].filter(Boolean));
+
+      // 4. Business gateway accidentally entered as management switch IP
       for (const sw of switches) {
-        if (bizGateways.has(sw.ip)) hints.push(`${sw.name} 的 IP ${sw.ip} 是业务网关地址。阶段一只登录管理交换机，这里要填管理交换机的管理 IP，不要填业务交换机。`);
+        if (bizGateways.has(sw.ip)) {
+          issues.push({ level: "err", text: `${sw.name} 的 IP ${sw.ip} 是业务网关地址。阶段一只登录管理交换机，请勿填写业务交换机。` });
+        }
       }
-      const usedTags = new Set(hosts.map(h => swKey(normalizeSwTag(h.swTag, "SW1"))));
-      const idle = switches.filter(sw => !usedTags.has(swKey(sw.name))).map(sw => sw.name);
+
+      // 5. Extra TORs (SW3+) that are unused / unreachable / business switches -> offer one-click removal
+      const removableExtraKeys = new Set();
+      if (mode === "multi" && extraSwitches.length > 0) {
+        extraSwitches.forEach((ex, idx) => {
+          const exName = normalizeSwTag(ex?.name, `SW${idx + 3}`);
+          const exKey = swKey(exName);
+          const exRes = swResults.find(r => swKey(r.tag) === exKey);
+          const isUnused = !usedTags.has(exKey);
+          const isBiz = bizGateways.has(cleanTsvField(ex?.ip || ""));
+          const isUnreachableExtra = Boolean(exRes && !exRes.pingOk && !exRes.sshOk && swResults.some(r => swKey(r.tag) === "SW1" && (r.pingOk || r.sshOk)));
+          if (isBiz || isUnused || isUnreachableExtra) {
+            removableExtraKeys.add(exKey);
+            const reason = isBiz ? "地址为业务网关" : (isUnreachableExtra ? `地址 ${ex.ip || "-"} 不可达` : "映射表中没有服务器指向它");
+            issues.push({
+              level: "warn",
+              text: `额外新增的 ${exName} (${ex.ip || "-"}) ${reason}（如为业务交换机或多余行，阶段一无需填写，建议移除）。`
+            });
+            fixes.push({ id: `remove_extra:${idx}`, label: `🗑️ 移除多余 ${exName}` });
+          }
+        });
+      }
+
+      // 6. Idle management TORs (e.g. Node-01 & Node-02 both on SW1 -> SW2 idle)
+      const effectiveSwitches = switches.filter(sw => !removableExtraKeys.has(swKey(sw.name)));
+      const idle = effectiveSwitches.filter(sw => !usedTags.has(swKey(sw.name))).map(sw => sw.name);
       if (idle.length) {
-        hints.push(`组网选的是 ${label}，但映射表里没有服务器标在 ${idle.join(" / ")}。如果现场只有一台管理交换机或是堆叠，请改选「堆叠 / 单台」；如果确实有多台，请在映射表的 SW 列标明每台服务器接在哪台交换机上。`);
+        issues.push({
+          level: "warn",
+          text: `组网选的是 ${label}，但映射表里没有服务器标在 ${idle.join(" / ")}。若每台服务器只连一台管理 TOR（防双口环路），建议将主机均衡分配到 ${effectiveSwitches.map(s => s.name).join(" / ")}（例如 Node-01→SW1、Node-02→SW2）。`
+        });
+        if (list.length >= 2 && effectiveSwitches.length >= 2) {
+          fixes.push({
+            id: "balance_hosts",
+            label: `⚖️ 一键均衡分配主机到 ${effectiveSwitches.map(s => s.name).join("/")}`
+          });
+        }
       }
-      const undefinedTags = getUndefinedSwitchTags(hosts, cfg);
-      if (undefinedTags.length) hints.push(`映射表里的 ${undefinedTags.join(" / ")} 没有在交换机列表里定义，请先补充它的管理 IP，或修正映射表。`);
+
+      // 7. Undefined switch tags in mapping table
+      const undefinedTags = getUndefinedSwitchTags(list, cfg);
+      if (undefinedTags.length) {
+        issues.push({
+          level: "err",
+          text: `映射表里的 ${undefinedTags.join(" / ")} 没有在交换机列表里定义（Fail-Fast 将拦截），请先补充其管理 IP 或修正映射表。`
+        });
+      }
+
+      // 8. Probe result: SW1 reachable, other switches unreachable (not already explained by discovered peer or removable extra)
+      const sw1Probe = swResults.find(r => swKey(r.tag) === "SW1");
+      const unreachable = swResults.filter(r =>
+        swKey(r.tag) !== "SW1" &&
+        !r.pingOk && !r.sshOk &&
+        !removableExtraKeys.has(swKey(r.tag)) &&
+        !(swKey(r.tag) === "SW2" && (discoveredPeers || []).some(p => p.sshOk))
+      );
+      if (sw1Probe && (sw1Probe.pingOk || sw1Probe.sshOk) && unreachable.length) {
+        issues.push({
+          level: "warn",
+          text: `SW1 可达，但 ${unreachable.map(r => `${r.tag} (${r.ip})`).join("、")} 不可达。如果现场只有一台管理交换机或是堆叠，请改为「堆叠 / 单台」；如果确实是 ${label}，请核对管理 IP 及路由。`
+        });
+      }
+
+      return { issues, fixes };
+    }
+
+    function dcTopologyHints(cfg, hosts, swResults, discoveredPeers = []) {
+      return dcAnalyzeTopologyFixes(cfg, hosts, swResults, discoveredPeers).issues.map(it => it.text);
+    }
+
+    function renderWizardTopoDiagBanner() {
+      const box = el("wizTopoDiagBanner");
+      if (!box) return;
+      const cfg = getConfig();
+      const s1On = Boolean(cfg.steps.sw || cfg.steps.ibmcIp);
+      if (!s1On) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+      const hosts = getEnabledHostSpecs();
+      const { issues, fixes } = dcAnalyzeTopologyFixes(cfg, hosts, dcLastReachSwResults, dcLastDiscoveredPeers);
+      if (!issues.length) {
+        box.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+      const hasErr = issues.some(it => it.level === "err");
+      box.className = `wiz-topo-diag${hasErr ? " has-err" : ""}`;
+      box.style.display = "flex";
+      const actionBtns = [];
+      if (fixes.length > 1) {
+        actionBtns.push(`<button type="button" class="btn-start" style="padding:4px 10px;font-size:11.5px;" onclick="applyTopologyAutoFix('apply_all')">✨ 一键应用全部 ${fixes.length} 项推荐修正</button>`);
+      }
+      fixes.forEach(f => {
+        actionBtns.push(`<button type="button" class="btn-mini" style="padding:4px 9px;font-size:11.5px;" onclick="applyTopologyAutoFix('${escapeHtml(f.id)}')">${escapeHtml(f.label)}</button>`);
+      });
+      box.innerHTML = `
+        <div class="wiz-topo-diag-head">
+          <span>${hasErr ? "🚨 检测到组网 / 映射表异常，建议先更正再执行" : "⚠️ 智能组网体检：发现以下配置可能与当前拓扑不匹配"}</span>
+        </div>
+        <ul class="wiz-topo-diag-list">${issues.map(it => `<li>${escapeHtml(it.text)}</li>`).join("")}</ul>
+        ${actionBtns.length ? `<div class="wiz-topo-diag-actions">${actionBtns.join("")}</div>` : ""}
+      `;
+    }
+
+    window.applyTopologyAutoFix = function(fixId) {
+      const cfg = getConfig();
+      const hosts = getEnabledHostSpecs();
+      const { fixes } = dcAnalyzeTopologyFixes(cfg, hosts, dcLastReachSwResults, dcLastDiscoveredPeers);
+      const idsToRun = fixId === "apply_all" ? fixes.map(f => f.id) : [fixId];
+      const applied = [];
+
+      // Process remove_extra in descending index order so splices never shift remaining indices
+      const ordered = [...idsToRun].sort((a, b) => {
+        const ma = /^remove_extra:(\d+)$/.exec(a);
+        const mb = /^remove_extra:(\d+)$/.exec(b);
+        if (ma && mb) return Number(mb[1]) - Number(ma[1]);
+        if (ma) return -1;
+        if (mb) return 1;
+        if (a === "balance_hosts") return 1;
+        if (b === "balance_hosts") return -1;
+        return 0;
+      });
+
+      for (const id of ordered) {
+        if (id === "sync_parent_topo" && dcParentLabTopology?.switches?.length) {
+          const pSws = dcParentLabTopology.switches;
+          if (pSws[0]?.ip && el("cfgSwIp")) el("cfgSwIp").value = pSws[0].ip;
+          if (pSws[1]?.ip && el("cfgSw2Ip")) el("cfgSw2Ip").value = pSws[1].ip;
+          extraSwitches = pSws.slice(2).map(s => ({
+            name: normalizeSwTag(s.name, "SW3"),
+            ip: cleanTsvField(s.ip || ""),
+            user: cleanTsvField(s.user || cfg.swUser || "admin"),
+            pass: cleanTsvPass(s.pass ?? cfg.swPass ?? "Admin@123")
+          }));
+          if (el("cfgTopoMode")) el("cfgTopoMode").value = pSws.length > 2 ? "multi" : (pSws.length === 2 ? "mlag" : "stack");
+          applied.push(`同步实验拓扑 (${pSws.map(s => `${s.name}=${s.ip}`).join(", ")})`);
+        } else if (id.startsWith("fix_sw2_ip:")) {
+          const newIp = id.slice("fix_sw2_ip:".length).trim();
+          if (newIp && el("cfgSw2Ip")) {
+            el("cfgSw2Ip").value = newIp;
+            if (el("wizSw2Ip")) el("wizSw2Ip").value = newIp;
+            applied.push(`SW2 IP → ${newIp}`);
+          }
+        } else if (id.startsWith("remove_extra:")) {
+          const idx = Number(id.slice("remove_extra:".length));
+          if (Number.isInteger(idx) && extraSwitches[idx]) {
+            const removed = extraSwitches[idx].name;
+            extraSwitches.splice(idx, 1);
+            if (extraSwitches.length === 0 && el("cfgTopoMode")?.value === "multi") {
+              el("cfgTopoMode").value = "mlag";
+            }
+            applied.push(`移除多余 ${removed}`);
+          }
+        } else if (id === "switch_to_mlag" || id === "switch_to_multi") {
+          const targetMode = id === "switch_to_multi" ? "multi" : "mlag";
+          if (el("cfgTopoMode")) el("cfgTopoMode").value = targetMode;
+          applied.push(`组网 → ${targetMode.toUpperCase()}`);
+        } else if (id === "dedup_loop_hosts") {
+          const seenIp = new Set();
+          let deduped = 0;
+          hostInventory = hostInventory.filter(h => {
+            const ip = String(h?.ibmcIp || "").trim();
+            if (!ip || !seenIp.has(ip)) { if (ip) seenIp.add(ip); return true; }
+            deduped++;
+            return false;
+          });
+          applied.push(`去重 ${deduped} 条同机双口记录`);
+        } else if (id === "balance_hosts") {
+          const activeSws = getActiveSwitches(getConfig());
+          if (activeSws.length >= 2) {
+            let k = 0;
+            hostInventory.forEach(h => {
+              if (h.enabled === false) return;
+              h.swTag = activeSws[k % activeSws.length].name;
+              k++;
+            });
+            applied.push(`主机均衡分配至 ${activeSws.map(s => s.name).join("/")}`);
+          }
+        }
+      }
+
+      if (!applied.length) return;
+      dcLastDiscoveredPeers = [];
+      dcLastReachSwResults = [];
+      dcHideReachBanner();
+      syncTopoModeFieldsUi();
+      renderExtraSwitchRows({ force: true });
+      renderHostsTable();
+      resetScriptOverrides();
+      updateHeaderEngineSummary();
+      renderScriptStudio();
+      refreshWizardUi();
+      if (!isRunning) buildLab(selectedCaseId);
+      saveWorkspaceState();
+      showToast(`✅ 已自动修正：${applied.join("；")}（可点击「一键测连通性」复验）`);
+    };
+
+    // Safely probes the immediate neighbor IP in SW1's /24 when SW1 is reachable & SW2 is not,
+    // enabling automatic discovery of peer management TORs (e.g. SW1=192.168.56.254 -> SW2=192.168.56.253).
+    async function dcDiscoverPeerSwitches(probeCli, cfg, swResults) {
+      if ((cfg.topoMode || "stack") === "stack") return [];
       const sw1 = swResults.find(r => swKey(r.tag) === "SW1");
-      const unreachable = swResults.filter(r => swKey(r.tag) !== "SW1" && !r.pingOk && !r.sshOk);
-      if (sw1 && (sw1.pingOk || sw1.sshOk) && unreachable.length) {
-        hints.push(`SW1 可达，但 ${unreachable.map(r => `${r.tag} (${r.ip})`).join("、")} 不可达。如果现场只有一台管理交换机或是堆叠，请把组网改为「堆叠 / 单台」；如果确实是 ${label}，请核对这台交换机的管理 IP 以及到它的路由。`);
-      }
-      return hints;
+      const sw2 = swResults.find(r => swKey(r.tag) === "SW2");
+      if (!sw1 || !(sw1.pingOk || sw1.sshOk) || !sw2 || (sw2.pingOk || sw2.sshOk)) return [];
+      const cand = dcSuggestPeerIpFromSw1(sw1.ip);
+      if (!cand) return [];
+      const existingIps = new Set(swResults.map(r => r.ip));
+      if (existingIps.has(cand)) return [];
+      dcAppendLine("sw", "info", `[自动发现] SW2 (${sw2.ip}) 不可达，顺手探测 SW1 同网段相邻地址 ${cand} ...`, cfg);
+      const pOk = await dcPingOnce(probeCli, cand);
+      if (!pOk || dcRunAborted) return [];
+      const sOk = await dcTcpCheck22(probeCli, cand);
+      if (!sOk || dcRunAborted) return [];
+      dcAppendLine("sw", "ok", `[自动发现] 发现同网段存活管理交换机 ${cand} (Ping=OK / SSH22=OPEN)！可一键修正 SW2 管理 IP`, cfg);
+      return [{ ip: cand, pingOk: true, sshOk: true }];
     }
 
     function dcEvaluateReachabilitySummary({ s1On, s2On, swResults, totalHosts, ibmcReachCnt, osReachCnt, hostLine, cfg }) {
@@ -13242,14 +13618,22 @@ bash batch_taishan.sh</div>
           });
         }
         if (dcRunAborted) return null;
+        const discoveredPeers = s1On ? await dcDiscoverPeerSwitches(probeCli, cfg, swResults) : [];
+        if (dcRunAborted) return null;
+        dcLastReachSwResults = swResults;
+        dcLastDiscoveredPeers = discoveredPeers;
         const verdict = dcEvaluateReachabilitySummary({
           s1On, s2On, swResults, totalHosts: hosts.length, ibmcReachCnt, osReachCnt, hostLine, cfg
         });
-        const topoHints = s1On ? dcTopologyHints(cfg, hosts, swResults) : [];
+        const topoAnalysis = s1On ? dcAnalyzeTopologyFixes(cfg, hosts, swResults, discoveredPeers) : { issues: [], fixes: [] };
+        const topoHints = topoAnalysis.issues.map(it => it.text);
         if (topoHints.length) {
           topoHints.forEach(t => dcAppendLine("sw", "warn", `[组网提示] ${t}`, cfg));
           verdict.detail += ` 组网提示：${topoHints.map((t, i) => `${"①②③④⑤⑥"[i] || `(${i + 1})`} ${t}`).join(" ")}`;
           verdict.chips = [...(verdict.chips || []), { cls: "dc-pill-warn", text: "⚠️ 组网选择可能不对" }];
+          if (discoveredPeers.length) {
+            verdict.chips.push({ cls: "dc-pill-pass", text: `💡 发现存活管理口 ${discoveredPeers[0].ip}` });
+          }
           if (verdict.state === "pass") {
             verdict.state = "warn";
             verdict.title = verdict.title.replace(/^✅/, "⚠️") + " · 请核对组网选择";
@@ -13258,6 +13642,8 @@ bash batch_taishan.sh</div>
           }
           verdict.toast = `${verdict.toast} · ⚠️ 组网选择可能不对：${topoHints[0]}`;
         }
+        verdict.autoFixes = topoAnalysis.fixes;
+        renderWizardTopoDiagBanner();
         dcSetSwStatus(verdict.swBadge, verdict.swBadgeCls);
         dcRenderReachBanner(verdict);
         dcAppendLine("sw", verdict.state === "pass" ? "ok" : (verdict.state === "warn" ? "warn" : "err"), `[综合探测结论] ${verdict.title} — ${verdict.detail}`, cfg);
@@ -16389,6 +16775,22 @@ bash batch_taishan.sh</div>
           document.head.appendChild(bridgeScript);
         }
       } catch (_) {}
+      // Listen for optional live topology hints from parent Dragon Lab workbench (never overwrites user inputs silently)
+      window.addEventListener("message", (ev) => {
+        try {
+          const data = ev?.data;
+          if (!data || data.type !== "taisha:lab-topology" || !Array.isArray(data.switches)) return;
+          dcParentLabTopology = {
+            switches: data.switches.map(s => ({
+              name: normalizeSwTag(s?.name, "SW1"),
+              ip: cleanTsvField(s?.ip || ""),
+              user: cleanTsvField(s?.user || ""),
+              pass: s?.pass !== undefined ? cleanTsvPass(s.pass) : undefined
+            })).filter(s => s.ip)
+          };
+          renderWizardTopoDiagBanner();
+        } catch (_) {}
+      });
     }
   })();
   </script>
