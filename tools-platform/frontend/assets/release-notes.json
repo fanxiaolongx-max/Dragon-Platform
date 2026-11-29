@@ -1,12 +1,12 @@
 {
   "zh": [
-    "新增系统内置工具「行政作战地图」（tool-mttuw8kn）：将埃及代表处 2026 总结与 2027 作战计划升级为在线可编辑工具，内置完整源表格数据与 15 个作战模块（含 ② 餐饮地图分类月历、周五列高亮与月度进展追踪表）、B0 待办看板自动联动、埃及 2027 节假日联动及多 Sheet ExcelJS 离线导出，并支持服务端云端状态持久化。",
-    "修复 Gemini 绘图模型（如 gemini-nano-banana-2.1）连通性测试误报 HTTP 502 的问题：将 Gemini 图片模型纳入绘图测试分支，支持直接识别仅返回 inlineData 图像的正常响应。",
-    "加固 AI 生图/生视频单测的临时目录清理逻辑，消除 Linux CI 环境异步 SQLite 落盘导致的偶发 ENOTEMPTY 失败。"
+    "升级内置工具「TaiSha 服务器批量开局台」至 iBMC v10.6 + OS v19.7（覆盖 DragonClaw 直连、PowerShell 与 MobaXterm 三引擎）：阶段二新增 LACP (Bond4) / 主备模式 (单 10G net-static) 双选、精确集合拆旧 Bond（仅拆 10G 网口直属旧连接，不误伤宿主机其他 Bond）及 SSHD/SELinux 加固（首次备份 .bak.v3、自动补 ECDSA 密钥、sshd -t 与重启强校验）。",
+    "增强 TaiSha 阶段一多 TOR 能力与视觉体验：支持动态新增任意多台 TOR 交换机（未定义即 Fail-Fast 拦截，禁止静默回落 SW1）、全特殊字符 VRP 提示符兼容、序号防撞名日志、全列 CSV 清洗、CIDR/掩码简写解析与 500 台主机导入上限；新增动态 EOR→多 TOR 联动拓扑图（支持实时编辑 PC 双网段 IP）与暗底绿字单机命令实时预览。",
+    "优化「行政作战地图」执行台与运营首页：支持按月分配跟进清单、并发保存版本防冲突保护、服务目录重构及负责人姓名统一。"
   ],
   "en": [
-    "Added the built-in \"Admin Battle Map\" tool (tool-mttuw8kn): upgrades the Egypt Admin 2026 review & 2027 battle plan into an editable online workspace with complete embedded seed tables, 15 modules (including the Catering calendar with category colors, Friday highlights, and progress tracker), linked B0 summary board, Egypt 2027 holiday overlay, offline multi-sheet ExcelJS export, and server-side state persistence.",
-    "Fixed Gemini image model (e.g. gemini-nano-banana-2.1) connection tests failing with HTTP 502 by routing Gemini image profiles through the image test path and accepting image-only inlineData responses.",
-    "Hardened temporary sandbox cleanup in the AI media chat unit test to eliminate intermittent ENOTEMPTY teardown races on Linux CI."
+    "Upgraded the built-in TaiSha Batch Provisioner to iBMC v10.6 + OS v19.7 across DragonClaw Direct, PowerShell, and MobaXterm engines: added Stage 2 LACP (Bond4) / Active-Standby (single-10G net-static) dual network modes, surgical exact-set 10G-only bond unbinding (never touching unrelated host bonds), and hardened SSHD/SELinux checks (one-time .bak.v3 backup, auto ECDSA keygen, strict sshd -t and restart gating).",
+    "Enhanced TaiSha Stage 1 multi-TOR safety and UI: added dynamic multi-TOR switches with strict Fail-Fast on undefined switches (no silent fallback to SW1), full special-char VRP prompt compatibility, indexed sanitized logs, full-column CSV sanitization, CIDR shorthand normalization, 500-host capacity, dynamic EOR-to-TOR SVG topology with editable PC IPs, and dark-green live CLI command previews.",
+    "Refined the Admin Battle Map execution workbench and operations homepage with monthly follow-up worklists, revision-checked concurrent saves, service catalog layout, and unified owner names."
   ]
 }
