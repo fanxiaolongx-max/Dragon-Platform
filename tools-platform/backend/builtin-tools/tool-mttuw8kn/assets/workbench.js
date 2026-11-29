@@ -7,8 +7,13 @@
     const options = (entries, selected) => entries.map(([value, label]) =>
       '<option value="' + esc(value) + '"' + (String(value) === String(selected) ? ' selected' : '') + '>' + esc(label) + '</option>').join('');
     const pageSize = 20;
-    const lanes = [['open', '待办'], ['risk', '异常'], ['done', '已完成'], ['all', '全部']];
-    const matches = (row, key) => key === 'all' || (key === 'done' ? row.status === '✓' : key === 'risk' ? row.rank <= 1 : row.status !== '✓');
+    const lanes = [['open', '待办'], ['risk', '异常'], ['unassigned','待定责'], ['done', '已完成'], ['all', '全部']];
+    function matches(row, key) {
+      if (key === 'all') return true;
+      if (key === 'risk') return row.rank <= 1;
+      if (key === 'unassigned') return row.status !== '✓' && model.needsOwner(row);
+      return key === 'done' ? row.status === '✓' : row.status !== '✓';
+    }
     function render() {
       const now = new Date();
       month ??= now.getFullYear() < year() ? 1 : now.getFullYear() > year() ? 12 : now.getMonth() + 1;
@@ -19,7 +24,7 @@
       visible = filtered.slice(page * pageSize, (page + 1) * pageSize);
       const months = Array.from({length: 12}, (_, i) => [i + 1, (i + 1) + ' 月']);
       const owners = [...new Set(all.map(r => r.owner).filter(Boolean).concat(owner || []))].sort();
-      return '<section class="work"><header class="work-head"><div><small>' + year() + ' 年度运营</small><h2>行政执行台</h2></div><button class="btn btn-primary" data-work="new">＋ 新建事项</button></header>' +
+      return '<section class="work"><header class="work-head"><div><small>' + year() + ' 年度运营</small><h2>事项队列</h2></div><button class="btn btn-primary" data-work="new">＋ 新建事项</button></header>' +
         '<div class="work-filters"><label>计划月份<select data-filter="month">' + options([[0,'全年'], ...months],month) + '</select></label>' +
         '<label>业务模块<select data-filter="module">' + options([['','全部模块'], ...getState().modules.map(m => [m.id,m.name])],moduleId) + '</select></label>' +
         '<label>责任人<select data-filter="owner">' + options([['','全部责任人'], ...owners.map(o=>[o,o])],owner) + '</select></label></div>' +
@@ -31,6 +36,7 @@
     function editor(row) {
       const dialog = document.createElement('dialog');
       dialog.className = 'work-dialog';
+      if (!row) dialog.dataset.newOrder = '1';
       dialog.setAttribute('aria-labelledby','work-dialog-title');
       const modules = getState().modules;
       dialog.innerHTML = '<form><h2 id="work-dialog-title">'+(row?'跟进事项':'新建事项')+'</h2>' +
@@ -73,6 +79,7 @@
         if (row.kind === 'order') row.source.month = Number((values.due || '').slice(5,7)) || row.source.month;
         dialog.close();
         save();
+        if (dialog.dataset.newOrder) navigate('work');
       };
       dialog.showModal();
     }
@@ -93,6 +100,14 @@
       page = 0;
       navigate('work');
     }
-    return { render, click, filter };
+    function openQueue(selectedMonth, selectedModule, selectedLane) {
+      month = selectedMonth;
+      moduleId = selectedModule;
+      owner = '';
+      lane = selectedLane;
+      page = 0;
+      navigate('work');
+    }
+    return { render, click, filter, edit: editor, openQueue };
   };
 })();

@@ -513,7 +513,7 @@ def main():
     }
 
     ws = wb['A1 2026年度总结']
-    a1_sub = s(cell(ws, 2, 2)).replace('统筹：范晓龙', '统筹：兰小梅')
+    a1_sub = s(cell(ws, 2, 2))
     a1 = {
         'title': s(cell(ws, 1, 2)), 'subtitle': a1_sub, 'strategy': s(cell(ws, 3, 4)),
         'metrics': [
@@ -644,7 +644,7 @@ def main():
 
     OUT.write_text(
         '/* Seed data from Excel — runtime editable */\n'
-        'window.ADMIN_BATTLE_SEED = ' + json.dumps(seed, ensure_ascii=False, indent=2) + ';\n',
+        'window.ADMIN_BATTLE_SEED = ' + json.dumps(seed, ensure_ascii=False, indent=2).replace('范晓龙', '兰小梅') + ';\n',
         encoding='utf-8'
     )
     print('Wrote', OUT, 'bytes', OUT.stat().st_size)

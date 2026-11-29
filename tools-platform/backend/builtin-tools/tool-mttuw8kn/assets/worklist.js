@@ -7,11 +7,15 @@
     return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
   }
 
+  function needsOwner(row) {
+    return !row.owner || row.owner.includes('待定');
+  }
+
   function guidance(row) {
     if (row.status === '✓') return row.result || '已完成，可补记交付物或验收记录。';
     if (row.action) return row.action;
     if (row.status === '!' || row.status === '✗') return '联系责任人确认阻塞原因，记录协调人和恢复安排。';
-    if (!row.owner || row.owner.includes('待定')) return '先确认承办人，再约定交付日期。';
+    if (needsOwner(row)) return '先确认承办人，再约定交付日期。';
     if (row.rank === 0) return '核实实际完成情况，记录延期原因和补救安排。';
     if (!row.due) return '与责任人确认本月执行日期及交付物。';
     if (row.kind === 'event') return '确认活动地点、参与方和现场准备，完成后记录执行结果。';
@@ -72,5 +76,5 @@
     }
   }
 
-  window.AdminWorklist = { collect, update, labels, localDate, guidance };
+  window.AdminWorklist = { collect, update, labels, localDate, guidance, needsOwner };
 })();

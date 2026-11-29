@@ -407,7 +407,7 @@ window.ADMIN_BATTLE_SEED = {
       {
         "no": "13",
         "module": "走出去地图",
-        "owner": "范晓龙",
+        "owner": "兰小梅",
         "planned": "√",
         "months": {
           "1": "✓",
@@ -998,7 +998,7 @@ window.ADMIN_BATTLE_SEED = {
       {
         "no": "13",
         "module": "走出去地图",
-        "owner": "范晓龙",
+        "owner": "兰小梅",
         "planned": "√",
         "months": {
           "1": "",
@@ -10257,7 +10257,7 @@ window.ADMIN_BATTLE_SEED = {
           "content": "TO C 界面行政服务运营例会",
           "freq": "季度",
           "audience": "平台各部门",
-          "owner": "范晓龙",
+          "owner": "兰小梅",
           "months": {
             "1": "",
             "2": "",
@@ -10281,7 +10281,7 @@ window.ADMIN_BATTLE_SEED = {
           "content": "定期访谈部门主管与团队 TL",
           "freq": "半年",
           "audience": "业务部门",
-          "owner": "范晓龙",
+          "owner": "兰小梅",
           "months": {
             "1": "",
             "2": "",
@@ -10305,7 +10305,7 @@ window.ADMIN_BATTLE_SEED = {
           "content": "纳入 WETASK 系统管理",
           "freq": "双周",
           "audience": "行政团队",
-          "owner": "范晓龙",
+          "owner": "兰小梅",
           "months": {
             "1": "双周",
             "2": "双周",
@@ -10329,7 +10329,7 @@ window.ADMIN_BATTLE_SEED = {
           "content": "规则宣导·争取加分·反馈追踪",
           "freq": "月度",
           "audience": "—",
-          "owner": "范晓龙",
+          "owner": "兰小梅",
           "months": {
             "1": "●",
             "2": "●",
@@ -10359,9 +10359,9 @@ window.ADMIN_BATTLE_SEED = {
       "name": "走出去地图",
       "type": "tasks",
       "title": "⑬  走出去地图",
-      "subtitle": "External Relations　|　埃及代表处 2027 年度行政服务作战地图　|　责任人：范晓龙　|　更新要求：每月第一周周四前（埃及工作周：周日–周四）",
+      "subtitle": "External Relations　|　埃及代表处 2027 年度行政服务作战地图　|　责任人：兰小梅　|　更新要求：每月第一周周四前（埃及工作周：周日–周四）",
       "strategy": "通过共享资源（供应商、医疗）、互通有无（安全）、互帮互助，建立立体式外部关系网络：以使馆、政府口（护照移民局、人力部、旅游警察）为主动维护对象；与医院、酒店、航司、机场建立“一半一半”的互惠关系，支撑重疾绿通、VIP 接待与快速通关；与在埃中资企业（中建、泰达等）及园区物业交流后勤经验，形成可复用的资源池。",
-      "owner": "范晓龙",
+      "owner": "兰小梅",
       "metrics": [
         {
           "value": "15+",
@@ -10393,7 +10393,7 @@ window.ADMIN_BATTLE_SEED = {
           "content": "安全信息互通、领事协助、重大活动沟通",
           "freq": "月度",
           "audience": "以客户为主",
-          "owner": "范晓龙",
+          "owner": "兰小梅",
           "months": {
             "1": "●",
             "2": "●",
@@ -10609,7 +10609,7 @@ window.ADMIN_BATTLE_SEED = {
           "content": "后勤经验交流、安全信息共享",
           "freq": "半年",
           "audience": "一半一半",
-          "owner": "范晓龙",
+          "owner": "兰小梅",
           "months": {
             "1": "",
             "2": "",
@@ -10657,7 +10657,7 @@ window.ADMIN_BATTLE_SEED = {
           "content": "园区后勤、住宿资源交流",
           "freq": "半年",
           "audience": "一半一半",
-          "owner": "范晓龙",
+          "owner": "兰小梅",
           "months": {
             "1": "",
             "2": "",

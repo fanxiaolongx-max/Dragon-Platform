@@ -29,8 +29,9 @@
 
   // ─── State ───────────────────────────────────────────────────
   var state = null;
-  var currentView = 'work';
+  var currentView = 'home';
   var calMonth = 1;
+  var quarters = { a2: 0, b0: 0, holidays: 0 };
   var saveTimer = null;
   var saveInFlight = false;
   var dirty = false;
@@ -39,6 +40,10 @@
     save: () => { recomputeB0(); markDirty(); renderView(); }
   });
 
+  var operations = window.createOperations({
+    state: () => state, esc, navigate: setView,
+    queue: workbench.openQueue, edit: workbench.edit
+  });
   var el = {
     nav: null,
     root: null,
@@ -266,10 +271,10 @@
     }
   }
 
-  function computeBoardStats(rows) {
+  function computeBoardStats(rows, months = MONTHS) {
     var planned = 0, done = 0, warn = 0, bad = 0;
     (rows || []).forEach(function (r) {
-      MONTHS.forEach(function (mk) {
+      months.forEach(function (mk) {
         var v = r.months && r.months[mk];
         if (!isCountable(v)) return;
         planned++;
@@ -327,7 +332,7 @@
       var last = new Date(endFull + 'T00:00:00');
       if (isNaN(cur) || isNaN(last)) return out;
       while (cur <= last) {
-        out.push(cur.toISOString().slice(0, 10));
+        out.push(window.AdminWorklist.localDate(cur));
         cur.setDate(cur.getDate() + 1);
       }
       return out;
@@ -365,58 +370,30 @@
   }
 
   // ─── Navigation ──────────────────────────────────────────────
-  function navItems() {
-    var items = [
-      { id: 'work', label: '行政执行台', group: '日常工作' },
-      { id: 'cover', label: '年度档案', group: '年度规划与回顾' },
-      { id: 'a1', label: 'A1 年度总结', group: 'PART A · 2026' },
-      { id: 'a2', label: 'A2 实绩看板', group: 'PART A · 2026' },
-      { id: 'a3', label: 'A3 专项成果', group: 'PART A · 2026' },
-      { id: 'b0', label: 'B0 待办看板', group: 'PART B · 2027' }
-    ];
-    (state.modules || []).forEach(function (m) {
-      items.push({
-        id: 'mod-' + m.id,
-        label: m.title || m.name,
-        group: 'PART B · 模块',
-        sub: m.type === 'calendar' || m.type === 'catering' ? '日历' : m.type === 'themes' ? '主题' : '任务'
-      });
-    });
-    items.push({ id: 'holidays', label: '埃及节假日 2027', group: '附录' });
-    return items;
-  }
-
   function renderNav() {
-    var items = navItems();
-    var html = '';
-    var lastGroup = null;
-    items.forEach(function (it) {
-      if (it.group !== lastGroup) {
-        if (lastGroup) html += '</div>';
-        lastGroup = it.group;
-        html += '<div class="nav-section"><div class="nav-section-title">' + esc(it.group) + '</div>';
-      }
-      html +=
-        '<button type="button" class="nav-item' + (currentView === it.id ? ' active' : '') +
-        '" data-nav="' + esc(it.id) + '">' + esc(it.label) +
-        (it.sub ? '<span class="sub">' + esc(it.sub) + '</span>' : '') +
-        '</button>';
-    });
-    if (lastGroup) html += '</div>';
-    el.nav.innerHTML = html;
+    const active = operations.parent(currentView);
+    document.getElementById('btn-reset').hidden = currentView !== 'cover';
+    let group = '';
+    el.nav.innerHTML = operations.primary.map(([id,label,section,icon]) => {
+      const heading = group === section ? '' : '<div class="nav-section-title">' + esc(section) + '</div>';
+      group = section;
+      return heading + '<button type="button" class="nav-item' + (active === id ? ' active' : '') +
+        '" data-nav="' + id + '"' + (active === id ? ' aria-current="page"' : '') +
+        '><span class="nav-icon" aria-hidden="true">' + icon + '</span>' + esc(label) + '</button>';
+    }).join('');
   }
 
   function setView(id, pushHash) {
-    currentView = id || 'work';
+    currentView = id || 'home';
     if (pushHash !== false) {
       var hash = '#' + currentView;
       if (location.hash !== hash) {
-        try { history.replaceState(null, '', hash); } catch (e) { /* ignore */ }
+        try { history.pushState(null, '', hash); } catch (e) { /* ignore */ }
       }
     }
     renderNav();
-    var item = navItems().find(function (x) { return x.id === currentView; });
-    el.title.textContent = item ? item.label : '行政作战地图';
+    var item = operations.routes().find(([id]) => id === currentView);
+    el.title.textContent = item ? item[1] : '行政作战地图';
     renderView();
     el.sidebar.classList.remove('open');
     el.overlay.classList.remove('show');
@@ -425,9 +402,9 @@
 
   function viewFromHash() {
     var h = (location.hash || '').replace(/^#/, '');
-    if (!h) return 'work';
-    var ids = navItems().map(function (x) { return x.id; });
-    return ids.indexOf(h) >= 0 ? h : 'work';
+    if (!h) return 'home';
+    var ids = operations.routes().map(([id]) => id);
+    return ids.indexOf(h) >= 0 ? h : 'home';
   }
 
   // ─── Shared render helpers ───────────────────────────────────
@@ -467,8 +444,20 @@
     );
   }
 
-  function monthHeaders() {
-    return MONTHS.map(function (m) {
+  function quarterMonths() {
+    const quarter = quarters[currentView];
+    return quarter ? MONTHS.slice((quarter - 1) * 3, quarter * 3) : MONTHS;
+  }
+
+  function quarterMenu() {
+    return '<nav class="context-tabs" aria-label="按季度查看">' +
+      ['全年','第一季度','第二季度','第三季度','第四季度'].map((label,i) =>
+        '<button type="button" data-quarter="'+i+'" aria-pressed="'+(quarters[currentView]===i)+'">'+label+'</button>'
+      ).join('') + '</nav>';
+  }
+
+  function monthHeaders(months = MONTHS) {
+    return months.map(function (m) {
       return '<th class="col-month">' + m + '月</th>';
     }).join('');
   }
@@ -542,7 +531,7 @@
       '<div class="table-wrap"><table class="data"><thead><tr>' +
       '<th>#</th><th>模块</th><th>责任人</th>' +
       (opts.showPlanned ? '<th>计划</th>' : '') +
-      monthHeaders() +
+      monthHeaders(quarterMonths()) +
       '<th>备注</th></tr></thead><tbody>';
     (rows || []).forEach(function (r, i) {
       var p = pathBase + '.' + i;
@@ -563,7 +552,7 @@
         html +=
           '<td><input class="field-inline" data-path="' + esc(p + '.planned') + '" value="' + esc(r.planned) + '" /></td>';
       }
-      MONTHS.forEach(function (mk) {
+      quarterMonths().forEach(function (mk) {
         var v = (r.months && r.months[mk]) || '';
         html += '<td class="col-month">' + statusBtn(v, p + '.months.' + mk) + '</td>';
       });
@@ -628,7 +617,7 @@
   // ─── View: A1 ────────────────────────────────────────────────
   function renderA1() {
     var a = state.a1 || {};
-    var html = '<section class="view-header"><div class="kicker">PART A</div>';
+    var html = '<section class="view-header"><div class="kicker">年度复盘</div>';
     html += '<h2><input class="field-inline" data-path="a1.title" value="' + esc(a.title) + '" style="font:inherit" /></h2>';
     html += '<p class="subtitle"><input class="field-inline" data-path="a1.subtitle" value="' + esc(a.subtitle) + '" /></p></section>';
     html += '<div class="section-block"><h3>战略主线</h3>';
@@ -655,10 +644,11 @@
   // ─── View: A2 ────────────────────────────────────────────────
   function renderA2() {
     var a = state.a2 || {};
-    var stats = computeBoardStats(a.rows);
-    var html = '<section class="view-header"><div class="kicker">PART A</div>';
+    var stats = computeBoardStats(a.rows, quarterMonths());
+    var html = '<section class="view-header"><div class="kicker">年度复盘</div>';
     html += '<h2><input class="field-inline" data-path="a2.title" value="' + esc(a.title) + '" style="font:inherit" /></h2>';
     html += '<p class="subtitle"><input class="field-inline" data-path="a2.subtitle" value="' + esc(a.subtitle) + '" /></p></section>';
+    html += quarterMenu();
     html +=
       '<div class="metrics-row">' +
       '<div class="metric ok"><div class="val">' + stats.rate + '%</div><div class="lab">完成率</div></div>' +
@@ -714,7 +704,7 @@
 
   function renderA3() {
     var a = state.a3 || {};
-    var html = '<section class="view-header"><div class="kicker">PART A</div>';
+    var html = '<section class="view-header"><div class="kicker">年度复盘</div>';
     html += '<h2><input class="field-inline" data-path="a3.title" value="' + esc(a.title) + '" style="font:inherit" /></h2>';
     html += '<p class="subtitle"><input class="field-inline" data-path="a3.subtitle" value="' + esc(a.subtitle) + '" /></p></section>';
     html += '<div class="section-block"><h3>战略摘要</h3>';
@@ -727,10 +717,11 @@
   // ─── View: B0 ────────────────────────────────────────────────
   function renderB0() {
     var b = state.b0 || {};
-    var stats = computeBoardStats(b.rows);
-    var html = '<section class="view-header"><div class="kicker">PART B</div>';
+    var stats = computeBoardStats(b.rows, quarterMonths());
+    var html = '<section class="view-header"><div class="kicker">年度执行</div>';
     html += '<h2><input class="field-inline" data-path="b0.title" value="' + esc(b.title) + '" style="font:inherit" /></h2>';
     html += '<p class="subtitle"><input class="field-inline" data-path="b0.subtitle" value="' + esc(b.subtitle) + '" /></p></section>';
+    html += quarterMenu();
     html +=
       '<div class="metrics-row">' +
       '<div class="metric ok"><div class="val">' + stats.rate + '%</div><div class="lab">完成率</div></div>' +
@@ -795,7 +786,7 @@
   function renderTasksModule(mod, mi) {
     var path = 'modules.' + mi;
     var stats = computeTaskMetrics(mod);
-    var html = renderModuleHeader(mod, path);
+    var html = '';
     html += liveChips(stats);
     html += legendHtml();
     html += '<div class="table-wrap"><table class="data"><thead><tr>';
@@ -824,7 +815,6 @@
     html +=
       '<div class="row-actions"><button type="button" class="btn btn-sm" data-action="add-task" data-mi="' +
       esc(mod.id) + '">＋ 添加任务</button></div>';
-    html += renderExtras(mod, path);
     return html;
   }
 
@@ -1056,12 +1046,8 @@
     return html;
   }
 
-  function renderCateringModule(mod, mi) {
-    var path = 'modules.' + mi;
-    var stats = computeCalendarMetrics(mod);
-    var html = renderModuleHeader(mod, path);
-    html += liveChips(stats);
-
+  function renderCateringSystem(mod) {
+    var html = '';
     if (mod.system && mod.system.length) {
       html += '<div class="section-block"><h3>体系一览</h3><div class="system-grid">';
       mod.system.forEach(function (s) {
@@ -1072,6 +1058,15 @@
       });
       html += '</div></div>';
     }
+
+    return html;
+  }
+
+  function renderCateringModule(mod, mi) {
+    var path = 'modules.' + mi;
+    var stats = computeCalendarMetrics(mod);
+    var html = '';
+    html += liveChips(stats);
 
     html += '<div class="cal-toolbar">';
     html += '<button type="button" class="btn btn-sm" data-action="cal-prev">‹ 上月</button>';
@@ -1121,15 +1116,13 @@
       '<div class="row-actions"><button type="button" class="btn btn-sm" data-action="add-event" data-mi="' +
       esc(mod.id) + '">＋ 添加节点到本月 1 日</button></div></div>';
 
-    html += renderCateringProgress(mod, mi);
-    html += renderExtras(mod, path);
     return html;
   }
 
   function renderCalendarModule(mod, mi) {
     var path = 'modules.' + mi;
     var stats = computeCalendarMetrics(mod);
-    var html = renderModuleHeader(mod, path);
+    var html = '';
     html += liveChips(stats);
     html += '<div class="cal-toolbar">';
     html += '<button type="button" class="btn btn-sm" data-action="cal-prev">‹ 上月</button>';
@@ -1171,7 +1164,6 @@
     html +=
       '<div class="row-actions"><button type="button" class="btn btn-sm" data-action="add-event" data-mi="' +
       esc(mod.id) + '">＋ 添加节点到本月 1 日</button></div></div>';
-    html += renderExtras(mod, path);
     return html;
   }
 
@@ -1315,7 +1307,7 @@
 
   function renderThemesModule(mod, mi) {
     var path = 'modules.' + mi;
-    var html = renderModuleHeader(mod, path);
+    var html = '';
     html += legendHtml();
     html += '<div class="table-wrap"><table class="data"><thead><tr>';
     html += '<th>月份</th><th>SV</th><th>CFC</th><th>Odin</th><th>安朴</th><th>状态</th><th></th></tr></thead><tbody>';
@@ -1335,7 +1327,6 @@
     html +=
       '<div class="row-actions"><button type="button" class="btn btn-sm" data-action="add-theme" data-mi="' +
       esc(mod.id) + '">＋ 添加月份主题</button></div>';
-    html += renderExtras(mod, path);
     return html;
   }
 
@@ -1352,12 +1343,17 @@
   // ─── View: Holidays ──────────────────────────────────────────
   function renderHolidays() {
     var h = state.holidays || {};
-    var html = '<section class="view-header"><div class="kicker">附录</div>';
+    var html = '<section class="view-header"><div class="kicker">运营日历</div>';
     html += '<h2><input class="field-inline" data-path="holidays.title" value="' + esc(h.title) + '" style="font:inherit" /></h2>';
     html += '<p class="subtitle"><input class="field-inline" data-path="holidays.subtitle" value="' + esc(h.subtitle) + '" /></p></section>';
+    html += quarterMenu();
+    var displayed = 0;
     html += '<div class="table-wrap"><table class="data"><thead><tr>';
     html += '<th>日期</th><th>星期</th><th>名称</th><th>类别</th><th>放假</th><th>影响</th><th></th></tr></thead><tbody>';
     (h.items || []).forEach(function (it, i) {
+      if (quarters.holidays && !parseHolidayDates(it.date, YEAR).some(date =>
+        quarterMonths().includes(String(Number(date.slice(5,7)))))) return;
+      displayed++;
       var p = 'holidays.items.' + i;
       html += '<tr>';
       ['date', 'weekday', 'name', 'category', 'off', 'impact'].forEach(function (k) {
@@ -1370,6 +1366,7 @@
       html +=
         '<td><button type="button" class="btn btn-sm btn-danger" data-action="del-holiday" data-i="' + i + '">删除</button></td></tr>';
     });
+    if (!displayed) html += '<tr><td colspan="7">该时段没有节假日记录。</td></tr>';
     html += '</tbody></table></div>';
     html += '<div class="row-actions"><button type="button" class="btn btn-sm" data-action="add-holiday">＋ 添加节假日</button></div>';
     html += '<div class="note-box"><textarea class="field-textarea" data-path="holidays.note" rows="3">' + esc(h.note) + '</textarea></div>';
@@ -1379,23 +1376,31 @@
   // ─── Render router ───────────────────────────────────────────
   function renderView() {
     var html = '';
-    if (currentView === 'work') html = workbench.render();
+    if (currentView === 'home') html = operations.home();
+    else if (currentView === 'catalog') html = operations.catalog();
+    else if (currentView === 'work') html = workbench.render();
     else if (currentView === 'cover') html = renderCover();
     else if (currentView === 'a1') html = renderA1();
     else if (currentView === 'a2') html = renderA2();
     else if (currentView === 'a3') html = renderA3();
     else if (currentView === 'b0') html = renderB0();
     else if (currentView === 'holidays') html = renderHolidays();
-    else if (currentView.indexOf('mod-') === 0) html = renderModule(currentView.slice(4));
+    else if (/^(mod|profile|tracking)-/.test(currentView)) {
+      const profile = currentView.startsWith('profile-');
+      const id = currentView.slice(currentView.indexOf('-') + 1);
+      const index = moduleIndexById(id), mod = state.modules[index];
+      if (mod) {
+        const path = 'modules.' + index;
+        html = operations.moduleMenu(mod,currentView) +
+          (profile ? renderModuleHeader(mod,path) + renderCateringSystem(mod) + renderExtras(mod,path) :
+           currentView.startsWith('tracking-') ? renderCateringProgress(mod,index) : renderModule(id));
+      }
+    }
     else html = '<p>未知视图</p>';
+    if (operations.parent(currentView) === 'cover') html = operations.archiveMenu(currentView) + html;
     el.root.className = 'content';
     el.root.innerHTML = html;
-    // restart fade animation
-    void el.root.offsetWidth;
-    el.root.style.animation = 'none';
-    requestAnimationFrame(function () {
-      el.root.style.animation = '';
-    });
+
   }
 
   // ─── Path get/set ────────────────────────────────────────────
@@ -1430,6 +1435,7 @@
   function onRootInput(e) {
     var t = e.target;
     if (!t || !t.getAttribute) return;
+    if (e.type === 'change' && t.hasAttribute('data-period')) return operations.setPeriod(t.value);
     if (e.type === 'change' && t.dataset.filter) return workbench.filter(t);
     var path = t.getAttribute('data-path');
     if (!path) return;
@@ -1473,6 +1479,14 @@
   }
 
   function onRootClick(e) {
+    var quarterButton = e.target.closest('[data-quarter]');
+    if (quarterButton) {
+      quarters[currentView] = Number(quarterButton.dataset.quarter);
+      renderView();
+      return;
+    }
+    var deskButton = e.target.closest('[data-lane],[data-service-queue],[data-priority]');
+    if (deskButton) return operations.click(deskButton);
     var actionButton = e.target.closest('[data-work]');
     if (actionButton) return workbench.click(actionButton);
     var t = e.target.closest('[data-status-path], [data-progress-path], [data-action], [data-goto], [data-nav]');
@@ -1685,7 +1699,7 @@
     if (action === 'add-holiday') {
       state.holidays.items = state.holidays.items || [];
       state.holidays.items.push({
-        date: YEAR + '-01-01',
+        date: YEAR + '-' + quarterMonths()[0].padStart(2, '0') + '-01',
         weekday: '',
         name: '新节假日',
         category: '',
@@ -1775,6 +1789,11 @@
       return;
     }
     state = loaded || deepClone(window.ADMIN_BATTLE_SEED);
+    if (loaded) {
+      // Older workspaces may contain the previous name inside notes and monthly assignments.
+      const serialized = JSON.stringify(loaded);
+      if (serialized.includes('范晓龙')) state = JSON.parse(serialized.replaceAll('范晓龙', '兰小梅'));
+    }
     if (!loaded) setSaveStatus('已加载年度模板', 'ok');
     window.addEventListener('beforeunload', event => {
       if (dirty || saveInFlight) { event.preventDefault(); event.returnValue = ''; }
