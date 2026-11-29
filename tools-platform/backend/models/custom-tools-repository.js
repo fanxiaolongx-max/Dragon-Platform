@@ -415,6 +415,48 @@ function normalizeToolState(value) {
             }
         };
     }
+    if (
+        Number.isInteger(Number(value.version))
+        && Number(value.version) >= 2
+        && value.meta
+        && typeof value.meta === 'object'
+        && !Array.isArray(value.meta)
+        && Array.isArray(value.modules)
+    ) {
+        const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+        const sanitizeNode = (node, depth = 0) => {
+            if (depth > 16 || node === null || node === undefined) return node === null ? null : undefined;
+            if (typeof node === 'string') return node.slice(0, 20000);
+            if (typeof node === 'boolean') return node;
+            if (typeof node === 'number') return Number.isFinite(node) ? node : 0;
+            if (Array.isArray(node)) {
+                return node.slice(0, 5000).map(item => sanitizeNode(item, depth + 1)).filter(item => item !== undefined);
+            }
+            if (typeof node === 'object') {
+                const out = {};
+                let count = 0;
+                for (const [k, v] of Object.entries(node)) {
+                    if (count >= 500) break;
+                    if (!k || UNSAFE_KEYS.has(k)) continue;
+                    const sanitized = sanitizeNode(v, depth + 1);
+                    if (sanitized !== undefined) {
+                        out[String(k).slice(0, 200)] = sanitized;
+                        count += 1;
+                    }
+                }
+                return out;
+            }
+            return undefined;
+        };
+        const ALLOWED_TOP_KEYS = ['meta', 'cover', 'a1', 'a2', 'a3', 'b0', 'modules', 'holidays'];
+        const normalized = { version: Number(value.version) };
+        for (const key of ALLOWED_TOP_KEYS) {
+            if (value[key] === undefined) continue;
+            const sanitized = sanitizeNode(value[key], 1);
+            if (sanitized !== undefined) normalized[key] = sanitized;
+        }
+        return normalized;
+    }
     const result = {};
     if (value.vocabularyCategories && typeof value.vocabularyCategories === 'object' && !Array.isArray(value.vocabularyCategories)) {
         result.vocabularyCategories = {};

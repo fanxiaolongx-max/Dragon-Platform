@@ -18,9 +18,12 @@ const tenantPool = require('../backend/models/tenant-sqlite-pool');
 const appDb = require('../backend/models/app-db');
 
 test.after(async () => {
+    await new Promise(resolve => setTimeout(resolve, 150));
     await tenantPool.closeAll();
     await appDb.closeDatabase();
-    fs.rmSync(sandbox, { recursive: true, force: true });
+    try {
+        fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
+    } catch (_) {}
 });
 
 async function startSettingsApp(t) {

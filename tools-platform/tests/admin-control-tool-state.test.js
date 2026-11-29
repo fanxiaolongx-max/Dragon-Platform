@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 const { normalizeToolState } = require('../backend/models/custom-tools-repository');
 
@@ -34,4 +37,32 @@ test('administrative control state rejects invalid rows and normalizes enums', (
     assert.equal(state.tasks[0].deadline, '');
     assert.equal(state.satisfactionData.length, 1);
     assert.equal(state.satisfactionData[0].type, '问题建议');
+});
+
+test('admin battle map v2 state preserves full seed structure and user edits while stripping unsafe keys', () => {
+    const seedPath = path.resolve(__dirname, '../backend/builtin-tools/tool-mttuw8kn/assets/seed-data.js');
+    const ctx = { window: {} };
+    vm.runInNewContext(fs.readFileSync(seedPath, 'utf8'), ctx);
+    const seed = JSON.parse(JSON.stringify(ctx.window.ADMIN_BATTLE_SEED));
+
+    const input = JSON.parse(JSON.stringify(seed));
+    input.cover.owner = '兰小梅';
+    input.extraIgnoredTopKey = { hacked: true };
+    const catering = input.modules.find(m => m.id === 'catering');
+    assert.ok(catering && catering.events.length > 0);
+    catering.events[0].title = '已修改的餐饮活动';
+    Object.defineProperty(input.meta, '__proto__', { value: { polluted: true }, enumerable: true });
+    input.meta.constructor = 'bad';
+
+    const state = normalizeToolState(input);
+    assert.equal(state.version, 2);
+    assert.equal(state.meta.toolName, '行政作战地图');
+    assert.equal(state.cover.owner, '兰小梅');
+    assert.equal(state.modules.length, seed.modules.length);
+    assert.equal(state.modules.find(m => m.id === 'catering').events[0].title, '已修改的餐饮活动');
+    assert.deepEqual(state.holidays, seed.holidays);
+    assert.deepEqual(state.b0, seed.b0);
+    assert.equal('extraIgnoredTopKey' in state, false);
+    assert.equal(Object.prototype.hasOwnProperty.call(state.meta, '__proto__'), false);
+    assert.equal(Object.prototype.hasOwnProperty.call(state.meta, 'constructor'), false);
 });

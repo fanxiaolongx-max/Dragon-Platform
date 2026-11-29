@@ -27,16 +27,16 @@ async function zeroOneGuard(req, res, next) {
     return res.status(403).json({ code: 'ZERO_ONE_INTRANET_ONLY', error: '01 平台仅限公司内网使用：当前网络不是公司内网，不能接入或测试 01 平台模型。' });
 }
 
-const IMAGE_TEST_MODEL_RE = /^(?:qwen-image|gpt-image|dall-e|imagen|flux)/i;
+const IMAGE_TEST_MODEL_RE = /^(?:qwen-image|gpt-image|dall-e|imagen|flux)|nano-banana|-image(?:-|$)/i;
 
 function isAscendMediaTest(settings = {}) {
     return aiProviderClient.isAscendAsyncMedia(settings);
 }
 
-function isOpenAiImageTest(settings = {}) {
+function isImageConnectionTest(settings = {}) {
     if (isAscendMediaTest(settings)) return false;
     const provider = aiProviderClient.normalizeProvider(settings.provider);
-    if (!['openai', 'openai-compatible'].includes(provider)) return false;
+    if (!['gemini', 'openai', 'openai-compatible'].includes(provider)) return false;
     return settings.category === 'image' || IMAGE_TEST_MODEL_RE.test(String(settings.model || ''));
 }
 
@@ -46,7 +46,7 @@ function expectedEndpointForSettings(settings = {}) {
     if (isAscendMediaTest(settings)) return `${aiProviderClient.getAscendApiRoot(base)}/videos`;
     if (provider === 'anthropic') return `${base}/messages`;
     if (provider === 'gemini') return `${base}/models/${encodeURIComponent(settings.model || 'gemini-2.5-flash')}:generateContent`;
-    if (isOpenAiImageTest(settings)) return `${base}/images/generations`;
+    if (isImageConnectionTest(settings)) return `${base}/images/generations`;
     return `${base}/chat/completions`;
 }
 
@@ -348,7 +348,7 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
         const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
         let result;
         const ascendMediaTest = isAscendMediaTest(settings);
-        const imageTest = isOpenAiImageTest(settings);
+        const imageTest = isImageConnectionTest(settings);
         try {
             const client = aiProviderClient.createClient(settings);
             if (ascendMediaTest) {

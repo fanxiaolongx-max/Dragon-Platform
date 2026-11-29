@@ -602,3 +602,46 @@ test('POST /api/ai-settings/test probes Ascend /v1/models and /v1/videos/__probe
         ]);
     });
 });
+
+test('POST /api/ai-settings/test routes Gemini image models (e.g. gemini-nano-banana-2.1) through generateImage and succeeds on image-only inlineData response', async t => {
+    const localBase = await startTestApp(t);
+    await withUpstreamMock(localBase, async ({ url, body }) => {
+        if (url === 'https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-2.1:generateContent') {
+            assert.deepEqual(body?.generationConfig?.responseModalities, ['TEXT', 'IMAGE']);
+            return new Response(JSON.stringify({
+                candidates: [{
+                    finishReason: 'STOP',
+                    content: {
+                        role: 'model',
+                        parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=' } }]
+                    }
+                }],
+                usageMetadata: { promptTokenCount: 12, candidatesTokenCount: 256, totalTokenCount: 268 }
+            }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' }
+            });
+        }
+        return new Response(JSON.stringify({ error: { message: `unexpected endpoint ${url}` } }), {
+            status: 503,
+            headers: { 'content-type': 'application/json' }
+        });
+    }, async (outbound, realFetch) => {
+        const res = await realFetch(`${localBase}/api/ai-settings/test`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                provider: 'gemini',
+                category: 'image',
+                apiBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+                model: 'gemini-nano-banana-2.1',
+                apiKey: 'AIzaSyTestGeminiImageKey1234567890'
+            })
+        });
+        assert.equal(res.status, 200);
+        const data = await res.json();
+        assert.equal(data.success, true);
+        assert.match(data.reply, /已生成 1 张测试图片/);
+        assert.equal(outbound.length, 1);
+    });
+});
