@@ -13,9 +13,9 @@
   var MONTHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 
   function statusFill(v) {
-    if (v === '✓') return OK_BG;
-    if (v === '!') return WARN_BG;
-    if (v === '✗') return BAD_BG;
+    if (v === '✓' || v === '☑') return OK_BG;
+    if (v === '!' || v === '☐') return WARN_BG;
+    if (v === '✗' || v === '☒') return BAD_BG;
     if (v === '●') return PLAN_BG;
     return null;
   }
@@ -336,6 +336,136 @@
     ws.views = [{ state: 'frozen', ySplit: headerRow }];
   }
 
+  function writeCateringModule(wb, mod) {
+    var ws = wb.addWorksheet(uniqueSheetName(wb, mod.sheet || mod.name || '② 餐饮地图'));
+    setColWidths(ws, [14, 36, 12, 14, 16, 18]);
+    ws.getRow(1).getCell(1).value = mod.title || mod.name;
+    ws.getRow(1).getCell(1).font = { bold: true, size: 14, name: 'Microsoft YaHei' };
+    ws.mergeCells(1, 1, 1, 6);
+    ws.getRow(2).getCell(1).value = (mod.subtitle || '') + '  |  Owner: ' + (mod.owner || '');
+    ws.getRow(2).getCell(1).font = BODY_FONT;
+    ws.mergeCells(2, 1, 2, 6);
+    ws.getRow(3).getCell(1).value = mod.strategy || '';
+    ws.getRow(3).getCell(1).font = BODY_FONT;
+    ws.getRow(3).getCell(1).alignment = { wrapText: true };
+    ws.mergeCells(3, 1, 3, 6);
+    ws.getRow(3).height = 56;
+
+    var r = 5;
+    if (mod.system && mod.system.length) {
+      ws.getRow(r).values = ['体系类别', '次数', '说明'];
+      applyHeaderRow(ws.getRow(r), 3);
+      r++;
+      mod.system.forEach(function (s) {
+        ws.getRow(r).values = [s.category || '', s.count || '', s.desc || ''];
+        ws.getRow(r).font = BODY_FONT;
+        ws.getRow(r).alignment = { wrapText: true, vertical: 'top' };
+        r++;
+      });
+      r++;
+    }
+
+    ws.getRow(r).values = ['Date', 'Title', 'Category', 'Status', 'Tags', 'Owner'];
+    applyHeaderRow(ws.getRow(r), 6);
+    var headerRow = r;
+    r++;
+    var catLabel = {};
+    (mod.categories || []).forEach(function (c) { catLabel[c.key] = c.label; });
+    var events = (mod.events || []).slice().sort(function (a, b) {
+      return String(a.date || '').localeCompare(String(b.date || ''));
+    });
+    events.forEach(function (ev) {
+      ws.getRow(r).values = [
+        ev.date || '',
+        ev.title || '',
+        catLabel[ev.category] || ev.category || '',
+        ev.status || '',
+        Array.isArray(ev.tags) ? ev.tags.join(',') : '',
+        ev.owner || ''
+      ];
+      ws.getRow(r).font = BODY_FONT;
+      applyStatusCell(ws.getRow(r).getCell(4), ev.status || '');
+      r++;
+    });
+
+    r += 2;
+    ws.getRow(r).getCell(1).value = (mod.progress && mod.progress.title) || '2027 进展跟踪表';
+    ws.getRow(r).getCell(1).font = { bold: true, size: 12, name: 'Microsoft YaHei', color: { argb: TEAL } };
+    ws.mergeCells(r, 1, r, 6);
+    r++;
+    ws.getRow(r).values = ['季度', '月份', '分类', '节点', '进展', '本月周五 / 已完成'];
+    applyHeaderRow(ws.getRow(r), 6);
+    r++;
+    var byCat = {};
+    var unfinished = 0;
+    ((mod.progress && mod.progress.months) || []).forEach(function (m) {
+      (m.items || []).forEach(function (it, idx) {
+        var key = it.category || 'ops';
+        if (!byCat[key]) byCat[key] = { total: 0, done: 0, fail: 0 };
+        byCat[key].total++;
+        if (it.status === '☑') byCat[key].done++;
+        if (it.status === '☒') { byCat[key].fail++; unfinished++; }
+        ws.getRow(r).values = [
+          m.quarter || '',
+          m.month,
+          catLabel[key] || key,
+          it.node || '',
+          it.status || '☐',
+          idx === 0 ? ((m.fridaySummary || '') + ' | 已完成 ' + (m.fridayDone || '0')) : ''
+        ];
+        ws.getRow(r).font = BODY_FONT;
+        applyStatusCell(ws.getRow(r).getCell(5), it.status || '☐');
+        r++;
+      });
+      var friPlan = 0;
+      var friMatch = String(m.fridaySummary || '').match(/共\s*(\d+)\s*次/);
+      if (friMatch) friPlan = Number(friMatch[1]) || 0;
+      if (!byCat.friday) byCat.friday = { total: 0, done: 0, fail: 0 };
+      byCat.friday.total += friPlan;
+      byCat.friday.done += Math.min(Number(m.fridayDone) || 0, friPlan);
+    });
+
+    r += 1;
+    ws.getRow(r).getCell(1).value = '全年汇总（随勾选自动统计）';
+    ws.getRow(r).getCell(1).font = { bold: true, size: 12, name: 'Microsoft YaHei', color: { argb: TEAL } };
+    ws.mergeCells(r, 1, r, 6);
+    r++;
+    ws.getRow(r).values = ['类别', '计划', '完成', '未完成'];
+    applyHeaderRow(ws.getRow(r), 4);
+    r++;
+    [
+      ['grand', '隆重节日'],
+      ['secondary', '次隆重节日'],
+      ['solar', '节气供餐'],
+      ['monthly', '月度美食节'],
+      ['hometown', '家乡美食节'],
+      ['care', '关怀节日'],
+      ['egypt_support', '埃及本地/保障'],
+      ['ops', '运营/专项节点'],
+      ['friday', '周五特色']
+    ].forEach(function (pair) {
+      var st = byCat[pair[0]] || { total: 0, done: 0, fail: 0 };
+      ws.getRow(r).values = [pair[1], st.total, st.done, st.fail];
+      ws.getRow(r).font = BODY_FONT;
+      r++;
+    });
+    ws.getRow(r).values = ['未完成合计', '', '', unfinished];
+    ws.getRow(r).font = { bold: true, name: 'Microsoft YaHei', size: 10 };
+    r++;
+
+    ((mod.progress && mod.progress.rules) || []).forEach(function (rule) {
+      r++;
+      ws.getRow(r).getCell(1).value = typeof rule === 'string'
+        ? rule
+        : ((rule.symbol || '') + ' ' + (rule.desc || '')).trim();
+      ws.getRow(r).getCell(1).font = BODY_FONT;
+      ws.mergeCells(r, 1, r, 6);
+    });
+
+    writeExtrasBelow(ws, mod, r + 1, 6);
+    ws.views = [{ state: 'frozen', ySplit: headerRow }];
+  }
+
   function writeThemesModule(wb, mod) {
     var ws = wb.addWorksheet(uniqueSheetName(wb, mod.sheet || mod.name));
     setColWidths(ws, [10, 28, 28, 28, 22, 8]);
@@ -466,7 +596,8 @@
     );
 
     (state.modules || []).forEach(function (mod) {
-      if (mod.type === 'calendar') writeCalendarModule(wb, mod);
+      if (mod.type === 'catering') writeCateringModule(wb, mod);
+      else if (mod.type === 'calendar') writeCalendarModule(wb, mod);
       else if (mod.type === 'themes') writeThemesModule(wb, mod);
       else writeTaskModule(wb, mod);
     });

@@ -6,12 +6,26 @@
 
   // ─── Constants ───────────────────────────────────────────────
   var SLUG = 'tool-mttuw8kn';
-  var LOCAL_KEY = 'admin-battle-map-v1';
+  var LOCAL_KEY = 'admin-battle-map-v2';
   var SAVE_DEBOUNCE_MS = 800;
   var MONTHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
   var STATUS_CYCLE = ['', '●', '✓', '!', '✗'];
+  var PROGRESS_CYCLE = ['☐', '☑', '☒'];
   var COUNTABLE = { '●': 1, '✓': 1, '!': 1, '✗': 1 };
   var YEAR = 2027;
+  var CATERING_CAT_FALLBACK = {
+    grand: '#FCE4E4',
+    secondary: '#FFE9D2',
+    monthly: '#DCE8FA',
+    hometown: '#D5F0EB',
+    care: '#FCE4EF',
+    egypt: '#F6E3D5',
+    egypt_support: '#E4EAEE',
+    solar: '#EAF2DA',
+    support: '#E4EAEE',
+    ops: '#EEF1F6',
+    friday: '#FFF3DC'
+  };
 
   // ─── State ───────────────────────────────────────────────────
   var state = null;
@@ -67,8 +81,38 @@
     return STATUS_CYCLE[(i + 1) % STATUS_CYCLE.length];
   }
 
+  function nextProgressStatus(cur) {
+    var i = PROGRESS_CYCLE.indexOf(cur);
+    if (i < 0) return '☐';
+    return PROGRESS_CYCLE[(i + 1) % PROGRESS_CYCLE.length];
+  }
+
   function isCountable(v) {
     return !!COUNTABLE[v];
+  }
+
+  function isProgressMark(v) {
+    return PROGRESS_CYCLE.indexOf(v) >= 0;
+  }
+
+  function cateringCatColor(mod, key) {
+    var cats = (mod && mod.categories) || [];
+    for (var i = 0; i < cats.length; i++) {
+      if (cats[i].key === key) return cats[i].color || CATERING_CAT_FALLBACK[key] || '#EEF1F6';
+    }
+    if (key === 'egypt_support') {
+      return cateringCatColor(mod, 'support');
+    }
+    return CATERING_CAT_FALLBACK[key] || '#EEF1F6';
+  }
+
+  function cateringCatLabel(mod, key) {
+    var cats = (mod && mod.categories) || [];
+    for (var i = 0; i < cats.length; i++) {
+      if (cats[i].key === key) return cats[i].label || key;
+    }
+    if (key === 'egypt_support') return '埃及本地/保障';
+    return key || '其他';
   }
 
   function emptyMonths() {
@@ -171,7 +215,7 @@
         var v = t.months && t.months[monthKey];
         if (isCountable(v)) out.push(v);
       });
-    } else if (mod.type === 'calendar' && Array.isArray(mod.events)) {
+    } else if ((mod.type === 'calendar' || mod.type === 'catering') && Array.isArray(mod.events)) {
       var mi = Number(monthKey);
       mod.events.forEach(function (ev) {
         if (Number(ev.month) === mi && isCountable(ev.status)) out.push(ev.status);
@@ -327,6 +371,11 @@
     return day === 5 || day === 6;
   }
 
+  function dateObjIsFriday(iso) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return false;
+    return new Date(iso + 'T00:00:00').getDay() === 5;
+  }
+
   // ─── Navigation ──────────────────────────────────────────────
   function navItems() {
     var items = [
@@ -341,7 +390,7 @@
         id: 'mod-' + m.id,
         label: m.title || m.name,
         group: 'PART B · 模块',
-        sub: m.type === 'calendar' ? '日历' : m.type === 'themes' ? '主题' : '任务'
+        sub: m.type === 'calendar' || m.type === 'catering' ? '日历' : m.type === 'themes' ? '主题' : '任务'
       });
     });
     items.push({ id: 'holidays', label: '埃及节假日 2027', group: '附录' });
@@ -446,6 +495,55 @@
       '<button type="button" class="status-cell" data-status-path="' + esc(path) +
       '" data-s="' + esc(val || '') + '">' + esc(val || '') + '</button>'
     );
+  }
+
+  function progressBtn(val, path) {
+    var v = isProgressMark(val) ? val : '☐';
+    var cls = 'progress-cell';
+    if (v === '☑') cls += ' done';
+    if (v === '☒') cls += ' fail';
+    return (
+      '<button type="button" class="' + cls + '" data-progress-path="' + esc(path) +
+      '" title="☐ 待办 → ☑ 完成 → ☒ 未完成">' + esc(v) + '</button>'
+    );
+  }
+
+  function computeCateringProgressStats(mod) {
+    var byCat = {};
+    var unfinished = 0;
+    var done = 0;
+    var pending = 0;
+    var monthFlags = {};
+    var months = (mod.progress && mod.progress.months) || [];
+    months.forEach(function (m) {
+      var bad = 0;
+      (m.items || []).forEach(function (it) {
+        var key = it.category || 'ops';
+        if (!byCat[key]) byCat[key] = { total: 0, done: 0, fail: 0, pending: 0 };
+        byCat[key].total++;
+        if (it.status === '☑') {
+          byCat[key].done++;
+          done++;
+        } else if (it.status === '☒') {
+          byCat[key].fail++;
+          unfinished++;
+          bad++;
+        } else {
+          byCat[key].pending++;
+          pending++;
+        }
+      });
+      var friPlan = 0;
+      var friMatch = String(m.fridaySummary || '').match(/共\s*(\d+)\s*次/);
+      if (friMatch) friPlan = Number(friMatch[1]) || 0;
+      var friDone = Number(m.fridayDone) || 0;
+      if (!byCat.friday) byCat.friday = { total: 0, done: 0, fail: 0, pending: 0 };
+      byCat.friday.total += friPlan;
+      byCat.friday.done += Math.min(friDone, friPlan);
+      if (friPlan > friDone) byCat.friday.pending += friPlan - friDone;
+      monthFlags[m.month] = bad === 0 ? 'ok' : bad === 1 ? 'warn' : 'bad';
+    });
+    return { byCat: byCat, unfinished: unfinished, done: done, pending: pending, monthFlags: monthFlags };
   }
 
   function boardTable(rows, pathBase, opts) {
@@ -812,6 +910,232 @@
     return html;
   }
 
+  function renderCateringMonth(mod, monthNum) {
+    var y = YEAR;
+    var holMap = holidayMapForMonth(monthNum);
+    var events = (mod.events || []).filter(function (e) { return Number(e.month) === Number(monthNum); });
+    var byDay = {};
+    events.forEach(function (e) {
+      var d = e.date || (y + '-' + String(monthNum).padStart(2, '0') + '-' + String(e.day).padStart(2, '0'));
+      if (!byDay[d]) byDay[d] = [];
+      byDay[d].push(e);
+    });
+
+    var first = new Date(y, monthNum - 1, 1);
+    var daysInMonth = new Date(y, monthNum, 0).getDate();
+    var startDow = first.getDay();
+    var html = '<div class="cal-grid catering-cal" data-cal-mod="' + esc(mod.id) + '">';
+    ['日', '一', '二', '三', '四', '五', '六'].forEach(function (d, idx) {
+      html +=
+        '<div class="cal-dow' + (idx === 5 ? ' fri-col' : '') + '">' +
+        d + (idx === 5 ? ' · 特色' : '') + '</div>';
+    });
+    for (var i = 0; i < startDow; i++) {
+      html += '<div class="cal-cell empty' + (i === 5 ? ' fri-col' : '') + '"></div>';
+    }
+    for (var day = 1; day <= daysInMonth; day++) {
+      var dateObj = new Date(y, monthNum - 1, day);
+      var iso = y + '-' + String(monthNum).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      var dow = dateObj.getDay();
+      var cls = 'cal-cell';
+      if (isWeekend(dateObj)) cls += ' weekend';
+      if (dow === 5) cls += ' fri-col';
+      if (holMap[iso]) cls += ' holiday';
+      html +=
+        '<div class="' + cls + '" data-action="cal-day-add" data-mi="' + esc(mod.id) +
+        '" data-date="' + iso + '" title="点击空白处添加节点">';
+      html +=
+        '<div class="cal-daynum"><span>' + day +
+        (dow === 5 ? '<em class="fri-tag">周五</em>' : '') +
+        '</span>' +
+        '<button type="button" class="cal-add" data-action="cal-day-add" data-mi="' + esc(mod.id) +
+        '" data-date="' + iso + '" title="添加节点">+</button></div>';
+      if (holMap[iso]) {
+        holMap[iso].forEach(function (h) {
+          html += '<div class="cal-holiday-name">' + esc(h.name) + '</div>';
+        });
+      }
+      (byDay[iso] || []).forEach(function (ev) {
+        var cat = ev.category || 'ops';
+        var ecls = 'cal-evt cat-' + cat + eventStatusClass(ev.status || '', ev);
+        var tip = esc(ev.title) + ' · ' + esc(cateringCatLabel(mod, cat));
+        html +=
+          '<button type="button" class="' + ecls + '" style="background:' + cateringCatColor(mod, cat) +
+          '" data-action="cal-evt-cycle" data-mi="' + esc(mod.id) + '" data-eid="' + esc(ev.id) +
+          '" title="' + tip + '">' +
+          '<span class="cal-evt-text">' + esc(ev.title) + '</span>' +
+          '<span class="cal-evt-status">' + esc(ev.status || '') + '</span>' +
+          '<span class="cal-evt-del" data-action="cal-evt-edit" data-mi="' + esc(mod.id) +
+          '" data-eid="' + esc(ev.id) + '" title="编辑">✎</span>' +
+          '<span class="cal-evt-del" data-action="cal-evt-del" data-mi="' + esc(mod.id) +
+          '" data-eid="' + esc(ev.id) + '" title="删除">×</span>' +
+          '</button>';
+      });
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderCateringCategoryLegend(mod) {
+    var html = '<div class="cat-legend">';
+    (mod.categories || []).forEach(function (c) {
+      html +=
+        '<span class="cat-chip"><i style="background:' + esc(c.color || '#EEF1F6') +
+        '"></i>' + esc(c.label) + '</span>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function renderCateringProgress(mod, mi) {
+    var path = 'modules.' + mi + '.progress';
+    var prog = mod.progress || { months: [], rules: [], title: '进展跟踪表' };
+    var stats = computeCateringProgressStats(mod);
+    var html = '<div class="section-block catering-progress">';
+    html += '<h3>' + esc(prog.title || '2027 进展跟踪表') + '</h3>';
+    html +=
+      '<p class="cal-hint">点击进展格循环：☐ 待办 → ☑ 完成 → ☒ 未完成。本月 ☒=1 标黄、≥2 标红；全年汇总随勾选自动统计。</p>';
+
+    (prog.months || []).forEach(function (m, mIdx) {
+      var mp = path + '.months.' + mIdx;
+      var flag = stats.monthFlags[m.month] || 'ok';
+      var bad = (m.items || []).filter(function (it) { return it.status === '☒'; }).length;
+      html +=
+        '<div class="prog-month flag-' + flag + '">' +
+        '<div class="prog-month-head">' +
+        '<strong>' + esc(m.quarter || '') + ' · ' + esc(m.month) + ' 月</strong>' +
+        '<span class="prog-flag">' +
+        (flag === 'warn' ? '🟡 未完成 1 次' : flag === 'bad' ? '🔴 未完成 ' + bad + ' 次' : '本月节点 ' + (m.items || []).length) +
+        '</span></div>';
+      html += '<div class="prog-items">';
+      (m.items || []).forEach(function (it, iIdx) {
+        var ip = mp + '.items.' + iIdx;
+        html +=
+          '<div class="prog-item" style="border-left-color:' + cateringCatColor(mod, it.category) + '">' +
+          '<span class="prog-cat">' + esc(cateringCatLabel(mod, it.category)) + '</span>' +
+          '<span class="prog-node">' + esc(it.node) + '</span>' +
+          progressBtn(it.status, ip + '.status') +
+          '</div>';
+      });
+      html += '</div>';
+      html +=
+        '<div class="prog-friday">' +
+        '<label>本月周五</label>' +
+        '<input class="field-inline" data-path="' + mp + '.fridaySummary" value="' +
+        esc(m.fridaySummary || '') + '" />' +
+        '<label>已完成(次)</label>' +
+        '<input class="field-inline prog-fri-done" data-path="' + mp +
+        '.fridayDone" value="' + esc(m.fridayDone == null ? '0' : m.fridayDone) + '" />' +
+        '</div></div>';
+    });
+
+    // Year summary
+    var order = [
+      ['grand', '隆重节日'],
+      ['secondary', '次隆重节日'],
+      ['solar', '节气供餐'],
+      ['monthly', '月度美食节'],
+      ['hometown', '家乡美食节'],
+      ['care', '关怀节日'],
+      ['egypt_support', '埃及本地/保障'],
+      ['ops', '运营/专项节点'],
+      ['friday', '周五特色']
+    ];
+    html += '<div class="prog-summary"><h3>全年汇总（随勾选自动统计）</h3>';
+    html += '<div class="prog-summary-grid">';
+    order.forEach(function (pair) {
+      var st = stats.byCat[pair[0]] || { total: 0, done: 0, fail: 0, pending: 0 };
+      html +=
+        '<div class="prog-sum-card" style="border-top-color:' + cateringCatColor(mod, pair[0]) + '">' +
+        '<div class="label">' + esc(pair[1]) + '</div>' +
+        '<div class="nums"><b>' + st.done + '</b>/' + st.total + '</div>' +
+        '<div class="meta">待办 ' + st.pending + ' · 未完成 ' + st.fail + '</div></div>';
+    });
+    html +=
+      '<div class="prog-sum-card unfinished' + (stats.unfinished >= 2 ? ' bad' : stats.unfinished === 1 ? ' warn' : '') + '">' +
+      '<div class="label">未完成合计</div>' +
+      '<div class="nums"><b>' + stats.unfinished + '</b></div>' +
+      '<div class="meta">完成 ' + stats.done + ' · 待办 ' + stats.pending + '</div></div>';
+    html += '</div>';
+    (prog.rules || []).forEach(function (rule) {
+      var text = typeof rule === 'string' ? rule : ((rule.symbol || '') + ' ' + (rule.desc || '')).trim();
+      html += '<div class="note-box">' + esc(text) + '</div>';
+    });
+    html += '</div></div>';
+    return html;
+  }
+
+  function renderCateringModule(mod, mi) {
+    var path = 'modules.' + mi;
+    var stats = computeCalendarMetrics(mod);
+    var html = renderModuleHeader(mod, path);
+    html += liveChips(stats);
+
+    if (mod.system && mod.system.length) {
+      html += '<div class="section-block"><h3>体系一览</h3><div class="system-grid">';
+      mod.system.forEach(function (s) {
+        html +=
+          '<div class="system-card"><div class="system-count">' + esc(s.count || '') +
+          '</div><div class="system-cat">' + esc(s.category || '') +
+          '</div><div class="system-desc">' + esc(s.desc || '') + '</div></div>';
+      });
+      html += '</div></div>';
+    }
+
+    html += '<div class="cal-toolbar">';
+    html += '<button type="button" class="btn btn-sm" data-action="cal-prev">‹ 上月</button>';
+    html += '<strong style="font-family:var(--font-brand)">' + YEAR + ' 年 ' + calMonth + ' 月</strong>';
+    html += '<button type="button" class="btn btn-sm" data-action="cal-next">下月 ›</button>';
+    html += '<span style="font-size:12px;color:var(--ink-muted)">分类配色 · 周五列高亮 · 埃及工作周日–四</span>';
+    html += '</div>';
+    html += renderCateringCategoryLegend(mod);
+    html +=
+      '<p class="cal-hint">月历可直接改：点日期空白或「+」添加；单击节点改状态（●→✓→!→✗）；悬停 ✎/× 编辑删除。</p>';
+    html += renderCateringMonth(mod, calMonth);
+
+    var monthEvents = [];
+    (mod.events || []).forEach(function (ev, ei) {
+      if (Number(ev.month) === Number(calMonth)) monthEvents.push({ ev: ev, ei: ei });
+    });
+    html += '<div class="section-block"><h3>本月节点列表（' + monthEvents.length + '）</h3>';
+    html += '<div class="table-wrap"><table class="data"><thead><tr>';
+    html += '<th>日期</th><th>标题</th><th>分类</th><th>状态</th><th>责任人</th><th></th></tr></thead><tbody>';
+    monthEvents.forEach(function (item) {
+      var ev = item.ev;
+      var ei = item.ei;
+      var ep = path + '.events.' + ei;
+      html += '<tr>';
+      html += '<td><input class="field-inline" data-path="' + ep + '.date" value="' + esc(ev.date) + '" /></td>';
+      html += '<td><input class="field-inline" data-path="' + ep + '.title" value="' + esc(ev.title) + '" /></td>';
+      html +=
+        '<td><select class="field-inline" data-path="' + ep + '.category">' +
+        (mod.categories || []).map(function (c) {
+          return (
+            '<option value="' + esc(c.key) + '"' +
+            (ev.category === c.key ? ' selected' : '') + '>' + esc(c.label) + '</option>'
+          );
+        }).join('') +
+        '</select></td>';
+      html += '<td class="col-month">' + statusBtn(ev.status || '', ep + '.status') + '</td>';
+      html += '<td><input class="field-inline" data-path="' + ep + '.owner" value="' + esc(ev.owner) + '" /></td>';
+      html +=
+        '<td><button type="button" class="btn btn-sm btn-danger" data-action="del-event" data-mi="' +
+        esc(mod.id) + '" data-ei="' + ei + '">删除</button></td></tr>';
+    });
+    if (!monthEvents.length) {
+      html += '<tr><td colspan="6" style="color:var(--ink-muted);padding:14px">本月暂无节点</td></tr>';
+    }
+    html += '</tbody></table></div>';
+    html +=
+      '<div class="row-actions"><button type="button" class="btn btn-sm" data-action="add-event" data-mi="' +
+      esc(mod.id) + '">＋ 添加节点到本月 1 日</button></div></div>';
+
+    html += renderCateringProgress(mod, mi);
+    html += renderExtras(mod, path);
+    return html;
+  }
+
   function renderCalendarModule(mod, mi) {
     var path = 'modules.' + mi;
     var stats = computeCalendarMetrics(mod);
@@ -885,10 +1209,23 @@
     var pop = document.createElement('div');
     pop.className = 'cal-popover';
     pop.id = 'cal-popover';
+    var catSelect = '';
+    if (mod.type === 'catering' && mod.categories && mod.categories.length) {
+      catSelect =
+        '<label>分类</label><select class="field-input" id="cal-edit-category">' +
+        mod.categories.map(function (c) {
+          return (
+            '<option value="' + esc(c.key) + '"' +
+            (ev.category === c.key ? ' selected' : '') + '>' + esc(c.label) + '</option>'
+          );
+        }).join('') +
+        '</select>';
+    }
     pop.innerHTML =
       '<h4>编辑节点</h4>' +
       '<label>日期</label><input class="field-input" id="cal-edit-date" type="date" value="' + esc((ev.date || '').slice(0, 10)) + '" />' +
       '<label>标题</label><input class="field-input" id="cal-edit-title" value="' + esc(ev.title || '') + '" />' +
+      catSelect +
       '<label>状态（也可在日历上单击循环）</label>' +
       '<select class="field-input" id="cal-edit-status">' +
       ['', '●', '✓', '!', '✗'].map(function (s) {
@@ -936,6 +1273,8 @@
       ev.title = titleVal;
       ev.status = statusVal;
       ev.owner = ownerVal;
+      var catEl = document.getElementById('cal-edit-category');
+      if (catEl) ev.category = catEl.value;
       if (ev.title.indexOf('★') >= 0 && (!ev.tags || ev.tags.indexOf('star') < 0)) {
         ev.tags = (ev.tags || []).concat(['star']);
       }
@@ -961,7 +1300,7 @@
     var day = Number(d.slice(8, 10));
     var text = (title || '').trim() || '新节点';
     if (text.indexOf('★') < 0) text = '★' + text;
-    mod.events.push({
+    var pushed = {
       id: uid(mod.id + '-e'),
       date: d,
       month: month,
@@ -970,7 +1309,14 @@
       status: '●',
       tags: ['star'],
       owner: mod.owner || ''
-    });
+    };
+    if (mod.type === 'catering') {
+      pushed.category = dateObjIsFriday(d) ? 'friday' : 'ops';
+      if (pushed.category === 'friday' && text.indexOf('周五') < 0) {
+        pushed.title = text.replace(/^★?/, '★周五:');
+      }
+    }
+    mod.events.push(pushed);
     calMonth = month;
     recomputeB0();
     markDirty();
@@ -1007,6 +1353,7 @@
     var mi = state.modules.findIndex(function (m) { return m.id === modId; });
     if (mi < 0) return '<p>模块不存在</p>';
     var mod = state.modules[mi];
+    if (mod.type === 'catering') return renderCateringModule(mod, mi);
     if (mod.type === 'calendar') return renderCalendarModule(mod, mi);
     if (mod.type === 'themes') return renderThemesModule(mod, mi);
     return renderTasksModule(mod, mi);
@@ -1128,15 +1475,27 @@
     }
 
     markDirty();
+    if (/\.progress\.months\.\d+\.fridayDone$/.test(path) || /\.progress\.months\.\d+\.fridaySummary$/.test(path)) {
+      renderView();
+    }
   }
 
   function onRootClick(e) {
-    var t = e.target.closest('[data-status-path], [data-action], [data-goto], [data-nav]');
+    var t = e.target.closest('[data-status-path], [data-progress-path], [data-action], [data-goto], [data-nav]');
     if (!t) return;
 
     if (t.getAttribute('data-goto')) {
       var g = t.getAttribute('data-goto');
       if (g) setView(g);
+      return;
+    }
+
+    var progressPath = t.getAttribute('data-progress-path');
+    if (progressPath) {
+      var pcur = getByPath(state, progressPath);
+      setByPath(state, progressPath, nextProgressStatus(pcur || '☐'));
+      markDirty();
+      renderView();
       return;
     }
 
@@ -1275,7 +1634,7 @@
       mod = state.modules[mi];
       mod.events = mod.events || [];
       var iso = YEAR + '-' + String(calMonth).padStart(2, '0') + '-01';
-      mod.events.push({
+      var newEv = {
         id: uid(mod.id + '-e'),
         date: iso,
         month: calMonth,
@@ -1284,7 +1643,9 @@
         status: '●',
         tags: [],
         owner: mod.owner || ''
-      });
+      };
+      if (mod.type === 'catering') newEv.category = 'ops';
+      mod.events.push(newEv);
       recomputeB0(); markDirty(); renderView(); return;
     }
     if (action === 'del-event') {
@@ -1428,6 +1789,15 @@
       setSaveStatus('已加载初始数据', 'ok');
     }
 
+    // 新种子版本优先：覆盖旧本地/云端缓存，保证餐饮进展表等结构到位
+    var seed = window.ADMIN_BATTLE_SEED;
+    var seedVer = seed && Number(seed.version) || 0;
+    var loadedVer = loaded && Number(loaded.version) || 0;
+    if (seed && seedVer > loadedVer) {
+      loaded = deepClone(seed);
+      setSaveStatus('已同步新版种子 v' + seedVer, 'ok');
+    }
+
     state = loaded;
     // 统筹更正：封面 / A1 副标题统一为兰小梅（不影响各模块 Owner，如走出去仍可为范晓龙）
     var coordinatorFixed = false;
@@ -1439,9 +1809,13 @@
       state.a1.subtitle = state.a1.subtitle.replace('统筹：范晓龙', '统筹：兰小梅');
       coordinatorFixed = true;
     }
+    if (state.cover && state.cover.owner !== '兰小梅') {
+      state.cover.owner = '兰小梅';
+      coordinatorFixed = true;
+    }
     recomputeB0();
     setView(viewFromHash(), false);
-    if (coordinatorFixed) scheduleSave();
+    if (coordinatorFixed || (seed && seedVer > loadedVer)) scheduleSave();
   }
 
   window.AdminBattleApp = {

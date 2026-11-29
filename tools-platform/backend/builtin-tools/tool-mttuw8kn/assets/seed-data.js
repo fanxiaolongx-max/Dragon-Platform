@@ -1,11 +1,12 @@
+/* Seed data from Excel — runtime editable */
 window.ADMIN_BATTLE_SEED = {
-  "version": 1,
+  "version": 2,
   "meta": {
     "toolName": "行政作战地图",
     "toolNameEn": "Admin Battle Map",
     "year": 2027,
     "reviewYear": 2026,
-    "exportedFrom": "埃及代表处行政服务_2026总结_2027规划.xlsx",
+    "exportedFrom": "__________2026___2027___dca4.xlsx",
     "updatedAt": "2026-11-29"
   },
   "cover": {
@@ -771,7 +772,7 @@ window.ADMIN_BATTLE_SEED = {
           "11": "",
           "12": ""
         },
-        "note": "",
+        "note": "内控简报每月15日前完成；家乡美食节双周、周五特色每周；十佳评选9月初启动、10月评选",
         "auto": true
       },
       {
@@ -1095,16 +1096,6 @@ window.ADMIN_BATTLE_SEED = {
       "tasks": [],
       "events": [
         {
-          "id": "brand-e1",
-          "date": "2027-01-01",
-          "month": 1,
-          "day": 1,
-          "title": "元旦",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
           "id": "brand-e2",
           "date": "2027-01-01",
           "month": 1,
@@ -1114,51 +1105,19 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
-          "id": "brand-e3",
-          "date": "2027-02-04",
-          "month": 2,
-          "day": 4,
-          "title": "★代表处春晚直播",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e4",
-          "date": "2027-02-05",
-          "month": 2,
-          "day": 5,
-          "title": "除夕",
+          "id": "brand-e1",
+          "date": "2027-01-01",
+          "month": 1,
+          "day": 1,
+          "title": "元旦",
           "status": "",
           "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e5",
-          "date": "2027-02-05",
-          "month": 2,
-          "day": 5,
-          "title": "★年夜饭快剪",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e6",
-          "date": "2027-02-06",
-          "month": 2,
-          "day": 6,
-          "title": "春节",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e7",
@@ -1170,7 +1129,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e8",
@@ -1182,19 +1142,154 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
-          "id": "brand-e9",
-          "date": "2027-02-08",
-          "month": 2,
-          "day": 8,
-          "title": "🌙斋月首日(预计)",
+          "id": "brand-e11",
+          "date": "2027-01-14",
+          "month": 1,
+          "day": 14,
+          "title": "★2026十大事件回顾",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e12",
+          "date": "2027-01-15",
+          "month": 1,
+          "day": 15,
+          "title": "腊八节",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e15",
+          "date": "2027-01-18",
+          "month": 1,
+          "day": 18,
+          "title": "★春晚节目征集",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e16",
+          "date": "2027-01-21",
+          "month": 1,
+          "day": 21,
+          "title": "★年度工作会议宣传",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e18",
+          "date": "2027-01-25",
+          "month": 1,
+          "day": 25,
+          "title": "1·25革命/警察节纪念",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e19",
+          "date": "2027-01-27",
+          "month": 1,
+          "day": 27,
+          "title": "★1月行政月报",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e20",
+          "date": "2027-01-28",
+          "month": 1,
+          "day": 28,
+          "title": "◆1·25革命日(预计调休)",
           "status": "",
           "tags": [
-            "ramadan"
+            "holiday"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e21",
+          "date": "2027-01-30",
+          "month": 1,
+          "day": 30,
+          "title": "北方小年",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e3",
+          "date": "2027-02-04",
+          "month": 2,
+          "day": 4,
+          "title": "★代表处春晚直播",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e5",
+          "date": "2027-02-05",
+          "month": 2,
+          "day": 5,
+          "title": "★年夜饭快剪",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e4",
+          "date": "2027-02-05",
+          "month": 2,
+          "day": 5,
+          "title": "除夕",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e6",
+          "date": "2027-02-06",
+          "month": 2,
+          "day": 6,
+          "title": "春节",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e10",
@@ -1207,29 +1302,21 @@ window.ADMIN_BATTLE_SEED = {
             "star",
             "ramadan"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
-          "id": "brand-e11",
-          "date": "2027-01-14",
-          "month": 1,
-          "day": 14,
-          "title": "★2026十大事件回顾",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e12",
-          "date": "2027-01-15",
-          "month": 1,
-          "day": 15,
-          "title": "腊八节",
+          "id": "brand-e9",
+          "date": "2027-02-08",
+          "month": 2,
+          "day": 8,
+          "title": "🌙斋月首日(预计)",
           "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
+          "tags": [
+            "ramadan"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e13",
@@ -1242,7 +1329,8 @@ window.ADMIN_BATTLE_SEED = {
             "star",
             "ramadan"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e14",
@@ -1252,31 +1340,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "元宵节",
           "status": "",
           "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e15",
-          "date": "2027-01-18",
-          "month": 1,
-          "day": 18,
-          "title": "★春晚节目征集",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e16",
-          "date": "2027-01-21",
-          "month": 1,
-          "day": 21,
-          "title": "★年度工作会议宣传",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e17",
@@ -1288,63 +1353,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e18",
-          "date": "2027-01-25",
-          "month": 1,
-          "day": 25,
-          "title": "1·25革命/警察节纪念",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e19",
-          "date": "2027-01-27",
-          "month": 1,
-          "day": 27,
-          "title": "★1月行政月报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e20",
-          "date": "2027-01-28",
-          "month": 1,
-          "day": 28,
-          "title": "◆1·25革命日(预计调休)",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e21",
-          "date": "2027-01-30",
-          "month": 1,
-          "day": 30,
-          "title": "北方小年",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e22",
-          "date": "2027-05-01",
-          "month": 5,
-          "day": 1,
-          "title": "◆劳动节",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e23",
@@ -1354,7 +1364,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "清明节",
           "status": "",
           "tags": [],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e24",
@@ -1366,51 +1377,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e25",
-          "date": "2027-05-02",
-          "month": 5,
-          "day": 2,
-          "title": "科普特复活节",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e26",
-          "date": "2027-05-03",
-          "month": 5,
-          "day": 3,
-          "title": "◆闻风节",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e27",
-          "date": "2027-05-03",
-          "month": 5,
-          "day": 3,
-          "title": "★闻风节文化体验",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e28",
-          "date": "2027-05-04",
-          "month": 5,
-          "day": 4,
-          "title": "青年节",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e29",
@@ -1422,101 +1390,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e30",
-          "date": "2027-05-09",
-          "month": 5,
-          "day": 9,
-          "title": "母亲节",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e31",
-          "date": "2027-05-13",
-          "month": 5,
-          "day": 13,
-          "title": "★地区部健康保障分享",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e32",
-          "date": "2027-05-15",
-          "month": 5,
-          "day": 15,
-          "title": "◆阿拉法特日",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e33",
-          "date": "2027-05-16",
-          "month": 5,
-          "day": 16,
-          "title": "◆宰牲节(预计)",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e34",
-          "date": "2027-05-16",
-          "month": 5,
-          "day": 16,
-          "title": "★宰牲节祝福海报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e35",
-          "date": "2027-05-17",
-          "month": 5,
-          "day": 17,
-          "title": "◆宰牲节假期",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e36",
-          "date": "2027-05-18",
-          "month": 5,
-          "day": 18,
-          "title": "◆宰牲节假期",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e37",
-          "date": "2027-05-19",
-          "month": 5,
-          "day": 19,
-          "title": "◆宰牲节假期",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e38",
@@ -1528,7 +1403,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e39",
@@ -1540,7 +1416,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e40",
@@ -1550,7 +1427,171 @@ window.ADMIN_BATTLE_SEED = {
           "title": "⏰夏令时开始",
           "status": "",
           "tags": [],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e22",
+          "date": "2027-05-01",
+          "month": 5,
+          "day": 1,
+          "title": "◆劳动节",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e25",
+          "date": "2027-05-02",
+          "month": 5,
+          "day": 2,
+          "title": "科普特复活节",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e26",
+          "date": "2027-05-03",
+          "month": 5,
+          "day": 3,
+          "title": "◆闻风节",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e27",
+          "date": "2027-05-03",
+          "month": 5,
+          "day": 3,
+          "title": "★闻风节文化体验",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e28",
+          "date": "2027-05-04",
+          "month": 5,
+          "day": 4,
+          "title": "青年节",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e30",
+          "date": "2027-05-09",
+          "month": 5,
+          "day": 9,
+          "title": "母亲节",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e31",
+          "date": "2027-05-13",
+          "month": 5,
+          "day": 13,
+          "title": "★地区部健康保障分享",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e32",
+          "date": "2027-05-15",
+          "month": 5,
+          "day": 15,
+          "title": "◆阿拉法特日",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e33",
+          "date": "2027-05-16",
+          "month": 5,
+          "day": 16,
+          "title": "◆宰牲节(预计)",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e34",
+          "date": "2027-05-16",
+          "month": 5,
+          "day": 16,
+          "title": "★宰牲节祝福海报",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e35",
+          "date": "2027-05-17",
+          "month": 5,
+          "day": 17,
+          "title": "◆宰牲节假期",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e36",
+          "date": "2027-05-18",
+          "month": 5,
+          "day": 18,
+          "title": "◆宰牲节假期",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e37",
+          "date": "2027-05-19",
+          "month": 5,
+          "day": 19,
+          "title": "◆宰牲节假期",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e41",
@@ -1562,22 +1603,11 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e42",
-          "date": "2027-08-05",
-          "month": 8,
-          "day": 5,
-          "title": "★餐饮内控年中简报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e43",
           "date": "2027-07-08",
           "month": 7,
           "day": 8,
@@ -1586,56 +1616,11 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e44",
-          "date": "2027-08-08",
-          "month": 8,
-          "day": 8,
-          "title": "七夕",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e45",
-          "date": "2027-08-08",
-          "month": 8,
-          "day": 8,
-          "title": "★七夕中埃家庭故事",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e46",
-          "date": "2027-08-12",
-          "month": 8,
-          "day": 12,
-          "title": "★车辆大比武宣传",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e47",
-          "date": "2027-08-14",
-          "month": 8,
-          "day": 14,
-          "title": "◆先知诞辰(预计)",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e48",
           "date": "2027-07-15",
           "month": 7,
           "day": 15,
@@ -1644,7 +1629,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e49",
@@ -1656,7 +1642,84 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e51",
+          "date": "2027-07-29",
+          "month": 7,
+          "day": 29,
+          "title": "★7月行政月报",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e44",
+          "date": "2027-08-08",
+          "month": 8,
+          "day": 8,
+          "title": "★七夕中埃家庭故事",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e43",
+          "date": "2027-08-08",
+          "month": 8,
+          "day": 8,
+          "title": "七夕",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e45",
+          "date": "2027-08-12",
+          "month": 8,
+          "day": 12,
+          "title": "★车辆大比武宣传",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e46",
+          "date": "2027-08-14",
+          "month": 8,
+          "day": 14,
+          "title": "◆先知诞辰(预计)",
+          "status": "",
+          "tags": [
+            "holiday"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e48",
+          "date": "2027-08-15",
+          "month": 8,
+          "day": 15,
+          "title": "★餐饮内控年中简报",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e50",
@@ -1668,14 +1731,15 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
-          "id": "brand-e51",
-          "date": "2027-07-29",
-          "month": 7,
-          "day": 29,
-          "title": "★7月行政月报",
+          "id": "brand-e-top10-start",
+          "date": "2027-09-01",
+          "month": 9,
+          "day": 1,
+          "title": "★十佳餐厅评选启动",
           "status": "●",
           "tags": [
             "star"
@@ -1690,19 +1754,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "国庆节",
           "status": "",
           "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e53",
-          "date": "2027-11-04",
-          "month": 11,
-          "day": 4,
-          "title": "★十佳餐厅评选拉票",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e54",
@@ -1714,7 +1767,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e55",
@@ -1726,7 +1780,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e56",
@@ -1736,7 +1791,97 @@ window.ADMIN_BATTLE_SEED = {
           "title": "重阳节",
           "status": "",
           "tags": [],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e58",
+          "date": "2027-10-11",
+          "month": 10,
+          "day": 11,
+          "title": "★十佳餐厅评选拉票",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e59",
+          "date": "2027-10-14",
+          "month": 10,
+          "day": 14,
+          "title": "★安朴公寓开业一周年",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e61",
+          "date": "2027-10-21",
+          "month": 10,
+          "day": 21,
+          "title": "★英雄故事会·行政篇",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e63",
+          "date": "2027-10-28",
+          "month": 10,
+          "day": 28,
+          "title": "⏰夏令时结束",
+          "status": "",
+          "tags": [],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e64",
+          "date": "2027-10-28",
+          "month": 10,
+          "day": 28,
+          "title": "★10月行政月报",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e65",
+          "date": "2027-10-31",
+          "month": 10,
+          "day": 31,
+          "title": "★十佳评选结果喜报",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
+        },
+        {
+          "id": "brand-e53",
+          "date": "2027-11-04",
+          "month": 11,
+          "day": 4,
+          "title": "★年底冲刺宵夜保障预告",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
           "id": "brand-e57",
@@ -1748,22 +1893,11 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
-          "id": "brand-e58",
-          "date": "2027-10-14",
-          "month": 10,
-          "day": 14,
-          "title": "★安朴公寓开业一周年",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e59",
+          "id": "brand-e60",
           "date": "2027-11-18",
           "month": 11,
           "day": 18,
@@ -1772,22 +1906,11 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         },
         {
-          "id": "brand-e60",
-          "date": "2027-10-21",
-          "month": 10,
-          "day": 21,
-          "title": "★英雄故事会·行政篇",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e61",
+          "id": "brand-e62",
           "date": "2027-11-25",
           "month": 11,
           "day": 25,
@@ -1796,29 +1919,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e62",
-          "date": "2027-10-28",
-          "month": 10,
-          "day": 28,
-          "title": "⏰夏令时结束",
-          "status": "",
-          "tags": [],
-          "owner": "品宣专员（待定）"
-        },
-        {
-          "id": "brand-e63",
-          "date": "2027-10-28",
-          "month": 10,
-          "day": 28,
-          "title": "★10月行政月报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "品宣专员（待定）"
+          "owner": "品宣专员（待定）",
+          "category": ""
         }
       ],
       "themes": [],
@@ -1858,21 +1960,28 @@ window.ADMIN_BATTLE_SEED = {
             ]
           ]
         }
-      ]
+      ],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "catering",
       "sheet": "② 餐饮地图",
       "name": "餐饮地图",
-      "type": "calendar",
+      "type": "catering",
       "title": "②  餐饮地图",
-      "subtitle": "Catering · 尼罗河餐厅　|　埃及代表处 2027 年度行政服务作战地图　|　责任人：兰小梅　|　更新要求：每月第一周周四前（埃及工作周：周日–周四）",
-      "strategy": "以“好吃、健康、安全、有温度”为目标，2027 年在 2026 年餐饮 2.0 成果（6 种开胃小菜、4 种杂粮饭、6 种减脂轻食、夜宵健康能量包、点赞大屏）基础上巩固迭代：出品端每季度菜单焕新，CFC 面点房（面点师李胜利）丰富中式面点；服务端夜宵能量包 2.1 迭代、点赞大屏数据月度复盘；管理端餐饮内控风险简报全年 12 期、厨房 EHS 每日通报常态化；节日端兼顾中方传统节日与埃及本地节日（斋月送餐、开斋节/宰牲节特色餐、先知诞辰甜点），守住“全球十佳餐厅”金字招牌。",
+      "subtitle": "Catering · 尼罗河餐厅 2027 餐饮活动日历　|　埃及代表处 2027 年度行政服务作战地图　|　责任人：兰小梅　|　更新要求：每月第一周周四前（埃及工作周：周日–周四）",
+      "strategy": "以“好吃、健康、安全、有温度”为目标，参照《埃及尼罗河餐厅年度餐饮活动日历》体系推进 2027 年餐饮运营：节日端覆盖隆重节日（除夕/元宵/端午/中秋）、次隆重节日（元旦/春节/开斋节/古尔邦节/圣诞）与关怀节日，兼顾埃及本地节日；常态端坚持双周家乡美食节（各省菜系轮换，26 次）、每周五特色美食（53 次）、每月美食节与 24 节气特供；保障端做好斋月送餐与年底冲刺宵夜、站点关怀；管理端内控风险简报每月 15 日前完成，节日方案前置 2 周确认，季度满意度调查与第三方食品安全检查；全球十佳餐厅评选 9 月初启动、10 月评选。",
       "owner": "兰小梅",
       "metrics": [
         {
-          "value": "4次",
-          "label": "季度菜单焕新"
+          "value": "26次",
+          "label": "双周家乡美食节"
+        },
+        {
+          "value": "53次",
+          "label": "周五特色美食"
         },
         {
           "value": "12次",
@@ -1883,1004 +1992,3970 @@ window.ADMIN_BATTLE_SEED = {
           "label": "节气主题供餐"
         },
         {
-          "value": "12期",
-          "label": "餐饮内控风险简报"
+          "value": "15日前",
+          "label": "内控简报(每月)"
         }
       ],
       "tasks": [],
       "events": [
         {
-          "id": "catering-e1",
-          "date": "2027-01-01",
-          "month": 1,
-          "day": 1,
-          "title": "元旦",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
           "id": "catering-e2",
           "date": "2027-01-01",
           "month": 1,
           "day": 1,
-          "title": "★元旦甜点",
+          "title": "元旦",
           "status": "●",
           "tags": [
-            "star"
+            "star",
+            "friday"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "secondary"
         },
         {
           "id": "catering-e3",
-          "date": "2027-02-04",
-          "month": 2,
-          "day": 4,
-          "title": "☘立春",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e4",
-          "date": "2027-02-05",
-          "month": 2,
-          "day": 5,
-          "title": "除夕",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e5",
-          "date": "2027-02-05",
-          "month": 2,
-          "day": 5,
-          "title": "★年夜饭晚宴",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e6",
-          "date": "2027-02-06",
-          "month": 2,
-          "day": 6,
-          "title": "春节",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e7",
-          "date": "2027-02-06",
-          "month": 2,
-          "day": 6,
-          "title": "★春节饺子",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e8",
-          "date": "2027-01-03",
+          "date": "2027-01-01",
           "month": 1,
-          "day": 3,
-          "title": "★内控风险简报",
+          "day": 1,
+          "title": "周五:埃及风味(Koshari)",
           "status": "●",
           "tags": [
-            "star"
+            "friday"
           ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e9",
-          "date": "2027-01-05",
-          "month": 1,
-          "day": 5,
-          "title": "☘小寒",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "friday"
         },
         {
           "id": "catering-e10",
-          "date": "2027-01-07",
+          "date": "2027-01-05",
           "month": 1,
-          "day": 7,
-          "title": "◆科普特圣诞节",
-          "status": "",
+          "day": 5,
+          "title": "小寒",
+          "status": "●",
           "tags": [
-            "holiday"
+            "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
           "id": "catering-e11",
           "date": "2027-01-07",
           "month": 1,
           "day": 7,
-          "title": "★科普特圣诞本地餐",
+          "title": "科普特圣诞",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e12",
-          "date": "2027-02-07",
-          "month": 2,
-          "day": 7,
-          "title": "★内控风险简报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "secondary"
         },
         {
           "id": "catering-e13",
-          "date": "2027-02-08",
-          "month": 2,
+          "date": "2027-01-08",
+          "month": 1,
           "day": 8,
-          "title": "🌙斋月首日(预计)",
-          "status": "",
+          "title": "周五:川湘小炒",
+          "status": "●",
           "tags": [
-            "ramadan"
+            "friday"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e18",
+          "date": "2027-01-10",
+          "month": 1,
+          "day": 10,
+          "title": "健康证年审",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e19",
+          "date": "2027-01-13",
+          "month": 1,
+          "day": 13,
+          "title": "家乡·四川",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e245",
+          "date": "2027-01-13",
+          "month": 1,
+          "day": 13,
+          "title": "家乡美食节·四川菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e20",
+          "date": "2027-01-14",
+          "month": 1,
+          "day": 14,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e22",
+          "date": "2027-01-15",
+          "month": 1,
+          "day": 15,
+          "title": "周五:海鲜日",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e29",
+          "date": "2027-01-20",
+          "month": 1,
+          "day": 20,
+          "title": "大寒",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e30",
+          "date": "2027-01-21",
+          "month": 1,
+          "day": 21,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e32",
+          "date": "2027-01-21",
+          "month": 1,
+          "day": 21,
+          "title": "方案确认:春节",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e31",
+          "date": "2027-01-21",
+          "month": 1,
+          "day": 21,
+          "title": "方案确认:除夕",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e247",
+          "date": "2027-01-21",
+          "month": 1,
+          "day": 21,
+          "title": "方案确认：春节（前置2周）",
+          "status": "●",
+          "tags": [
+            "ops"
+          ],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e246",
+          "date": "2027-01-21",
+          "month": 1,
+          "day": 21,
+          "title": "方案确认：除夕（前置2周）",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e34",
+          "date": "2027-01-22",
+          "month": 1,
+          "day": 22,
+          "title": "周五:西北面食",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e40",
+          "date": "2027-01-27",
+          "month": 1,
+          "day": 27,
+          "title": "家乡·东北",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e248",
+          "date": "2027-01-27",
+          "month": 1,
+          "day": 27,
+          "title": "家乡美食节·东北菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e41",
+          "date": "2027-01-29",
+          "month": 1,
+          "day": 29,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e43",
+          "date": "2027-01-29",
+          "month": 1,
+          "day": 29,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e42",
+          "date": "2027-01-29",
+          "month": 1,
+          "day": 29,
+          "title": "新春年货美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e5",
+          "date": "2027-02-04",
+          "month": 2,
+          "day": 4,
+          "title": "方案确认:元宵节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e4",
+          "date": "2027-02-04",
+          "month": 2,
+          "day": 4,
+          "title": "立春",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e8",
+          "date": "2027-02-05",
+          "month": 2,
+          "day": 5,
+          "title": "周五:粤式点心",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e7",
+          "date": "2027-02-05",
+          "month": 2,
+          "day": 5,
+          "title": "除夕",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e9",
+          "date": "2027-02-06",
+          "month": 2,
+          "day": 6,
+          "title": "春节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "secondary"
         },
         {
           "id": "catering-e14",
           "date": "2027-02-08",
           "month": 2,
           "day": 8,
-          "title": "★斋月送餐保障启动",
+          "title": "斋月送餐启动(±1)",
           "status": "●",
-          "tags": [
-            "star",
-            "ramadan"
-          ],
-          "owner": "兰小梅"
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "support"
         },
         {
           "id": "catering-e15",
-          "date": "2027-01-15",
-          "month": 1,
-          "day": 15,
-          "title": "腊八节",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e16",
-          "date": "2027-01-15",
-          "month": 1,
-          "day": 15,
-          "title": "★腊八粥",
+          "date": "2027-02-10",
+          "month": 2,
+          "day": 10,
+          "title": "家乡·山东",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
           "id": "catering-e17",
+          "date": "2027-02-12",
+          "month": 2,
+          "day": 12,
+          "title": "周五:铁板烧烤",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e23",
+          "date": "2027-02-15",
+          "month": 2,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e24",
+          "date": "2027-02-18",
+          "month": 2,
+          "day": 18,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e27",
           "date": "2027-02-19",
           "month": 2,
           "day": 19,
-          "title": "☘雨水",
-          "status": "",
+          "title": "周五:东北炖菜",
+          "status": "●",
           "tags": [
-            "solar"
+            "friday"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "friday"
         },
         {
-          "id": "catering-e18",
+          "id": "catering-e26",
+          "date": "2027-02-19",
+          "month": 2,
+          "day": 19,
+          "title": "雨水",
+          "status": "●",
+          "tags": [
+            "friday",
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e28",
           "date": "2027-02-20",
           "month": 2,
           "day": 20,
           "title": "元宵节",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e19",
-          "date": "2027-02-20",
-          "month": 2,
-          "day": 20,
-          "title": "★元宵汤圆",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e20",
-          "date": "2027-01-20",
-          "month": 1,
-          "day": 20,
-          "title": "☘大寒",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e21",
-          "date": "2027-02-25",
-          "month": 2,
-          "day": 25,
-          "title": "★开斋主题美食节",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e22",
-          "date": "2027-01-25",
-          "month": 1,
-          "day": 25,
-          "title": "1·25革命/警察节纪念",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e23",
-          "date": "2027-01-27",
-          "month": 1,
-          "day": 27,
-          "title": "★新春美食节",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e24",
-          "date": "2027-01-28",
-          "month": 1,
-          "day": 28,
-          "title": "◆1·25革命日(预计调休)",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e25",
-          "date": "2027-01-30",
-          "month": 1,
-          "day": 30,
-          "title": "北方小年",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e26",
-          "date": "2027-05-01",
-          "month": 5,
-          "day": 1,
-          "title": "◆劳动节",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e27",
-          "date": "2027-04-04",
-          "month": 4,
-          "day": 4,
-          "title": "★内控风险简报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e28",
-          "date": "2027-04-05",
-          "month": 4,
-          "day": 5,
-          "title": "清明节",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e29",
-          "date": "2027-04-05",
-          "month": 4,
-          "day": 5,
-          "title": "☘清明",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e30",
-          "date": "2027-04-05",
-          "month": 4,
-          "day": 5,
-          "title": "★清明青团",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e31",
-          "date": "2027-05-02",
-          "month": 5,
-          "day": 2,
-          "title": "科普特复活节",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e32",
-          "date": "2027-05-02",
-          "month": 5,
-          "day": 2,
-          "title": "★内控风险简报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e33",
-          "date": "2027-05-03",
-          "month": 5,
-          "day": 3,
-          "title": "◆闻风节",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e34",
-          "date": "2027-05-03",
-          "month": 5,
-          "day": 3,
-          "title": "★闻风节彩蛋餐",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "grand"
         },
         {
           "id": "catering-e35",
-          "date": "2027-05-04",
-          "month": 5,
-          "day": 4,
-          "title": "青年节",
-          "status": "",
+          "date": "2027-02-23",
+          "month": 2,
+          "day": 23,
+          "title": "方案确认:开斋节",
+          "status": "●",
           "tags": [],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "ops"
         },
         {
           "id": "catering-e36",
-          "date": "2027-05-06",
-          "month": 5,
-          "day": 6,
-          "title": "☘立夏",
-          "status": "",
+          "date": "2027-02-24",
+          "month": 2,
+          "day": 24,
+          "title": "家乡·江苏",
+          "status": "●",
           "tags": [
-            "solar"
+            "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
           "id": "catering-e37",
+          "date": "2027-02-26",
+          "month": 2,
+          "day": 26,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e39",
+          "date": "2027-02-26",
+          "month": 2,
+          "day": 26,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e38",
+          "date": "2027-02-26",
+          "month": 2,
+          "day": 26,
+          "title": "开斋主题美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e44",
+          "date": "2027-03-01",
+          "month": 3,
+          "day": 1,
+          "title": "季度菜单焕新",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e46",
+          "date": "2027-03-05",
+          "month": 3,
+          "day": 5,
+          "title": "周五:江浙本帮",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e47",
+          "date": "2027-03-06",
+          "month": 3,
+          "day": 6,
+          "title": "惊蛰",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e51",
+          "date": "2027-03-08",
+          "month": 3,
+          "day": 8,
+          "title": "妇女节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "care"
+        },
+        {
+          "id": "catering-e50",
+          "date": "2027-03-08",
+          "month": 3,
+          "day": 8,
+          "title": "家乡·湖南",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e249",
+          "date": "2027-03-08",
+          "month": 3,
+          "day": 8,
+          "title": "家乡美食节·湖南菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e250",
+          "date": "2027-03-08",
+          "month": 3,
+          "day": 8,
+          "title": "斋月送餐保障结束",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "support"
+        },
+        {
+          "id": "catering-e52",
+          "date": "2027-03-08",
+          "month": 3,
+          "day": 8,
+          "title": "斋月送餐结束",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "support"
+        },
+        {
+          "id": "catering-e53",
+          "date": "2027-03-09",
+          "month": 3,
+          "day": 9,
+          "title": "开斋节(±1)",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "secondary"
+        },
+        {
+          "id": "catering-e251",
+          "date": "2027-03-09",
+          "month": 3,
+          "day": 9,
+          "title": "开斋节·Kahk点心（±1天）",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "secondary"
+        },
+        {
+          "id": "catering-e55",
+          "date": "2027-03-12",
+          "month": 3,
+          "day": 12,
+          "title": "周五:埃及风味(Koshari)",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e60",
+          "date": "2027-03-15",
+          "month": 3,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e252",
+          "date": "2027-03-16",
+          "month": 3,
+          "day": 16,
+          "title": "季度第三方食品安全检查",
+          "status": "●",
+          "tags": [
+            "ops"
+          ],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e61",
+          "date": "2027-03-16",
+          "month": 3,
+          "day": 16,
+          "title": "第三方食安检查",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e62",
+          "date": "2027-03-18",
+          "month": 3,
+          "day": 18,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e64",
+          "date": "2027-03-19",
+          "month": 3,
+          "day": 19,
+          "title": "周五:川湘小炒",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e68",
+          "date": "2027-03-21",
+          "month": 3,
+          "day": 21,
+          "title": "春分",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e69",
+          "date": "2027-03-21",
+          "month": 3,
+          "day": 21,
+          "title": "满意度调查",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e70",
+          "date": "2027-03-24",
+          "month": 3,
+          "day": 24,
+          "title": "家乡·福建",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e253",
+          "date": "2027-03-24",
+          "month": 3,
+          "day": 24,
+          "title": "家乡美食节·福建菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e71",
+          "date": "2027-03-26",
+          "month": 3,
+          "day": 26,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e73",
+          "date": "2027-03-26",
+          "month": 3,
+          "day": 26,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e72",
+          "date": "2027-03-26",
+          "month": 3,
+          "day": 26,
+          "title": "春日美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e49",
+          "date": "2027-04-02",
+          "month": 4,
+          "day": 2,
+          "title": "周五:海鲜日",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e56",
+          "date": "2027-04-05",
+          "month": 4,
+          "day": 5,
+          "title": "清明",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e57",
+          "date": "2027-04-07",
+          "month": 4,
+          "day": 7,
+          "title": "家乡·云南",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e59",
+          "date": "2027-04-09",
+          "month": 4,
+          "day": 9,
+          "title": "周五:西北面食",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e65",
+          "date": "2027-04-15",
+          "month": 4,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e67",
+          "date": "2027-04-16",
+          "month": 4,
+          "day": 16,
+          "title": "周五:粤式点心",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e74",
+          "date": "2027-04-20",
+          "month": 4,
+          "day": 20,
+          "title": "谷雨",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e75",
+          "date": "2027-04-21",
+          "month": 4,
+          "day": 21,
+          "title": "家乡·浙江",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e76",
+          "date": "2027-04-22",
+          "month": 4,
+          "day": 22,
+          "title": "地球日·节能",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "support"
+        },
+        {
+          "id": "catering-e77",
+          "date": "2027-04-22",
+          "month": 4,
+          "day": 22,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e79",
+          "date": "2027-04-23",
+          "month": 4,
+          "day": 23,
+          "title": "周五:铁板烧烤",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e80",
+          "date": "2027-04-30",
+          "month": 4,
+          "day": 30,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e82",
+          "date": "2027-04-30",
+          "month": 4,
+          "day": 30,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e81",
+          "date": "2027-04-30",
+          "month": 4,
+          "day": 30,
+          "title": "烧烤美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e83",
+          "date": "2027-05-01",
+          "month": 5,
+          "day": 1,
+          "title": "劳动节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "care"
+        },
+        {
+          "id": "catering-e91",
+          "date": "2027-05-02",
+          "month": 5,
+          "day": 2,
+          "title": "方案确认:古尔邦节",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e254",
+          "date": "2027-05-02",
+          "month": 5,
+          "day": 2,
+          "title": "方案确认：古尔邦节（前置2周）",
+          "status": "●",
+          "tags": [
+            "ops"
+          ],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e92",
+          "date": "2027-05-03",
+          "month": 5,
+          "day": 3,
+          "title": "闻风节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "egypt"
+        },
+        {
+          "id": "catering-e93",
+          "date": "2027-05-05",
+          "month": 5,
+          "day": 5,
+          "title": "家乡·湖北",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e255",
+          "date": "2027-05-05",
+          "month": 5,
+          "day": 5,
+          "title": "家乡美食节·湖北菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e95",
+          "date": "2027-05-06",
+          "month": 5,
+          "day": 6,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e94",
+          "date": "2027-05-06",
+          "month": 5,
+          "day": 6,
+          "title": "立夏",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e97",
+          "date": "2027-05-07",
+          "month": 5,
+          "day": 7,
+          "title": "周五:东北炖菜",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e105",
           "date": "2027-05-09",
           "month": 5,
           "day": 9,
           "title": "母亲节",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e38",
-          "date": "2027-05-09",
-          "month": 5,
-          "day": 9,
-          "title": "★母亲节甜品",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "care"
         },
         {
-          "id": "catering-e39",
+          "id": "catering-e106",
           "date": "2027-05-13",
           "month": 5,
           "day": 13,
-          "title": "★宰牲节前美食节",
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e108",
+          "date": "2027-05-14",
+          "month": 5,
+          "day": 14,
+          "title": "古尔邦节美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e107",
+          "date": "2027-05-14",
+          "month": 5,
+          "day": 14,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e109",
+          "date": "2027-05-14",
+          "month": 5,
+          "day": 14,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e115",
+          "date": "2027-05-16",
+          "month": 5,
+          "day": 16,
+          "title": "古尔邦节(±1)",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "secondary"
         },
         {
-          "id": "catering-e40",
-          "date": "2027-05-15",
+          "id": "catering-e256",
+          "date": "2027-05-16",
           "month": 5,
-          "day": 15,
-          "title": "◆阿拉法特日",
-          "status": "",
+          "day": 16,
+          "title": "古尔邦节·本地烤肉（±1天）",
+          "status": "●",
           "tags": [
-            "holiday"
+            "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "secondary"
         },
         {
-          "id": "catering-e41",
-          "date": "2027-04-20",
-          "month": 4,
+          "id": "catering-e116",
+          "date": "2027-05-20",
+          "month": 5,
           "day": 20,
-          "title": "☘谷雨",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e42",
-          "date": "2027-05-16",
-          "month": 5,
-          "day": 16,
-          "title": "◆宰牲节(预计)",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e43",
-          "date": "2027-05-16",
-          "month": 5,
-          "day": 16,
-          "title": "★宰牲节本地烤肉",
+          "title": "家乡·广西",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
-          "id": "catering-e44",
-          "date": "2027-05-17",
+          "id": "catering-e257",
+          "date": "2027-05-20",
           "month": 5,
-          "day": 17,
-          "title": "◆宰牲节假期",
-          "status": "",
+          "day": 20,
+          "title": "家乡美食节·广西菜",
+          "status": "●",
           "tags": [
-            "holiday"
+            "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
-          "id": "catering-e45",
-          "date": "2027-05-18",
-          "month": 5,
-          "day": 18,
-          "title": "◆宰牲节假期",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e46",
-          "date": "2027-05-19",
-          "month": 5,
-          "day": 19,
-          "title": "◆宰牲节假期",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e47",
+          "id": "catering-e119",
           "date": "2027-05-21",
           "month": 5,
           "day": 21,
-          "title": "☘小满",
-          "status": "",
+          "title": "周五:江浙本帮",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e118",
+          "date": "2027-05-21",
+          "month": 5,
+          "day": 21,
+          "title": "小满",
+          "status": "●",
+          "tags": [
+            "friday",
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e123",
+          "date": "2027-05-26",
+          "month": 5,
+          "day": 26,
+          "title": "方案确认:端午节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e258",
+          "date": "2027-05-26",
+          "month": 5,
+          "day": 26,
+          "title": "方案确认：端午节（前置2周）",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e125",
+          "date": "2027-05-28",
+          "month": 5,
+          "day": 28,
+          "title": "周五:埃及风味(Koshari)",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e84",
+          "date": "2027-06-01",
+          "month": 6,
+          "day": 1,
+          "title": "儿童节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "care"
+        },
+        {
+          "id": "catering-e85",
+          "date": "2027-06-01",
+          "month": 6,
+          "day": 1,
+          "title": "季度菜单焕新",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e86",
+          "date": "2027-06-02",
+          "month": 6,
+          "day": 2,
+          "title": "家乡·广东",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e87",
+          "date": "2027-06-03",
+          "month": 6,
+          "day": 3,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e89",
+          "date": "2027-06-04",
+          "month": 6,
+          "day": 4,
+          "title": "周五:川湘小炒",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e90",
+          "date": "2027-06-05",
+          "month": 6,
+          "day": 5,
+          "title": "环境日·光盘",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "support"
+        },
+        {
+          "id": "catering-e98",
+          "date": "2027-06-06",
+          "month": 6,
+          "day": 6,
+          "title": "伊斯兰新年(±1)",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "egypt"
+        },
+        {
+          "id": "catering-e99",
+          "date": "2027-06-06",
+          "month": 6,
+          "day": 6,
+          "title": "芒种",
+          "status": "●",
           "tags": [
             "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
-          "id": "catering-e48",
-          "date": "2027-04-25",
-          "month": 4,
-          "day": 25,
-          "title": "◆西奈解放日",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e49",
-          "date": "2027-04-28",
-          "month": 4,
-          "day": 28,
-          "title": "★烧烤美食节",
+          "id": "catering-e100",
+          "date": "2027-06-07",
+          "month": 6,
+          "day": 7,
+          "title": "食品安全日",
           "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e50",
-          "date": "2027-04-30",
-          "month": 4,
-          "day": 30,
-          "title": "⏰夏令时开始",
-          "status": "",
           "tags": [],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "ops"
         },
         {
-          "id": "catering-e51",
-          "date": "2027-08-01",
-          "month": 8,
-          "day": 1,
-          "title": "★内控风险简报",
+          "id": "catering-e101",
+          "date": "2027-06-09",
+          "month": 6,
+          "day": 9,
+          "title": "端午节",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "grand"
         },
         {
-          "id": "catering-e52",
-          "date": "2027-07-04",
+          "id": "catering-e102",
+          "date": "2027-06-11",
+          "month": 6,
+          "day": 11,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e104",
+          "date": "2027-06-11",
+          "month": 6,
+          "day": 11,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e103",
+          "date": "2027-06-11",
+          "month": 6,
+          "day": 11,
+          "title": "端午美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e110",
+          "date": "2027-06-15",
+          "month": 6,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e111",
+          "date": "2027-06-15",
+          "month": 6,
+          "day": 15,
+          "title": "第三方食安检查",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e112",
+          "date": "2027-06-16",
+          "month": 6,
+          "day": 16,
+          "title": "家乡·海南",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e114",
+          "date": "2027-06-18",
+          "month": 6,
+          "day": 18,
+          "title": "周五:海鲜日",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e120",
+          "date": "2027-06-21",
+          "month": 6,
+          "day": 21,
+          "title": "夏至",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e122",
+          "date": "2027-06-25",
+          "month": 6,
+          "day": 25,
+          "title": "周五:西北面食",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e126",
+          "date": "2027-06-27",
+          "month": 6,
+          "day": 27,
+          "title": "满意度调查",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e127",
+          "date": "2027-06-29",
+          "month": 6,
+          "day": 29,
+          "title": "家乡·上海",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e129",
+          "date": "2027-07-02",
           "month": 7,
-          "day": 4,
-          "title": "★内控风险简报",
+          "day": 2,
+          "title": "周五:粤式点心",
           "status": "●",
           "tags": [
-            "star"
+            "friday"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "friday"
         },
         {
-          "id": "catering-e53",
+          "id": "catering-e132",
           "date": "2027-07-05",
           "month": 7,
           "day": 5,
-          "title": "★夜宵能量包2.1迭代",
+          "title": "夜宵能量包2.1",
           "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
         },
         {
-          "id": "catering-e54",
+          "id": "catering-e133",
           "date": "2027-07-07",
           "month": 7,
           "day": 7,
-          "title": "☘小暑",
-          "status": "",
+          "title": "小暑",
+          "status": "●",
           "tags": [
             "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
-          "id": "catering-e55",
-          "date": "2027-08-08",
-          "month": 8,
-          "day": 8,
-          "title": "七夕",
-          "status": "",
+          "id": "catering-e135",
+          "date": "2027-07-09",
+          "month": 7,
+          "day": 9,
+          "title": "周五:铁板烧烤",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e141",
+          "date": "2027-07-14",
+          "month": 7,
+          "day": 14,
+          "title": "家乡·贵州",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e259",
+          "date": "2027-07-14",
+          "month": 7,
+          "day": 14,
+          "title": "家乡美食节·贵州菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e142",
+          "date": "2027-07-15",
+          "month": 7,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
           "tags": [],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "ops"
         },
         {
-          "id": "catering-e56",
-          "date": "2027-08-08",
-          "month": 8,
-          "day": 8,
-          "title": "☘立秋",
-          "status": "",
+          "id": "catering-e144",
+          "date": "2027-07-16",
+          "month": 7,
+          "day": 16,
+          "title": "周五:东北炖菜",
+          "status": "●",
           "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e149",
+          "date": "2027-07-22",
+          "month": 7,
+          "day": 22,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e153",
+          "date": "2027-07-23",
+          "month": 7,
+          "day": 23,
+          "title": "周五:江浙本帮",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e151",
+          "date": "2027-07-23",
+          "month": 7,
+          "day": 23,
+          "title": "埃及国庆",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "egypt"
+        },
+        {
+          "id": "catering-e152",
+          "date": "2027-07-23",
+          "month": 7,
+          "day": 23,
+          "title": "大暑",
+          "status": "●",
+          "tags": [
+            "friday",
             "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
-          "id": "catering-e57",
-          "date": "2027-08-08",
-          "month": 8,
-          "day": 8,
-          "title": "★七夕甜品",
+          "id": "catering-e159",
+          "date": "2027-07-28",
+          "month": 7,
+          "day": 28,
+          "title": "家乡·重庆",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
-          "id": "catering-e58",
-          "date": "2027-08-14",
-          "month": 8,
-          "day": 14,
-          "title": "◆先知诞辰(预计)",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e59",
-          "date": "2027-08-14",
-          "month": 8,
-          "day": 14,
-          "title": "★先知诞辰甜点",
+          "id": "catering-e260",
+          "date": "2027-07-28",
+          "month": 7,
+          "day": 28,
+          "title": "家乡美食节·重庆菜",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
-          "id": "catering-e60",
-          "date": "2027-07-23",
+          "id": "catering-e160",
+          "date": "2027-07-30",
           "month": 7,
-          "day": 23,
-          "title": "◆7·23革命日",
-          "status": "",
+          "day": 30,
+          "title": "周五·美食节",
+          "status": "●",
           "tags": [
-            "holiday"
+            "friday"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "friday"
         },
         {
-          "id": "catering-e61",
-          "date": "2027-07-23",
+          "id": "catering-e162",
+          "date": "2027-07-30",
           "month": 7,
-          "day": 23,
-          "title": "☘大暑",
-          "status": "",
+          "day": 30,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e161",
+          "date": "2027-07-30",
+          "month": 7,
+          "day": 30,
+          "title": "夏日清凉美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e131",
+          "date": "2027-08-06",
+          "month": 8,
+          "day": 6,
+          "title": "周五:埃及风味(Koshari)",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e136",
+          "date": "2027-08-08",
+          "month": 8,
+          "day": 8,
+          "title": "立秋",
+          "status": "●",
           "tags": [
             "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
-          "id": "catering-e62",
+          "id": "catering-e137",
+          "date": "2027-08-11",
+          "month": 8,
+          "day": 11,
+          "title": "家乡·安徽",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e139",
+          "date": "2027-08-13",
+          "month": 8,
+          "day": 13,
+          "title": "周五:川湘小炒",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e140",
+          "date": "2027-08-14",
+          "month": 8,
+          "day": 14,
+          "title": "先知诞辰(±1)",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "egypt"
+        },
+        {
+          "id": "catering-e145",
+          "date": "2027-08-15",
+          "month": 8,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e146",
+          "date": "2027-08-19",
+          "month": 8,
+          "day": 19,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e148",
+          "date": "2027-08-20",
+          "month": 8,
+          "day": 20,
+          "title": "周五:海鲜日",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e154",
           "date": "2027-08-23",
           "month": 8,
           "day": 23,
-          "title": "☘处暑",
-          "status": "",
+          "title": "处暑",
+          "status": "●",
           "tags": [
             "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
-          "id": "catering-e63",
-          "date": "2027-08-26",
+          "id": "catering-e155",
+          "date": "2027-08-25",
           "month": 8,
+          "day": 25,
+          "title": "家乡·江西",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e156",
+          "date": "2027-08-27",
+          "month": 8,
+          "day": 27,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e158",
+          "date": "2027-08-27",
+          "month": 8,
+          "day": 27,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e157",
+          "date": "2027-08-27",
+          "month": 8,
+          "day": 27,
+          "title": "手作甜品美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e165",
+          "date": "2027-09-01",
+          "month": 9,
+          "day": 1,
+          "title": "十佳评选启动",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e262",
+          "date": "2027-09-01",
+          "month": 9,
+          "day": 1,
+          "title": "十佳餐厅评选启动（发通知/报名）",
+          "status": "●",
+          "tags": [
+            "ops"
+          ],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e164",
+          "date": "2027-09-01",
+          "month": 9,
+          "day": 1,
+          "title": "季度菜单焕新",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e163",
+          "date": "2027-09-01",
+          "month": 9,
+          "day": 1,
+          "title": "方案确认:中秋节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e261",
+          "date": "2027-09-01",
+          "month": 9,
+          "day": 1,
+          "title": "方案确认：中秋节（前置2周）",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e167",
+          "date": "2027-09-03",
+          "month": 9,
+          "day": 3,
+          "title": "周五:西北面食",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e171",
+          "date": "2027-09-08",
+          "month": 9,
+          "day": 8,
+          "title": "家乡·陕西",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e263",
+          "date": "2027-09-08",
+          "month": 9,
+          "day": 8,
+          "title": "家乡美食节·陕西菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e172",
+          "date": "2027-09-08",
+          "month": 9,
+          "day": 8,
+          "title": "白露",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e174",
+          "date": "2027-09-10",
+          "month": 9,
+          "day": 10,
+          "title": "周五:粤式点心",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e264",
+          "date": "2027-09-14",
+          "month": 9,
+          "day": 14,
+          "title": "季度第三方食品安全检查",
+          "status": "●",
+          "tags": [
+            "ops"
+          ],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e180",
+          "date": "2027-09-14",
+          "month": 9,
+          "day": 14,
+          "title": "第三方食安检查",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e181",
+          "date": "2027-09-15",
+          "month": 9,
+          "day": 15,
+          "title": "中秋节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "grand"
+        },
+        {
+          "id": "catering-e182",
+          "date": "2027-09-15",
+          "month": 9,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e183",
+          "date": "2027-09-16",
+          "month": 9,
+          "day": 16,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e185",
+          "date": "2027-09-17",
+          "month": 9,
+          "day": 17,
+          "title": "周五:铁板烧烤",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e190",
+          "date": "2027-09-22",
+          "month": 9,
+          "day": 22,
+          "title": "家乡·河南",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e265",
+          "date": "2027-09-22",
+          "month": 9,
+          "day": 22,
+          "title": "家乡美食节·河南菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e191",
+          "date": "2027-09-23",
+          "month": 9,
+          "day": 23,
+          "title": "秋分",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e193",
+          "date": "2027-09-24",
+          "month": 9,
+          "day": 24,
+          "title": "中秋·国庆美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e192",
+          "date": "2027-09-24",
+          "month": 9,
+          "day": 24,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e194",
+          "date": "2027-09-24",
+          "month": 9,
+          "day": 24,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e199",
+          "date": "2027-09-26",
+          "month": 9,
           "day": 26,
-          "title": "★美食节(手作甜品)",
+          "title": "满意度调查",
           "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
         },
         {
-          "id": "catering-e64",
-          "date": "2027-07-29",
-          "month": 7,
-          "day": 29,
-          "title": "★美食节",
+          "id": "catering-e170",
+          "date": "2027-10-01",
+          "month": 10,
+          "day": 1,
+          "title": "周五:东北炖菜",
           "status": "●",
           "tags": [
-            "star"
+            "friday"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "friday"
         },
         {
-          "id": "catering-e65",
+          "id": "catering-e169",
           "date": "2027-10-01",
           "month": 10,
           "day": 1,
           "title": "国庆节",
-          "status": "",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "care"
+        },
+        {
+          "id": "catering-e175",
+          "date": "2027-10-04",
+          "month": 10,
+          "day": 4,
+          "title": "十佳评选·评审",
+          "status": "●",
           "tags": [],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "ops"
         },
         {
-          "id": "catering-e66",
-          "date": "2027-10-01",
+          "id": "catering-e176",
+          "date": "2027-10-05",
           "month": 10,
-          "day": 1,
-          "title": "★国庆主题餐",
+          "day": 5,
+          "title": "家乡·新疆",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
-          "id": "catering-e67",
-          "date": "2027-10-03",
-          "month": 10,
-          "day": 3,
-          "title": "★内控风险简报",
-          "status": "●",
-          "tags": [
-            "star"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e68",
-          "date": "2027-10-06",
-          "month": 10,
-          "day": 6,
-          "title": "◆10·6军人节",
-          "status": "",
-          "tags": [
-            "holiday"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e69",
+          "id": "catering-e179",
           "date": "2027-10-08",
           "month": 10,
           "day": 8,
-          "title": "重阳节",
-          "status": "",
-          "tags": [],
-          "owner": "兰小梅"
+          "title": "周五:江浙本帮",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
         },
         {
-          "id": "catering-e70",
+          "id": "catering-e178",
           "date": "2027-10-08",
           "month": 10,
           "day": 8,
-          "title": "☘寒露",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e71",
-          "date": "2027-11-07",
-          "month": 11,
-          "day": 7,
-          "title": "☘立冬",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e72",
-          "date": "2027-11-07",
-          "month": 11,
-          "day": 7,
-          "title": "★内控风险简报",
+          "title": "寒露",
           "status": "●",
           "tags": [
-            "star"
+            "friday",
+            "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
-          "id": "catering-e73",
+          "id": "catering-e186",
           "date": "2027-10-14",
           "month": 10,
           "day": 14,
-          "title": "★安朴周年餐饮保障",
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e188",
+          "date": "2027-10-15",
+          "month": 10,
+          "day": 15,
+          "title": "周五:埃及风味(Koshari)",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e189",
+          "date": "2027-10-16",
+          "month": 10,
+          "day": 16,
+          "title": "粮食日·光盘",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "support"
+        },
+        {
+          "id": "catering-e195",
+          "date": "2027-10-20",
+          "month": 10,
+          "day": 20,
+          "title": "家乡·山西",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
         },
         {
-          "id": "catering-e74",
-          "date": "2027-11-22",
-          "month": 11,
+          "id": "catering-e196",
+          "date": "2027-10-21",
+          "month": 10,
+          "day": 21,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e198",
+          "date": "2027-10-22",
+          "month": 10,
           "day": 22,
-          "title": "☘小雪",
-          "status": "",
-          "tags": [
-            "solar"
-          ],
-          "owner": "兰小梅"
-        },
-        {
-          "id": "catering-e75",
-          "date": "2027-11-25",
-          "month": 11,
-          "day": 25,
-          "title": "★感恩美食节",
+          "title": "周五:川湘小炒",
           "status": "●",
           "tags": [
-            "star"
+            "friday"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "friday"
         },
         {
-          "id": "catering-e76",
+          "id": "catering-e200",
           "date": "2027-10-24",
           "month": 10,
           "day": 24,
-          "title": "☘霜降",
-          "status": "",
+          "title": "霜降",
+          "status": "●",
           "tags": [
             "solar"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "solar"
         },
         {
-          "id": "catering-e77",
+          "id": "catering-e201",
           "date": "2027-10-28",
           "month": 10,
           "day": 28,
-          "title": "⏰夏令时结束",
-          "status": "",
+          "title": "十佳结果公布",
+          "status": "●",
           "tags": [],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "ops"
         },
         {
-          "id": "catering-e78",
-          "date": "2027-10-28",
+          "id": "catering-e202",
+          "date": "2027-10-29",
           "month": 10,
-          "day": 28,
-          "title": "★美食节",
+          "day": 29,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e204",
+          "date": "2027-10-29",
+          "month": 10,
+          "day": 29,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e203",
+          "date": "2027-10-29",
+          "month": 10,
+          "day": 29,
+          "title": "秋收美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e205",
+          "date": "2027-11-03",
+          "month": 11,
+          "day": 3,
+          "title": "家乡·北京",
           "status": "●",
           "tags": [
             "star"
           ],
-          "owner": "兰小梅"
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e266",
+          "date": "2027-11-03",
+          "month": 11,
+          "day": 3,
+          "title": "家乡美食节·北京菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e207",
+          "date": "2027-11-05",
+          "month": 11,
+          "day": 5,
+          "title": "周五:海鲜日",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e213",
+          "date": "2027-11-07",
+          "month": 11,
+          "day": 7,
+          "title": "立冬",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e215",
+          "date": "2027-11-12",
+          "month": 11,
+          "day": 12,
+          "title": "周五:西北面食",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e221",
+          "date": "2027-11-15",
+          "month": 11,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e220",
+          "date": "2027-11-15",
+          "month": 11,
+          "day": 15,
+          "title": "冲刺宵夜保障",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "support"
+        },
+        {
+          "id": "catering-e222",
+          "date": "2027-11-17",
+          "month": 11,
+          "day": 17,
+          "title": "家乡·天津",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e267",
+          "date": "2027-11-17",
+          "month": 11,
+          "day": 17,
+          "title": "家乡美食节·天津菜",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e223",
+          "date": "2027-11-18",
+          "month": 11,
+          "day": 18,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e225",
+          "date": "2027-11-19",
+          "month": 11,
+          "day": 19,
+          "title": "周五:粤式点心",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e231",
+          "date": "2027-11-22",
+          "month": 11,
+          "day": 22,
+          "title": "小雪",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e232",
+          "date": "2027-11-26",
+          "month": 11,
+          "day": 26,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e234",
+          "date": "2027-11-26",
+          "month": 11,
+          "day": 26,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e233",
+          "date": "2027-11-26",
+          "month": 11,
+          "day": 26,
+          "title": "感恩美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
+        },
+        {
+          "id": "catering-e210",
+          "date": "2027-12-01",
+          "month": 12,
+          "day": 1,
+          "title": "季度菜单焕新",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e208",
+          "date": "2027-12-01",
+          "month": 12,
+          "day": 1,
+          "title": "家乡·甘肃",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e209",
+          "date": "2027-12-01",
+          "month": 12,
+          "day": 1,
+          "title": "站点关怀",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "support"
+        },
+        {
+          "id": "catering-e212",
+          "date": "2027-12-03",
+          "month": 12,
+          "day": 3,
+          "title": "周五:铁板烧烤",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e216",
+          "date": "2027-12-07",
+          "month": 12,
+          "day": 7,
+          "title": "大雪",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e217",
+          "date": "2027-12-09",
+          "month": 12,
+          "day": 9,
+          "title": "方案确认:圣诞节",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e219",
+          "date": "2027-12-10",
+          "month": 12,
+          "day": 10,
+          "title": "周五:东北炖菜",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e226",
+          "date": "2027-12-14",
+          "month": 12,
+          "day": 14,
+          "title": "第三方食安检查",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e228",
+          "date": "2027-12-15",
+          "month": 12,
+          "day": 15,
+          "title": "内控简报",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e227",
+          "date": "2027-12-15",
+          "month": 12,
+          "day": 15,
+          "title": "家乡·内蒙古",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e230",
+          "date": "2027-12-17",
+          "month": 12,
+          "day": 17,
+          "title": "周五:江浙本帮",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e235",
+          "date": "2027-12-19",
+          "month": 12,
+          "day": 19,
+          "title": "满意度调查",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e236",
+          "date": "2027-12-22",
+          "month": 12,
+          "day": 22,
+          "title": "冬至",
+          "status": "●",
+          "tags": [
+            "solar"
+          ],
+          "owner": "兰小梅",
+          "category": "solar"
+        },
+        {
+          "id": "catering-e237",
+          "date": "2027-12-23",
+          "month": 12,
+          "day": 23,
+          "title": "微信通稿",
+          "status": "●",
+          "tags": [],
+          "owner": "兰小梅",
+          "category": "ops"
+        },
+        {
+          "id": "catering-e239",
+          "date": "2027-12-24",
+          "month": 12,
+          "day": 24,
+          "title": "周五:埃及风味(Koshari)",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e240",
+          "date": "2027-12-25",
+          "month": 12,
+          "day": 25,
+          "title": "圣诞节",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "secondary"
+        },
+        {
+          "id": "catering-e241",
+          "date": "2027-12-29",
+          "month": 12,
+          "day": 29,
+          "title": "家乡·河北",
+          "status": "●",
+          "tags": [
+            "star"
+          ],
+          "owner": "兰小梅",
+          "category": "hometown"
+        },
+        {
+          "id": "catering-e242",
+          "date": "2027-12-31",
+          "month": 12,
+          "day": 31,
+          "title": "周五·美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e244",
+          "date": "2027-12-31",
+          "month": 12,
+          "day": 31,
+          "title": "周五特色并入美食节",
+          "status": "●",
+          "tags": [
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "friday"
+        },
+        {
+          "id": "catering-e243",
+          "date": "2027-12-31",
+          "month": 12,
+          "day": 31,
+          "title": "跨年美食节",
+          "status": "●",
+          "tags": [
+            "star",
+            "friday"
+          ],
+          "owner": "兰小梅",
+          "category": "monthly"
         }
       ],
       "themes": [],
-      "extras": [
+      "extras": [],
+      "categories": [
         {
-          "title": "餐饮活动分类体系",
-          "columns": [
-            "类别",
-            "2027 年节点",
-            "执行要点"
-          ],
-          "rows": [
-            [
-              "隆重节日",
-              "除夕年夜饭、元宵节、端午节、中秋节",
-              "提前 3 周与厨师团队确认方案，晚宴+装饰+节目联动，微信通稿宣传"
-            ],
-            [
-              "次隆重节日",
-              "元旦、春节、开斋节、宰牲节、圣诞节",
-              "节日甜点、特色美食+餐厅氛围装饰"
-            ],
-            [
-              "埃及本地节日",
-              "科普特圣诞、闻风节、先知诞辰、斋月",
-              "本地特色餐(Kahk/烤肉/Halawet el-Mouled)，尊重宗教习俗，斋月白天就餐区隔与送餐"
-            ],
-            [
-              "节气供餐",
-              "二十四节气",
-              "每月两次节气海报+特供美食"
-            ],
-            [
-              "美食节",
-              "每月最后一个周四（遇假前移）",
-              "每月 1 次主题美食节，增加 4–5 种手作甜品"
-            ],
-            [
-              "关怀/保障",
-              "妇女节、母亲节、儿童节、父亲节；斋月送餐；年底冲刺夜宵",
-              "值守站点关怀、夜宵 2.0 能量包、项目站点送餐"
-            ]
-          ]
+          "key": "grand",
+          "label": "隆重节日",
+          "color": "#FCE4E4"
         },
         {
-          "title": "2027 餐饮重点举措",
-          "columns": [
-            "维度",
-            "举措",
-            "内容 / 目标"
-          ],
-          "rows": [
-            [
-              "出品运营",
-              "季度菜单焕新",
-              "每季度更新 15% 以上菜品，保留员工点赞 Top10"
-            ],
-            [
-              "出品运营",
-              "CFC 面点房",
-              "面点师李胜利入职后丰富中式面点（包子、花卷、手工面）"
-            ],
-            [
-              "服务迭代",
-              "夜宵能量包 2.1",
-              "根据 2026 年反馈优化品类与营养搭配"
-            ],
-            [
-              "服务迭代",
-              "点赞大屏数据复盘",
-              "每月统计点赞/吐槽 Top 菜品，驱动菜单调整"
-            ],
-            [
-              "内控管理",
-              "餐饮内控风险简报",
-              "全年 12 期，每月第一个工作日发布"
-            ],
-            [
-              "保障",
-              "斋月/宰牲节保障",
-              "斋月(2/8–3/8)送餐与开斋饭；宰牲节长假值守餐"
-            ],
-            [
-              "荣誉",
-              "全球十佳餐厅",
-              "延续 24·25 蝉联成绩，参与 2027 年度评选"
+          "key": "secondary",
+          "label": "次隆重节日",
+          "color": "#FFE9D2"
+        },
+        {
+          "key": "monthly",
+          "label": "月度美食节",
+          "color": "#DCE8FA"
+        },
+        {
+          "key": "hometown",
+          "label": "家乡美食节",
+          "color": "#D5F0EB"
+        },
+        {
+          "key": "care",
+          "label": "关怀节日",
+          "color": "#FCE4EF"
+        },
+        {
+          "key": "egypt",
+          "label": "埃及本地节日",
+          "color": "#F6E3D5"
+        },
+        {
+          "key": "solar",
+          "label": "节气供餐",
+          "color": "#EAF2DA"
+        },
+        {
+          "key": "support",
+          "label": "保障/联动",
+          "color": "#E4EAEE"
+        },
+        {
+          "key": "ops",
+          "label": "运营/专项节点",
+          "color": "#EEF1F6"
+        },
+        {
+          "key": "friday",
+          "label": "周五特色",
+          "color": "#FFF3DC"
+        }
+      ],
+      "progress": {
+        "title": "▍2027 进展跟踪表（进展下拉：☐ 待办 / ☑ 完成 / ☒ 未完成）",
+        "rules": [
+          {
+            "symbol": "🟡",
+            "desc": "未完成 1 次（标黄）：进展选 ☒ 自动标黄，本月未完成=1 标黄"
+          },
+          {
+            "symbol": "🔴",
+            "desc": "未完成 2 次及以上（标红）：本月/全年未完成 ≥2 自动标红"
+          }
+        ],
+        "months": [
+          {
+            "quarter": "第一季度",
+            "month": 1,
+            "fridaySummary": "1、8、15、22、29日\n共5次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-1-secondary-1",
+                "category": "secondary",
+                "node": "1日 元旦",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-solar-2",
+                "category": "solar",
+                "node": "5日 小寒",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-monthly-3",
+                "category": "monthly",
+                "node": "29日 新春年货美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-hometown-4",
+                "category": "hometown",
+                "node": "13日 家乡·四川",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-egypt_support-5",
+                "category": "egypt_support",
+                "node": "7日 科普特圣诞",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-ops-6",
+                "category": "ops",
+                "node": "10日 健康证年审",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-solar-7",
+                "category": "solar",
+                "node": "20日 大寒",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-hometown-8",
+                "category": "hometown",
+                "node": "27日 家乡·东北",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-ops-9",
+                "category": "ops",
+                "node": "14日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-ops-10",
+                "category": "ops",
+                "node": "21日 微信通稿",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-ops-11",
+                "category": "ops",
+                "node": "21日 方案确认:春节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-1-ops-12",
+                "category": "ops",
+                "node": "21日 方案确认:除夕",
+                "status": "☐"
+              }
             ]
-          ]
+          },
+          {
+            "quarter": "第一季度",
+            "month": 2,
+            "fridaySummary": "5、12、19、26日\n共4次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-2-grand-1",
+                "category": "grand",
+                "node": "5日 除夕",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-secondary-2",
+                "category": "secondary",
+                "node": "6日 春节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-solar-3",
+                "category": "solar",
+                "node": "4日 立春",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-monthly-4",
+                "category": "monthly",
+                "node": "26日 开斋主题美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-hometown-5",
+                "category": "hometown",
+                "node": "10日 家乡·山东",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-egypt_support-6",
+                "category": "egypt_support",
+                "node": "8日 斋月送餐启动(±1)",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-ops-7",
+                "category": "ops",
+                "node": "4日 方案确认:元宵节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-grand-8",
+                "category": "grand",
+                "node": "20日 元宵节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-solar-9",
+                "category": "solar",
+                "node": "19日 雨水",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-hometown-10",
+                "category": "hometown",
+                "node": "24日 家乡·江苏",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-ops-11",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-ops-12",
+                "category": "ops",
+                "node": "18日 微信通稿",
+                "status": "☐"
+              },
+              {
+                "id": "prog-2-ops-13",
+                "category": "ops",
+                "node": "23日 方案确认:开斋节",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第一季度",
+            "month": 3,
+            "fridaySummary": "5、12、19、26日\n共4次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-3-secondary-1",
+                "category": "secondary",
+                "node": "9日 开斋节(±1)",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-solar-2",
+                "category": "solar",
+                "node": "6日 惊蛰",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-monthly-3",
+                "category": "monthly",
+                "node": "26日 春日美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-hometown-4",
+                "category": "hometown",
+                "node": "8日 家乡·湖南",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-care-5",
+                "category": "care",
+                "node": "8日 妇女节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-egypt_support-6",
+                "category": "egypt_support",
+                "node": "8日 斋月送餐结束",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-ops-7",
+                "category": "ops",
+                "node": "1日 季度菜单焕新",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-solar-8",
+                "category": "solar",
+                "node": "21日 春分",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-hometown-9",
+                "category": "hometown",
+                "node": "24日 家乡·福建",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-ops-10",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-ops-11",
+                "category": "ops",
+                "node": "16日 第三方食安检查",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-ops-12",
+                "category": "ops",
+                "node": "18日 微信通稿",
+                "status": "☐"
+              },
+              {
+                "id": "prog-3-ops-13",
+                "category": "ops",
+                "node": "21日 满意度调查",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第二季度",
+            "month": 4,
+            "fridaySummary": "2、9、16、23、30日\n共5次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-4-solar-1",
+                "category": "solar",
+                "node": "5日 清明",
+                "status": "☐"
+              },
+              {
+                "id": "prog-4-monthly-2",
+                "category": "monthly",
+                "node": "30日 烧烤美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-4-hometown-3",
+                "category": "hometown",
+                "node": "7日 家乡·云南",
+                "status": "☐"
+              },
+              {
+                "id": "prog-4-egypt_support-4",
+                "category": "egypt_support",
+                "node": "22日 地球日·节能",
+                "status": "☐"
+              },
+              {
+                "id": "prog-4-ops-5",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-4-solar-6",
+                "category": "solar",
+                "node": "20日 谷雨",
+                "status": "☐"
+              },
+              {
+                "id": "prog-4-hometown-7",
+                "category": "hometown",
+                "node": "21日 家乡·浙江",
+                "status": "☐"
+              },
+              {
+                "id": "prog-4-ops-8",
+                "category": "ops",
+                "node": "22日 微信通稿",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第二季度",
+            "month": 5,
+            "fridaySummary": "7、14、21、28日\n共4次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-5-secondary-1",
+                "category": "secondary",
+                "node": "16日 古尔邦节(±1)",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-solar-2",
+                "category": "solar",
+                "node": "6日 立夏",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-monthly-3",
+                "category": "monthly",
+                "node": "14日 古尔邦节美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-hometown-4",
+                "category": "hometown",
+                "node": "5日 家乡·湖北",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-care-5",
+                "category": "care",
+                "node": "1日 劳动节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-egypt_support-6",
+                "category": "egypt_support",
+                "node": "3日 闻风节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-ops-7",
+                "category": "ops",
+                "node": "2日 方案确认:古尔邦节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-solar-8",
+                "category": "solar",
+                "node": "21日 小满",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-hometown-9",
+                "category": "hometown",
+                "node": "20日 家乡·广西",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-care-10",
+                "category": "care",
+                "node": "9日 母亲节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-ops-11",
+                "category": "ops",
+                "node": "6日 微信通稿",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-ops-12",
+                "category": "ops",
+                "node": "13日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-5-ops-13",
+                "category": "ops",
+                "node": "26日 方案确认:端午节",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第二季度",
+            "month": 6,
+            "fridaySummary": "4、11、18、25日\n共4次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-6-grand-1",
+                "category": "grand",
+                "node": "9日 端午节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-solar-2",
+                "category": "solar",
+                "node": "6日 芒种",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-monthly-3",
+                "category": "monthly",
+                "node": "11日 端午美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-hometown-4",
+                "category": "hometown",
+                "node": "2日 家乡·广东",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-care-5",
+                "category": "care",
+                "node": "1日 儿童节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-egypt_support-6",
+                "category": "egypt_support",
+                "node": "5日 环境日·光盘",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-ops-7",
+                "category": "ops",
+                "node": "1日 季度菜单焕新",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-solar-8",
+                "category": "solar",
+                "node": "21日 夏至",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-hometown-9",
+                "category": "hometown",
+                "node": "16日 家乡·海南",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-egypt_support-10",
+                "category": "egypt_support",
+                "node": "6日 伊斯兰新年(±1)",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-ops-11",
+                "category": "ops",
+                "node": "3日 微信通稿",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-hometown-12",
+                "category": "hometown",
+                "node": "29日 家乡·上海",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-egypt_support-13",
+                "category": "egypt_support",
+                "node": "7日 食品安全日",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-ops-14",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-ops-15",
+                "category": "ops",
+                "node": "15日 第三方食安检查",
+                "status": "☐"
+              },
+              {
+                "id": "prog-6-ops-16",
+                "category": "ops",
+                "node": "27日 满意度调查",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第三季度",
+            "month": 7,
+            "fridaySummary": "2、9、16、23、30日\n共5次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-7-solar-1",
+                "category": "solar",
+                "node": "7日 小暑",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-monthly-2",
+                "category": "monthly",
+                "node": "30日 夏日清凉美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-hometown-3",
+                "category": "hometown",
+                "node": "14日 家乡·贵州",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-egypt_support-4",
+                "category": "egypt_support",
+                "node": "5日 夜宵能量包2.1",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-ops-5",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-solar-6",
+                "category": "solar",
+                "node": "23日 大暑",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-hometown-7",
+                "category": "hometown",
+                "node": "28日 家乡·重庆",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-egypt_support-8",
+                "category": "egypt_support",
+                "node": "23日 埃及国庆",
+                "status": "☐"
+              },
+              {
+                "id": "prog-7-ops-9",
+                "category": "ops",
+                "node": "22日 微信通稿",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第三季度",
+            "month": 8,
+            "fridaySummary": "6、13、20、27日\n共4次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-8-solar-1",
+                "category": "solar",
+                "node": "8日 立秋",
+                "status": "☐"
+              },
+              {
+                "id": "prog-8-monthly-2",
+                "category": "monthly",
+                "node": "27日 手作甜品美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-8-hometown-3",
+                "category": "hometown",
+                "node": "11日 家乡·安徽",
+                "status": "☐"
+              },
+              {
+                "id": "prog-8-egypt_support-4",
+                "category": "egypt_support",
+                "node": "14日 先知诞辰(±1)",
+                "status": "☐"
+              },
+              {
+                "id": "prog-8-ops-5",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-8-solar-6",
+                "category": "solar",
+                "node": "23日 处暑",
+                "status": "☐"
+              },
+              {
+                "id": "prog-8-hometown-7",
+                "category": "hometown",
+                "node": "25日 家乡·江西",
+                "status": "☐"
+              },
+              {
+                "id": "prog-8-ops-8",
+                "category": "ops",
+                "node": "19日 微信通稿",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第三季度",
+            "month": 9,
+            "fridaySummary": "3、10、17、24日\n共4次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-9-grand-1",
+                "category": "grand",
+                "node": "15日 中秋节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-solar-2",
+                "category": "solar",
+                "node": "8日 白露",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-monthly-3",
+                "category": "monthly",
+                "node": "24日 中秋·国庆美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-hometown-4",
+                "category": "hometown",
+                "node": "8日 家乡·陕西",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-ops-5",
+                "category": "ops",
+                "node": "1日 十佳评选启动",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-solar-6",
+                "category": "solar",
+                "node": "23日 秋分",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-hometown-7",
+                "category": "hometown",
+                "node": "22日 家乡·河南",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-ops-8",
+                "category": "ops",
+                "node": "1日 季度菜单焕新",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-ops-9",
+                "category": "ops",
+                "node": "1日 方案确认:中秋节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-ops-10",
+                "category": "ops",
+                "node": "14日 第三方食安检查",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-ops-11",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-ops-12",
+                "category": "ops",
+                "node": "16日 微信通稿",
+                "status": "☐"
+              },
+              {
+                "id": "prog-9-ops-13",
+                "category": "ops",
+                "node": "26日 满意度调查",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第四季度",
+            "month": 10,
+            "fridaySummary": "1、8、15、22、29日\n共5次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-10-solar-1",
+                "category": "solar",
+                "node": "8日 寒露",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-monthly-2",
+                "category": "monthly",
+                "node": "29日 秋收美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-hometown-3",
+                "category": "hometown",
+                "node": "5日 家乡·新疆",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-care-4",
+                "category": "care",
+                "node": "1日 国庆节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-egypt_support-5",
+                "category": "egypt_support",
+                "node": "16日 粮食日·光盘",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-ops-6",
+                "category": "ops",
+                "node": "4日 十佳评选·评审",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-solar-7",
+                "category": "solar",
+                "node": "24日 霜降",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-hometown-8",
+                "category": "hometown",
+                "node": "20日 家乡·山西",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-ops-9",
+                "category": "ops",
+                "node": "14日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-ops-10",
+                "category": "ops",
+                "node": "21日 微信通稿",
+                "status": "☐"
+              },
+              {
+                "id": "prog-10-ops-11",
+                "category": "ops",
+                "node": "28日 十佳结果公布",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第四季度",
+            "month": 11,
+            "fridaySummary": "5、12、19、26日\n共4次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-11-solar-1",
+                "category": "solar",
+                "node": "7日 立冬",
+                "status": "☐"
+              },
+              {
+                "id": "prog-11-monthly-2",
+                "category": "monthly",
+                "node": "26日 感恩美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-11-hometown-3",
+                "category": "hometown",
+                "node": "3日 家乡·北京",
+                "status": "☐"
+              },
+              {
+                "id": "prog-11-egypt_support-4",
+                "category": "egypt_support",
+                "node": "15日 冲刺宵夜保障",
+                "status": "☐"
+              },
+              {
+                "id": "prog-11-ops-5",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-11-solar-6",
+                "category": "solar",
+                "node": "22日 小雪",
+                "status": "☐"
+              },
+              {
+                "id": "prog-11-hometown-7",
+                "category": "hometown",
+                "node": "17日 家乡·天津",
+                "status": "☐"
+              },
+              {
+                "id": "prog-11-ops-8",
+                "category": "ops",
+                "node": "18日 微信通稿",
+                "status": "☐"
+              }
+            ]
+          },
+          {
+            "quarter": "第四季度",
+            "month": 12,
+            "fridaySummary": "3、10、17、24、31日\n共5次",
+            "fridayDone": "0",
+            "items": [
+              {
+                "id": "prog-12-secondary-1",
+                "category": "secondary",
+                "node": "25日 圣诞节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-solar-2",
+                "category": "solar",
+                "node": "7日 大雪",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-monthly-3",
+                "category": "monthly",
+                "node": "31日 跨年美食节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-hometown-4",
+                "category": "hometown",
+                "node": "1日 家乡·甘肃",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-egypt_support-5",
+                "category": "egypt_support",
+                "node": "1日 站点关怀",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-ops-6",
+                "category": "ops",
+                "node": "1日 季度菜单焕新",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-solar-7",
+                "category": "solar",
+                "node": "22日 冬至",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-hometown-8",
+                "category": "hometown",
+                "node": "15日 家乡·内蒙古",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-ops-9",
+                "category": "ops",
+                "node": "9日 方案确认:圣诞节",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-hometown-10",
+                "category": "hometown",
+                "node": "29日 家乡·河北",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-ops-11",
+                "category": "ops",
+                "node": "14日 第三方食安检查",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-ops-12",
+                "category": "ops",
+                "node": "15日 内控简报",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-ops-13",
+                "category": "ops",
+                "node": "19日 满意度调查",
+                "status": "☐"
+              },
+              {
+                "id": "prog-12-ops-14",
+                "category": "ops",
+                "node": "23日 微信通稿",
+                "status": "☐"
+              }
+            ]
+          }
+        ]
+      },
+      "system": [
+        {
+          "category": "隆重节日",
+          "desc": "除夕、元宵节、端午节、中秋节：晚宴 + 装饰 + 节目联动，方案提前 2 周与厨师团队确认，微信通稿宣传",
+          "count": "4 个"
+        },
+        {
+          "category": "次隆重节日",
+          "desc": "元旦、春节、开斋节(±1)、古尔邦节(±1)、圣诞节：节日甜点、特色美食 + 餐厅氛围装饰",
+          "count": "5 个"
+        },
+        {
+          "category": "月度美食节",
+          "desc": "每月 1 次主题美食节，原则上每月最后一个周五（5 月随古尔邦节、6 月随端午前移）；美食节前一周发布微信通稿",
+          "count": "12 次"
+        },
+        {
+          "category": "家乡美食节",
+          "desc": "【新增】双周一次（周三），按中国各省菜系轮换，邀请该省同事参与菜单共创；遇埃及假日/美食节就近顺延至工作日",
+          "count": "26 次"
+        },
+        {
+          "category": "周五特色",
+          "desc": "【新增】每周五（埃及周末）食堂特色餐，8 个主题轮换（埃及风味/川湘小炒/海鲜/西北面食/粤式点心/铁板烧烤/东北炖菜/江浙本帮）；与月度美食节同日时合并",
+          "count": "53 次"
+        },
+        {
+          "category": "节气供餐",
+          "desc": "24 节气美食专题：每月两次节气主题宣传海报及特供美食（2027 年节气日期）",
+          "count": "24 次"
+        },
+        {
+          "category": "关怀节日",
+          "desc": "妇女节、劳动节、母亲节、儿童节、国庆节：关怀类供餐活动",
+          "count": "5 个"
+        },
+        {
+          "category": "埃及本地节日",
+          "desc": "科普特圣诞、闻风节、伊斯兰新年(±1)、7·23 埃及国庆、先知诞辰(±1)：本地特色餐，尊重宗教习俗",
+          "count": "5 个"
+        },
+        {
+          "category": "保障/联动",
+          "desc": "保障类：斋月（预计 2/8–3/8）提供送餐服务；年底冲刺（11/15–12/31）宵夜保障、站点关怀。联动类：与 IFM 联动宣传节能减排——地球日 4/22、环境日 6/5，以及世界食品安全日 6/7、世界粮食日 10/16 光盘行动",
+          "count": "全年"
+        },
+        {
+          "category": "运营/专项节点",
+          "desc": "内控风险简报每月 15 日前完成（上月）；节日方案前置 2 周确认；每月微信通稿；季度菜单焕新、季度满意度调查、季度第三方食品安全检查；1 月健康证年审；全球十佳餐厅评选 9 月初启动（通知/报名）、10 月评选（评审与结果公布）",
+          "count": "全年"
+        }
+      ],
+      "initiatives": [
+        {
+          "dimension": "常态活动",
+          "action": "双周家乡美食节",
+          "content": "全年 26 次，各省菜系轮换，邀请家乡同事共创菜单，活动后点赞大屏投票",
+          "timing": "双周三"
+        },
+        {
+          "dimension": "常态活动",
+          "action": "周五特色美食",
+          "content": "每周五特色餐，8 主题轮换，全年 53 次（其中 12 次与月度美食节合并）",
+          "timing": "每周五"
+        },
+        {
+          "dimension": "出品运营",
+          "action": "季度菜单焕新",
+          "content": "每季度更新 15% 以上菜品，保留员工点赞 Top10",
+          "timing": "3/6/9/12月"
+        },
+        {
+          "dimension": "出品运营",
+          "action": "CFC 面点房",
+          "content": "面点师李胜利入职后丰富中式面点（包子、花卷、手工面）",
+          "timing": "2027.01起"
+        },
+        {
+          "dimension": "服务迭代",
+          "action": "夜宵能量包 2.1",
+          "content": "根据 2026 年反馈优化品类与营养搭配；年底冲刺宵夜保障",
+          "timing": "7月 / 11–12月"
+        },
+        {
+          "dimension": "服务迭代",
+          "action": "点赞大屏 + 满意度",
+          "content": "每月统计点赞/吐槽 Top 菜品；季度满意度调查",
+          "timing": "每月 / 每季度"
+        },
+        {
+          "dimension": "内控管理",
+          "action": "餐饮内控风险简报",
+          "content": "全年 12 期，每月 15 日前完成上月简报",
+          "timing": "每月15日前"
+        },
+        {
+          "dimension": "食品安全",
+          "action": "食品安全检查",
+          "content": "厨房 EHS 每日通报；季度第三方食品安全检查；1 月健康证年审",
+          "timing": "每日 / 每季度"
+        },
+        {
+          "dimension": "保障",
+          "action": "斋月/宰牲节保障",
+          "content": "斋月(预计 2/8–3/8)送餐与开斋饭；古尔邦节长假值守餐",
+          "timing": "2–3月、5月"
+        },
+        {
+          "dimension": "荣誉",
+          "action": "全球十佳餐厅评选",
+          "content": "延续 24·25 蝉联成绩：9 月初启动（发通知/报名），10 月评选（评审与结果公布）",
+          "timing": "9月初 / 10月"
         }
       ]
     },
@@ -2909,6 +5984,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "100%",
           "label": "AED/急救箱季度巡检"
+        },
+        {
+          "value": "1个",
+          "label": "中方健康档案库"
         }
       ],
       "tasks": [
@@ -3371,7 +6450,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "housing",
@@ -3398,6 +6480,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "半年",
           "label": "住户满意度调查"
+        },
+        {
+          "value": "0",
+          "label": "住宿安全事故"
         }
       ],
       "tasks": [
@@ -3740,7 +6826,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "visa",
@@ -3767,6 +6856,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "季度",
           "label": "签证预算"
+        },
+        {
+          "value": "≤15天",
+          "label": "商务签邀请函周期(目标)"
         }
       ],
       "tasks": [
@@ -4085,7 +7178,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "fleet",
@@ -4112,6 +7208,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "月度",
           "label": "供应商KPI考核"
+        },
+        {
+          "value": "≥85%",
+          "label": "专车利用率(目标)"
         }
       ],
       "tasks": [
@@ -4526,7 +7626,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "ifm",
@@ -4553,6 +7656,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "≥4.7",
           "label": "满意度(半年)"
+        },
+        {
+          "value": "月度",
+          "label": "IFM 验收"
         }
       ],
       "tasks": [
@@ -4871,7 +7978,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "sports",
@@ -4910,7 +8020,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "元旦",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e2",
@@ -4922,7 +8033,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e3",
@@ -4934,7 +8046,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e4",
@@ -4946,7 +8059,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e5",
@@ -4956,7 +8070,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "除夕",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e6",
@@ -4968,7 +8083,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e7",
@@ -4978,7 +8094,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "春节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e8",
@@ -4990,7 +8107,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e9",
@@ -5002,7 +8120,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e10",
@@ -5014,7 +8133,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "ramadan"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e11",
@@ -5027,7 +8147,8 @@ window.ADMIN_BATTLE_SEED = {
             "star",
             "ramadan"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e12",
@@ -5037,7 +8158,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "腊八节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e13",
@@ -5049,7 +8171,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e14",
@@ -5062,7 +8185,8 @@ window.ADMIN_BATTLE_SEED = {
             "star",
             "ramadan"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e15",
@@ -5072,7 +8196,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "元宵节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e16",
@@ -5084,7 +8209,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e17",
@@ -5096,7 +8222,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e18",
@@ -5109,7 +8236,8 @@ window.ADMIN_BATTLE_SEED = {
             "star",
             "ramadan"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e19",
@@ -5121,7 +8249,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e20",
@@ -5131,7 +8260,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "1·25革命/警察节纪念",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e21",
@@ -5143,7 +8273,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e22",
@@ -5155,7 +8286,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e23",
@@ -5165,7 +8297,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "北方小年",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e24",
@@ -5177,7 +8310,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e25",
@@ -5189,7 +8323,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e26",
@@ -5201,7 +8336,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e27",
@@ -5211,7 +8347,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "清明节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e28",
@@ -5223,7 +8360,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e29",
@@ -5235,7 +8373,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e30",
@@ -5245,7 +8384,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "科普特复活节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e31",
@@ -5257,7 +8397,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e32",
@@ -5269,7 +8410,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e33",
@@ -5279,7 +8421,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "青年节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e34",
@@ -5291,7 +8434,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e35",
@@ -5303,7 +8447,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e36",
@@ -5315,7 +8460,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e37",
@@ -5327,7 +8473,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e38",
@@ -5337,7 +8484,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "母亲节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e39",
@@ -5349,7 +8497,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e40",
@@ -5361,7 +8510,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e41",
@@ -5373,7 +8523,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e42",
@@ -5385,7 +8536,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e43",
@@ -5397,7 +8549,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e44",
@@ -5409,7 +8562,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e45",
@@ -5421,7 +8575,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e46",
@@ -5433,7 +8588,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e47",
@@ -5445,7 +8601,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e48",
@@ -5457,7 +8614,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e49",
@@ -5469,7 +8627,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e50",
@@ -5479,7 +8638,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "⏰夏令时开始",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e51",
@@ -5491,7 +8651,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e52",
@@ -5503,7 +8664,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e53",
@@ -5515,7 +8677,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e54",
@@ -5527,7 +8690,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e55",
@@ -5539,7 +8703,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e56",
@@ -5551,7 +8716,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e57",
@@ -5561,7 +8727,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "七夕",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e58",
@@ -5573,7 +8740,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e59",
@@ -5585,7 +8753,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e60",
@@ -5597,7 +8766,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e61",
@@ -5609,7 +8779,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e62",
@@ -5621,7 +8792,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e63",
@@ -5633,7 +8805,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e64",
@@ -5645,7 +8818,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e65",
@@ -5657,7 +8831,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e66",
@@ -5669,7 +8844,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e67",
@@ -5681,7 +8857,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e68",
@@ -5691,7 +8868,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "国庆节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e69",
@@ -5703,7 +8881,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e70",
@@ -5715,7 +8894,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e71",
@@ -5727,7 +8907,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e72",
@@ -5739,7 +8920,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "holiday"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e73",
@@ -5749,7 +8931,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "重阳节",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e74",
@@ -5761,7 +8944,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e75",
@@ -5773,7 +8957,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e76",
@@ -5785,7 +8970,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e77",
@@ -5797,7 +8983,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e78",
@@ -5809,7 +8996,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e79",
@@ -5821,7 +9009,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e80",
@@ -5833,7 +9022,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e81",
@@ -5845,7 +9035,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e82",
@@ -5857,7 +9048,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e83",
@@ -5867,7 +9059,8 @@ window.ADMIN_BATTLE_SEED = {
           "title": "⏰夏令时结束",
           "status": "",
           "tags": [],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e84",
@@ -5879,7 +9072,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         },
         {
           "id": "sports-e85",
@@ -5891,7 +9085,8 @@ window.ADMIN_BATTLE_SEED = {
           "tags": [
             "star"
           ],
-          "owner": "文体专员（待定）"
+          "owner": "文体专员（待定）",
+          "category": ""
         }
       ],
       "themes": [],
@@ -5937,7 +9132,10 @@ window.ADMIN_BATTLE_SEED = {
             ]
           ]
         }
-      ]
+      ],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "finance",
@@ -5964,6 +9162,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "0",
           "label": "逾期未付款"
+        },
+        {
+          "value": "10月",
+          "label": "次年预算启动"
         }
       ],
       "tasks": [
@@ -6186,7 +9388,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "security",
@@ -6213,6 +9418,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "8次",
           "label": "节前安全培训"
+        },
+        {
+          "value": "季度",
+          "label": "安全委员会"
         }
       ],
       "tasks": [
@@ -6555,7 +9764,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "procurement",
@@ -6582,6 +9794,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "月度",
           "label": "食材市场比价"
+        },
+        {
+          "value": "100%",
+          "label": "合规采购"
         }
       ],
       "tasks": [
@@ -6804,7 +10020,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "risk",
@@ -6813,7 +10032,7 @@ window.ADMIN_BATTLE_SEED = {
       "type": "tasks",
       "title": "⑫  风控内控日历",
       "subtitle": "Internal Control & Risk　|　埃及代表处 2027 年度行政服务作战地图　|　责任人：内控PC（待定）　|　更新要求：每月第一周周四前（埃及工作周：周日–周四）",
-      "strategy": "以 KCP 为抓手推进行政内控：各业务 Owner 在行政例会宣讲本模块 KCP，季度完成 CT 测试；餐饮每月发布内控风险管理简报；Q3 举办后勤供应商诚信廉洁大会；识别高/中风险供应商并分级访谈；年度 SACA、PR 自检通过评审。同步统筹部门运营：一国一平台季度例会、行政服务反向评价（2025 年 4.7 分，目标持续 ≥4.7）、地区部赛马测评（以 2026 年冲刺第 4–5 名为基线，2027 年目标稳定前 5）。",
+      "strategy": "以 KCP 为抓手推进行政内控：各业务 Owner 在行政例会宣讲本模块 KCP，季度完成 CT 测试；餐饮内控风险管理简报每月 15 日前完成（上月）；Q3 举办后勤供应商诚信廉洁大会；识别高/中风险供应商并分级访谈；年度 SACA、PR 自检通过评审。同步统筹部门运营：一国一平台季度例会、行政服务反向评价（2025 年 4.7 分，目标持续 ≥4.7）、地区部赛马测评（以 2026 年冲刺第 4–5 名为基线，2027 年目标稳定前 5）。",
       "owner": "内控PC（待定）",
       "metrics": [
         {
@@ -6831,6 +10050,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "Q3",
           "label": "供应商诚信廉洁大会"
+        },
+        {
+          "value": "15日前",
+          "label": "餐饮内控简报(每月)"
         }
       ],
       "tasks": [
@@ -6911,23 +10134,23 @@ window.ADMIN_BATTLE_SEED = {
           "no": "4",
           "category": "内控",
           "item": "餐饮内控风险简报",
-          "content": "餐饮 KCP 执行与风险提示",
+          "content": "餐饮 KCP 执行与风险提示，每月 15 日前完成上月简报",
           "freq": "月度",
           "audience": "管理团队",
           "owner": "兰小梅",
           "months": {
-            "1": "●",
-            "2": "●",
-            "3": "●",
-            "4": "●",
-            "5": "●",
-            "6": "●",
-            "7": "●",
-            "8": "●",
-            "9": "●",
-            "10": "●",
-            "11": "●",
-            "12": "●"
+            "1": "15日前",
+            "2": "15日前",
+            "3": "15日前",
+            "4": "15日前",
+            "5": "15日前",
+            "6": "15日前",
+            "7": "15日前",
+            "8": "15日前",
+            "9": "15日前",
+            "10": "15日前",
+            "11": "15日前",
+            "12": "15日前"
           }
         },
         {
@@ -7125,7 +10348,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "external",
@@ -7152,6 +10378,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "1",
           "label": "绿通医院资源池"
+        },
+        {
+          "value": "100%",
+          "label": "VIP 快速通关保障"
         }
       ],
       "tasks": [
@@ -7470,7 +10700,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "environment",
@@ -7586,7 +10819,7 @@ window.ADMIN_BATTLE_SEED = {
           "id": "environment-m18",
           "month": "9月",
           "monthNum": 9,
-          "sv": "中秋：灯笼、玉兔、月饼台；安朴试住",
+          "sv": "中秋：灯笼、玉兔、月饼台；十佳餐厅评选启动",
           "cfc": "中秋灯谜",
           "odin": "中秋主题",
           "anpu": "住户中秋活动",
@@ -7606,7 +10839,7 @@ window.ADMIN_BATTLE_SEED = {
           "id": "environment-m20",
           "month": "11月",
           "monthNum": 11,
-          "sv": "十佳餐厅评选+Cairo ICT 客户参观动线",
+          "sv": "Cairo ICT 客户参观动线+感恩主题",
           "cfc": "CFC 客户参观动线",
           "odin": "—",
           "anpu": "住户之家",
@@ -7659,7 +10892,10 @@ window.ADMIN_BATTLE_SEED = {
             ]
           ]
         }
-      ]
+      ],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     },
     {
       "id": "vip",
@@ -7686,6 +10922,10 @@ window.ADMIN_BATTLE_SEED = {
         {
           "value": "1套",
           "label": "一站式接待方案包"
+        },
+        {
+          "value": "0",
+          "label": "接待重大失误"
         }
       ],
       "tasks": [
@@ -7980,7 +11220,10 @@ window.ADMIN_BATTLE_SEED = {
       ],
       "events": [],
       "themes": [],
-      "extras": []
+      "extras": [],
+      "progress": null,
+      "system": [],
+      "initiatives": []
     }
   ],
   "holidays": {
