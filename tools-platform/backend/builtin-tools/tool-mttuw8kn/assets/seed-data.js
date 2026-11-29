@@ -15,7 +15,7 @@ window.ADMIN_BATTLE_SEED = {
     "subtitle": "Administrative Services  ·  2026 Annual Review & 2027 Battle Map",
     "slogan": "持续自驱 · 多面服务 · 价值创造　　|　　尼罗河畔的温度行政",
     "dept": "埃及代表处 行政服务部",
-    "owner": "范晓龙",
+    "owner": "兰小梅",
     "sites": "SV · CFC · Odin(GNOC) · 安朴公寓",
     "version": "V1.0（2026-11-29 编制）",
     "usage": [
@@ -52,7 +52,7 @@ window.ADMIN_BATTLE_SEED = {
   },
   "a1": {
     "title": "A1  2026 年度总结",
-    "subtitle": "2026 Annual Review　|　埃及代表处行政服务 PART A · 2026 年度总结　|　统筹：范晓龙　|　数据截至 2026 年 11 月",
+    "subtitle": "2026 Annual Review　|　埃及代表处行政服务 PART A · 2026 年度总结　|　统筹：兰小梅　|　数据截至 2026 年 11 月",
     "strategy": "2026 年埃及行政服务以“持续自驱 · 多面服务 · 价值创造”为主线：餐饮完成 2.0 升级（6 种开胃小菜、4 种杂粮饭、6 种减脂轻食、夜宵健康能量包、点赞大屏、月度内控简报），健康保障形成“多方位、一站式、全周期、便捷化”体系（健康小屋升级、重疾绿通、本地陪诊 0→2、中外医生会诊平台、健康档案库），攻坚安朴公寓克服清关、索赔、物业冲突于 10 月正式开业，完成本地 8 类 + 中方 TL 8 类服务外包切换，VIP 一站式保障年均 120 人次+，CFC 成为客户交流主战场。",
     "metrics": [
       {

@@ -644,15 +644,21 @@
       letter-spacing: 0.06em;
     }
     .cal-cell {
-      min-height: 88px;
+      min-height: 96px;
       background: var(--white);
       border: 1px solid var(--line);
       border-radius: 6px;
       padding: 6px;
       font-size: 11.5px;
       position: relative;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .cal-cell.empty { background: transparent; border-color: transparent; }
+    .cal-cell:not(.empty):hover {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 1px rgba(15, 118, 110, 0.15);
+    }
+    .cal-cell.empty { background: transparent; border-color: transparent; cursor: default; }
     .cal-cell.weekend { background: #F3F4F3; }
     .cal-cell.holiday {
       background: linear-gradient(180deg, #FEF3C7 0%, #FFFBEB 100%);
@@ -663,29 +669,119 @@
       font-size: 12px;
       color: var(--ink-muted);
       margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
     }
+    .cal-add {
+      opacity: 0;
+      border: none;
+      background: var(--teal);
+      color: #fff;
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .cal-cell:hover .cal-add { opacity: 1; }
     .cal-evt {
-      display: block;
+      display: flex;
+      align-items: center;
+      gap: 4px;
       padding: 2px 4px;
       margin-bottom: 2px;
       border-radius: 3px;
       background: var(--teal-soft);
       color: var(--teal-deep);
       line-height: 1.25;
+      cursor: pointer;
+      border: none;
+      width: 100%;
+      text-align: left;
+      font: inherit;
+    }
+    .cal-evt .cal-evt-text {
+      flex: 1;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .cal-evt .cal-evt-status {
+      flex-shrink: 0;
+      font-size: 10px;
+      opacity: 0.85;
+    }
+    .cal-evt .cal-evt-del {
+      display: none;
+      border: none;
+      background: transparent;
+      color: var(--bad);
+      font-size: 12px;
+      line-height: 1;
+      padding: 0 2px;
+      cursor: pointer;
+    }
+    .cal-evt:hover .cal-evt-del { display: inline; }
     .cal-evt.star {
       background: var(--plan-bg);
       font-weight: 600;
     }
     .cal-evt.done { background: var(--ok-bg); color: var(--ok); }
+    .cal-evt.warn { background: var(--warn-bg); color: var(--warn); }
+    .cal-evt.bad { background: var(--bad-bg); color: var(--bad); }
+    .cal-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin: 0 0 10px;
+      line-height: 1.5;
+    }
     .cal-holiday-name {
       color: var(--warn);
       font-size: 10.5px;
       margin-top: 2px;
       line-height: 1.2;
+    }
+    .cal-popover {
+      position: fixed;
+      z-index: 40;
+      width: min(340px, calc(100vw - 24px));
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: 0 12px 32px rgba(28, 25, 23, 0.16);
+      padding: 14px;
+    }
+    .cal-popover h4 {
+      margin: 0 0 10px;
+      font-family: var(--font-brand);
+      font-size: 16px;
+    }
+    .cal-popover label {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin: 8px 0 4px;
+    }
+    .cal-popover .field-input,
+    .cal-popover .field-textarea {
+      width: 100%;
+    }
+    .cal-popover-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 12px;
+    }
+    .cal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(28, 25, 23, 0.25);
+      z-index: 35;
     }
 
     .note-box {

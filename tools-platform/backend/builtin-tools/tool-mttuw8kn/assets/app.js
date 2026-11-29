@@ -740,6 +740,20 @@
     return html;
   }
 
+  function eventStatusClass(status, ev) {
+    if (status === '✓') return ' done';
+    if (status === '!') return ' warn';
+    if (status === '✗') return ' bad';
+    if (status === '●' || (ev.tags && ev.tags.indexOf('star') >= 0) || (ev.title && ev.title.indexOf('★') >= 0)) {
+      return ' star';
+    }
+    return '';
+  }
+
+  function findEventIndex(mod, eventId) {
+    return (mod.events || []).findIndex(function (e) { return e.id === eventId; });
+  }
+
   function renderCalendarMonth(mod, monthNum) {
     var y = YEAR;
     var holMap = holidayMapForMonth(monthNum);
@@ -755,7 +769,7 @@
     var daysInMonth = new Date(y, monthNum, 0).getDate();
     // Grid starts Sunday (Egypt work week starts Sunday)
     var startDow = first.getDay(); // 0=Sun
-    var html = '<div class="cal-grid">';
+    var html = '<div class="cal-grid" data-cal-mod="' + esc(mod.id) + '">';
     ['日', '一', '二', '三', '四', '五', '六'].forEach(function (d) {
       html += '<div class="cal-dow">' + d + '</div>';
     });
@@ -766,19 +780,31 @@
       var cls = 'cal-cell';
       if (isWeekend(dateObj)) cls += ' weekend';
       if (holMap[iso]) cls += ' holiday';
-      html += '<div class="' + cls + '"><div class="cal-daynum">' + day + '</div>';
+      html +=
+        '<div class="' + cls + '" data-action="cal-day-add" data-mi="' + esc(mod.id) +
+        '" data-date="' + iso + '" title="点击空白处添加节点">';
+      html +=
+        '<div class="cal-daynum"><span>' + day + '</span>' +
+        '<button type="button" class="cal-add" data-action="cal-day-add" data-mi="' + esc(mod.id) +
+        '" data-date="' + iso + '" title="添加节点">+</button></div>';
       if (holMap[iso]) {
         holMap[iso].forEach(function (h) {
           html += '<div class="cal-holiday-name">' + esc(h.name) + '</div>';
         });
       }
       (byDay[iso] || []).forEach(function (ev) {
-        var ecls = 'cal-evt';
-        if (ev.status === '●' || (ev.tags && ev.tags.indexOf('star') >= 0) || (ev.title && ev.title.indexOf('★') >= 0)) {
-          ecls += ' star';
-        }
-        if (ev.status === '✓') ecls += ' done';
-        html += '<span class="' + ecls + '" title="' + esc(ev.title) + '">' + esc(ev.title) + '</span>';
+        var ecls = 'cal-evt' + eventStatusClass(ev.status || '', ev);
+        var tip = esc(ev.title) + '（单击改状态；悬停可编辑/删除）';
+        html +=
+          '<button type="button" class="' + ecls + '" data-action="cal-evt-cycle" data-mi="' +
+          esc(mod.id) + '" data-eid="' + esc(ev.id) + '" title="' + tip + '">' +
+          '<span class="cal-evt-text">' + esc(ev.title) + '</span>' +
+          '<span class="cal-evt-status">' + esc(ev.status || '') + '</span>' +
+          '<span class="cal-evt-del" data-action="cal-evt-edit" data-mi="' + esc(mod.id) +
+          '" data-eid="' + esc(ev.id) + '" title="编辑">✎</span>' +
+          '<span class="cal-evt-del" data-action="cal-evt-del" data-mi="' + esc(mod.id) +
+          '" data-eid="' + esc(ev.id) + '" title="删除">×</span>' +
+          '</button>';
       });
       html += '</div>';
     }
@@ -797,12 +823,20 @@
     html += '<button type="button" class="btn btn-sm" data-action="cal-next">下月 ›</button>';
     html += '<span style="font-size:12px;color:var(--ink-muted)">埃及工作周：周日–周四 · 周五/周六灰底 · 节假日黄底</span>';
     html += '</div>';
+    html +=
+      '<p class="cal-hint">日历可直接改：点日期空白或「+」添加；单击节点改状态（●→✓→!→✗）；悬停 ✎ 弹出编辑、× 删除。下方列表同步本月。</p>';
     html += renderCalendarMonth(mod, calMonth);
 
-    html += '<div class="section-block"><h3>节点列表</h3>' + legendHtml();
+    var monthEvents = [];
+    (mod.events || []).forEach(function (ev, ei) {
+      if (Number(ev.month) === Number(calMonth)) monthEvents.push({ ev: ev, ei: ei });
+    });
+    html += '<div class="section-block"><h3>本月节点列表（' + monthEvents.length + '）</h3>' + legendHtml();
     html += '<div class="table-wrap"><table class="data"><thead><tr>';
     html += '<th>日期</th><th>标题</th><th>状态</th><th>标签</th><th>责任人</th><th></th></tr></thead><tbody>';
-    (mod.events || []).forEach(function (ev, ei) {
+    monthEvents.forEach(function (item) {
+      var ev = item.ev;
+      var ei = item.ei;
       var ep = path + '.events.' + ei;
       html += '<tr>';
       html += '<td><input class="field-inline" data-path="' + ep + '.date" value="' + esc(ev.date) + '" /></td>';
@@ -816,12 +850,131 @@
         '<td><button type="button" class="btn btn-sm btn-danger" data-action="del-event" data-mi="' +
         esc(mod.id) + '" data-ei="' + ei + '">删除</button></td></tr>';
     });
+    if (!monthEvents.length) {
+      html += '<tr><td colspan="6" style="color:var(--ink-muted);padding:14px">本月暂无节点，点击日历日期添加</td></tr>';
+    }
     html += '</tbody></table></div>';
     html +=
       '<div class="row-actions"><button type="button" class="btn btn-sm" data-action="add-event" data-mi="' +
-      esc(mod.id) + '">＋ 添加节点</button></div></div>';
+      esc(mod.id) + '">＋ 添加节点到本月 1 日</button></div></div>';
     html += renderExtras(mod, path);
     return html;
+  }
+
+  function closeCalPopover() {
+    var pop = document.getElementById('cal-popover');
+    var backdrop = document.getElementById('cal-backdrop');
+    if (pop) pop.remove();
+    if (backdrop) backdrop.remove();
+  }
+
+  function openCalEventEditor(modId, eventId) {
+    closeCalPopover();
+    var mi = moduleIndexById(modId);
+    if (mi < 0) return;
+    var mod = state.modules[mi];
+    var ei = findEventIndex(mod, eventId);
+    if (ei < 0) return;
+    var ev = mod.events[ei];
+
+    var backdrop = document.createElement('div');
+    backdrop.className = 'cal-backdrop';
+    backdrop.id = 'cal-backdrop';
+    backdrop.addEventListener('click', closeCalPopover);
+
+    var pop = document.createElement('div');
+    pop.className = 'cal-popover';
+    pop.id = 'cal-popover';
+    pop.innerHTML =
+      '<h4>编辑节点</h4>' +
+      '<label>日期</label><input class="field-input" id="cal-edit-date" type="date" value="' + esc((ev.date || '').slice(0, 10)) + '" />' +
+      '<label>标题</label><input class="field-input" id="cal-edit-title" value="' + esc(ev.title || '') + '" />' +
+      '<label>状态（也可在日历上单击循环）</label>' +
+      '<select class="field-input" id="cal-edit-status">' +
+      ['', '●', '✓', '!', '✗'].map(function (s) {
+        return '<option value="' + esc(s) + '"' + (ev.status === s ? ' selected' : '') + '>' +
+          (s || '（空白）') + '</option>';
+      }).join('') +
+      '</select>' +
+      '<label>责任人</label><input class="field-input" id="cal-edit-owner" value="' + esc(ev.owner || '') + '" />' +
+      '<div class="cal-popover-actions">' +
+      '<button type="button" class="btn btn-ghost" id="cal-edit-cancel">取消</button>' +
+      '<button type="button" class="btn btn-danger" id="cal-edit-delete">删除</button>' +
+      '<button type="button" class="btn btn-primary" id="cal-edit-save">保存</button>' +
+      '</div>';
+
+    document.body.appendChild(backdrop);
+    document.body.appendChild(pop);
+    var rect = { top: Math.max(24, window.innerHeight / 2 - 160), left: Math.max(12, window.innerWidth / 2 - 170) };
+    pop.style.top = rect.top + 'px';
+    pop.style.left = rect.left + 'px';
+
+    document.getElementById('cal-edit-cancel').onclick = closeCalPopover;
+    document.getElementById('cal-edit-delete').onclick = function () {
+      if (!confirm('删除该节点？')) return;
+      mod.events.splice(ei, 1);
+      closeCalPopover();
+      recomputeB0();
+      markDirty();
+      renderView();
+    };
+    document.getElementById('cal-edit-save').onclick = function () {
+      var dateVal = document.getElementById('cal-edit-date').value;
+      var titleVal = document.getElementById('cal-edit-title').value.trim();
+      var statusVal = document.getElementById('cal-edit-status').value;
+      var ownerVal = document.getElementById('cal-edit-owner').value.trim();
+      if (!titleVal) {
+        alert('请填写标题');
+        return;
+      }
+      if (dateVal && /^\d{4}-\d{2}-\d{2}/.test(dateVal)) {
+        ev.date = dateVal.slice(0, 10);
+        ev.month = Number(dateVal.slice(5, 7));
+        ev.day = Number(dateVal.slice(8, 10));
+        calMonth = ev.month;
+      }
+      ev.title = titleVal;
+      ev.status = statusVal;
+      ev.owner = ownerVal;
+      if (ev.title.indexOf('★') >= 0 && (!ev.tags || ev.tags.indexOf('star') < 0)) {
+        ev.tags = (ev.tags || []).concat(['star']);
+      }
+      closeCalPopover();
+      recomputeB0();
+      markDirty();
+      renderView();
+    };
+    setTimeout(function () {
+      var input = document.getElementById('cal-edit-title');
+      if (input) { input.focus(); input.select(); }
+    }, 0);
+  }
+
+  function addCalendarEventAt(modId, isoDate, title) {
+    var mi = moduleIndexById(modId);
+    if (mi < 0) return;
+    var mod = state.modules[mi];
+    mod.events = mod.events || [];
+    var d = String(isoDate || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    var month = Number(d.slice(5, 7));
+    var day = Number(d.slice(8, 10));
+    var text = (title || '').trim() || '新节点';
+    if (text.indexOf('★') < 0) text = '★' + text;
+    mod.events.push({
+      id: uid(mod.id + '-e'),
+      date: d,
+      month: month,
+      day: day,
+      title: text,
+      status: '●',
+      tags: ['star'],
+      owner: mod.owner || ''
+    });
+    calMonth = month;
+    recomputeB0();
+    markDirty();
+    renderView();
   }
 
   function renderThemesModule(mod, mi) {
@@ -1019,6 +1172,12 @@
 
     var action = t.getAttribute('data-action');
     if (!action) return;
+
+    if (action === 'cal-evt-del' || action === 'cal-evt-edit' || action === 'cal-day-add') {
+      e.stopPropagation();
+    }
+    if (action === 'cal-day-add' && e.target.closest('.cal-evt')) return;
+
     handleAction(action, t);
   }
 
@@ -1031,6 +1190,42 @@
     }
     if (action === 'cal-next') {
       calMonth = calMonth >= 12 ? 1 : calMonth + 1;
+      renderView();
+      return;
+    }
+    if (action === 'cal-day-add') {
+      var addDate = t.getAttribute('data-date');
+      var title = window.prompt('新增节点标题（将标为 ★ 交付节点）', '★新活动');
+      if (title == null) return;
+      addCalendarEventAt(t.getAttribute('data-mi'), addDate, title);
+      return;
+    }
+    if (action === 'cal-evt-cycle') {
+      mi = moduleIndexById(t.getAttribute('data-mi'));
+      if (mi < 0) return;
+      mod = state.modules[mi];
+      i = findEventIndex(mod, t.getAttribute('data-eid'));
+      if (i < 0) return;
+      mod.events[i].status = nextStatus(mod.events[i].status || '');
+      recomputeB0();
+      markDirty();
+      renderView();
+      return;
+    }
+    if (action === 'cal-evt-edit') {
+      openCalEventEditor(t.getAttribute('data-mi'), t.getAttribute('data-eid'));
+      return;
+    }
+    if (action === 'cal-evt-del') {
+      mi = moduleIndexById(t.getAttribute('data-mi'));
+      if (mi < 0) return;
+      mod = state.modules[mi];
+      i = findEventIndex(mod, t.getAttribute('data-eid'));
+      if (i < 0) return;
+      if (!confirm('删除「' + (mod.events[i].title || '节点') + '」？')) return;
+      mod.events.splice(i, 1);
+      recomputeB0();
+      markDirty();
       renderView();
       return;
     }
@@ -1234,8 +1429,19 @@
     }
 
     state = loaded;
+    // 统筹更正：封面 / A1 副标题统一为兰小梅（不影响各模块 Owner，如走出去仍可为范晓龙）
+    var coordinatorFixed = false;
+    if (state.cover && state.cover.owner === '范晓龙') {
+      state.cover.owner = '兰小梅';
+      coordinatorFixed = true;
+    }
+    if (state.a1 && typeof state.a1.subtitle === 'string' && state.a1.subtitle.indexOf('统筹：范晓龙') >= 0) {
+      state.a1.subtitle = state.a1.subtitle.replace('统筹：范晓龙', '统筹：兰小梅');
+      coordinatorFixed = true;
+    }
     recomputeB0();
     setView(viewFromHash(), false);
+    if (coordinatorFixed) scheduleSave();
   }
 
   window.AdminBattleApp = {
