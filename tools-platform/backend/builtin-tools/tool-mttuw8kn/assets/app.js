@@ -196,7 +196,8 @@
     var hasPlan = statuses.some(function (s) { return s === '●'; });
     if (hasDone && hasPlan) return '!';
     if (hasDone) return '!';
-    if (statuses.every(function (s) { return s === '●'; })) return '●';
+    // 全部仍为计划节点 ●：Summary 自检看板保持空白（与 Excel「待更新」语义一致）
+    if (statuses.every(function (s) { return s === '●'; })) return '';
     return '!';
   }
 
