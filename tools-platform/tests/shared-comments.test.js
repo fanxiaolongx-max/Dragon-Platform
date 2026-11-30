@@ -28,7 +28,8 @@ test.after(async () => {
     await appDb.closeDatabase();
     await platformDb.closeDatabase();
     await controlDb.closeDatabase();
-    fs.rmSync(sandbox, { recursive: true, force: true });
+    // 后台计时器可能还在往沙箱里写：多试几次，清不掉也不影响结果
+    try { fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* 临时目录由系统清理 */ }
 });
 
 test('frontend and backend compute the same message fingerprint, ignoring relinked file paths', () => {

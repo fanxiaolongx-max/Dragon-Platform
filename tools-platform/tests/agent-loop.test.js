@@ -65,7 +65,7 @@ test('models without tool calling fall back to a plain reply, and a preset can a
     await assert.rejects(agentLoop.runToolLoop({ client: { generateText: unsupported }, systemPrompt: 'sys', messages: [{ role: 'user', content: 'hi' }], executeCall: async () => null }), /unsupported/);
 });
 
-test('presets on the shared engine stream thinking and tool rows, and summarize without tools at the step cap', async () => {
+test('presets on the shared engine stream thinking and tool rows, and stop a no-progress loop with a summary', async () => {
     const events = [];
     const requests = [];
     const client = { model: 'mock', generateText: async options => {
@@ -76,11 +76,101 @@ test('presets on the shared engine stream thinking and tool rows, and summarize 
     } };
     const result = await opsAgent.runTurn({ client, systemInstruction: 'sys', messages: [{ role: 'user', content: '看看运营' }], ctx: { actor: 'admin' },
         onEvent: event => events.push(event), onDelta: () => {} });
-    assert.equal(requests.length, agentLoop.MAX_STEPS + 1);
-    assert.match(result.text, /^已查看运营概况，还差确认计划。\n\n（已达到单轮最大工具调用步数 60/);
+    // 同一个调用反复失败、结果相同：第 3 次时提醒换思路，第 5 次仍不改就停下，再不带工具总结一次
+    assert.equal(requests.length, 6);
+    assert.ok(requests[3].messages.some(message => /第 3 次用相同参数调用 `ops_unknown_tool`/.test(String(message.content || ''))));
+    assert.equal(requests[5].toolChoice, 'none');
+    assert.match(result.text, /^已查看运营概况，还差确认计划。\n\n（本轮提前停下：反复用相同参数调用 `ops_unknown_tool`[\s\S]*共 5 步、调用工具 5 次/);
     assert.ok(events.some(event => event.type === 'thinking' && event.delta === '先看看概况'));
-    assert.equal(events.filter(event => event.type === 'tool_start').length, agentLoop.MAX_STEPS);
+    assert.equal(events.filter(event => event.type === 'tool_start').length, 5);
     assert.equal(events.find(event => event.type === 'tool_result').ok, false);
+});
+
+// 每步调用两个不同的新工具（参数各不相同）：一直在推进
+function progressingClient({ until, final = '做完了。' } = {}) {
+    const requests = [];
+    return { requests, client: { model: 'mock', generateText: async options => {
+        requests.push({ ...options, messages: [...options.messages] });
+        if (options.toolChoice === 'none') return { text: '已完成一部分，还剩一些。' };
+        const step = requests.length;
+        if (until && step > until) return { text: final };
+        return { toolCalls: [{ id: `a${step}`, name: 'probe', args: { n: step } }, { id: `b${step}`, name: 'probe', args: { n: -step } }] };
+    } } };
+}
+const probeTool = [{ name: 'probe', description: 'p', parameters: { type: 'object', properties: { n: { type: 'integer' } } } }];
+
+test('the step budget extends itself while the run keeps making progress, up to the hard cap', async () => {
+    const previous = { soft: process.env.TOOLS_AGENT_MAX_STEPS, hard: process.env.TOOLS_AGENT_MAX_STEPS_HARD };
+    process.env.TOOLS_AGENT_MAX_STEPS = '10';
+    process.env.TOOLS_AGENT_MAX_STEPS_HARD = '50';
+    try {
+        const finishing = progressingClient({ until: 25 });
+        const events = [];
+        const done = await agentLoop.runToolLoop({ client: finishing.client, systemPrompt: 'sys', messages: [{ role: 'user', content: '跑一个长任务' }], tools: probeTool,
+            write: event => events.push(event), executeCall: async call => ({ content: `结果 ${call.args.n}`, summary: 'ok' }) });
+        assert.equal(done.text, '做完了。', 'a progressing run is not cut off at the base budget');
+        assert.equal(done.stopReason, 'done');
+        assert.equal(done.steps, 26);
+        assert.equal(done.toolCallCount, 50);
+        assert.ok(events.some(event => event.type === 'status' && /自动延长到 30 步/.test(event.status)));
+
+        const endless = progressingClient();
+        const capped = await agentLoop.runToolLoop({ client: endless.client, systemPrompt: 'sys', messages: [{ role: 'user', content: '跑一个长任务' }], tools: probeTool,
+            executeCall: async call => ({ content: `结果 ${call.args.n}`, summary: 'ok' }) });
+        assert.equal(capped.stopReason, 'limit');
+        assert.equal(capped.steps, 50, 'never beyond the hard cap');
+        assert.equal(capped.stepLimit, 50);
+        assert.match(capped.text, /^已完成一部分，还剩一些。\n\n（本轮已用完单轮步数预算：共 50 步、调用工具 100 次（一步可同时调用多个工具），期间因任务仍在推进已从 10 步自动延长到 50 步。[\s\S]*回复“继续”/);
+        assert.ok(endless.requests.some(request => request.messages.some(message => /本轮步数预算还剩 2 步/.test(String(message.content || '')))), 'the model is told to wrap up before the hard cap');
+    } finally {
+        for (const [key, name] of [['soft', 'TOOLS_AGENT_MAX_STEPS'], ['hard', 'TOOLS_AGENT_MAX_STEPS_HARD']]) {
+            if (previous[key] === undefined) delete process.env[name];
+            else process.env[name] = previous[key];
+        }
+    }
+});
+
+test('an explicit maxSteps stays fixed, and a run that only repeats itself is not extended', async () => {
+    const fixed = progressingClient();
+    const result = await agentLoop.runToolLoop({ client: fixed.client, systemPrompt: 'sys', messages: [{ role: 'user', content: 'x' }], tools: probeTool, maxSteps: 8,
+        executeCall: async call => ({ content: `结果 ${call.args.n}`, summary: 'ok' }) });
+    assert.equal(result.steps, 8);
+    assert.equal(result.stopReason, 'limit');
+
+    // 新参数但没有成功结果（全部失败）：不算进展；连续失败先提醒，到 10 次停下
+    const failing = progressingClient();
+    const failed = await agentLoop.runToolLoop({ client: failing.client, systemPrompt: 'sys', messages: [{ role: 'user', content: 'x' }], tools: probeTool,
+        executeCall: async call => ({ content: `错误：第 ${call.args.n} 次失败`, summary: '失败', isError: true }) });
+    assert.equal(failed.stopReason, 'errors');
+    assert.equal(failed.steps, 5);
+    assert.ok(failing.requests.some(request => /最近连续 \d+ 次工具调用都失败了/.test(String(request.messages.at(-1).content || ''))));
+    assert.match(failed.text, /本轮提前停下：工具连续失败多次。共 5 步、调用工具 10 次/);
+});
+
+test('step budget helpers: repeats in one parallel step count once, and compaction resets repeat tracking', () => {
+    const stepBudget = require('../backend/models/agent-step-budget');
+    const budget = stepBudget.createStepBudget({ soft: 60, hard: 60 });
+    const same = { name: 'read_file', args: { path: 'a.txt' }, content: 'same' };
+    assert.deepEqual(budget.recordStep(1, [same, same, same, same]), {}, 'duplicates inside one step are not a loop');
+    assert.deepEqual(budget.recordStep(2, [same]), {});
+    assert.equal(budget.recordStep(3, [same]).nudgeKind, 'repeat');
+    budget.forgetRepeats(); // 压缩后模型看不到较早结果，重新读取是正常的
+    assert.deepEqual(budget.recordStep(4, [same]), {});
+    assert.deepEqual(budget.recordStep(5, [{ ...same, content: 'changed' }]), {}, 'the same call with a new result is progress, e.g. polling');
+    assert.equal(stepBudget.stableJson({ b: 1, a: [2, { d: 1, c: 2 }] }), '{"a":[2,{"c":2,"d":1}],"b":1}');
+    assert.deepEqual(stepBudget.config({ TOOLS_AGENT_MAX_STEPS: '30', TOOLS_AGENT_MAX_STEPS_HARD: '10' }), { soft: 30, hard: 30, tokenBudget: 0 });
+    assert.deepEqual(stepBudget.config({}), { soft: 60, hard: 200, tokenBudget: 0 });
+    // 输入 token 超过单轮预算、或上下文在丢失时不延长
+    const tight = stepBudget.createStepBudget({ soft: 8, hard: 40, tokenBudget: 1000 });
+    for (let step = 1; step <= 5; step += 1) tight.recordStep(step, [{ name: 'probe', args: { n: step }, content: String(step) }]);
+    assert.ok(tight.beforeStep(7, { inputTokens: 5000 }).warn);
+    assert.equal(tight.limit, 8);
+    const degraded = stepBudget.createStepBudget({ soft: 8, hard: 40 });
+    for (let step = 1; step <= 5; step += 1) degraded.recordStep(step, [{ name: 'probe', args: { n: step }, content: String(step) }]);
+    assert.ok(degraded.beforeStep(7, { contextDegraded: true }).warn);
+    const healthy = stepBudget.createStepBudget({ soft: 8, hard: 40 });
+    for (let step = 1; step <= 5; step += 1) healthy.recordStep(step, [{ name: 'probe', args: { n: step }, content: String(step) }]);
+    assert.deepEqual(healthy.beforeStep(7, {}), { extended: 20, limit: 28 });
 });
 
 test('a large single-line JSON result is saved as multi-line JSON and the note states how many items each array has', async () => {

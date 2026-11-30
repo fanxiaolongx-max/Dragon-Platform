@@ -137,19 +137,33 @@ test('abort rejects pending approvals, cleans up the run and surfaces AbortError
 
 test('step cap, busy session and permission helpers', async () => {
     const session = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'auto' });
+    // 同参数、同结果反复调用：提醒一次后仍不改，提前停下，不会白白跑满预算
     const script = Array.from({ length: manager.MAX_STEPS + 2 }, (_, index) => ({ toolCalls: [{ id: `c${index}`, name: 'list_directory', args: {} }] }));
     const client = scriptedClient(script);
     const { write } = collector();
     const result = await manager.runAgentTurn({ session, client, systemInstruction: 'S', historyMessages: [{ role: 'user', content: 'loop' }], write, signal: new AbortController().signal });
-    assert.equal(result.steps, manager.MAX_STEPS);
-    assert.match(result.text, /最大工具调用步数/);
+    assert.equal(result.steps, 5);
+    assert.match(result.text, /本轮提前停下：反复用相同参数调用 `list_directory`[\s\S]*共 5 步、调用工具 5 次/);
 
-    // 步数用完时不带工具再问一次，让模型总结进展
-    const capped = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'auto' });
-    const summaryClient = scriptedClient([...Array.from({ length: manager.MAX_STEPS }, (_, index) => ({ toolCalls: [{ id: `s${index}`, name: 'list_directory', args: {} }] })), { text: '已列出目录，还差汇总。' }]);
-    const summarized = await manager.runAgentTurn({ session: capped, client: summaryClient, systemInstruction: 'S', historyMessages: [{ role: 'user', content: 'loop' }], write: () => {}, signal: new AbortController().signal });
-    assert.equal(summaryClient.calls.at(-1).toolChoice, 'none');
-    assert.match(summarized.text, /^已列出目录，还差汇总。[\s\S]*回复“继续”/);
+    // 步数用完（硬上限等于基础预算时不延长）：不带工具再问一次，让模型总结进展；提示里同时写明步数和工具调用次数
+    const previousHard = process.env.TOOLS_AGENT_MAX_STEPS_HARD;
+    process.env.TOOLS_AGENT_MAX_STEPS_HARD = String(manager.MAX_STEPS);
+    try {
+        const capped = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'auto' });
+        const summaryClient = scriptedClient([...Array.from({ length: manager.MAX_STEPS }, (_, index) => ({ toolCalls: [
+            { id: `s${index}a`, name: 'list_directory', args: { path: '.', depth: 1 + (index % 3), note: index } },
+            { id: `s${index}b`, name: 'list_directory', args: { path: '.', note: `b${index}` } }
+        ] })), { text: '已列出目录，还差汇总。' }]);
+        const summarized = await manager.runAgentTurn({ session: capped, client: summaryClient, systemInstruction: 'S', historyMessages: [{ role: 'user', content: 'loop' }], write: () => {}, signal: new AbortController().signal });
+        assert.equal(summaryClient.calls.at(-1).toolChoice, 'none');
+        assert.equal(summarized.steps, manager.MAX_STEPS);
+        assert.match(summarized.text, new RegExp(`^已列出目录，还差汇总。[\\s\\S]*本轮已用完单轮步数预算：共 ${manager.MAX_STEPS} 步、调用工具 ${manager.MAX_STEPS * 2} 次（一步可同时调用多个工具）[\\s\\S]*回复“继续”`));
+        // 快到上限时提前提醒模型收尾
+        assert.ok(summaryClient.calls.some(call => call.messages.some(message => /本轮步数预算还剩 3 步/.test(String(message.content || '')))));
+    } finally {
+        if (previousHard === undefined) delete process.env.TOOLS_AGENT_MAX_STEPS_HARD;
+        else process.env.TOOLS_AGENT_MAX_STEPS_HARD = previousHard;
+    }
 
     assert.equal(manager.classifyDecision(session, 'edit_file'), 'allow', 'auto mode writes freely');
     assert.equal(manager.classifyDecision(session, 'run_command'), 'ask');
@@ -663,7 +677,8 @@ function compactingClient({ steps, windowTokens, summary = '摘要：已逐个�
             if (options.prompt) { summaries.push(options.prompt); return { text: summary, usage: {} }; }
             calls.push({ ...options, messages: [...options.messages] });
             step += 1;
-            if (step <= steps) return { text: '', toolCalls: [{ id: `r${step}`, name: 'read_file', args: { path: 'big.txt' } }], usage: { promptTokens: 0 } };
+            // 每次从不同的行开始读（同参数、同结果的反复调用会被当成原地打转）
+            if (step <= steps) return { text: '', toolCalls: [{ id: `r${step}`, name: 'read_file', args: { path: 'big.txt', startLine: step } }], usage: { promptTokens: 0 } };
             return { text: '全部读完。', toolCalls: [], usage: { promptTokens: 0 } };
         }
     };
@@ -715,7 +730,9 @@ test('when the summary fails, the run falls back to dropping whole turns and sti
     const result = await manager.runAgentTurn({ session, client, systemInstruction: 'S', historyMessages: [{ role: 'user', content: '读很多遍' }], write, signal: new AbortController().signal });
     assert.equal(result.text, '全部读完。');
     assert.ok(events.some(event => event.type === 'compaction' && event.phase === 'failed'));
-    assert.equal(events.filter(event => event.type === 'compaction' && event.phase === 'start').length, 1, 'no retry storm after a failure');
+    // 失败后隔几步才再试一次，不会每一步都重试
+    const starts = events.filter(event => event.type === 'compaction' && event.phase === 'start').length;
+    assert.ok(starts >= 1 && starts <= 2, `no retry storm after a failure (${starts} attempts)`);
 });
 
 test('a tool name passed to run_command is answered without an approval card, and the tool gets loaded', async () => {
@@ -738,7 +755,7 @@ test('steps that each call several tools in parallel still compact instead of fa
             if (options.prompt) return { text: '摘要：已读完前几段，未见 ERROR。', usage: {} };
             this.calls.push(options.messages.length);
             step += 1;
-            if (step <= 6) return { text: '', toolCalls: Array.from({ length: 5 }, (_, index) => ({ id: `p${step}_${index}`, name: 'read_file', args: { path: 'big.txt' } })), usage: {} };
+            if (step <= 6) return { text: '', toolCalls: Array.from({ length: 5 }, (_, index) => ({ id: `p${step}_${index}`, name: 'read_file', args: { path: 'big.txt', startLine: step * 5 + index } })), usage: {} };
             return { text: '读完了。', toolCalls: [], usage: {} };
         }
     };
@@ -754,6 +771,20 @@ test('a summary cut off by a reasoning model is retried once with a larger outpu
     const client = { async generateText(options) { limits.push(options.maxOutputTokens); return limits.length === 1 ? { text: '摘要写到一半', finishReason: 'length' } : { text: '完整摘要', finishReason: 'stop' }; } };
     assert.equal(await compaction.summarize({ client, entries: [{ role: 'user', content: 'x' }] }), '完整摘要');
     assert.deepEqual(limits, [4096, 8192]);
+});
+
+test('an over-long summary from a long tool loop is condensed once instead of failing the compaction', async () => {
+    const compaction = require('../backend/models/ai-context-compaction');
+    const prompts = [];
+    const longSummary = `已逐个调用 list_directory、search：${'某目录下有若干文件；'.repeat(600)}`;
+    const client = { async generateText(options) { prompts.push(options.prompt); return prompts.length === 1 ? { text: longSummary, finishReason: 'stop' } : { text: '精简摘要：已列出目录并检索，剩下汇总。', finishReason: 'stop' }; } };
+    assert.equal(await compaction.summarize({ client, task: '整理目录', entries: [{ role: 'user', content: 'x' }] }), '精简摘要：已列出目录并检索，剩下汇总。');
+    assert.equal(prompts.length, 2);
+    assert.match(prompts[1], /精简到 1500 字以内[\s\S]*当前任务（用户原话）：整理目录/);
+
+    // 精简后仍超长才报错（调用方退回整轮裁剪）
+    const stubborn = { async generateText() { return { text: longSummary, finishReason: 'stop' }; } };
+    await assert.rejects(compaction.summarize({ client: stubborn, entries: [{ role: 'user', content: 'x' }] }), /摘要仍然过长/);
 });
 
 test('the summary input lists every parallel tool result and pulls error lines out of the middle of long results', async () => {

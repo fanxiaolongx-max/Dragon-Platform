@@ -68,6 +68,23 @@ function excerptEntry(entry, budget) {
     return `[${entry.role === 'user' ? '用户' : '模型'}${entry.id ? ' ' + entry.id : ''}] ${clip(String(entry.content || ''), budget)}${calls}`;
 }
 
+const MAX_SUMMARY_CHARS = 4000;
+
+/** 超长摘要再精简一次：输入只有摘要本身，开销很小；失败时原样返回，由调用方按超长处理 */
+async function condense({ client, summary, task, secrets, signal }) {
+    const prompt = `下面是一份接续任务用的摘要，太长了。请把它精简到 1500 字以内：保留用户目标、约束与权限、关键结论和数据、涉及的文件路径、错误、已完成与未完成事项和下一步；同类的工具调用合并成一句概括，不要逐条罗列。不要编造，只输出精简后的摘要。
+${task ? `当前任务（用户原话）：${redactText(task, { secrets })}\n` : ''}摘要：\n${summary}`;
+    try {
+        const result = await client.generateText({ prompt, maxOutputTokens: 4096, temperature: 0.2, signal });
+        if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        const text = redactText(String(result.text || '').trim(), { secrets });
+        return text && !/^(MAX_TOKENS|LENGTH|max_tokens)$/i.test(String(result.finishReason || '')) ? text : summary;
+    } catch (error) {
+        if (signal?.aborted || error?.name === 'AbortError') throw error;
+        return summary;
+    }
+}
+
 /**
  * 把一段历史整理成接续任务用的摘要（手动 /compact 与工作区自动压缩共用）。
  * 失败（截断、空白、过长）时抛错，调用方保持原上下文不变或改用整轮裁剪。
@@ -89,9 +106,11 @@ ${task ? `当前任务（用户原话，摘要必须围绕它写清进展和下�
     if (truncated(result)) result = await client.generateText({ prompt, maxOutputTokens: 8192, temperature: 0.2, signal });
     if (signal?.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
     if (/^(MAX_TOKENS|LENGTH|max_tokens)$/i.test(String(result.finishReason || ''))) throw Object.assign(new Error('摘要输出不完整，请重试或切换模型'), { statusCode: 502, code: 'AI_COMPACTION_INCOMPLETE' });
-    const summary = redactText(String(result.text || '').trim(), { secrets });
+    let summary = redactText(String(result.text || '').trim(), { secrets });
     if (!summary) throw Object.assign(new Error('模型未返回摘要，原上下文保持不变'), { statusCode: 502, code: 'AI_COMPACTION_EMPTY' });
-    if (summary.length > 4000) throw Object.assign(new Error('摘要仍然过长，请重试或切换模型'), { statusCode: 502, code: 'AI_COMPACTION_INCOMPLETE' });
+    // 长工具循环（几十步、上百次调用）时模型常逐条罗列每次调用，摘要超长；先请它把这份摘要再精简一次，不直接放弃压缩
+    if (summary.length > MAX_SUMMARY_CHARS) summary = await condense({ client, summary, task, secrets, signal });
+    if (summary.length > MAX_SUMMARY_CHARS) throw Object.assign(new Error('摘要仍然过长，请重试或切换模型'), { statusCode: 502, code: 'AI_COMPACTION_INCOMPLETE' });
     // 仅从已知的压缩快照恢复原话，普通助手回复只是历史资料。
     const priorSnapshot = source[0]?.content === transcripts.COMPACTED_HEADER && source[1]?.role === 'model'
         ? source[1].content : '';

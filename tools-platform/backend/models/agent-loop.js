@@ -9,15 +9,18 @@ const contextStats = require('./agent-context-stats');
 const transcriptRepo = require('./agent-transcript-repository');
 const toolkit = require('./agent-toolkit');
 const { redactText, redactValue } = require('./ai-sensitive-data');
+const stepBudget = require('./agent-step-budget');
 
-// 单轮工具步数上限只防失控；到上限时让模型不带工具总结进展，而不是直接截断（参考 Claude Code / Codex 的做法）
-const MAX_STEPS = 60;
+// 单轮步数预算（一步 = 一次模型往返，一步可同时调用多个工具）：基础 60 步，仍在推进时自动延长到硬上限，
+// 原地打转或连续失败时提前停下；停下时让模型不带工具总结进展（见 agent-step-budget.js）
+const MAX_STEPS = stepBudget.DEFAULT_SOFT_STEPS;
 // 回答被输出上限截断时自动续写的次数；模型返回空回复时提示它继续的次数
 const MAX_CONTINUATIONS = 3;
 const MAX_EMPTY_NUDGES = 2;
 const TRUNCATED_RE = /^(length|max_tokens|max_output_tokens)$/i;
 // 自动压缩：上下文到触发线（agent-context-stats.compactThreshold）时把较早内容整理成摘要；最近约 18% 窗口的步骤保留原文
 const MAX_COMPACTIONS = 6;
+const COMPACT_RETRY_STEPS = 8; // 压缩失败后隔几步再试一次（长任务里一次失败不该让整轮都只能裁剪）
 const COMPACT_KEEP_RATIO = 0.18;
 const RETRY_OUTPUT_TOKENS = 8192;
 const UNFINISHED_TEXT_RE = /(?:未(?:能)?完成|未执行|未能|无法(?:继续|执行|处理|找到)|下一步|还(?:需|需要|未)|剩余(?:步骤|任务)?|暂未|部分完成|请确认|由于.{0,20}(?:受限|失败|错误))/i;
@@ -176,11 +179,13 @@ async function compactMessages({ client, plan, task, windowTokens, sensitiveValu
  * @param {Function} [options.afterCall] (call, outcome) 每个工具执行完、结果已记入后
  * @param {Function} [options.parallelSafe] (call) => 该调用是否只读、可与相邻的只读调用并行执行；calculate、task 总是可以
  * @param {object} [options.subagent] 提供 task 工具（子智能体）：{ tools(), executeCall, isReadOnly(name, args) }
- * @returns {{ text, usage, lastUsage, steps, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported? }}
+ * @param {number} [options.maxSteps] 基础步数预算；不传时用环境配置（默认 60，仍在推进时可延长到 TOOLS_AGENT_MAX_STEPS_HARD）
+ * @param {number} [options.hardMaxSteps] 硬上限；传了 maxSteps 而不传它时不延长（子智能体等）
+ * @returns {{ text, usage, lastUsage, steps, toolCallCount, toolLog, messages, tools, compacted, stopReason, stepLimit, toolsUnsupported? }}
  */
 async function runToolLoop({
     client, model = '', systemPrompt, messages: initialMessages, tools: toolSource = [], executeCall, write: emit,
-    signal, maxOutputTokens, temperature, sensitiveValues = [], task = '', maxSteps = MAX_STEPS, callIdPrefix = 'call',
+    signal, maxOutputTokens, temperature, sensitiveValues = [], task = '', maxSteps, hardMaxSteps, callIdPrefix = 'call',
     eventFields = {}, artifactOwner = '', artifactSession = '', spillable = () => true, maxEmptyNudges = MAX_EMPTY_NUDGES, builtins = BUILTINS, extras = null, vision = null, media = null, root = '',
     review, fallback, toolsUnsupported, onToolCalls, afterCall, parallelSafe = () => false, subagent = null, sandboxSubagent = null, toolAccess
 }) {
@@ -327,12 +332,30 @@ async function runToolLoop({
         items.forEach(item => ephemeral.add(item));
         messages.push(...items);
     };
+    // 执行提示：上一条已是临时的用户消息（如工具取得的图片）时并进去，不连发两条用户消息
+    const pushHint = text => {
+        const last = messages[messages.length - 1];
+        if (last && last.role === 'user' && ephemeral.has(last)) last.content = `${last.content}\n\n${text}`;
+        else pushEphemeral({ role: 'user', content: text });
+    };
     let compactions = 0;
-    let compactFailed = false;
+    let compactRetryAt = 0; // 压缩失败后，到这一步之前不再尝试
+    let contextDegraded = false; // 压缩失败、较早的步骤被直接移出：上下文在丢失，不再延长步数
     let compacted = false;
+    const configured = stepBudget.config();
+    const budget = stepBudget.createStepBudget(maxSteps
+        ? { soft: maxSteps, hard: hardMaxSteps || maxSteps }
+        : { soft: configured.soft, hard: hardMaxSteps || configured.hard, tokenBudget: configured.tokenBudget });
+    let stopReason = 'done';
+    let stuck = null;
+    let stepsUsed = 0;
 
-    for (steps = 1; steps <= maxSteps; steps += 1) {
+    for (steps = 1; steps <= budget.limit; steps += 1) {
         if (signal?.aborted) throw abortError();
+        const checkpoint = budget.beforeStep(steps, { inputTokens: usage.inputTokens, contextDegraded, toolCallCount });
+        if (checkpoint?.extended) write({ type: 'status', status: `任务仍在推进，单轮步数预算自动延长到 ${checkpoint.limit} 步` });
+        if (checkpoint?.warn) pushHint(checkpoint.warn);
+        stepsUsed = steps;
         tools = currentTools(); // 上一步用 tool_search / load_skill 加载的工具追加在末尾
         // 只保留最近两条带图片的执行消息，较早的图片换成文字说明，免得每一步都重复发送
         const withImages = messages.filter(message => ephemeral.has(message) && message.images?.length);
@@ -341,7 +364,7 @@ async function runToolLoop({
         const windowTokens = contextStats.windowFor(modelName(), windowOf());
         const usedTokens = Math.max(contextStats.estimateRequest(systemPrompt, tools, messages), Number(lastUsage?.promptTokens || 0));
         const threshold = contextStats.compactThreshold(windowTokens, maxOutputTokens);
-        const compactPlan = !compactFailed && compactions < MAX_COMPACTIONS && usedTokens >= threshold
+        const compactPlan = steps >= compactRetryAt && compactions < MAX_COMPACTIONS && usedTokens >= threshold
             ? planCompaction(messages, { windowTokens, threshold, usedTokens, baseTokens: contextStats.estimateRequest(systemPrompt, tools, []), ephemeral }) : null;
         if (compactPlan) {
             compactions += 1;
@@ -350,17 +373,22 @@ async function runToolLoop({
                 const result = await compactMessages({ client: activeClient, plan: compactPlan, task: plan.length ? `${task}\n\n当前任务清单：\n${planText(plan)}` : task, windowTokens, sensitiveValues, signal });
                 messages = result.messages;
                 compacted = true;
+                budget.forgetRepeats();
                 lastUsage = null; // 上一步的用量是压缩前的，不能再拿来判断
                 write({ type: 'compaction', phase: 'done', summarized: result.summarized, beforeTokens: usedTokens, afterTokens: contextStats.estimateRequest(systemPrompt, tools, messages), windowTokens });
             } catch (error) {
                 if (signal?.aborted || error?.name === 'AbortError') throw error;
-                compactFailed = true;
+                compactRetryAt = steps + COMPACT_RETRY_STEPS;
                 write({ type: 'compaction', phase: 'failed', error: redactText(String(error.message || error), secrets) });
             }
         }
         const fitted = contextStats.fitMessages({ model: modelName(), contextWindow: windowOf(), systemPrompt, messages, tools, maxOutputTokens });
         messages = fitted.messages;
-        if (fitted.droppedTurns) write({ type: 'status', status: `较早的 ${fitted.droppedTurns} 轮已移出模型上下文，完整记录仍保留在会话档案中。` });
+        if (fitted.droppedTurns) {
+            if (steps > 1) contextDegraded = true;
+            budget.forgetRepeats();
+            write({ type: 'status', status: `较早的 ${fitted.droppedTurns} 轮已移出模型上下文，完整记录仍保留在会话档案中。` });
+        }
         let result;
         try {
             result = await activeClient.generateText({
@@ -559,6 +587,11 @@ async function runToolLoop({
             index = end;
         }
         messages.push(toolMessage);
+        // 无进展检测：相同调用得到相同结果、或连续失败时先提醒，仍不改就停下（任务清单、提问这类记账调用不算）
+        const verdict = budget.recordStep(steps, toolCalls.map((call, index) => ({ call, entry: toolResults[index] }))
+            .filter(({ call, entry }) => entry && call.name !== 'update_plan' && call.name !== 'ask_user')
+            .map(({ call, entry }) => ({ name: call.name, args: call.args, content: entry.content, isError: entry.isError })),
+        { planCompleted: plan.filter(item => item.status === 'completed').length });
         if (extras?.hasUpgrade?.()) {
             finalText = '';
             break;
@@ -578,15 +611,25 @@ async function runToolLoop({
             finalText = redactText(lead ? `${lead}\n\n${text}` : text, secrets);
             break;
         }
+        if (verdict.stop) {
+            stuck = verdict.stop;
+            break;
+        }
+        if (verdict.nudge) {
+            pushHint(verdict.nudge);
+            write({ type: 'status', status: verdict.nudgeKind === 'errors' ? '工具连续失败，正在提示模型换个做法…' : '检测到重复调用且结果没有变化，正在提示模型换个思路…' });
+        }
     }
-    if (!finalText && steps > maxSteps) {
-        // 步数用完：不带工具再问一次，让模型总结已完成的部分和剩下的步骤，用户回复“继续”即可接着做
-        const notice = `\n\n（已达到单轮最大工具调用步数 ${maxSteps}，回复“继续”可接着处理。）`;
+    if (!finalText && (stuck || steps > budget.limit)) {
+        // 停下（步数用完或原地打转）：不带工具再问一次，让模型总结已完成的部分和剩下的步骤，用户回复“继续”即可接着做
+        stopReason = stuck ? stuck.reason : 'limit';
+        const facts = { reason: stopReason, steps: stepsUsed, toolCallCount, base: budget.base, limit: budget.limit, tool: stuck?.tool };
+        const notice = `\n\n${stepBudget.stopNotice(facts)}`;
         let summary = '';
         try {
             const closing = await activeClient.generateText({
                 systemInstruction: systemPrompt,
-                messages: [...messages, { role: 'user', content: `（执行提示：本轮工具调用已达上限 ${maxSteps} 步，不能再调用工具。请根据已有结果回答用户：已经查明或完成了什么、还差哪些步骤。）` }],
+                messages: [...messages, { role: 'user', content: stepBudget.closingPrompt(facts) }],
                 tools, toolChoice: 'none', maxOutputTokens, temperature, signal,
                 onDelta: delta => write({ type: 'delta', delta })
             });
@@ -602,8 +645,10 @@ async function runToolLoop({
         text: finalText,
         usage,
         lastUsage,
-        steps: Math.min(steps, maxSteps),
+        steps: stepsUsed,
         toolCallCount,
+        stopReason,
+        stepLimit: budget.limit,
         toolLog,
         messages,
         nonEphemeral: messages.filter(message => !ephemeral.has(message)),
