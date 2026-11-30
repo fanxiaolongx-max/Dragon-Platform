@@ -249,6 +249,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         try {
             const data = await api('GET', '/mine');
             const before = JSON.stringify(state.mine.map(item => [item.sessionId, item.unread, item.members.length, item.title, item.status]));
+            const oldTitles = new Map(state.mine.map(item => [item.sessionId, item.title]));
             state.mine = (data.items || []).filter(item => item && item.status === 'active' && !state.closedLocally.has(item.sessionId));
             state.bySession = new Map(state.mine.map(item => [item.sessionId, item]));
             for (const sid of [...state.sessionDetails.keys()]) {
@@ -257,6 +258,8 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             if (JSON.stringify(state.mine.map(item => [item.sessionId, item.unread, item.members.length, item.title, item.status])) !== before) {
                 window.dispatchEvent(new CustomEvent('home:conversation-list-changed', { detail: { source: 'mine' } }));
             }
+            // 发起者改了名：服务端已把本地副本的列表名换成新标题，重新拉一次列表设置让侧栏显示新名字
+            if (state.mine.some(item => oldTitles.has(item.sessionId) && oldTitles.get(item.sessionId) !== item.title)) window.HomeConversationList?.refresh?.();
             renderThreadBar();
         } catch { /* 保留旧列表 */ }
     }

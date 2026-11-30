@@ -124,6 +124,10 @@ function ensureReady() {
             if (!colNames.has('workspace_shared')) {
                 await run('ALTER TABLE shared_conversations ADD COLUMN workspace_shared INTEGER NOT NULL DEFAULT 1').catch(() => {});
             }
+            const memberCols = new Set((await all('PRAGMA table_info(shared_conversation_members)').catch(() => [])).map(c => c.name));
+            if (!memberCols.has('synced_title')) {
+                await run("ALTER TABLE shared_conversation_members ADD COLUMN synced_title TEXT NOT NULL DEFAULT ''").catch(() => {});
+            }
         })().catch(error => { readyPromise = null; throw error; });
     }
     return readyPromise;
@@ -632,10 +636,54 @@ async function syncLocal({ tenantId, username, sessionId }) {
         }
         if (share.status !== 'active') return { shareId: share.id, pushed: 0, pulled: 0, closed: true };
         await applyApprovedSkillGrants(share.id, fresh).catch(() => {});
+        await alignTitle(share, fresh).catch(() => {});
         const pushed = await pushMember(share, fresh);
         const pulled = await pullMember(share, { ...fresh, pulled_seq: fresh.pulled_seq });
         return { shareId: share.id, pushed, pulled, closed: false };
     });
+}
+
+/**
+ * 共享标题跟发起者侧栏里的名字对齐：发起者改名 / AI 起了新标题后共享标题跟着变；
+ * 成员本地副本没自己改过名（列表名为空或仍是上次同步的标题）就换成新标题。必须在该成员的租户上下文里调用。
+ */
+const cleanShareTitle = value => String(value || '')
+    .replace(/\[([^\]]*)\]\(<[^>]*>\)/g, '$1').replace(/\[([^\]]*)\]\(<?[^)]*$/, '$1').replace(/\s*\[[^\]]*$/, '')
+    .replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE);
+const prefsRepo = () => require('./conversation-list-repository');
+async function ownerDisplayTitle(username, sessionId) {
+    const pref = await prefsRepo().get(username, 'mine', sessionId).catch(() => null);
+    return cleanShareTitle(pref?.title || await chatRepo().displayTitle(sessionId, username).catch(() => ''));
+}
+async function alignTitle(share, member) {
+    if (!share || share.status !== 'active' || !member?.local_session_id || member.status !== 'accepted') return share?.title || '';
+    if (share.owner === member.username) {
+        // 发起者侧栏的名字自上次同步后变了才跟（共享时明确起的标题不被原样的旧名字覆盖）
+        const display = await ownerDisplayTitle(member.username, member.local_session_id);
+        if (!display || display === member.synced_title) return share.title;
+        if (display !== share.title) {
+            await run('UPDATE shared_conversations SET title = ? WHERE id = ?', [display, share.id]);
+            share.title = display;
+        }
+        await run('UPDATE shared_conversation_members SET synced_title = ? WHERE share_id = ? AND username = ?', [display, share.id, member.username]);
+        member.synced_title = display;
+        return share.title;
+    }
+    if (!share.title || share.title === member.synced_title) return share.title;
+    const prefs = prefsRepo();
+    const pref = await prefs.get(member.username, 'mine', member.local_session_id).catch(() => null);
+    const current = String(pref?.title || '');
+    if (!member.synced_title || !current || current === member.synced_title) {
+        await prefs.save(member.username, { source: 'mine', id: member.local_session_id, title: share.title }).catch(() => {});
+    }
+    await run('UPDATE shared_conversation_members SET synced_title = ? WHERE share_id = ? AND username = ?', [share.title, share.id, member.username]);
+    member.synced_title = share.title;
+    return share.title;
+}
+async function alignTitleFor({ tenantId, username, sessionId }) {
+    const member = await memberByLocal(tenantId, username, sessionId);
+    if (!member) return '';
+    return alignTitle(await getShare(member.share_id), member);
 }
 
 // 本地写入钩子：只对已共享的本地对话做事（内存里缓存一份「已共享的本地对话」集合，避免每条消息都查控制库）
@@ -702,6 +750,11 @@ async function ensureShare({ tenantId, username, sessionId, title }) {
     if (cleanTitle && share.owner === username && cleanTitle !== share.title) {
         await run('UPDATE shared_conversations SET title = ? WHERE id = ?', [cleanTitle, share.id]);
         share.title = cleanTitle;
+    }
+    if (share.owner === username) {
+        // 记下发起者此刻侧栏里的名字：之后它变了（改名 / AI 起了标题），共享标题再跟着变
+        const display = await ownerDisplayTitle(username, sessionId);
+        if (display) await run('UPDATE shared_conversation_members SET synced_title = ? WHERE share_id = ? AND username = ?', [display, share.id, username]);
     }
     await resolveOriginWorkspaceRoot(share).catch(() => '');
     // 先把已有的历史推到中转，被邀请的人一接受就能看到完整上下文
@@ -811,8 +864,8 @@ async function respond({ tenantId, username, shareId, action }) {
     }
     // 接受：在本人当前团队里新建一份本地对话，并拉取全部历史
     const sessionId = await chatRepo().getOrCreateSession({ owner: username, pagePath: '/', pageTitle: share.title });
-    await run(`UPDATE shared_conversation_members SET status = 'accepted', tenant_id = ?, local_session_id = ?, pulled_seq = 0, responded_at = CURRENT_TIMESTAMP
-        WHERE share_id = ? AND username = ?`, [tenantId, sessionId, share.id, username]);
+    await run(`UPDATE shared_conversation_members SET status = 'accepted', tenant_id = ?, local_session_id = ?, pulled_seq = 0, synced_title = ?, responded_at = CURRENT_TIMESTAMP
+        WHERE share_id = ? AND username = ?`, [tenantId, sessionId, share.title, share.id, username]);
     await run('DELETE FROM shared_conversation_pushed WHERE share_id = ? AND username = ?', [share.id, username]);
     linkedCache = null;
     await require('./conversation-list-repository').save(username, { source: 'mine', id: sessionId, title: share.title }).catch(() => {});
@@ -839,11 +892,12 @@ async function joinByLink({ username, token }) {
 
 async function listMine({ tenantId, username }) {
     await ensureReady();
-    const rows = await all(`SELECT m.share_id, m.local_session_id, m.pulled_seq FROM shared_conversation_members m JOIN shared_conversations s ON s.id = m.share_id
+    const rows = await all(`SELECT m.share_id, m.username, m.status, m.local_session_id, m.pulled_seq, m.synced_title FROM shared_conversation_members m JOIN shared_conversations s ON s.id = m.share_id
         WHERE m.username = ? AND m.tenant_id = ? AND s.status = 'active' AND m.status = 'accepted' AND m.local_session_id <> ''`, [username, tenantId]);
     const items = [];
     for (const row of rows) {
         const share = await getShare(row.share_id);
+        await alignTitle(share, row).catch(() => {});
         const others = await get("SELECT COUNT(*) AS count FROM shared_conversation_members WHERE share_id = ? AND username <> ? AND status IN ('accepted', 'pending')", [row.share_id, username]);
         // 发起者还没邀请到任何人（只是打开过共享面板）：不算共享对话
         if (!Number(others?.count) && share.owner === username) continue;
@@ -1466,7 +1520,7 @@ module.exports = {
     onLocalDeleted, purgeRevokedForUser, isRevokedSession, accounts, listGroups, saveGroup, deleteGroup, recent, authorOf, filesOf, linkFor, sharedFilesBase,
     sessionCapabilities, grantedSkillMemberships, requestSkillShare, respondSkillRequest,
     isShareableWorkspaceRoot, syncOriginWorkspaceRoot, resolveSharedWorkspace, isSharedWorkspaceActive,
-    liveShareForLocal, shareEvents,
+    liveShareForLocal, shareEvents, alignTitleFor,
     _resetCache: () => {
         linkedCache = null;
         for (const timer of pending.values()) clearTimeout(timer);

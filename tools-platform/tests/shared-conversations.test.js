@@ -122,6 +122,22 @@ test('a conversation shared across team accounts syncs context both ways without
     assert.equal((await call('alice', 'POST', `/session/${aliceSession}/sync`)).body.result.pushed, 0);
     assert.equal((await call('bob', 'POST', `/session/${bobSession}/sync`)).body.result.pulled, 0);
 
+    // 共享标题跟发起者侧栏的名字对齐：Alice 改名后 Bob 的副本跟着换；Bob 自己改过名就保留他的叫法
+    const prefs = require('../backend/models/conversation-list-repository');
+    const titleOf = async (user, sessionId) => (await runWithTenant(user, () => prefs.get(user, 'mine', sessionId)))?.title;
+    assert.equal(await titleOf('bob', bobSession), '规格评审');
+    await call('alice', 'GET', '/mine');
+    assert.equal((await call('bob', 'GET', '/mine')).body.items[0].title, '规格评审', 'an explicit share title is kept until the owner renames');
+    await runWithTenant('alice', () => prefs.save('alice', { source: 'mine', id: aliceSession, title: 'Juniper 配置评审' }));
+    assert.equal((await call('alice', 'GET', '/mine')).body.items[0].title, 'Juniper 配置评审');
+    assert.equal((await call('bob', 'GET', '/mine')).body.items[0].title, 'Juniper 配置评审');
+    assert.equal(await titleOf('bob', bobSession), 'Juniper 配置评审');
+    await runWithTenant('bob', () => prefs.save('bob', { source: 'mine', id: bobSession, title: 'Bob 的叫法' }));
+    await runWithTenant('alice', () => prefs.save('alice', { source: 'mine', id: aliceSession, title: '规格评审（终版）' }));
+    await call('alice', 'POST', `/session/${aliceSession}/sync`);
+    assert.equal((await call('bob', 'GET', '/mine')).body.items[0].title, '规格评审（终版）');
+    assert.equal(await titleOf('bob', bobSession), 'Bob 的叫法');
+
     // 实时围观：Alice 在自己的副本里提问，Bob 打开的同一共享对话实时看到正在生成的回答
     const { EventEmitter } = require('node:events');
     const chatLiveRuns = require('../backend/models/chat-live-runs');
@@ -196,7 +212,7 @@ test('a conversation shared across team accounts syncs context both ways without
     const token = invited.body.share.link.split('share=')[1];
     const joined = await call('carol', 'POST', `/link/${token}`);
     assert.equal(joined.body.status, 'pending');
-    assert.equal(joined.body.invite.title, '规格评审');
+    assert.equal(joined.body.invite.title, '规格评审（终版）', 'link invites show the current owner title');
     assert.equal((await call('carol', 'POST', '/link/not-a-token')).status, 404);
 
     // 侧栏的共享对话列表

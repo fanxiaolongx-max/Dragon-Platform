@@ -84,6 +84,10 @@ test('a remote desktop joins with the link token, syncs both ways through the ho
     // 落地页预览：只认令牌
     assert.equal((await call('GET', `/api/lan-peer/${shareId}/preview?t=wrong`)).status, 404);
     assert.equal((await call('GET', `/api/lan-peer/${shareId}/preview?t=${token}`)).body.title, '内网评审');
+    // 发起者改名：主持节点下一次心跳把共享标题换成新名字，随状态分发给成员
+    await runWithTenant('alice', () => require('../backend/models/conversation-list-repository').save('alice', { source: 'mine', id: sessionId, title: 'Juniper 配置' }));
+    await lanShare._tick(shareId);
+    assert.equal((await call('GET', `/api/lan-peer/${shareId}/preview?t=${token}`)).body.title, 'Juniper 配置');
 
     // 远端节点加入：错误令牌拒绝；正确令牌拿到成员表（含主持）
     const remote = { peerId: 'pc_remote01', key: 'remote-secret-key', username: 'bob', name: '鲍勃', url: 'http://127.0.0.1:1' };

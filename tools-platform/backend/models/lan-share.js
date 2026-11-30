@@ -588,6 +588,15 @@ async function hostTick(lan) {
         await announceHost(lan);
     }
     await run('UPDATE lan_share_members SET last_seen = ?, url = ? WHERE share_id = ? AND peer_id = ?', [now(), lan.host_url, lan.share_id, self]);
+    if (lan.origin_peer_id === self) {
+        // 发起者改名 / AI 起了新标题：共享标题跟着变，随状态分发给成员
+        const title = await tenantContext.runWithTenant(lan.local_tenant, () => shared.alignTitleFor({ tenantId: lan.local_tenant, username: lan.local_username, sessionId: lan.local_session_id })).catch(() => '');
+        if (title && title !== lan.title) {
+            await run('UPDATE lan_shares SET title = ?, updated_at = CURRENT_TIMESTAMP WHERE share_id = ?', [title.slice(0, 160), lan.share_id]);
+            lan = await getLan(lan.share_id);
+            node.sig = '';
+        }
+    }
     node.ticks += 1;
     if (node.ticks % 3 === 1 && await resolveSplit(lan)) return;
     const members = await listMembers(lan.share_id);

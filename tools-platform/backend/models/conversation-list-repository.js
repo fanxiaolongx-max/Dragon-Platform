@@ -9,6 +9,7 @@ async function ensure(){const connection=db.getDatabase();if(!ready.has(connecti
  })().catch(e=>{ready.delete(connection);throw e}));return ready.get(connection)}
 const invalid=()=>Object.assign(new Error('对话列表设置无效'),{statusCode:400});
 async function list(owner){await ensure();return db.all('SELECT source,item_id AS id,pinned,archived,hidden,title,pin_order FROM conversation_list_preferences WHERE owner=?',[owner])}
+async function get(owner,source,id){await ensure();return db.get('SELECT source,item_id AS id,pinned,archived,hidden,title,pin_order FROM conversation_list_preferences WHERE owner=? AND source=? AND item_id=?',[owner,source,id])}
 async function save(owner,input={}){
  const {source,id}=input;if(!owner||!sources.has(source)||typeof id!=='string'||!id.trim()||id.length>300||/[\x00-\x1f]/.test(id))throw invalid();
  const keys=['pinned','archived','hidden','title'];if(Object.keys(input).some(k=>!['source','id',...keys].includes(k)))throw invalid();
@@ -35,4 +36,4 @@ async function reorder(owner,input={}){
  await db.run(`UPDATE conversation_list_preferences SET pin_order=CASE item_id ${merged.map(()=> 'WHEN ? THEN ?').join(' ')} END WHERE owner=? AND source=? AND pinned=1 AND archived=0 AND hidden=0 AND item_id IN (${merged.map(()=>'?').join(',')})`,[...merged.flatMap((id,i)=>[id,i]),owner,source,...merged]);
  return list(owner);
 }
-module.exports={list,save,reorder};
+module.exports={list,get,save,reorder};

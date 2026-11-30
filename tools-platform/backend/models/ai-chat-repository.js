@@ -285,6 +285,16 @@ async function listOwnedSessions({ owner, pagePath, query = '', limit = 30, offs
     }));
 }
 
+/** 侧栏里这个对话显示的名字（不含用户手动改名，改名在 conversation_list_preferences） */
+async function displayTitle(sessionId, owner) {
+    await ensureReady();
+    const row = await get(`SELECT s.auto_title,
+        (SELECT content FROM ai_chat_messages m WHERE m.session_id=s.id AND m.role='user' ORDER BY m.created_at,m.rowid LIMIT 1) AS first_question
+        FROM ai_chat_sessions s WHERE id=? AND owner=?`, [sessionId, String(owner || '')]);
+    if (!row) return '';
+    return row.auto_title || conversationTitle(row.first_question || '');
+}
+
 async function getTitleSource(sessionId, owner) {
     await ensureReady();
     const row = await get(`SELECT s.auto_title, s.auto_title_source,
@@ -806,6 +816,7 @@ async function getRecentMessagesForContext(sessionId, limit = RECENT_CONTEXT_MES
 
 module.exports = {
     getTitleSource,
+    displayTitle,
     setAiTitle,
     listTitleCandidates,
     listMessagesPage,
