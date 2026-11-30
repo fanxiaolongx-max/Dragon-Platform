@@ -34,7 +34,10 @@
         }
         const cfg = config.settings;
         let savedAllowSend = cfg.allowSend;
-        const toggle = (name, title, hint, on) => `<label class="da-row"><span><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span><input type="checkbox" class="da-switch" name="${name}" ${on ? 'checked' : ''}></label>`;
+        let savedEnabled = Boolean(cfg.enabled);
+        const QUOTA_PROVIDERS = ['codex', 'claudecode', 'antigravity'];
+        let probeState = { done: false, providers: {}, quotas: null };
+        const toggle = (name, title, hint, on) => `<label class="da-row"><span><b>${title}</b>${hint ? `<small data-hint="${name}">${hint}</small>` : ''}</span><input type="checkbox" class="da-switch" name="${name}" ${on ? 'checked' : ''}></label>`;
         const notes = { codex: L('app-server daemon · 可发送、可读取运行状态', 'App-server daemon · send and live status'), claudecode: L('读取本机历史 · 可选模拟操作发送', 'Local history · optional UI automation sending'), antigravity: L('桌面页面连接 · 打开记录会切换桌面会话', 'Desktop page connection · opening a chat switches the desktop view'), workbuddy: L('读取本机会话 · CLI 无头发送 · 深链切换桌面会话', 'Local sessions · headless CLI sending · deep link switches the desktop view') };
         content.innerHTML = `<section class="desktop-agent-settings">
             <form class="desktop-agent-setting-fields">
@@ -42,7 +45,7 @@
                     <div class="da-card"><h4>${L('连接与发送', 'Connection & replies')}</h4>
                         ${toggle('enabled', L('连接本机桌面 Agent', 'Connect local desktop agents'), L('仅当前账号和数据空间可见', 'Visible only to this account and tenant'), cfg.enabled)}
                         ${toggle('allowSend', L('允许网页发送消息', 'Allow replies from the Web'), L('关闭后仍可查看会话', 'Turn off for read-only conversations'), cfg.allowSend)}
-                        ${toggle('quotaBar', L('网页顶部额度栏', 'Quota bar at the top of the page'), L('显示 Codex / Claude Code / Antigravity 剩余额度；仅本浏览器', 'Shows Codex / Claude Code / Antigravity quota · this browser only'), !quotaBarHidden())}
+                        ${toggle('quotaBar', L('网页顶部额度栏', 'Quota bar at the top of the page'), L('显示 Codex / Claude Code / Antigravity 剩余额度；仅本浏览器', 'Shows Codex / Claude Code / Antigravity quota · this browser only'), false)}
                     </div>
                     <div class="da-card"><h4>${L('最近对话列表', 'Recent conversation list')}</h4>
                         ${toggle('autoSync', L('自动刷新列表', 'Automatically refresh the list'), '', cfg.autoSync)}
@@ -74,16 +77,50 @@
         const form = content.querySelector('form'), result = content.querySelector('[role=status]');
         // 额度栏开关只存在本浏览器（与额度栏菜单里的“隐藏”是同一项），切换后立即生效，不随“保存设置”提交
         form.elements.quotaBar.addEventListener('change', () => {
+            if (form.elements.quotaBar.disabled) return;
             try { const value = JSON.parse(localStorage.getItem(QUOTA_BAR_STORE) || '{}'); value.hidden = !form.elements.quotaBar.checked; localStorage.setItem(QUOTA_BAR_STORE, JSON.stringify(value)); } catch { }
             window.ToolsDesktopQuotaBar?.setHidden?.(!form.elements.quotaBar.checked);
         });
         let saving = false, inspecting = false;
+        function hasValidQuotaAgent(checkedQuotaIds) {
+            return checkedQuotaIds.some(id => {
+                if (probeState.quotas) return ['live', 'cached'].includes(probeState.quotas[id]?.status);
+                const state = probeState.providers[id];
+                return Boolean(state?.enabled && state?.connected);
+            });
+        }
+        function applyProbe(sessionProviders, quotaData) {
+            const nextProviders = {};
+            for (const p of sessionProviders || []) nextProviders[p.id] = p;
+            probeState = { done: true, providers: nextProviders, quotas: quotaData?.quotas || null };
+        }
         function updateAvailability() {
-            form.elements.syncSeconds.disabled = !form.elements.enabled.checked || !form.elements.autoSync.checked;
-            form.querySelector('[data-desktop-inspect]').disabled = !form.elements.enabled.checked || inspecting;
+            const masterOn = form.elements.enabled.checked;
+            const checkedQuotaIds = QUOTA_PROVIDERS.filter(id => form.elements[id]?.checked);
+            form.elements.syncSeconds.disabled = !masterOn || !form.elements.autoSync.checked;
+            form.querySelector('[data-desktop-inspect]').disabled = !masterOn || inspecting;
+            const quotaInput = form.elements.quotaBar;
+            const quotaHint = form.querySelector('[data-hint="quotaBar"]');
+            let quotaAllowed = false;
+            let hintText = L('显示 Codex / Claude Code / Antigravity 剩余额度；仅本浏览器', 'Shows Codex / Claude Code / Antigravity quota · this browser only');
+            if (!masterOn || !checkedQuotaIds.length) {
+                hintText = L('需先开启「连接本机桌面 Agent」并至少启用 Codex、Claude Code 或 Antigravity 之一', 'Turn on local desktop agents and enable Codex, Claude Code, or Antigravity first');
+            } else if (!savedEnabled) {
+                hintText = L('请先点击「保存设置」并检测有效的三方 Agent 后再开启', 'Save settings and verify a connected third-party agent first');
+            } else if (!probeState.done) {
+                hintText = L('正在检测三方 Agent 连接状态…', 'Checking connected third-party agents…');
+            } else if (hasValidQuotaAgent(checkedQuotaIds)) {
+                quotaAllowed = true;
+            } else {
+                hintText = L('未检测到有效的三方 Agent 对接（需连接并登录 Codex / Claude Code / Antigravity），暂不可开启', 'No valid third-party agent connected yet (connect and sign in to Codex, Claude Code, or Antigravity)');
+            }
+            quotaInput.disabled = !quotaAllowed;
+            quotaInput.checked = quotaAllowed && !quotaBarHidden();
+            if (quotaHint) quotaHint.textContent = hintText;
         }
         form.elements.enabled.addEventListener('change', updateAvailability);
         form.elements.autoSync.addEventListener('change', updateAvailability);
+        for (const id of QUOTA_PROVIDERS) form.elements[id]?.addEventListener('change', updateAvailability);
         updateAvailability();
         // 每家 Agent 卡片与右侧看板显示实际连接能力：已连接/可发送、只读或未连接
         function showStates(providers) { for (const p of providers || []) {
@@ -127,10 +164,15 @@
             try {
             result.dataset.tone = '';
             result.textContent = L('正在检测本机客户端…', 'Checking desktop clients…');
-            const data = await request('POST', '/sync');
+            const [data, quotaRes] = await Promise.all([
+                request('POST', '/sync'),
+                request('GET', '/quota').catch(() => null)
+            ]);
             if (!result.isConnected)
                 return;
             showStates(data.providers);
+            applyProbe(data.providers, quotaRes);
+            updateAvailability();
             result.dataset.tone = 'ok';
             result.textContent = L('检测完成：', 'Checked: ') + (data.providers || []).filter(p => p.enabled).map(p => `${names[p.id]} ${p.connected ? (p.canSend ? L('可发送', 'can send') : L('只读', 'read-only')) : L('未连接', 'offline')}`).join(' · ');
             window.dispatchEvent(new Event('tools:desktop-agent-settings-changed'));
@@ -142,8 +184,14 @@
             }
         } finally { inspecting = false; updateAvailability(); } }
         if (cfg.enabled)
-            request('GET', '/sessions').then(data => { if (content.isConnected)
-                showStates(data.providers); }).catch(() => { });
+            Promise.allSettled([request('GET', '/sessions'), request('GET', '/quota')]).then(([sessRes, quotaRes]) => {
+                if (!content.isConnected) return;
+                const sessData = sessRes.status === 'fulfilled' ? sessRes.value : null;
+                const quotaData = quotaRes.status === 'fulfilled' ? quotaRes.value : null;
+                if (sessData?.providers) showStates(sessData.providers);
+                applyProbe(sessData?.providers, quotaData);
+                updateAvailability();
+            });
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
             if (saving)
@@ -155,6 +203,11 @@
                 const patch = { enabled: form.elements.enabled.checked, autoSync: form.elements.autoSync.checked, allowSend: form.elements.allowSend.checked, claudeAutomation: form.elements.claudeAutomation.checked, recentLimit: Number(form.elements.recentLimit.value), syncSeconds: Number(form.elements.syncSeconds.value), providers: Object.fromEntries(Object.keys(names).map(k => [k, form.elements[k].checked])) };
                 await request('PUT', '/settings', patch);
                 savedAllowSend = patch.allowSend;
+                savedEnabled = patch.enabled;
+                if (!patch.enabled) {
+                    probeState = { done: false, providers: {}, quotas: null };
+                    updateAvailability();
+                }
                 if (!result.isConnected)
                     return;
                 result.dataset.tone = 'ok';

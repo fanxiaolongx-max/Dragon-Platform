@@ -307,6 +307,8 @@ to { transform: rotate(360deg); } }
 .v2-user-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 
 .v2-user-text strong { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 扫码登录过 WeLink：姓名后跟浅色工号 */
+.v2-user-empno { margin-left: 6px; font-weight: 500; font-size: .86em; letter-spacing: .01em; color: var(--v2-ink3, #8a9099); font-variant-numeric: tabular-nums; }
 
 .v2-user-text small { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--v2-ink3); overflow: hidden; white-space: nowrap; }
 

@@ -15,7 +15,9 @@
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const toast = message => (window.showToast ? window.showToast(message) : console.info(message));
     const me = () => { try { return localStorage.getItem('tools_user') || ''; } catch { return ''; } };
-    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    // 工号规范形式与后端 employee-id.js 一致：z00569258 与 00569258、dwx1545337 与 wx1545337 视为同一人
+    const userKey = u => { const v = String(u || '').trim().toLowerCase(); const m = /^[a-z]?(wx\d{4,}|\d{4,})$/.exec(v); return m ? m[1] : v; };
+    const same = (a, b) => userKey(a) === userKey(b);
     const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // 应用挂在网关子路径下时（数字人基座版 window.DH_BASE）：共享链接带上子路径；桌面版为空
     const appBase = () => String(window.DH_BASE || '').replace(/\/+$/, '');
@@ -75,6 +77,83 @@
 .shc-ico svg,.shc-dialog svg,.shc-banner svg,.shc-inbox svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .shc-avatar{--shc-h:210;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;font:600 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.02em;color:hsl(var(--shc-h) 55% 32%);background:hsl(var(--shc-h) 70% 90%);box-shadow:inset 0 0 0 1px hsl(var(--shc-h) 40% 50% / .18)}
 .shc-avatar.is-sm{width:20px;height:20px;font-size:9.5px}
+.shc-presence{display:inline-flex;align-items:center;flex:none;position:relative;margin-left:2px;padding:6px 6px 6px 8px;animation:shcListIn .28s cubic-bezier(.2,.8,.2,1)}
+.shc-presence.is-leaving{animation:shcListOut .2s ease forwards}
+.shc-pv{--shc-h:210;position:relative;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin-left:-4px;border-radius:50%;font:600 10px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.03em;color:hsl(var(--shc-h) 55% 30%);background:hsl(var(--shc-h) 70% 89%);box-shadow:0 0 0 2px var(--v2-surface,#fff);transition:margin .22s cubic-bezier(.2,.8,.2,1),transform .22s cubic-bezier(.2,.8,.2,1)}
+.shc-presence > .shc-pv:first-child{margin-left:0}
+.shc-presence:hover > .shc-pv{margin-left:2px}
+.shc-presence:hover > .shc-pv:first-child{margin-left:0}
+.shc-pv.is-more{color:var(--v2-ink2,#4b5563);background:var(--v2-chip,#eef0f3);font-size:9.5px}
+.shc-pv.is-asking{box-shadow:0 0 0 2px var(--v2-surface,#fff),0 0 0 3.5px var(--v2-accent,#10a37f);margin-right:5px}
+.shc-pv.is-asking::after{content:"";position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;border-radius:50%;background:var(--v2-accent,#10a37f);box-shadow:0 0 0 2px var(--v2-surface,#fff);animation:shcPulse 1.6s ease-in-out infinite}
+@keyframes shcPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.8)}}
+.shc-pv.is-sm{width:20px;height:20px;margin:0;font-size:9px}
+.shc-pv-pop{position:fixed;top:0;left:0;z-index:2700;min-width:200px;max-width:280px;padding:8px;border-radius:12px;background:var(--v2-surface,#fff);border:1px solid var(--v2-line,rgba(15,17,21,.1));box-shadow:0 14px 36px -14px rgba(15,17,21,.3);opacity:0;pointer-events:none;transform:translateY(-4px);transition:opacity .16s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+.shc-presence > .shc-pv-pop{display:none}
+.shc-pv-pop.show{opacity:1;pointer-events:auto;transform:none}
+.shc-pv-pop b{display:block;font-size:11.5px;font-weight:600;color:var(--v2-ink3,#8a9099);padding:2px 4px 6px}
+.shc-pv-row{display:flex;align-items:center;gap:8px;padding:5px 4px;border-radius:8px;font-size:12.5px}
+.shc-pv-name{flex:1;min-width:0;color:var(--v2-ink,#1f2328);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shc-pv-row em{font-style:normal;font-size:11.5px;color:var(--v2-ink3,#8a9099)}
+.shc-pv-row em.is-asking{color:var(--v2-accent,#10a37f);font-weight:600}
+html[data-theme="dark"] .shc-pv{color:hsl(var(--shc-h) 70% 84%);background:hsl(var(--shc-h) 35% 27%)}
+html[data-theme="dark"] .shc-pv-pop{background:var(--v2-surface,#1f2126);border-color:rgba(255,255,255,.08)}
+@media (prefers-reduced-motion:reduce){.shc-presence,.shc-pv,.shc-pv-pop,.shc-pv.is-asking::after{animation:none!important;transition:none!important}}
+.shc-c-btn{position:relative}
+.shc-c-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+.shc-c-btn.has-count::after{content:attr(data-count);position:absolute;top:-3px;right:-4px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--v2-accent,#10a37f);color:#fff;font:600 9.5px/14px system-ui,sans-serif;text-align:center}
+.dc-msg-tools:has(.shc-c-btn.has-count){opacity:1}
+mark.shc-c-hl{background:linear-gradient(var(--c-bg),var(--c-bg));color:inherit;border-radius:3px;padding:0 1px;box-shadow:inset 0 -2px 0 var(--c-line);cursor:pointer;transition:background-color .2s ease,box-shadow .2s ease}
+mark.shc-c-hl:hover{box-shadow:inset 0 -2px 0 var(--c-line),0 0 0 2px var(--c-bg)}
+mark.shc-c-hl.is-multi{box-shadow:inset 0 -2px 0 var(--c-line),inset 0 -4px 0 color-mix(in srgb,var(--c-line) 45%,transparent)}
+mark.shc-c-hl.is-new{animation:shcHlIn .9s cubic-bezier(.2,.8,.2,1)}
+mark.shc-c-hl.is-flash{animation:shcHlFlash 1.4s ease}
+@keyframes shcHlIn{from{background-size:0 100%;background-repeat:no-repeat}to{background-size:100% 100%}}
+@keyframes shcHlFlash{0%,100%{box-shadow:inset 0 -2px 0 var(--c-line)}30%{box-shadow:inset 0 -2px 0 var(--c-line),0 0 0 5px var(--c-bg)}}
+.shc-c-bar,.shc-c-card{position:fixed;z-index:2700;background:var(--v2-surface,#fff);color:var(--v2-ink,#1f2328);border:1px solid var(--v2-line,rgba(15,17,21,.1));border-radius:14px;box-shadow:0 18px 48px -16px rgba(15,17,21,.28),0 2px 8px rgba(15,17,21,.06);opacity:0;pointer-events:none;transform:translateY(6px) scale(.97);transform-origin:50% 100%;transition:opacity .18s ease,transform .26s cubic-bezier(.2,.9,.25,1.15)}
+.shc-c-bar.is-below,.shc-c-card.is-below{transform:translateY(-6px) scale(.97);transform-origin:50% 0}
+.shc-c-bar.show,.shc-c-card.show{opacity:1;pointer-events:auto;transform:none}
+.shc-c-bar{padding:10px 10px 10px 12px}
+.shc-c-bar-quote{font-size:12px;line-height:1.45;color:var(--v2-ink3,#8a9099);border-left:2px solid var(--v2-accent,#10a37f);padding-left:8px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shc-c-bar-row,.shc-c-compose{display:flex;align-items:flex-end;gap:8px}
+.shc-c-bar-row .shc-avatar{margin-bottom:6px}
+.shc-c-bar textarea,.shc-c-compose textarea{flex:1;min-width:0;resize:none;border:1px solid var(--v2-line,#e5e7eb);border-radius:10px;padding:7px 10px;font:13px/1.5 inherit;font-family:inherit;color:inherit;background:var(--v2-bg,#fafafa);outline:none;max-height:160px;transition:border-color .15s ease,box-shadow .15s ease}
+.shc-c-bar textarea:focus,.shc-c-compose textarea:focus{border-color:var(--v2-accent,#10a37f);box-shadow:0 0 0 3px color-mix(in srgb,var(--v2-accent,#10a37f) 16%,transparent)}
+.shc-c-send{flex:none;width:32px;height:32px;border:0;border-radius:10px;display:grid;place-items:center;background:var(--v2-accent,#10a37f);color:#fff;cursor:pointer;transition:transform .15s ease,opacity .15s ease}
+.shc-c-send:hover{transform:translateY(-1px)}
+.shc-c-send:active{transform:scale(.94)}
+.shc-c-send svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.is-busy .shc-c-send{opacity:.55;pointer-events:none}
+.shc-c-card{padding:6px;max-height:min(360px,60vh);overflow:auto}
+.shc-c-card .shc-c-item{padding:8px}
+.shc-c-card .shc-c-text{max-height:none;-webkit-line-clamp:unset;display:block}
+.shc-c-card .shc-c-more{display:none!important}
+.shc-c-list{margin:10px 0 2px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:14px;background:color-mix(in srgb,var(--v2-ink,#1f2328) 3%,transparent);animation:shcListIn .32s cubic-bezier(.2,.8,.2,1);max-width:640px}
+.dc-msg--user .shc-c-list{margin-left:auto;width:min(100%,520px)}
+.shc-c-list.is-leaving{animation:shcListOut .22s ease forwards}
+@keyframes shcListIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes shcListOut{to{opacity:0;transform:translateY(-4px)}}
+.shc-c-item{display:flex;gap:9px;align-items:flex-start;padding:7px 8px;border-radius:10px;text-align:left;transition:background-color .18s ease}
+.shc-c-item:hover{background:var(--c-soft)}
+.shc-c-item.is-new{animation:shcItemIn .42s cubic-bezier(.2,.8,.2,1)}
+@keyframes shcItemIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.shc-c-item .shc-avatar{margin-top:1px;box-shadow:0 0 0 2px var(--v2-surface,#fff),0 0 0 3.5px var(--c-dot)}
+.shc-c-main{flex:1;min-width:0}
+.shc-c-head{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--v2-ink3,#8a9099)}
+.shc-c-head b{font-weight:600;color:var(--v2-ink,#1f2328);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shc-c-del{margin-left:auto;border:0;background:none;color:var(--v2-ink3,#8a9099);font-size:15px;line-height:1;cursor:pointer;opacity:0;transition:opacity .15s ease;padding:0 2px}
+.shc-c-item:hover .shc-c-del{opacity:1}
+.shc-c-quote{display:block;max-width:100%;margin:3px 0 2px;padding:1px 0 1px 8px;border:0;border-left:2px solid var(--c-dot);background:none;font:12px/1.45 inherit;font-family:inherit;color:var(--v2-ink3,#8a9099);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.shc-c-quote:hover{color:var(--v2-ink2,#4b5563)}
+.shc-c-text{font-size:13.5px;line-height:1.55;color:var(--v2-ink2,#3b4048);white-space:pre-wrap;word-break:break-word;overflow:hidden;max-height:4.65em;transition:max-height .32s cubic-bezier(.2,.8,.2,1)}
+.shc-c-more{display:none;font-size:12px;color:var(--v2-accent,#10a37f);margin-top:2px;cursor:pointer}
+.shc-c-item.is-long{cursor:pointer}
+.shc-c-item.is-long:not(.is-open) .shc-c-more{display:inline-block}
+.shc-c-item.is-long:not(.is-open) .shc-c-text{-webkit-mask-image:linear-gradient(#000 60%,transparent)}
+.shc-c-compose{padding:6px 4px 2px;animation:shcListIn .28s cubic-bezier(.2,.8,.2,1)}
+html[data-theme="dark"] .shc-c-bar,html[data-theme="dark"] .shc-c-card{background:var(--v2-surface,#1f2126);border-color:rgba(255,255,255,.08);box-shadow:0 18px 48px -16px rgba(0,0,0,.6)}
+html[data-theme="dark"] .shc-c-list{background:rgba(255,255,255,.035)}
+@media (prefers-reduced-motion:reduce){.shc-c-bar,.shc-c-card,.shc-c-list,.shc-c-item,mark.shc-c-hl,.shc-c-text{animation:none!important;transition:none!important}}
 .shc-avatar.is-lg{width:34px;height:34px;font-size:13px}
 html[data-theme="dark"] .shc-avatar{color:hsl(var(--shc-h) 70% 82%);background:hsl(var(--shc-h) 35% 26%)}
 .shc-overlay{position:fixed;inset:0;z-index:2600;display:grid;place-items:center;padding:16px;background:rgba(15,17,21,.28);backdrop-filter:blur(2px);opacity:0;transition:opacity .2s ease}
@@ -151,6 +230,14 @@ html[data-theme="dark"] .shc-avatar{color:hsl(var(--shc-h) 70% 82%);background:h
 .shc-dot{width:7px;height:7px;border-radius:50%;background:var(--v2-ink3,#8a9099);display:inline-block;flex:none}
 .shc-dot.is-on{background:var(--v2-accent,#10a37f)}
 .shc-lan-join{display:flex;gap:6px;margin-top:8px}
+.shc-scan{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid var(--v2-line,#e5e7eb);border-radius:10px}
+.shc-scan-qr{width:128px;height:128px;flex:none;display:grid;place-items:center;background:#fff;border-radius:8px;overflow:hidden;color:#6b7280;font-size:11.5px;text-align:center}
+.shc-scan-qr img{width:100%;height:100%;object-fit:contain}
+.shc-scan-qr pre{font:4px/1 monospace;color:#000;margin:0}
+.shc-scan-body{flex:1 1 180px;min-width:0;font-size:12.5px;line-height:1.55;color:var(--v2-ink2,#4b5563)}
+.shc-scan-body b{display:block;color:var(--v2-ink,#1f2328);font-size:13px;margin-bottom:4px}
+.shc-scan-body .is-error{color:#d14343}
+.shc-scan-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .shc-lan-join input{flex:1;min-width:0;border:1px solid var(--v2-line,#e7e7ea);border-radius:9px;padding:6px 9px;background:var(--v2-bg,#fff);color:var(--v2-ink,#1f2328);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;outline:0}
 .shc-lan-join input:focus{border-color:var(--v2-accent,#10a37f)}
 .shc-hint{margin:7px 2px 0;font-size:11.5px;line-height:1.55;color:var(--v2-ink3,#8a9099)}
@@ -249,6 +336,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         try {
             const data = await api('GET', '/mine');
             const before = JSON.stringify(state.mine.map(item => [item.sessionId, item.unread, item.members.length, item.title, item.status]));
+            const oldTitles = new Map(state.mine.map(item => [item.sessionId, item.title]));
             state.mine = (data.items || []).filter(item => item && item.status === 'active' && !state.closedLocally.has(item.sessionId));
             state.bySession = new Map(state.mine.map(item => [item.sessionId, item]));
             for (const sid of [...state.sessionDetails.keys()]) {
@@ -257,6 +345,8 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             if (JSON.stringify(state.mine.map(item => [item.sessionId, item.unread, item.members.length, item.title, item.status])) !== before) {
                 window.dispatchEvent(new CustomEvent('home:conversation-list-changed', { detail: { source: 'mine' } }));
             }
+            // 发起者改了名：服务端已把本地副本的列表名换成新标题，重新拉一次列表设置让侧栏显示新名字
+            if (state.mine.some(item => oldTitles.has(item.sessionId) && oldTitles.get(item.sessionId) !== item.title)) window.HomeConversationList?.refresh?.();
             renderThreadBar();
         } catch { /* 保留旧列表 */ }
     }
@@ -539,6 +629,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             const res = await api('GET', `/session/${encodeURIComponent(sessionId)}`);
             if (res?.share) {
                 state.sessionDetails.set(sessionId, res.share);
+                if (sessionId === currentSession()) refreshLanAuthors();
                 const nextMissing = (res.share.missingCapabilities?.skills || []).length;
                 if (prevMissing > nextMissing) window.DragonClawSkills?.refresh?.();
                 renderThreadBar();
@@ -696,16 +787,36 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         renderCapabilitiesBar(thread, sessionId, detail, bar);
     }
 
+    // 内网直连的作者 lan:<电脑>:<账号>：按那台电脑现在的显示名（WeLink 姓名（工号）或 账号（内网 IP））署名，不露内部编号
+    function lanAuthorName(author, fallback) {
+        if (!String(author || '').startsWith('lan:')) return fallback;
+        const peer = String(author).split(':')[1];
+        const hit = (state.sessionDetails.get(currentSession())?.members || []).find(member => member.username === `lan:${peer}`);
+        return hit?.name && !hit.name.startsWith('lan:') ? hit.name : fallback;
+    }
+    function authorHtml(author, stored, isAi) {
+        const lan = String(author || '').startsWith('lan:');
+        const name = lanAuthorName(author, stored || (lan ? String(author).split(':').slice(2).join(':') : '') || author);
+        const label = isAi ? L(`${name} 的 AI 回答`, `Answered for ${name}`) : name;
+        return `${avatar(author, name)}<span><b>${esc(label)}</b>${!isAi && !lan && name !== author ? ` · ${esc(author)}` : ''}</span>`;
+    }
     function decorateMessage(message, events) {
         const author = (Array.isArray(events) ? events : []).find(event => event?.type === 'shared_author');
         if (!author || !message || message.querySelector('.dc-msg-author')) return;
         ensureStyle();
-        const isAi = message.classList.contains('dc-msg--ai');
-        const label = isAi ? L(`${author.name || author.author} 的 AI 回答`, `Answered for ${author.name || author.author}`) : (author.name || author.author);
         const node = document.createElement('div');
         node.className = 'dc-msg-author';
-        node.innerHTML = `${avatar(author.author, author.name)}<span><b>${esc(label)}</b>${!isAi && author.name && author.name !== author.author ? ` · ${esc(author.author)}` : ''}</span>`;
+        node.dataset.shcAuthor = author.author || '';
+        node.dataset.shcName = author.name || '';
+        node.innerHTML = authorHtml(author.author, author.name, message.classList.contains('dc-msg--ai'));
         message.querySelector('.dc-msg-main')?.prepend(node);
+    }
+    /** 成员表到了 / 有人换了名字：已渲染的内网作者署名跟着更新 */
+    function refreshLanAuthors() {
+        for (const node of document.querySelectorAll('.dc-msg-author[data-shc-author^="lan:"]')) {
+            const html = authorHtml(node.dataset.shcAuthor, node.dataset.shcName, Boolean(node.closest('.dc-msg--ai')));
+            if (node.innerHTML !== html) node.innerHTML = html;
+        }
     }
     // 共享对话里自己发的消息也标出账号，大家看到的是同一套署名
     function decorateOwn(thread) {
@@ -791,6 +902,8 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                     if (event.type === 'ping') continue;
                     liveRetryDelay = 0;
                     if (event.type === 'revoked') { revoked = true; continue; }
+                    if (event.type === 'comments') { refreshComments(true); continue; }
+                    if (event.type === 'presence') { applyPresence(sessionId, event); continue; }
                     try { window.DragonClaw?.handleSharedLiveEvent?.(event); } catch {}
                 }
                 if (done) break;
@@ -800,6 +913,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             if (liveAbort !== controller) return;
             liveAbort = null;
             liveSessionId = '';
+            clearPresence();
             // 连接断了：本地的“有人在提问”状态可能已经过时，交给 idle 收尾，再用落库消息对齐
             try { window.DragonClaw?.handleSharedLiveEvent?.({ type: 'turn_idle' }); } catch {}
             if (revoked) { liveRevokedSession = sessionId; syncActive(true); return; }
@@ -814,6 +928,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
     }
 
     function disconnectLive() {
+        clearPresence();
         clearTimeout(liveRetryTimer);
         liveRetryTimer = null;
         if (liveAbort) {
@@ -833,7 +948,9 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             if (sessionId && isShared(sessionId)) connectLive(sessionId);
             else disconnectLive();
         }
+        renderPresence(); // 顶栏被重绘或换了对话：补上 / 收起在线头像
         if (!sessionId || !isShared(sessionId) || state.syncing || (document.hidden && !force)) return;
+        refreshComments(); // /live 没连上时的兜底，内部 15 秒节流
         state.syncing = true;
         try {
             const askedAt = Date.now();
@@ -970,33 +1087,96 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             hint.textContent = host.hidden ? hint.dataset.accountHint : L('同在公司内网的同事用自己的 Dragon Claw 桌面版打开这个链接即可加入，不需要在你的电脑上登录。之后大家的提问与回答经你的电脑实时互相同步；你的 IP 变了，已加入的成员会自动跟随。', 'Colleagues on the intranet open this link in their own Dragon Claw desktop app to join; no account on your PC is needed. Questions and answers sync live through your PC, and members follow automatically if your IP changes.');
         }
         if (host.hidden) { host.innerHTML = ''; return; }
+        if (d.lanScan) { host.innerHTML = lanScanHtml(d); return; }
         const online = (lan?.members || []).filter(member => member.online).length;
         const hostMember = lan?.members?.find(member => member.host);
         const meta = lan
             ? `<span class="shc-dot is-on"></span><span>${esc(L('内网直连', 'Intranet'))} · ${lan.isHost ? `<b>${esc(L('本机主持', 'Hosted on this PC'))}</b>` : `${esc(L('当前主持', 'Host'))} <b>${esc(hostMember?.name || lan.hostName || '')}</b>`}${lan.isHost && !lan.isOrigin ? esc(L('（发起者离线，临时接任）', ' (standing in for the owner)')) : ''}</span><span>· ${esc(L(`${online}/${lan.members.length} 台电脑在线`, `${online}/${lan.members.length} online`))}</span>`
             : `<span class="shc-dot"></span><span>${esc(L(`检测到内网环境（${info.address}），可生成同事直接访问的内网链接`, `Intranet detected (${info.address}); create a direct link for colleagues`))}</span>`;
-        host.innerHTML = `<div class="shc-link is-lan"><span class="shc-ico">${icon.people}</span><input type="text" readonly value="${esc(lan?.link || (d.lanCreating ? L('正在生成内网链接…', 'Creating intranet link…') : L('同事用桌面版打开即可加入，无需在本机登录', 'Colleagues open it in their desktop app; no account here needed')))}" aria-label="${esc(L('内网共享链接', 'Intranet share link'))}"><button type="button" class="shc-btn sm" data-shc-lan-copy ${d.lanCreating ? 'disabled' : ''}>${esc(lan?.link ? L('复制内网链接', 'Copy') : L('生成内网链接', 'Create link'))}</button></div>
+        host.innerHTML = `<div class="shc-link is-lan"><span class="shc-ico">${icon.people}</span><input type="text" readonly value="${esc(lan?.link || (d.lanCreating ? d.lanCreatingText || L('正在生成内网链接…', 'Creating intranet link…') : L('同事用桌面版打开即可加入，无需在本机登录', 'Colleagues open it in their desktop app; no account here needed')))}" aria-label="${esc(L('内网共享链接', 'Intranet share link'))}"><button type="button" class="shc-btn sm" data-shc-lan-copy ${d.lanCreating ? 'disabled' : ''}>${esc(lan?.link ? L('复制内网链接', 'Copy') : L('生成内网链接', 'Create link'))}</button></div>
             <div class="shc-lan-meta">${meta}</div>`;
+    }
+    // 生成内网链接前：本机从没扫码登录过 welink-cli 就推荐扫一下，同事看到的是姓名和工号；也可以跳过直接分享
+    function lanScanHtml(d) {
+        const scan = d.lanScan;
+        const qr = scan.qrUrl ? `<img src="${esc(scan.qrUrl)}" alt="WeLink QR" draggable="false">`
+            : scan.qrText ? `<pre>${esc(scan.qrText)}</pre>`
+                : `<span>${esc(scan.phase === 'failed' ? L('未获取到二维码', 'No QR code') : L('正在获取二维码…', 'Loading QR code…'))}</span>`;
+        const fallback = scan.id?.displayName || '';
+        return `<div class="shc-scan"><div class="shc-scan-qr">${qr}</div><div class="shc-scan-body">
+            <b>${esc(L('用手机 WeLink 扫码，同事看到的是你的姓名和工号', 'Scan with WeLink so colleagues see your name and employee ID'))}</b>
+            <span>${esc(fallback ? L(`不扫码也能分享，内网里会显示为「${fallback}」。`, `You can share without scanning; you will appear as “${fallback}”.`) : L('不扫码也能分享。', 'You can share without scanning.'))}</span>
+            <div class="${scan.phase === 'failed' ? 'is-error' : ''}">${esc(scan.text || '')}</div>
+            <div class="shc-scan-actions">${scan.phase === 'failed' ? `<button type="button" class="shc-btn sm" data-shc-lan-scan>${esc(L('重新扫码', 'Try again'))}</button>` : ''}<button type="button" class="shc-btn sm${scan.phase === 'failed' ? '' : ' ghost'}" data-shc-lan-skip ${scan.phase === 'done' ? 'disabled' : ''}>${esc(L('跳过，直接分享', 'Skip and share'))}</button></div>
+        </div></div>`;
+    }
+    async function startLanScan(d) {
+        d.lanScan?.controller?.abort();
+        const controller = new AbortController();
+        const scan = d.lanScan = { ...(d.lanScan || {}), phase: 'running', text: L('正在连接 WeLink PC…', 'Connecting to WeLink PC…'), qrUrl: '', qrText: '', controller };
+        renderLan(d);
+        const fail = message => { scan.phase = 'failed'; scan.text = message; };
+        try {
+            const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
+            const res = await fetch('/api/channels/welink-cli/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: '{}', signal: controller.signal });
+            if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    let msg;
+                    try { msg = JSON.parse(line); } catch { continue; }
+                    const ev = msg.event || {};
+                    if (msg.type === 'done') { scan.phase = 'done'; scan.text = L('登录成功，正在生成内网链接…', 'Signed in. Creating the link…'); }
+                    else if (msg.type === 'error') fail(msg.error || L('扫码登录未完成', 'Sign-in did not finish'));
+                    else if (ev.type === 'qrcode') { scan.qrUrl = ev.url; scan.text = L('请用手机 WeLink 扫码登录', 'Scan with WeLink on your phone'); }
+                    else if (ev.type === 'qrtext') { scan.qrText = ev.text; scan.text = L('请用手机 WeLink 扫码登录', 'Scan with WeLink on your phone'); }
+                    else if (ev.type === 'scanned') scan.text = L('已扫码，请在手机上确认', 'Scanned. Confirm on your phone');
+                    else if (ev.type === 'expired') fail(L('二维码已过期，请重新扫码', 'QR code expired. Try again'));
+                }
+                if (state.dialog === d && d.lanScan === scan) renderLan(d);
+            }
+            if (scan.phase === 'running') fail(L('扫码登录未完成', 'Sign-in did not finish'));
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            fail(error.message);
+        }
+        if (state.dialog !== d || d.lanScan !== scan) return;
+        if (scan.phase !== 'done') { renderLan(d); return; }
+        renderLan(d);
+        await api('GET', '/identity?refresh=1', undefined, LAN_API).catch(() => null);
+        window.dispatchEvent(new CustomEvent('tools:welink-identity'));
+        if (state.dialog !== d || d.lanScan !== scan) return;
+        d.lanScan = null;
+        createLanLink(d);
+    }
+    function skipLanScan(d) {
+        d.lanScan?.controller?.abort();
+        d.lanScan = null;
+        createLanLink(d);
     }
     async function handleLanAction(d, button) {
         if (d.lanCreating) return;
         const lan = d.lanInfo?.lan;
         if (!lan?.link) {
-            d.lanCreating = true;
-            renderLan(d);
-            try {
-                const result = await api('POST', `/session/${encodeURIComponent(d.sessionId)}/link`, { title: d.title }, LAN_API);
-                d.lanInfo = { ...(d.lanInfo || {}), available: true, lan: result.lan };
-                state.closedLocally.delete(d.sessionId);
-                const current = await api('GET', `/session/${encodeURIComponent(d.sessionId)}`).catch(() => null);
-                if (current?.share?.status === 'active') d.share = current.share;
-            } catch (error) {
-                toast(error.message);
-            } finally {
+            if (!d.identityChecked) {
+                d.identityChecked = true;
+                d.lanCreating = true;
+                d.lanCreatingText = L('正在确认本机 WeLink 身份…', 'Checking WeLink identity…');
+                renderLan(d);
+                const id = await api('GET', '/identity', undefined, LAN_API).catch(() => null);
                 d.lanCreating = false;
-                if (state.dialog === d) renderDialog(d);
+                d.lanCreatingText = '';
+                if (state.dialog !== d) return;
+                if (id?.recommendScan) { d.lanScan = { id }; startLanScan(d); return; }
             }
-            return;
+            return createLanLink(d);
         }
         // 每次复制前刷新一次：IP 变了会拿到新地址的链接
         await loadLan(d, true);
@@ -1007,6 +1187,23 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         if (fresh) { fresh.classList.add('is-done'); fresh.innerHTML = `${icon.check}${esc(L('已复制', 'Copied'))}`; }
         clearTimeout(d.lanCopyTimer);
         d.lanCopyTimer = setTimeout(() => { if (state.dialog === d) renderLan(d); }, 1800);
+    }
+    async function createLanLink(d) {
+        if (d.lanCreating) return;
+        d.lanCreating = true;
+        renderLan(d);
+        try {
+            const result = await api('POST', `/session/${encodeURIComponent(d.sessionId)}/link`, { title: d.title }, LAN_API);
+            d.lanInfo = { ...(d.lanInfo || {}), available: true, lan: result.lan };
+            state.closedLocally.delete(d.sessionId);
+            const current = await api('GET', `/session/${encodeURIComponent(d.sessionId)}`).catch(() => null);
+            if (current?.share?.status === 'active') d.share = current.share;
+        } catch (error) {
+            toast(error.message);
+        } finally {
+            d.lanCreating = false;
+            if (state.dialog === d) renderDialog(d);
+        }
     }
     function lanMember(d, username) {
         if (!String(username).startsWith('lan:')) return null;
@@ -1109,7 +1306,10 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         const host = d.overlay.querySelector('.shc-members-wrap');
         const members = (d.share?.members || []).filter(member => ['accepted', 'pending'].includes(member.status));
         if (members.length < 2 && !members.some(member => member.username !== me())) { host.innerHTML = ''; return; }
-        host.innerHTML = `<div class="shc-label"><span class="shc-ico">${icon.share}</span>${esc(L('共享成员', 'Members'))}<em>${members.length}</em></div><div class="shc-members">${members.map(member => `<div class="shc-member">${avatar(member.username, member.name, 'sm')}<span>${esc(member.name)}${member.username === me() ? ` <span class="shc-n">(${esc(L('我', 'me'))})</span>` : ''}</span><span class="shc-tag${member.status === 'accepted' ? ' is-ok' : ''}">${esc(member.role === 'owner' ? L('发起者', 'Owner') : member.status === 'accepted' ? L('已加入', 'Joined') : L('待接受', 'Pending'))}</span>${lanMember(d, member.username) ? `<span class="shc-tag" title="${esc(lanMember(d, member.username).url || '')}"><span class="shc-dot${lanMember(d, member.username).online ? ' is-on' : ''}"></span> ${esc(lanMember(d, member.username).host ? L('主持', 'Host') : lanMember(d, member.username).online ? L('在线', 'Online') : L('离线', 'Offline'))}</span>` : ''}${d.share.isOwner && member.username !== me() ? `<button type="button" class="shc-x" data-shc-remove="${esc(member.username)}" aria-label="${esc(L('移除', 'Remove'))}">${icon.close}</button>` : ''}</div>`).join('')}</div>`;
+        // 内网直连：自己也按内网里的显示名（WeLink 姓名（工号）或 账号（IP））显示，和别人电脑上看到的一致
+        const lanSelf = d.lanInfo?.lan?.members?.find(member => member.self);
+        const nameOf = member => (member.username === me() && lanSelf?.name) || member.name;
+        host.innerHTML = `<div class="shc-label"><span class="shc-ico">${icon.share}</span>${esc(L('共享成员', 'Members'))}<em>${members.length}</em></div><div class="shc-members">${members.map(member => `<div class="shc-member">${avatar(member.username, nameOf(member), 'sm')}<span>${esc(nameOf(member))}${member.username === me() ? ` <span class="shc-n">(${esc(L('我', 'me'))})</span>` : ''}</span><span class="shc-tag${member.status === 'accepted' ? ' is-ok' : ''}">${esc(member.role === 'owner' ? L('发起者', 'Owner') : member.status === 'accepted' ? L('已加入', 'Joined') : L('待接受', 'Pending'))}</span>${lanMember(d, member.username) ? `<span class="shc-tag" title="${esc(lanMember(d, member.username).url || '')}"><span class="shc-dot${lanMember(d, member.username).online ? ' is-on' : ''}"></span> ${esc(lanMember(d, member.username).host ? L('主持', 'Host') : lanMember(d, member.username).online ? L('在线', 'Online') : L('离线', 'Offline'))}</span>` : ''}${d.share.isOwner && member.username !== me() ? `<button type="button" class="shc-x" data-shc-remove="${esc(member.username)}" aria-label="${esc(L('移除', 'Remove'))}">${icon.close}</button>` : ''}</div>`).join('')}</div>`;
     }
 
     function toggle(d, username, force) {
@@ -1162,6 +1362,8 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             }
             if (target.closest('[data-shc-cancelgroup]')) { d.creatingGroup = false; return renderSuggest(d); }
             if (target.closest('[data-shc-savegroup]')) return saveGroup(d);
+            if (target.closest('[data-shc-lan-skip]')) return skipLanScan(d);
+            if (target.closest('[data-shc-lan-scan]')) return startLanScan(d);
             const lanButton = target.closest('[data-shc-lan-copy]');
             if (lanButton) return handleLanAction(d, lanButton);
             const linkButton = target.closest('[data-shc-copy]');
@@ -1299,14 +1501,550 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
     function closeDialog(immediate = false) {
         const d = state.dialog;
         if (!d) return;
+        d.lanScan?.controller?.abort();
         state.dialog = null;
         d.overlay.classList.remove('show');
         setTimeout(() => d.overlay.remove(), immediate || reduced() ? 0 : 200);
     }
 
+    // ── 在线观看：顶部标题右侧叠放正在看这个共享对话的人，正在提问的人带高亮圈 ──
+    const presence = { sessionId: '', viewers: [], askingBy: '', askingName: '' };
+    /** 头像文字：中文姓名取后两个字（张三丰 → 三丰），英文取首字母，工号取前两位；括号里的工号 / IP 不算 */
+    function presenceInitials(name, username) {
+        const base = String(name || '').replace(/[（(][^）)]*[）)]/g, '').trim() || String(username || '').split(':').pop();
+        const chars = Array.from(base.replace(/\s+/g, ''));
+        if (/[㐀-鿿]/.test(base)) { const cjk = chars.filter(ch => /[㐀-鿿]/.test(ch)); return (cjk.length > 2 ? cjk.slice(-2) : cjk).join(''); }
+        const words = base.split(/[\s._-]+/).filter(Boolean);
+        if (words.length > 1 && /^[a-z]/i.test(words[0]) && /^[a-z]/i.test(words[1])) return (words[0][0] + words[1][0]).toUpperCase();
+        return chars.slice(0, 2).join('').toUpperCase();
+    }
+    /** 本机扫码登录过 WeLink（桌面版账号区记下的）：自己的头像按姓名或工号显示，不显示 admin */
+    function myWelinkName() {
+        try {
+            const saved = JSON.parse(localStorage.getItem('tools_welink_identity') || 'null');
+            return saved && saved.user === me() ? saved.name || saved.employeeNumber || '' : '';
+        } catch { return ''; }
+    }
+    function applyPresence(sessionId, event) {
+        presence.sessionId = sessionId;
+        presence.viewers = Array.isArray(event.viewers) ? event.viewers : [];
+        presence.askingBy = String(event.askingBy || '');
+        presence.askingName = String(event.askingName || '');
+        renderPresence();
+    }
+    function clearPresence() {
+        presence.sessionId = ''; presence.viewers = []; presence.askingBy = ''; presence.askingName = '';
+        renderPresence();
+    }
+    function renderPresence() {
+        const title = document.querySelector('.dc-chat-head .dc-chat-title');
+        if (!title) return;
+        let host = title.querySelector(':scope > .shc-presence');
+        const sid = currentSession();
+        const mine = me();
+        const list = sid && presence.sessionId === sid && isShared(sid) ? presence.viewers.map(viewer => ({ ...viewer, name: same(viewer.username, mine) && myWelinkName() ? myWelinkName() : viewer.name })) : [];
+        if (list.length && presence.askingBy && !list.some(viewer => viewer.username === presence.askingBy)) list.push({ username: presence.askingBy, name: presence.askingName || presence.askingBy, away: true });
+        const others = list.filter(viewer => !same(viewer.username, mine));
+        if (!others.length) {
+            document.getElementById('shcPresencePop')?.classList.remove('show');
+            if (host && !host.classList.contains('is-leaving')) { host.classList.add('is-leaving'); setTimeout(() => { if (host.classList.contains('is-leaving')) host.remove(); }, reduced() ? 0 : 200); }
+            return;
+        }
+        ensureStyle();
+        // 提问者在前，其他人随后，自己放最后
+        const ordered = [...others.filter(viewer => viewer.username === presence.askingBy), ...others.filter(viewer => viewer.username !== presence.askingBy), ...list.filter(viewer => same(viewer.username, mine))];
+        const shown = ordered.slice(0, 5);
+        const label = viewer => `${viewer.name || viewer.username}${same(viewer.username, mine) ? L('（我）', ' (me)') : ''}`;
+        const state = viewer => viewer.username === presence.askingBy ? L('正在提问', 'Asking') : viewer.away ? L('在其他设备', 'Elsewhere') : L('正在看', 'Viewing');
+        const html = `${shown.map((viewer, i) => `<span class="shc-pv${viewer.username === presence.askingBy ? ' is-asking' : ''}" style="--shc-h:${hue(viewer.username)};z-index:${10 - i}" title="${esc(`${label(viewer)} · ${state(viewer)}`)}">${esc(presenceInitials(viewer.name, viewer.username))}</span>`).join('')}${ordered.length > shown.length ? `<span class="shc-pv is-more" title="${esc(ordered.slice(5).map(label).join('、'))}">+${ordered.length - shown.length}</span>` : ''}
+            <div class="shc-pv-pop" role="tooltip"><b>${esc(L(`${ordered.length} 人在线`, `${ordered.length} online`))}</b>${ordered.map(viewer => `<div class="shc-pv-row"><span class="shc-pv is-sm${viewer.username === presence.askingBy ? ' is-asking' : ''}" style="--shc-h:${hue(viewer.username)}">${esc(presenceInitials(viewer.name, viewer.username))}</span><span class="shc-pv-name">${esc(label(viewer))}</span><em${viewer.username === presence.askingBy ? ' class="is-asking"' : ''}>${esc(state(viewer))}</em></div>`).join('')}</div>`;
+        if (!host) {
+            host = document.createElement('div');
+            host.className = 'shc-presence';
+            host.setAttribute('role', 'group');
+            const name = title.querySelector('.dc-chat-name');
+            name ? name.after(host) : title.append(host);
+            // 标题栏裁切 / 形成定位容器：浮层挂到 body，悬停时按头像位置摆放
+            let hideTimer = 0;
+            const floating = () => {
+                let pop = document.getElementById('shcPresencePop');
+                if (!pop) {
+                    pop = document.createElement('div');
+                    pop.id = 'shcPresencePop';
+                    pop.className = 'shc-pv-pop';
+                    pop.setAttribute('role', 'tooltip');
+                    pop.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+                    pop.addEventListener('mouseleave', () => { hideTimer = setTimeout(() => pop.classList.remove('show'), 150); });
+                    document.body.append(pop);
+                }
+                return pop;
+            };
+            host.addEventListener('mouseenter', () => {
+                clearTimeout(hideTimer);
+                const source = host.querySelector('.shc-pv-pop');
+                if (!source) return;
+                const pop = floating();
+                pop.innerHTML = source.innerHTML;
+                const rect = host.getBoundingClientRect();
+                pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.left))}px`;
+                pop.style.top = `${rect.bottom + 8}px`;
+                requestAnimationFrame(() => pop.classList.add('show'));
+            });
+            host.addEventListener('mouseleave', () => { hideTimer = setTimeout(() => document.getElementById('shcPresencePop')?.classList.remove('show'), 150); });
+        }
+        host.classList.remove('is-leaving');
+        host.setAttribute('aria-label', L(`${ordered.length} 人正在看这个对话`, `${ordered.length} people viewing this conversation`));
+        if (host.dataset.sig !== html) { host.dataset.sig = html; host.innerHTML = html; }
+    }
+
+    // ── 评论：选中消息里的文字或点消息下方的评论按钮发表评论，所有共享成员可见 ──
+    // 评论挂在「消息指纹」上（各成员本地副本的消息 id 不同）：角色 + 正文去掉文件链接目标、绝对路径与空白后的 FNV-1a 哈希，
+    // 同一对话里相同指纹按出现顺序编号。后端 shared-comments.js（基座版 comment-service.js）用同一算法，三处一起改。
+    const cmt = { sessionId: '', comments: [], anchorById: new Map(), anchors: [], fetchedAt: 0, loading: null, pending: null, bar: null, card: null, cardTimer: 0, expanded: null, open: new Set(), seen: new Set() };
+    const commentIcon = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 3.2h9.6a1 1 0 0 1 1 1v5.9a1 1 0 0 1-1 1H8.4L5.3 13.4v-2.3H3.2a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1Z"/><path d="M5.2 6.3h5.6M5.2 8.3h3.4"/></svg>';
+    function normalizeForAnchor(text) {
+        return String(text || '')
+            .replace(/\]\(<[^>]*>\)/g, ']').replace(/\]\([^)]*\)/g, ']')
+            .replace(/(?:[A-Za-z]:\\|\/)[^\s)>\]"'`]+/g, '')
+            .replace(/\s+/g, '')
+            .slice(0, 4000);
+    }
+    function fingerprint(role, text) {
+        const value = normalizeForAnchor(text);
+        let hash = 0x811c9dc5;
+        for (let i = 0; i < value.length; i += 1) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
+        return `${role === 'model' ? 'm' : 'u'}${hash.toString(36)}`;
+    }
+    const cmtThread = () => { const thread = document.getElementById('dcThread'); return thread?.classList.contains('is-shared-thread') ? thread : null; };
+    const cmtActive = () => Boolean(currentSession() && isShared(currentSession()) && cmtThread());
+    const msgText = message => message.querySelector(':scope > .dc-msg-main > .dc-msg-tools [data-dc-copy], .dc-msg-tools [data-dc-copy]')?.dataset.dcCopy ?? null;
+    const msgRole = message => message.classList.contains('dc-msg--ai') ? 'model' : 'user';
+    function anchorOf(message) {
+        const id = message.dataset.msgId;
+        if (id && cmt.anchorById.has(id)) return cmt.anchorById.get(id);
+        const text = msgText(message);
+        if (text === null) return '';
+        const fp = `${fingerprint(msgRole(message), text)}.`;
+        let found = '';
+        for (const item of cmt.anchors) if (item.anchor.startsWith(fp)) found = item.anchor; // 刚生成、还没带 id 的消息：取最近一次出现
+        return found;
+    }
+    const authorColor = (author, alpha) => `hsl(${hue(author)} 72% 52% / ${alpha})`;
+    function cmtTime(ms) {
+        const diff = Date.now() - ms;
+        if (diff < 60000) return L('刚刚', 'just now');
+        if (diff < 3600000) return L(`${Math.floor(diff / 60000)} 分钟前`, `${Math.floor(diff / 60000)} min ago`);
+        const date = new Date(ms);
+        const pad = n => String(n).padStart(2, '0');
+        const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        return new Date().toDateString() === date.toDateString() ? hm : `${date.getMonth() + 1}-${date.getDate()} ${hm}`;
+    }
+
+    async function refreshComments(force = false) {
+        const sessionId = currentSession();
+        if (!sessionId || !isShared(sessionId)) { if (cmt.sessionId) resetComments(); return; }
+        if (sessionId !== cmt.sessionId) { resetComments(); cmt.sessionId = sessionId; }
+        if (cmt.loading) return cmt.loading;
+        if (!force && Date.now() - cmt.fetchedAt < 15000) return applyComments();
+        cmt.loading = api('GET', `/session/${encodeURIComponent(sessionId)}/comments`).then(data => {
+            if (cmt.sessionId !== sessionId) return;
+            cmt.comments = Array.isArray(data.comments) ? data.comments : [];
+            cmt.anchors = Array.isArray(data.anchors) ? data.anchors : [];
+            cmt.anchorById = new Map(cmt.anchors.map(item => [String(item.id), item.anchor]));
+            cmt.fetchedAt = Date.now();
+            applyComments();
+        }).catch(() => {}).finally(() => { cmt.loading = null; });
+        return cmt.loading;
+    }
+    function resetComments() {
+        cmt.sessionId = ''; cmt.comments = []; cmt.anchors = []; cmt.anchorById = new Map(); cmt.fetchedAt = 0; cmt.open.clear(); cmt.seen.clear();
+        hideCommentBar(true); hideCommentCard(true);
+        document.querySelectorAll('.shc-c-list,.shc-c-btn').forEach(node => node.remove());
+        document.querySelectorAll('mark.shc-c-hl').forEach(unwrapMark);
+    }
+
+    // ── 把评论画到消息上：底色标记 + 消息下方的评论列表 + 复制旁的评论按钮 ──
+    function applyComments() {
+        const thread = cmtThread();
+        if (!thread || !cmtActive()) return;
+        ensureStyle();
+        const byAnchor = new Map();
+        for (const item of cmt.comments) { if (!byAnchor.has(item.anchor)) byAnchor.set(item.anchor, []); byAnchor.get(item.anchor).push(item); }
+        for (const message of thread.querySelectorAll('.dc-msg')) {
+            const tools = message.querySelector('.dc-msg-tools');
+            if (!tools || message.classList.contains('is-writing')) continue;
+            if (!tools.querySelector('[data-shc-cmt]')) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'dc-msg-tool dc-msg-icon shc-c-btn';
+                button.dataset.shcCmt = '';
+                button.title = button.ariaLabel = L('评论', 'Comment');
+                button.innerHTML = commentIcon;
+                const copy = tools.querySelector('[data-dc-copy]');
+                copy ? copy.after(button) : tools.prepend(button);
+            }
+            const anchor = anchorOf(message);
+            const items = anchor ? byAnchor.get(anchor) || [] : [];
+            const button = tools.querySelector('[data-shc-cmt]');
+            button.dataset.count = items.length || '';
+            button.classList.toggle('has-count', items.length > 0);
+            paintHighlights(message, items.filter(item => item.quote));
+            renderCommentList(message, anchor, items);
+        }
+        for (const item of cmt.comments) cmt.seen.add(item.id);
+    }
+    function unwrapMark(mark) {
+        const parent = mark.parentNode;
+        if (!parent) return;
+        while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+        parent.removeChild(mark);
+        parent.normalize();
+    }
+    /** 在正文里找回被评论的那段文字：多处相同时用前后文与原位置挑最像的一处 */
+    function locateQuote(text, item) {
+        const quote = item.quote;
+        if (!quote) return -1;
+        const hits = [];
+        for (let at = text.indexOf(quote); at !== -1 && hits.length < 50; at = text.indexOf(quote, at + 1)) hits.push(at);
+        if (!hits.length) return -1;
+        const score = at => {
+            let s = 0;
+            const before = text.slice(Math.max(0, at - item.prefix.length), at);
+            const after = text.slice(at + quote.length, at + quote.length + item.suffix.length);
+            for (let i = 1; i <= Math.min(before.length, item.prefix.length); i += 1) { if (before[before.length - i] !== item.prefix[item.prefix.length - i]) break; s += 1; }
+            for (let i = 0; i < Math.min(after.length, item.suffix.length); i += 1) { if (after[i] !== item.suffix[i]) break; s += 1; }
+            return s * 1000 - (item.start >= 0 ? Math.abs(at - item.start) : 0);
+        };
+        return hits.reduce((best, at) => (score(at) > score(best) ? at : best), hits[0]);
+    }
+    function paintHighlights(message, items) {
+        const body = message.querySelector('.dc-msg-body');
+        if (!body) return;
+        const sig = items.map(item => item.id).join(',');
+        if (body.dataset.shcHl === sig && (!sig || body.querySelector('mark.shc-c-hl'))) return;
+        body.querySelectorAll('mark.shc-c-hl').forEach(unwrapMark);
+        body.dataset.shcHl = sig;
+        if (!items.length) return;
+        // 每段文字的起止位置 → 区间合并：同一段被多人评论时叠在一个标记里
+        const text = body.textContent;
+        const spans = [];
+        for (const item of items) {
+            const at = locateQuote(text, item);
+            if (at >= 0) spans.push({ from: at, to: at + item.quote.length, items: [item] });
+        }
+        spans.sort((a, b) => a.from - b.from);
+        const merged = [];
+        for (const span of spans) {
+            const last = merged[merged.length - 1];
+            if (last && span.from < last.to) { last.to = Math.max(last.to, span.to); last.items.push(...span.items); } else merged.push({ ...span, items: [...span.items] });
+        }
+        for (const span of merged.reverse()) wrapRange(body, span);
+    }
+    function wrapRange(body, span) {
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        const parts = [];
+        let pos = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const end = pos + node.nodeValue.length;
+            if (end > span.from && pos < span.to) parts.push({ node, from: Math.max(0, span.from - pos), to: Math.min(node.nodeValue.length, span.to - pos) });
+            pos = end;
+            if (pos >= span.to) break;
+        }
+        const first = span.items[0];
+        const isNew = span.items.some(item => !cmt.seen.has(item.id));
+        for (const part of parts) {
+            if (!part.node.nodeValue.slice(part.from, part.to).trim() || part.node.parentElement?.closest('pre,code,svg,.katex')) continue;
+            const range = document.createRange();
+            range.setStart(part.node, part.from);
+            range.setEnd(part.node, part.to);
+            const mark = document.createElement('mark');
+            mark.className = `shc-c-hl${isNew ? ' is-new' : ''}${span.items.length > 1 ? ' is-multi' : ''}`;
+            mark.dataset.ids = span.items.map(item => item.id).join(',');
+            mark.style.setProperty('--c-bg', authorColor(first.author, .2));
+            mark.style.setProperty('--c-line', authorColor(first.author, .75));
+            try { range.surroundContents(mark); } catch { /* 跨元素的片段：跳过这一小段 */ }
+        }
+    }
+
+    // ── 消息下方的评论列表 ──
+    function renderCommentList(message, anchor, items) {
+        const main = message.querySelector('.dc-msg-main');
+        let list = main.querySelector(':scope > .shc-c-list');
+        const composing = anchor && cmt.open.has(anchor);
+        if (!items.length && !composing) {
+            if (list && !list.classList.contains('is-leaving')) {
+                list.classList.add('is-leaving');
+                setTimeout(() => list.remove(), reduced() ? 0 : 220);
+            }
+            return;
+        }
+        const sig = `${items.map(item => item.id).join(',')}|${composing ? 1 : 0}|${en() ? 'en' : 'zh'}`;
+        if (list && list.dataset.sig === sig) return;
+        const draft = list?.querySelector('textarea')?.value || '';
+        if (!list) { list = document.createElement('div'); list.className = 'shc-c-list'; main.append(list); }
+        list.classList.remove('is-leaving');
+        list.dataset.sig = sig;
+        list.dataset.anchor = anchor;
+        list.innerHTML = `${items.map(item => commentHtml(item, !cmt.seen.has(item.id))).join('')}${composing ? `<form class="shc-c-compose" data-shc-cmt-form>
+            <textarea rows="1" maxlength="2000" placeholder="${esc(L('写下评论，Enter 发送，Shift+Enter 换行', 'Write a comment. Enter to send, Shift+Enter for a new line'))}"></textarea>
+            <button type="submit" class="shc-c-send" aria-label="${esc(L('发送评论', 'Send comment'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9.5M8.5 4.2 12.3 8l-3.8 3.8"/></svg></button></form>` : ''}`;
+        const area = list.querySelector('textarea');
+        if (area) { area.value = draft; autoGrow(area); }
+        requestAnimationFrame(() => list.querySelectorAll('.shc-c-item .shc-c-text').forEach(node => node.closest('.shc-c-item').classList.toggle('is-long', node.scrollHeight > node.clientHeight + 2)));
+    }
+    function commentHtml(item, isNew) {
+        return `<div class="shc-c-item${isNew ? ' is-new' : ''}" data-shc-cmt-id="${esc(item.id)}" style="--c-dot:${authorColor(item.author, 1)};--c-soft:${authorColor(item.author, .1)}">
+            ${avatar(item.author, item.name, 'sm')}
+            <div class="shc-c-main"><div class="shc-c-head"><b>${esc(item.name)}</b><span>${esc(cmtTime(item.createdAt))}</span>${item.canDelete ? `<button type="button" class="shc-c-del" data-shc-cmt-del="${esc(item.id)}" aria-label="${esc(L('删除评论', 'Delete comment'))}" title="${esc(L('删除', 'Delete'))}">×</button>` : ''}</div>
+            ${item.quote ? `<button type="button" class="shc-c-quote" data-shc-cmt-jump="${esc(item.id)}" title="${esc(L('定位到原文', 'Show in message'))}">${esc(item.quote.replace(/\s+/g, ' ').slice(0, 120))}</button>` : ''}
+            <div class="shc-c-text">${esc(item.body)}</div><span class="shc-c-more">${esc(L('展开', 'More'))}</span></div></div>`;
+    }
+    function autoGrow(area) { area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 160)}px`; }
+    function collapseExpanded() {
+        const node = cmt.expanded;
+        cmt.expanded = null;
+        if (!node) return;
+        const text = node.querySelector('.shc-c-text');
+        text.style.maxHeight = `${text.scrollHeight}px`;
+        requestAnimationFrame(() => { node.classList.remove('is-open'); text.style.maxHeight = ''; });
+    }
+    function expandItem(node) {
+        if (cmt.expanded === node) return collapseExpanded();
+        collapseExpanded();
+        const text = node.querySelector('.shc-c-text');
+        node.classList.add('is-open');
+        text.style.maxHeight = `${text.scrollHeight}px`;
+        cmt.expanded = node;
+    }
+
+    async function postComment(payload) {
+        const sessionId = currentSession();
+        const result = await api('POST', `/session/${encodeURIComponent(sessionId)}/comments`, payload);
+        if (result?.comment && cmt.sessionId === sessionId && !cmt.comments.some(item => item.id === result.comment.id)) cmt.comments.push(result.comment);
+        applyComments();
+        refreshComments(true);
+        return result?.comment;
+    }
+    async function ensureAnchor(message) {
+        let anchor = anchorOf(message);
+        if (!anchor) { await refreshComments(true); anchor = anchorOf(message); }
+        if (!anchor) toast(L('这条消息还在保存，稍后再评论', 'This message is still being saved. Try again in a moment.'));
+        return anchor;
+    }
+
+    // ── 选中文字 → 悬浮评论栏 ──
+    function selectionTarget() {
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
+        const range = selection.getRangeAt(0);
+        const quote = range.toString();
+        if (!quote.trim() || quote.length > 1000) return null;
+        const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+        const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
+        const body = startEl?.closest('.dc-msg-body');
+        if (!body || body !== endEl?.closest('.dc-msg-body')) return null;
+        const message = body.closest('.dc-msg');
+        if (!message || !message.closest('.is-shared-thread') || message.classList.contains('is-writing') || !message.querySelector('.dc-msg-tools')) return null;
+        const before = document.createRange();
+        before.setStart(body, 0);
+        before.setEnd(range.startContainer, range.startOffset);
+        const start = before.toString().length;
+        const text = body.textContent;
+        return { message, range: range.cloneRange(), quote, start, prefix: text.slice(Math.max(0, start - 32), start), suffix: text.slice(start + quote.length, start + quote.length + 32) };
+    }
+    function showCommentBar(target) {
+        hideCommentCard(true);
+        let bar = cmt.bar;
+        if (!bar) {
+            bar = cmt.bar = document.createElement('form');
+            bar.className = 'shc-c-bar';
+            bar.innerHTML = `<div class="shc-c-bar-quote"></div><div class="shc-c-bar-row">${avatar(me(), me(), 'sm')}<textarea rows="1" maxlength="2000"></textarea><button type="submit" class="shc-c-send" aria-label="${esc(L('发送评论', 'Send comment'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9.5M8.5 4.2 12.3 8l-3.8 3.8"/></svg></button></div>`;
+            document.body.append(bar);
+            const area = bar.querySelector('textarea');
+            area.addEventListener('input', () => autoGrow(area));
+            area.addEventListener('keydown', event => {
+                if (event.key === 'Escape') { event.preventDefault(); hideCommentBar(); }
+                else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); bar.requestSubmit(); }
+            });
+            bar.addEventListener('submit', async event => {
+                event.preventDefault();
+                const pending = cmt.pending;
+                const body = area.value.trim();
+                if (!pending || !body || bar.classList.contains('is-busy')) return;
+                bar.classList.add('is-busy');
+                try {
+                    const anchor = await ensureAnchor(pending.message);
+                    if (!anchor) return;
+                    await postComment({ anchor, quote: pending.quote, prefix: pending.prefix, suffix: pending.suffix, start: pending.start, body });
+                    area.value = '';
+                    hideCommentBar();
+                    window.getSelection()?.removeAllRanges();
+                } catch (error) { toast(error.message); } finally { bar.classList.remove('is-busy'); }
+            });
+        }
+        cmt.pending = target;
+        bar.querySelector('.shc-c-bar-quote').textContent = target.quote.replace(/\s+/g, ' ').slice(0, 140);
+        bar.querySelector('textarea').placeholder = L('评论选中的内容…', 'Comment on the selection…');
+        const rect = target.range.getBoundingClientRect();
+        const width = Math.min(360, window.innerWidth - 24);
+        const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + rect.width / 2 - width / 2));
+        const below = rect.top < 150;
+        bar.style.width = `${width}px`;
+        bar.style.left = `${left}px`;
+        bar.style.top = below ? `${rect.bottom + 10}px` : '';
+        bar.style.bottom = below ? '' : `${window.innerHeight - rect.top + 10}px`;
+        bar.classList.toggle('is-below', below);
+        if (!bar.classList.contains('show')) requestAnimationFrame(() => bar.classList.add('show'));
+    }
+    function hideCommentBar(immediate = false) {
+        cmt.pending = null;
+        const bar = cmt.bar;
+        if (!bar) return;
+        bar.classList.remove('show');
+        if (immediate) bar.querySelector('textarea').value = '';
+    }
+
+    // ── 悬停底色：显示这段文字上的评论 ──
+    function showCommentCard(mark) {
+        const ids = String(mark.dataset.ids || '').split(',');
+        const items = cmt.comments.filter(item => ids.includes(item.id));
+        if (!items.length) return;
+        let card = cmt.card;
+        if (!card) {
+            card = cmt.card = document.createElement('div');
+            card.className = 'shc-c-card';
+            document.body.append(card);
+            card.addEventListener('mouseenter', () => clearTimeout(cmt.cardTimer));
+            card.addEventListener('mouseleave', () => hideCommentCard());
+        }
+        clearTimeout(cmt.cardTimer);
+        card.innerHTML = items.map(item => commentHtml(item, false)).join('');
+        card.dataset.ids = ids.join(',');
+        const rect = mark.getBoundingClientRect();
+        const width = Math.min(320, window.innerWidth - 24);
+        card.style.width = `${width}px`;
+        card.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.left))}px`;
+        const below = rect.top < 200;
+        card.style.top = below ? `${rect.bottom + 8}px` : '';
+        card.style.bottom = below ? '' : `${window.innerHeight - rect.top + 8}px`;
+        card.classList.toggle('is-below', below);
+        requestAnimationFrame(() => card.classList.add('show'));
+    }
+    function hideCommentCard(immediate = false) {
+        clearTimeout(cmt.cardTimer);
+        const hide = () => cmt.card?.classList.remove('show');
+        if (immediate) hide(); else cmt.cardTimer = setTimeout(hide, 180);
+    }
+
+    async function deleteComment(id) {
+        const ok = window.AppDialog?.confirm ? await window.AppDialog.confirm(L('删除这条评论？所有成员都将看不到它。', 'Delete this comment for everyone?'), { title: L('删除评论', 'Delete comment'), confirmText: L('删除', 'Delete'), tone: 'danger' }) : true;
+        if (!ok) return;
+        try {
+            await api('DELETE', `/session/${encodeURIComponent(currentSession())}/comments/${encodeURIComponent(id)}`);
+            cmt.comments = cmt.comments.filter(item => item.id !== id);
+            hideCommentCard(true);
+            applyComments();
+        } catch (error) { toast(error.message); }
+    }
+    function jumpToQuote(id) {
+        const mark = [...document.querySelectorAll('mark.shc-c-hl')].find(node => node.dataset.ids.split(',').includes(id));
+        if (!mark) return toast(L('原文已变化，找不到这段文字', 'The quoted text is no longer in this message'));
+        mark.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
+        mark.classList.remove('is-flash');
+        void mark.offsetWidth;
+        mark.classList.add('is-flash');
+    }
+
+    function initComments() {
+        let selTimer = 0;
+        const checkSelection = () => {
+            clearTimeout(selTimer);
+            selTimer = setTimeout(() => {
+                if (!cmtActive()) return;
+                if (cmt.bar?.contains(document.activeElement)) return;
+                const target = selectionTarget();
+                if (target) showCommentBar(target); else if (!cmt.bar?.querySelector('textarea').value) hideCommentBar();
+            }, 180);
+        };
+        document.addEventListener('mouseup', event => { if (!cmt.bar?.contains(event.target)) checkSelection(); });
+        document.addEventListener('keyup', event => { if (event.shiftKey || event.key === 'Shift') checkSelection(); });
+        document.addEventListener('selectionchange', () => { if (matchMedia('(pointer: coarse)').matches) checkSelection(); });
+        document.addEventListener('pointerdown', event => {
+            if (cmt.bar?.classList.contains('show') && !cmt.bar.contains(event.target) && !event.target.closest?.('.dc-msg-body')) hideCommentBar();
+            if (cmt.expanded && !cmt.expanded.contains(event.target)) collapseExpanded();
+            if (cmt.card?.classList.contains('show') && !cmt.card.contains(event.target)) hideCommentCard(true);
+        }, true);
+        // 滑走：展开的评论离开视口就收起；悬浮卡片和评论栏跟不上滚动，直接收起
+        document.addEventListener('scroll', event => {
+            if (cmt.card?.classList.contains('show') && !cmt.card.contains(event.target)) hideCommentCard(true);
+            if (cmt.expanded) {
+                const rect = cmt.expanded.getBoundingClientRect();
+                if (rect.bottom < 0 || rect.top > window.innerHeight || Math.abs(rect.top - (cmt.expandedTop ?? rect.top)) > 120) collapseExpanded();
+            }
+            if (cmt.pending && !cmt.bar?.querySelector('textarea').value) hideCommentBar();
+        }, true);
+        document.addEventListener('mouseover', event => {
+            const mark = event.target.closest?.('mark.shc-c-hl');
+            if (mark) { if (cmt.card?.dataset.ids !== mark.dataset.ids || !cmt.card.classList.contains('show')) showCommentCard(mark); else clearTimeout(cmt.cardTimer); }
+        });
+        document.addEventListener('mouseout', event => { if (event.target.closest?.('mark.shc-c-hl') && !event.relatedTarget?.closest?.('mark.shc-c-hl, .shc-c-card')) hideCommentCard(); });
+        document.addEventListener('click', async event => {
+            const target = event.target;
+            if (!target.closest) return;
+            const del = target.closest('[data-shc-cmt-del]');
+            if (del) { event.preventDefault(); return deleteComment(del.dataset.shcCmtDel); }
+            const jump = target.closest('[data-shc-cmt-jump]');
+            if (jump) { event.preventDefault(); hideCommentCard(true); return jumpToQuote(jump.dataset.shcCmtJump); }
+            const button = target.closest('[data-shc-cmt]');
+            if (button) {
+                const message = button.closest('.dc-msg');
+                const anchor = await ensureAnchor(message);
+                if (!anchor) return;
+                if (cmt.open.has(anchor)) cmt.open.delete(anchor); else cmt.open.add(anchor);
+                applyComments();
+                const area = message.querySelector('.shc-c-list textarea');
+                if (area) area.focus({ preventScroll: false });
+                return;
+            }
+            const item = target.closest('.shc-c-list .shc-c-item.is-long, .shc-c-list .shc-c-item.is-open');
+            if (item && !target.closest('button')) { expandItem(item); cmt.expandedTop = item.getBoundingClientRect().top; }
+        });
+        document.addEventListener('input', event => { if (event.target.matches?.('.shc-c-compose textarea')) autoGrow(event.target); });
+        document.addEventListener('keydown', event => {
+            const area = event.target.closest?.('.shc-c-compose textarea');
+            if (!area) return;
+            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); area.form.requestSubmit(); }
+            else if (event.key === 'Escape') { const anchor = area.closest('.shc-c-list').dataset.anchor; cmt.open.delete(anchor); area.value = ''; applyComments(); }
+        });
+        document.addEventListener('submit', async event => {
+            const form = event.target.closest?.('[data-shc-cmt-form]');
+            if (!form) return;
+            event.preventDefault();
+            const area = form.querySelector('textarea');
+            const body = area.value.trim();
+            const anchor = form.closest('.shc-c-list')?.dataset.anchor;
+            if (!body || !anchor || form.classList.contains('is-busy')) return;
+            form.classList.add('is-busy');
+            try { await postComment({ anchor, body }); area.value = ''; cmt.open.delete(anchor); applyComments(); }
+            catch (error) { toast(error.message); } finally { form.classList.remove('is-busy'); }
+        });
+        // 消息渲染完（工具栏出现）或换了对话：补上评论按钮与标记
+        let applyTimer = 0;
+        const schedule = () => { clearTimeout(applyTimer); applyTimer = setTimeout(() => { if (cmtActive()) refreshComments(); else if (cmt.sessionId) resetComments(); }, 120); };
+        new MutationObserver(records => {
+            for (const record of records) {
+                for (const node of record.addedNodes) {
+                    if (node.nodeType === 1 && (node.classList.contains('dc-msg') || node.classList.contains('dc-msg-tools') || node.querySelector?.('.dc-msg-tools'))) return schedule();
+                }
+                if (record.type === 'attributes' && record.target.id === 'dcThread') return schedule();
+            }
+        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    }
+
     // ── 启动 ──
     function init() {
         ensureStyle();
+        initComments();
         refreshInbox().then(() => { if (state.available) { refreshMine(); consumePendingLink(); refreshLanStatus().then(consumePendingLanLink); } });
         const loop = () => {
             clearTimeout(state.timers.loop);

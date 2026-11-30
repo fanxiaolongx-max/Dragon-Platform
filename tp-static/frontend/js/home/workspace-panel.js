@@ -1818,7 +1818,15 @@
             // 网页截图、看过的图片：工具行下方显示缩略图，点击放大（与对话里的图片同一套预览）
             if (Array.isArray(event.images) && event.images.length && window.ChatFiles) {
                 const cf = window.ChatFiles;
-                row.insertAdjacentHTML('afterend', `<div class="dc-tool-images">${event.images.map(file => { const name = String(file).split(/[\\/]/).pop(); return cf.imageHtml(cf.fileUrl(file), name, cf.fileUrl(file, true), name); }).join('')}</div>`);
+                const files = [...new Set(event.images)];
+                const thumbnails = files.map(file => {
+                    const name = String(file).split(/[\\/]/).pop();
+                    return cf.imageHtml(cf.fileUrl(file), name, cf.fileUrl(file, true), name);
+                }).join('');
+                const gallery = `<div class="dc-tool-images">${thumbnails}</div>`;
+                row.insertAdjacentHTML('afterend', row.dataset.tool === 'generate_image'
+                    ? `<details class="dc-tool-output"><summary>${escapeHtml(toolLabel('generate_image'))} · ${files.length}</summary>${gallery}</details>`
+                    : gallery);
             }
             // 大结果已完整存成文件：挂文件卡片，可打开或下载
             if (event.artifact?.path && window.ChatFiles) row.insertAdjacentHTML('afterend', `<div class="dc-tool-artifact">${window.ChatFiles.chipHtml(event.artifact.path, tx('toolArtifact', { lines: event.artifact.lines || '' }))}</div>`);

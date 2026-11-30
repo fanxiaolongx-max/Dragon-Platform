@@ -1014,7 +1014,7 @@ function ensureZeroOneAvailability() {
             navState.aiQuickAvailable = data.available === true;
             navState.aiQuickAvailabilityPending = false;
             const content = document.getElementById('navSettingsContent');
-            if (navState.aiQuickAvailable && content && document.getElementById('navAiTestResult')) renderAiSettings(content);
+            if (content && (document.getElementById('navAiTestResult') || content.querySelector('.nav-ai-tab-empty'))) renderAiSettings(content);
         });
 }
 
@@ -1075,6 +1075,156 @@ function renderZeroOneOnboardingCard({ hasOwnModels = false } = {}) {
     `;
 }
 
+// 外网免费模型快速接入：NVIDIA build.nvidia.com（OpenAI 兼容，注册即可拿免费 API Key，有调用频率限制）。
+// 只接对话模型（NVIDIA 免费目录里没有 OpenAI 兼容的生图/视频接口）；内网显示 01 平台卡片时不显示它。
+const NVIDIA_QUICK = {
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    name: 'NVIDIA 免费 · glm-5.3-flash',
+    model: 'z-ai/glm-5.3-flash',
+    models: ['z-ai/glm-5.3-flash', 'moonshotai/kimi-k3.1-pro', 'minimaxai/minimax-m3.1-flash', 'nvidia/nemotron-3-ultra-550b-a55b']
+};
+
+function isNvidiaProfile(profile) {
+    return /integrate\.api\.nvidia\.com/i.test(String(profile?.apiBaseUrl || ''));
+}
+
+function renderNvidiaQuickCard({ hasChatModels = false } = {}) {
+    if (navState.aiQuickAvailable !== false) return ''; // 探测中或内网（内网用 01 平台）
+    const profiles = Array.isArray(navState.aiSettings?.profiles) ? navState.aiSettings.profiles : [];
+    const connected = profiles.some(p => !p.locked && isNvidiaProfile(p));
+    const showCard = navState.aiNvForceOpen === true || (!hasChatModels && !connected);
+    if (!showCard) {
+        return `<div class="nav-ai-quick-collapsed-bar">
+            <span>${navEscape(connected
+                ? navLocaleText('已接入 NVIDIA 免费模型，可在这里更换 API Key。', 'NVIDIA free models connected; update the API key here.')
+                : navLocaleText('没有现成的模型？可以一键接入 NVIDIA 免费对话模型。', 'No model yet? Connect NVIDIA free chat models in one click.'))}</span>
+            <button type="button" class="nav-settings-add secondary" onclick="toggleNvidiaQuickCard(true)">⚡ ${navEscape(navLocaleText('免费模型接入', 'Free model setup'))}</button>
+        </div>`;
+    }
+    const st = navState.aiNvLastStatus;
+    const statusHtml = st
+        ? `<div id="navAiNvStatus" class="nav-ai-quick-status ${navEscape(st.tone || '')}" aria-live="polite">${navEscape(st.text || '')}${st.hint ? `<small>${navEscape(st.hint)}</small>` : ''}</div>`
+        : `<div id="navAiNvStatus" class="nav-ai-quick-status" aria-live="polite" hidden></div>`;
+    return `
+        <section class="nav-ai-quick-card" id="navAiNvCard">
+            ${!hasChatModels ? `<div class="nav-ai-quick-guide-banner">${navEscape(navLocaleText('当前团队还没有可用的对话模型。可以联系超级管理员分配公共模型，或者用下面的 NVIDIA 免费额度自己接入（几分钟就能拿到 Key）。', 'This team has no chat model yet. Ask the super admin to share a public model, or connect NVIDIA free models below (a key takes a few minutes).'))}</div>` : ''}
+            <div class="nav-ai-quick-head">
+                <div class="nav-ai-quick-title">
+                    <span class="nav-ai-quick-badge">N</span>
+                    <strong>${navEscape(navLocaleText('NVIDIA 免费模型接入', 'NVIDIA Free Models'))}</strong>
+                </div>
+                <div class="nav-ai-quick-head-actions">
+                    <button type="button" class="nav-settings-add" id="navAiNvTestBtn" onclick="testNvidiaQuickConfig()">${navEscape(navLocaleText('测试连接', 'Test connection'))}</button>
+                    ${hasChatModels ? `<button type="button" class="nav-settings-add secondary" onclick="toggleNvidiaQuickCard(false)">${navEscape(navLocaleText('收起', 'Hide'))}</button>` : ''}
+                </div>
+            </div>
+            <div class="nav-ai-quick-row">
+                <label class="nav-ai-quick-token-label" for="navAiNvToken">API KEY · nvapi-…</label>
+                <div class="nav-ai-quick-input-group">
+                    <input id="navAiNvToken" type="password" class="nav-settings-input nav-ai-quick-token-input" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" value="${navEscape(navState.aiNvDraftToken || '')}" placeholder="${navEscape(navLocaleText('粘贴 nvapi- 开头的 API Key', 'Paste your nvapi- API key'))}" oninput="navState.aiNvDraftToken = this.value.trim()" onkeydown="if(event.key==='Enter'){event.preventDefault();testNvidiaQuickConfig();}">
+                    <button type="button" class="nav-settings-add" id="navAiNvSaveBtn" onclick="saveNvidiaQuickConfig()">${navEscape(navLocaleText('保存', 'Save'))}</button>
+                </div>
+            </div>
+            <div class="nav-ai-quick-steps">
+                <a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noopener noreferrer">${navEscape(navLocaleText('打开 build.nvidia.com', 'Open build.nvidia.com'))}</a>
+                <span>${navEscape(navLocaleText(' → ① 用邮箱注册/登录 NVIDIA 账号 ② 点「Generate API Key」③ 复制 nvapi- 开头的 Key 粘贴到上方。免费使用，但有每分钟调用次数限制，适合试用和小团队。', ' → ① Sign up / sign in with email ② Click “Generate API Key” ③ Paste the nvapi- key above. Free with per-minute rate limits; good for trials and small teams.'))}</span>
+            </div>
+            ${statusHtml}
+            <div class="nav-ai-quick-models-preview">
+                <span>${navEscape(navLocaleText('保存后会新建并启用一套对话模型（已接入过则原地更新）：', 'Saving creates & activates one chat profile (updates it in place if it exists):'))}</span>
+                ${NVIDIA_QUICK.models.map(m => `<code>💬 ${navEscape(m.split('/').pop())}</code>`).join('')}
+            </div>
+            <small class="nav-settings-help">${navEscape(navLocaleText('生图和视频模型 NVIDIA 免费目录里没有，需要的话在「丹青」「光影」里自行新建。', 'NVIDIA’s free catalog has no image/video models; add those yourself under the image and video tabs.'))}</small>
+        </section>
+    `;
+}
+
+function renderNvidiaQuickStatus(tone, text, hint = '') {
+    navState.aiNvLastStatus = tone ? { tone, text, hint } : null;
+    const el = document.getElementById('navAiNvStatus');
+    if (!el) return;
+    el.hidden = !tone;
+    el.className = `nav-ai-quick-status ${tone || ''}`;
+    el.innerHTML = tone ? `${navEscape(text)}${hint ? `<small>${navEscape(hint)}</small>` : ''}` : '';
+}
+
+window.toggleNvidiaQuickCard = function (open) {
+    navState.aiNvForceOpen = Boolean(open);
+    if (!open) navState.aiNvLastStatus = null;
+    renderAiSettings(document.getElementById('navSettingsContent'));
+};
+
+function readNvidiaToken() {
+    const input = document.getElementById('navAiNvToken');
+    const token = (input ? input.value : navState.aiNvDraftToken || '').trim();
+    navState.aiNvDraftToken = token;
+    return token;
+}
+
+window.testNvidiaQuickConfig = async function () {
+    const token = readNvidiaToken();
+    if (token.length < 12) {
+        renderNvidiaQuickStatus('fail', navLocaleText('请先粘贴完整的 NVIDIA API Key（nvapi- 开头）。', 'Paste the full NVIDIA API key (starts with nvapi-).'));
+        return false;
+    }
+    renderNvidiaQuickStatus('testing', navLocaleText(`正在测试 NVIDIA 连通性（${NVIDIA_QUICK.model}）…`, `Testing NVIDIA (${NVIDIA_QUICK.model})…`));
+    const payload = { provider: 'openai-compatible', authMode: 'bearer', verifySsl: true, apiBaseUrl: NVIDIA_QUICK.baseUrl, model: NVIDIA_QUICK.model, models: [NVIDIA_QUICK.model], apiKey: token, dryRun: true };
+    try {
+        const { res, data, rawText } = await runSingleAiTestRequest('/api/ai-settings/test', payload);
+        if (!res.ok || !data.success) {
+            const err = buildAiTestHttpError(res, data, rawText, payload, Date.now());
+            renderNvidiaQuickStatus('fail', `${navLocaleText('连接测试失败：', 'Connection test failed: ')}${err.message}`, err.details?.hint || '');
+            return false;
+        }
+        renderNvidiaQuickStatus('ok', navLocaleText('连接成功 · API Key 可用，点「保存」即可启用', 'Connected · key works, click Save to activate'));
+        return true;
+    } catch (e) {
+        renderNvidiaQuickStatus('fail', `${navLocaleText('连接测试失败：', 'Connection test failed: ')}${e.message}`);
+        return false;
+    }
+};
+
+window.saveNvidiaQuickConfig = async function () {
+    const token = readNvidiaToken();
+    if (token.length < 12) {
+        renderNvidiaQuickStatus('fail', navLocaleText('请先粘贴完整的 NVIDIA API Key（nvapi- 开头）。', 'Paste the full NVIDIA API key (starts with nvapi-).'));
+        return;
+    }
+    const saveBtn = document.getElementById('navAiNvSaveBtn');
+    if (saveBtn) saveBtn.disabled = true;
+    clearTimeout(navState.aiSaveTimer);
+    try {
+        renderNvidiaQuickStatus('testing', navLocaleText('正在保存并启用 NVIDIA 对话模型…', 'Saving & activating NVIDIA chat models…'));
+        const own = (navState.aiSettings?.profiles || []).filter(p => !p.locked && (p.category || 'chat') === 'chat');
+        const target = own.find(isNvidiaProfile) || (own.length === 1 && isBuiltInSampleAiProfile(own[0]) ? own[0] : null);
+        const payload = { name: NVIDIA_QUICK.name, category: 'chat', provider: 'openai-compatible', authMode: 'bearer', verifySsl: true, apiBaseUrl: NVIDIA_QUICK.baseUrl, model: NVIDIA_QUICK.model, models: NVIDIA_QUICK.models, apiKey: token };
+        let store;
+        if (target) {
+            await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(target.id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+            store = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(target.id)}/activate`, { method: 'POST' });
+        } else {
+            store = await requestAiProfile('/api/ai-settings/profiles', { method: 'POST', body: JSON.stringify({ ...payload, activate: true }) });
+            if (store?.createdProfileId && store.activeProfileId !== store.createdProfileId) {
+                store = await requestAiProfile(`/api/ai-settings/profiles/${encodeURIComponent(store.createdProfileId)}/activate`, { method: 'POST' });
+            }
+        }
+        navState.aiSettings = store;
+        navState.currentEditingModels = null;
+        navState.aiCategory = 'chat';
+        navState.aiSelectedProfileId = store?.activeProfileId || null;
+        navState.aiNvForceOpen = false;
+        navState.aiNvDraftToken = '';
+        navState.aiNvLastStatus = null;
+        const indicator = document.getElementById('navSettingsSaveState');
+        if (indicator) indicator.textContent = navT('nav.ai.saved');
+        await renderAiSettings(document.getElementById('navSettingsContent'));
+    } catch (e) {
+        renderNvidiaQuickStatus('fail', `${navLocaleText('保存失败：', 'Save failed: ')}${e.message}`);
+    } finally {
+        if (saveBtn) saveBtn.disabled = false;
+    }
+};
+
 async function renderAiSettings(content) {
     content.innerHTML = `<div class="nav-settings-empty">${navEscape(navT('nav.ai.empty'))}</div>`;
     try {
@@ -1104,12 +1254,15 @@ async function renderAiSettings(content) {
             <button type="button" role="tab" class="nav-ai-tab ${isImage ? 'is-active' : ''}" aria-selected="${isImage}" onclick="switchAiCategory('image')"><span class="nav-ai-tab-icon">${navEscape(navT('nav.ai.imageIcon'))}</span><span><b>${navEscape(navT('nav.ai.imageTitle'))}</b><small>${navEscape(navT('nav.ai.imageSummary', { count: imageCount }))}</small></span></button>
             <button type="button" role="tab" class="nav-ai-tab ${isVideo ? 'is-active' : ''}" aria-selected="${isVideo}" onclick="switchAiCategory('video')"><span class="nav-ai-tab-icon">${navEscape(navT('nav.ai.videoIcon'))}</span><span><b>${navEscape(navT('nav.ai.videoTitle'))}</b><small>${navEscape(navT('nav.ai.videoSummary', { count: videoCount }))}</small></span></button>
         </div>`;
-        const quickCardHtml = renderZeroOneOnboardingCard({ hasOwnModels });
+        const quickCardHtml = renderZeroOneOnboardingCard({ hasOwnModels }) + renderNvidiaQuickCard({ hasChatModels: chatCount > 0 });
         if (!settings) {
-            const emptyTitle = isVideo ? navT('nav.ai.videoEmpty') : navT('nav.ai.imageEmpty');
-            const emptyHelp = isVideo ? navT('nav.ai.videoEmptyHelp') : navT('nav.ai.imageEmptyHelp');
-            const emptyNew = isVideo ? navT('nav.ai.videoNew') : navT('nav.ai.imageNew');
-            content.innerHTML = `${tabs}${quickCardHtml}<div class="nav-ai-tab-empty"><strong>${navEscape(emptyTitle)}</strong><span>${navEscape(emptyHelp)}</span><button type="button" class="nav-settings-add" onclick="createAiProfile()">${navEscape(emptyNew)}</button></div>`;
+            const emptyKey = isVideo ? 'video' : (isImage ? 'image' : 'chat');
+            const emptyTitle = navT(`nav.ai.${emptyKey}Empty`);
+            const emptyHelp = navT(`nav.ai.${emptyKey}EmptyHelp`);
+            const emptyNew = navT(`nav.ai.${emptyKey}New`);
+            // 团队成员（非超级管理员）找不到模型时，提示可以找超级管理员分配公共模型
+            const askAdmin = !isNavSuperAdmin() || navState.viewingTeam ? `<span>${navEscape(navT('nav.ai.emptyAskAdmin'))}</span>` : '';
+            content.innerHTML = `${tabs}${quickCardHtml}<div class="nav-ai-tab-empty"><strong>${navEscape(emptyTitle)}</strong><span>${navEscape(emptyHelp)}</span>${askAdmin}<button type="button" class="nav-settings-add" onclick="createAiProfile()">${navEscape(emptyNew)}</button></div>`;
             return;
         }
         const effectiveAuthMode = resolveAiAuthModeForUi(settings);
@@ -1557,6 +1710,8 @@ function renderNavAiModelChips(settings) {
         primaryModel = models[0];
         if (primaryInput) primaryInput.value = primaryModel;
     }
+    const mediaTest = ['image', 'video'].includes(settings?.category || currentAiProfile()?.category || navState.aiCategory);
+    const testLabel = mediaTest ? navLocaleText('试生成', 'Test generation') : navT('nav.ai.modelTest');
     host.innerHTML = models.map(m => {
         const isPrimary = m === primaryModel;
         return `
@@ -1566,7 +1721,7 @@ function renderNavAiModelChips(settings) {
                     ? `<span class="nav-ai-chip-star" title="${navEscape(navT('nav.ai.modelPrimary'))}">${navEscape(navT('nav.ai.modelPrimary'))}</span>`
                     : `<button type="button" class="nav-ai-chip-star" onclick="navAiSetPrimaryModel('${navEscape(m)}')" title="${navEscape(navT('nav.ai.modelSetPrimary'))}">☆ ${navEscape(navT('nav.ai.modelSetPrimary'))}</button>`
                 }
-                <button type="button" class="nav-ai-chip-test" onclick="testAiSettingsNow('${navEscape(m)}')" title="${navEscape(navT('nav.ai.modelTest'))}">⌁ ${navEscape(navT('nav.ai.modelTest'))}</button>
+                <button type="button" class="nav-ai-chip-test" onclick="testAiSettingsNow('${navEscape(m)}', ${mediaTest})" title="${navEscape(testLabel)}">⌁ ${navEscape(testLabel)}</button>
                 ${models.length > 1
                     ? `<button type="button" class="nav-ai-chip-del" onclick="navAiRemoveModel('${navEscape(m)}')" title="删除模型">✕</button>`
                     : ''
@@ -1888,10 +2043,9 @@ function buildAiTestHttpError(res, data, rawText, payload, startedAt) {
     return err;
 }
 
-window.testAiSettingsNow = async function (specificModel) {
+window.testAiSettingsNow = async function (specificModel, testGeneration = false) {
     const resultEl = document.getElementById('navAiTestResult');
     const indicator = document.getElementById('navSettingsSaveState');
-    clearTimeout(navState.aiSaveTimer);
     navState.aiLastTestFailure = null;
     const targetModel = specificModel || document.getElementById('navAiModel')?.value;
     const testingLabel = targetModel ? `${navT('nav.ai.testing')} [${targetModel}]` : navT('nav.ai.testing');
@@ -1907,10 +2061,11 @@ window.testAiSettingsNow = async function (specificModel) {
         payload = collectAiSettingsPayload();
         payload.category = currentAiProfile()?.category || navState.aiCategory || 'chat';
         if (specificModel) payload.model = specificModel;
+        if (testGeneration) payload.testGeneration = true;
         const testUrl = `/api/ai-settings/profiles/${encodeURIComponent(profileId)}/test`;
         let { res, data, rawText } = await runSingleAiTestRequest(testUrl, payload);
         let autoVerifySwitchedTo = null;
-        if ((!res.ok || !data.success) && !currentAiProfile()?.locked) {
+        if ((!res.ok || !data.success) && !testGeneration && !currentAiProfile()?.locked) {
             const retryVerifySsl = getAutoRetryVerifySslTarget(res, data, payload);
             if (retryVerifySsl !== null) {
                 const retryLabel = navLocaleText(
@@ -1942,6 +2097,7 @@ window.testAiSettingsNow = async function (specificModel) {
                 await saveAiSettingsNow().catch(() => {});
             }
         }
+        const resultLabel = data.probeOnly ? navLocaleText('连通性探测', 'Connectivity probe') : navT('nav.ai.testOk');
         const reply = data.reply ? `：${data.reply}` : '';
         const modelTag = data.model ? `[${data.model}] ` : '';
         const verifyNote = autoVerifySwitchedTo !== null
@@ -1953,9 +2109,9 @@ window.testAiSettingsNow = async function (specificModel) {
         const durationTag = Number.isFinite(Number(data.durationMs)) ? ` (${data.durationMs}ms)` : '';
         if (resultEl) {
             resultEl.className = 'nav-ai-test-result ok';
-            resultEl.textContent = `${modelTag}${navT('nav.ai.testOk')}${verifyNote}${reply}${durationTag}`;
+            resultEl.textContent = `${modelTag}${resultLabel}${verifyNote}${reply}${durationTag}`;
         }
-        if (indicator) indicator.textContent = `${modelTag}${navT('nav.ai.testOk')}${verifyNote}${durationTag}`;
+        if (indicator) indicator.textContent = `${modelTag}${resultLabel}${verifyNote}${durationTag}`;
     } catch (e) {
         const modelTag = targetModel ? `[${targetModel}] ` : '';
         const fallbackDetails = e.details || {

@@ -828,13 +828,46 @@
         container.replaceChildren(img);
         img.src = './tp-static/frontend/assets/icon.png';
     }
+    // ── 本机扫码登录过 WeLink：账号区显示「姓名 工号」代替 admin（只在桌面版、超级管理员时由后端返回） ──
+    const IDENTITY_KEY = 'tools_welink_identity';
+    function welinkIdentity() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(IDENTITY_KEY) || 'null');
+            return saved && saved.user === (localStorage.getItem('tools_user') || '') && (saved.name || saved.employeeNumber) ? saved : null;
+        } catch { return null; }
+    }
+    let identityLoading = null;
+    function loadWelinkIdentity(refresh = false) {
+        if (identityLoading && !refresh) return identityLoading;
+        const user = localStorage.getItem('tools_user') || '';
+        const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
+        if (!user || !token) return Promise.resolve(null);
+        identityLoading = fetch(`/api/lan-share/me${refresh ? '?refresh=1' : ''}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' })
+            .then(res => (res.ok ? res.json() : null))
+            .then(data => {
+                if (!data || user !== (localStorage.getItem('tools_user') || '')) return null;
+                const before = localStorage.getItem(IDENTITY_KEY);
+                // 没查到姓名时只有工号：照样替换 admin
+                const next = data.identity?.name || data.identity?.employeeNumber ? JSON.stringify({ user, name: data.identity.name || '', employeeNumber: data.identity.employeeNumber || data.identity.uid || '' }) : null;
+                try { next ? localStorage.setItem(IDENTITY_KEY, next) : localStorage.removeItem(IDENTITY_KEY); } catch { /* 存不下不影响显示 */ }
+                if (before !== next) { renderUser(); if (openPop?.pop === userPop) renderUserMenu(); }
+                return data.identity;
+            })
+            .catch(() => null)
+            .finally(() => { identityLoading = null; });
+        return identityLoading;
+    }
+    const identityHtml = (name, id) => (!id ? esc(name) : id.name ? `${esc(id.name)}<span class="v2-user-empno">${esc(id.employeeNumber)}</span>` : esc(id.employeeNumber));
     function renderUser() {
         const name = localStorage.getItem('tools_user') || '';
         const tier = userRoleTier();
         applyUserTierClasses($('v2UserBtn'), tier);
-        $('v2UserName').textContent = name;
+        const identity = welinkIdentity();
+        $('v2UserName').textContent = identity ? identity.name || identity.employeeNumber : name; // 底部卡片窄：姓名放粗体，工号放到下面一行
+        $('v2UserName').title = identity ? `${[identity.name, identity.employeeNumber].filter(Boolean).join(' ')} · ${name}` : name;
         if (!$('v2Avatar').firstChild) renderAccountLogo($('v2Avatar'), name);
-        $('v2UserMeta').textContent = serviceText();
+        // 有工号时下面一行显示工号（服务在线由绿点表示）；服务异常时仍显示状态文字
+        $('v2UserMeta').textContent = identity?.name && identity.employeeNumber && !serviceDown() ? identity.employeeNumber : serviceText();
         $('v2StatusDot').classList.toggle('is-down', serviceDown());
         const crest = $('v2AvatarCrest');
         if (crest) {
@@ -885,7 +918,7 @@
         const dark = root.getAttribute('data-theme') === 'dark';
         const mac = /Mac/i.test(navigator.platform || '');
         userPop.innerHTML = `
-            <div class="v2-account-card v2-account-head${tierClass}"><span class="v2-avatar-wrap"><span class="v2-avatar v2-avatar-lg"></span>${headCrest}</span><div class="v2-account-identity"><strong>${esc(name)}</strong>${headBadge}</div></div>
+            <div class="v2-account-card v2-account-head${tierClass}"><span class="v2-avatar-wrap"><span class="v2-avatar v2-avatar-lg"></span>${headCrest}</span><div class="v2-account-identity"><strong title="${esc(welinkIdentity() ? `${[welinkIdentity().name, welinkIdentity().employeeNumber].filter(Boolean).join(' ')} · ${name}` : name)}">${identityHtml(name, welinkIdentity())}</strong>${headBadge}</div></div>
             <div class="v2-account-card v2-account-stats">
                 <div><small>${esc(t('version'))}</small><strong>${esc(versionText() || '—')}</strong></div>
                 <div><small>${esc(t('service'))}</small><button type="button" class="v2-account-service" data-v2-do="serviceStatus" title="${esc(t('serviceStatus'))}" aria-label="${esc(t('serviceStatus'))}"><span class="v2-status-dot${serviceDown() ? ' is-down' : ''}"></span>${esc(serviceText())}</button></div>
@@ -1105,6 +1138,7 @@
         if (msg.type === 'done') {
             l.phase = 'done';
             l.statusText = '登录成功！凭据已缓存在本机';
+            loadWelinkIdentity(true);
             return;
         }
         if (msg.type === 'error') {
@@ -2685,6 +2719,7 @@
         try { if (window.matchMedia('(max-width: 860px)').matches || localStorage.getItem(SIDE_KEY) === 'collapsed') setSideCollapsed(true, { remember:false }); } catch { /* 无痕模式 */ }
         applyText();
         renderPlatformStatus();
+        loadWelinkIdentity();
         renderModes();
         updateChannelsNavState();
         getJson('/api/channels/available').then(data => { if (data) updateChannelsNavState(data); }).catch(() => {});
@@ -2710,7 +2745,9 @@
         renderModes();
         queueGroups();
     });
+    window.addEventListener('tools:welink-identity', () => loadWelinkIdentity(true));
     window.addEventListener('tools:authchange', () => {
+        loadWelinkIdentity();
         renderUser();
         if (openPop?.pop === userPop) renderUserMenu();
     });

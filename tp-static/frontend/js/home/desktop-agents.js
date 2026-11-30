@@ -110,13 +110,14 @@
             return L('昨天', 'Yesterday');
         return date.getFullYear() === now.getFullYear() ? `${date.getMonth() + 1}/${date.getDate()}` : `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
     }
+    const sidebarDate = item => window.HomeConversationList?.activityDate(item) ?? item.updatedAt;
     function render() {
         queueMicrotask(()=>window.DragonClaw?.refreshModelPicker?.());
         if (!root)
             return;
         renderControls();
         const query = (document.getElementById('homeChatSearch')?.value || '').toLowerCase();
-        const config={source:'desktop:'+state.provider,items:state.items,id:s=>s.id,title:s=>s.title,date:s=>s.updatedAt,query,selector:'[data-desktop-session]',index:'desktopIndex'};
+        const config={source:'desktop:'+state.provider,items:state.items,id:s=>s.id,title:s=>s.title,date:sidebarDate,query,selector:'[data-desktop-session]',index:'desktopIndex'};
         const sections=window.HomeConversationList?.sections(state.items.filter(s=>s.provider===state.provider),{...config,query})||[{label:'',entries:state.items.filter(s=>s.provider===state.provider&&s.title.toLowerCase().includes(query)).map(item=>({item,title:item.title}))}];
         const rows=sections.flatMap(section=>section.entries);
         list.replaceChildren();
@@ -142,11 +143,12 @@
             button.title = entry.title;
             button.append(title);
             // 时间仅在悬停时显示于右侧，始终保留单行标题。
-            if (row.updatedAt) {
+            const date = sidebarDate(row);
+            if (date) {
                 const time = document.createElement('time');
-                time.dateTime = row.updatedAt;
-                time.textContent = shortTime(row.updatedAt);
-                time.title = new Date(row.updatedAt).toLocaleString();
+                time.dateTime = new Date(date).toISOString();
+                time.textContent = shortTime(date);
+                time.title = new Date(date).toLocaleString();
                 button.append(time);
             }
             button.addEventListener('click', () => open(row));
@@ -158,7 +160,7 @@
     function openFirst() {
         if (!state.visible || !autoSelect || !state.lastSync || state.drafting) return;
         const stamp=val=>window.HomeConversationList?.stamp?.(val)||(Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(String(val||''))?String(val||''):`${String(val||'').replace(' ','T')}Z`)||0);
-        const candidates=state.items.filter(item=>item.provider===state.provider);const first=window.HomeConversationList?.latest(candidates,{source:'desktop:'+state.provider,id:item=>item.id,date:item=>item.updatedAt})||candidates.filter(item=>!window.HomeConversationList?.get('desktop:'+state.provider,item.id).hidden&&!window.HomeConversationList?.get('desktop:'+state.provider,item.id).archived).sort((a,b)=>stamp(b.updatedAt)-stamp(a.updatedAt))[0];
+        const candidates=state.items.filter(item=>item.provider===state.provider);const first=window.HomeConversationList?.latest(candidates,{source:'desktop:'+state.provider,id:item=>item.id,date:sidebarDate})||candidates.filter(item=>!window.HomeConversationList?.get('desktop:'+state.provider,item.id).hidden&&!window.HomeConversationList?.get('desktop:'+state.provider,item.id).archived).sort((a,b)=>stamp(b.updatedAt)-stamp(a.updatedAt))[0];
         if (first) { open(first); return; }
         const api=window.DragonClaw?.enterExternal?.({owner:'desktop-agent',onExit:exit});
         if (!api) return;
@@ -817,13 +819,13 @@
             try {
                 const data = await request('GET', '/sessions');
                 if (epoch !== state.epoch || identity() !== state.identity || !Array.isArray(data.items)) return;
-                const shape = list => JSON.stringify(list.map(item => [item.provider, item.id, item.title, item.updatedAt]));
-                const busy = list => list.filter(item => item.busy).map(key).sort().join(',');
-                const listChanged = shape(data.items) !== shape(state.items || []), busyChanged = busy(data.items) !== busy(state.items || []);
-                if (!listChanged && !busyChanged) return;
+                const shape = list => JSON.stringify(list.map(item => [key(item), item.title, item.busy, sidebarDate(item)]).sort());
+                const listChanged = shape(state.items) !== shape(data.items);
                 state.items = data.items;
-                if (listChanged) { render(); window.dispatchEvent(new CustomEvent('home:desktop-agents-updated', { detail: { items: state.items } })); }
-                else window.dispatchEvent(new Event('home:desktop-agents-busy'));
+                if (listChanged) {
+                    render();
+                    window.dispatchEvent(new CustomEvent('home:desktop-agents-updated', { detail: { items: state.items } }));
+                }
             } catch { /* 下次再试 */ }
         }, 10000);
         window.addEventListener('pagehide', () => { clearInterval(poll); clearInterval(busyPoll); clearInterval(state.timer); clearInterval(state.tick); });
@@ -837,9 +839,8 @@
         getItems: () => (state.items || []).slice(),
         enabledProviders: () => localStorage.getItem('tools_role') === 'admin' && state.settings?.enabled
             ? Object.entries(names).filter(([id]) => state.settings.providers?.[id]).map(([id, label]) => ({ id, label })) : [],
-        // 侧栏转圈：打开中的会话用实时详情（含刚发送待响应），其他会话用列表接口的 busy
+        // 侧栏始终以同一份会话列表为准，切换当前会话不改变其他行的运行状态。
         isBusy: (provider, id) => {
-            if (state.active && state.active.provider === provider && state.active.id === id) return Boolean(state.detail?.busy || state.pending);
             return Boolean((state.items || []).find(item => item.provider === provider && item.id === id)?.busy);
         },
         activeSessionId: () => state.active ? key(state.active) : null,

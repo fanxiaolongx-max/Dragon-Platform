@@ -95,7 +95,8 @@
         const source = quotas?.[id], t = strings();
         return !quotas ? t.loading : !source ? t.states.unavailable : t.states[source.status] || t.states.unavailable;
     }
-    function usable(id) { return ['live', 'cached'].includes(quotas?.[id]?.status); }
+    function usable(id, map = quotas) { return ['live', 'cached'].includes(map?.[id]?.status); }
+    function hasUsableQuota(map = quotas, list = providers) { return list.some(id => usable(id, map)); }
 
     function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; }
     function cell(windowId) {
@@ -457,31 +458,35 @@
         try {
             const data = await request('/quota' + (force ? '?refresh=1' : ''));
             if (!active || revision !== quotaRequest) return;
-            quotas = data.quotas || {};
-            if (data.providers.join() !== providers.join()) { providers = data.providers; renderRows(); }
-            if (!providers.length) return stop();
+            const nextQuotas = data.quotas || {};
+            const nextProviders = Array.isArray(data.providers) ? data.providers : providers;
+            if (!nextProviders.length || !hasUsableQuota(nextQuotas, nextProviders)) return stop();
+            quotas = nextQuotas;
+            if (nextProviders.join() !== providers.join()) { providers = nextProviders; renderRows(); }
             render();
         } catch (error) { if (revision === quotaRequest && [401, 403, 404, 409].includes(error.status)) stop(); }
     }
-    function start(list) {
+    function start(list, initialQuotas = null) {
         if (!root) build();
+        if (initialQuotas) quotas = initialQuotas;
         const changed = list.join() !== providers.join();
         if (changed) { hidePeek(); providers = list; renderRows(); }
         if (active) {
-            if (changed) { render(); refresh(); }
+            if (changed || initialQuotas) render();
+            if (changed && !initialQuotas) refresh();
             return;
         }
         active = true; root.hidden = false; render();
         if (autoHide() && !isExpanded()) root.classList.add('tucked');
-        refresh();
-        pollTimer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, POLL_MS);
+        if (!initialQuotas) refresh();
+        if (!pollTimer) pollTimer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, POLL_MS);
     }
     function stop() {
         ++quotaRequest; quotas = null;
-        active = false; clearInterval(pollTimer); cancelTuck();
+        active = false; clearInterval(pollTimer); pollTimer = 0; cancelTuck();
         if (root) { closeMenu(); hidePeek(); root.hidden = true; }
     }
-    // 是否显示：本机桌面 Agent 已连接、本账号拥有、至少启用了一家有额度的客户端，且本浏览器没有手动隐藏
+    // 是否显示：本机桌面 Agent 已连接、本账号拥有、至少有一个已启用且实际可用的三方客户端，且本浏览器没有手动隐藏
     async function sync() {
         const revision = ++settingsRequest;
         // 桌面应用自带原生刘海额度栏；网页版再出现会重复，且顶部按钮会占掉窗口拖动区
@@ -489,9 +494,15 @@
         if (prefs.hidden || !(localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token'))) return stop();
         try {
             const data = await request('/settings'), cfg = data.settings;
-            if (revision !== settingsRequest) return;
-            const list = data.owned && cfg?.enabled ? PROVIDERS.map(([id]) => id).filter(id => cfg.providers?.[id]) : [];
-            list.length ? start(list) : stop();
+            if (revision !== settingsRequest || prefs.hidden) return;
+            const candidate = data.owned && cfg?.enabled ? PROVIDERS.map(([id]) => id).filter(id => cfg.providers?.[id]) : [];
+            if (!candidate.length) return stop();
+            const quotaData = await request('/quota');
+            if (revision !== settingsRequest || prefs.hidden) return;
+            const nextQuotas = quotaData.quotas || {};
+            const nextProviders = Array.isArray(quotaData.providers) ? quotaData.providers.filter(id => candidate.includes(id)) : candidate;
+            if (!nextProviders.length || !hasUsableQuota(nextQuotas, nextProviders)) return stop();
+            start(nextProviders, nextQuotas);
         } catch { if (revision === settingsRequest) stop(); }
     }
     function setHidden(hidden) { save({ hidden: Boolean(hidden) }); sync(); }

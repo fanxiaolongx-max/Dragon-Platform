@@ -181,6 +181,34 @@
             letter-spacing: 1px;
         }
 
+
+        /* 桌面版内网：WeLink 扫码登录（两套登录主题都用半透明配色） */
+        .welink-login { margin: 2px 0 14px; text-align: left; animation: welinkIn .35s cubic-bezier(.2,.8,.2,1); }
+        @keyframes welinkIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+        .welink-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 10px; background: rgba(127,127,127,.12); margin-bottom: 14px; }
+        .welink-tabs button { border: 0; border-radius: 8px; padding: 7px 0; background: transparent; color: inherit; opacity: .65; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .2s ease, opacity .2s ease, box-shadow .2s ease; }
+        .welink-tabs button.is-on { opacity: 1; background: rgba(255,255,255,.14); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+        html[data-ui="v2"] .welink-login { color: var(--lv-ink, #1f2328); }
+        html[data-ui="v2"] .welink-tabs { background: var(--lv-field, #f6f6f7); border: 1px solid var(--lv-line, #e7e7ea); }
+        html[data-ui="v2"] .welink-tabs button.is-on { background: var(--lv-card, #fff); box-shadow: 0 1px 3px rgba(15,23,42,.1); }
+        html[data-ui="v2"] .welink-qr { box-shadow: 0 0 0 1px var(--lv-line, #e7e7ea), 0 8px 20px -10px rgba(15,23,42,.25); }
+        html[data-ui="v2"] .welink-retry { border-color: var(--lv-line-strong, #d6d6db); }
+        .welink-scan { display: none; align-items: center; gap: 14px; }
+        .welink-mode .welink-scan { display: flex; }
+        .welink-mode .input-group, .welink-mode #loginBtn, .welink-mode .subtitle { display: none !important; }
+        .welink-qr { flex: none; width: 132px; height: 132px; border-radius: 12px; background: #fff; display: grid; place-items: center; overflow: hidden; box-shadow: 0 6px 18px -8px rgba(0,0,0,.35); position: relative; }
+        .welink-qr img { width: 100%; height: 100%; object-fit: contain; animation: welinkIn .3s ease; }
+        .welink-qr pre { margin: 0; font: 4px/1 monospace; color: #000; }
+        .welink-qr-hint { color: #6b7280; font-size: 11.5px; text-align: center; padding: 0 10px; line-height: 1.5; }
+        .welink-qr.is-done::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 46px; font-weight: 700; color: #fff; background: rgba(16,163,127,.88); animation: welinkIn .3s ease; }
+        .welink-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.55; }
+        .welink-text b { font-size: 14px; }
+        .welink-text span { opacity: .72; }
+        .welink-text .is-error { color: #ef4444; opacity: 1; }
+        .welink-retry { align-self: flex-start; border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; border-radius: 8px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+        @media (max-width: 420px) { .welink-scan { flex-direction: column; text-align: center; } .welink-text { align-items: center; } .welink-retry { align-self: center; } }
+        @media (prefers-reduced-motion: reduce) { .welink-login, .welink-qr img, .welink-qr.is-done::after { animation: none; } }
+
         /* 表单输入框 */
         .input-group {
             margin-bottom: 16px;
@@ -940,6 +968,20 @@
                 <h2 style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:3px;"><img id="loginBrandLogo" src="./tp-static/frontend/assets/logo.png?v=af5f221ec34b" alt="Dragon Claw" style="width:26px;height:26px;object-fit:contain;filter:drop-shadow(0 0 10px rgba(59,130,246,0.6));"><span data-platform-name id="loginBrandName">Dragon Claw</span> <span class="version-badge" id="appVersionBadge">v...</span></h2>
                 <div class="login-brand-sub" id="loginBrandSub">Dragon Claw</div>
                 <div class="login-brand-subtitle" id="loginBrandSubtitle">埃及 CS 工具与知识中心</div>
+            </div>
+            <div class="welink-login" id="welinkLogin" hidden>
+                <div class="welink-tabs" role="tablist">
+                    <button type="button" role="tab" data-wl-tab="scan">WeLink 扫码</button>
+                    <button type="button" role="tab" data-wl-tab="password">账号密码</button>
+                </div>
+                <div class="welink-scan">
+                    <div class="welink-qr" id="welinkQr"><span class="welink-qr-hint">正在获取二维码…</span></div>
+                    <div class="welink-text">
+                        <b id="welinkTitle">用手机 WeLink 扫码登录</b>
+                        <span id="welinkStatus">扫码确认后自动登录本机管理员账号</span>
+                        <button type="button" class="welink-retry" id="welinkRetry" hidden>重新获取二维码</button>
+                    </div>
+                </div>
             </div>
             <div class="subtitle" data-i18n="login.subtitle">默认账号：admin / admin123</div>
 
@@ -1893,6 +1935,89 @@
     <script src="./tp-static/frontend/js/shared/desktop-license-badge.js?v=7d4f63a3dc22"></script>
     <script src="./tp-static/frontend/js/shared/desktop-window.js?v=fb0afaef268b"></script>
     <script src="./tp-static/frontend/js/shared/elegant-scrollbars.js?v=f1a6f4e36db3"></script>
+
+    <script>
+    // 桌面版 + 公司内网 + 本机装了 welink-cli：登录页提供 WeLink 扫码登录（扫码确认后直接登录本机超级管理员）。
+    // 本机还没扫过码时默认打开扫码页并直接出二维码；之后默认账号密码，可随时切过去。
+    (function () {
+        const box = document.getElementById('welinkLogin');
+        if (!box) return;
+        const en = () => (window.ToolsI18n?.getLanguage?.() || localStorage.getItem('tools_lang') || '').startsWith('en');
+        const L = (zh, english) => (en() ? english : zh);
+        const panel = document.getElementById('loginBtn')?.closest('.glass-panel') || box.parentElement;
+        const qr = document.getElementById('welinkQr');
+        const status = document.getElementById('welinkStatus');
+        const retry = document.getElementById('welinkRetry');
+        const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        let controller = null;
+        const setStatus = (text, error = false) => { status.textContent = text; status.classList.toggle('is-error', error); };
+        const hint = text => { qr.classList.remove('is-done'); qr.innerHTML = `<span class="welink-qr-hint">${esc(text)}</span>`; };
+        function fail(message) { setStatus(message, true); retry.hidden = false; if (!qr.querySelector('img,pre')) hint(L('未获取到二维码', 'No QR code')); }
+        function finish(data) {
+            localStorage.setItem('tools_token', data.token);
+            localStorage.setItem('tools_user', data.username);
+            localStorage.setItem('tools_role', data.role);
+            localStorage.setItem('tools_tenant_id', data.tenantId || 'default');
+            localStorage.setItem('tools_super', data.isSuper === false ? '0' : '1');
+            localStorage.removeItem('dragon_claw_spotlight_dismissed');
+            qr.classList.add('is-done');
+            setStatus(L('登录成功，正在进入…', 'Signed in. Opening…'));
+            setTimeout(() => { window.location.href = window.__TP_LOGIN_DESTINATION__ || './index.html'; }, 500);
+        }
+        async function start() {
+            controller?.abort();
+            controller = new AbortController();
+            const signal = controller.signal;
+            retry.hidden = true;
+            hint(L('正在获取二维码…', 'Loading QR code…'));
+            setStatus(L('正在连接 WeLink PC…', 'Connecting to WeLink PC…'));
+            try {
+                const res = await fetch('/api/auth/welink/login', { method: 'POST', signal });
+                if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let done = false;
+                for (;;) {
+                    const chunk = await reader.read();
+                    if (chunk.done) break;
+                    buffer += decoder.decode(chunk.value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
+                    for (const line of lines) {
+                        let msg;
+                        try { msg = JSON.parse(line); } catch { continue; }
+                        const ev = msg.event || {};
+                        if (msg.type === 'done') { done = true; finish(msg); }
+                        else if (msg.type === 'error') fail(msg.error || L('扫码登录未完成', 'Sign-in did not finish'));
+                        else if (ev.type === 'qrcode') { qr.innerHTML = `<img src="${esc(ev.url)}" alt="WeLink QR" draggable="false">`; setStatus(L('打开手机 WeLink 扫一扫，确认后自动登录', 'Scan with WeLink on your phone and confirm')); }
+                        else if (ev.type === 'qrtext' && !qr.querySelector('img')) { qr.innerHTML = `<pre>${esc(ev.text)}</pre>`; setStatus(L('打开手机 WeLink 扫一扫，确认后自动登录', 'Scan with WeLink on your phone and confirm')); }
+                        else if (ev.type === 'scanned') setStatus(L('已扫码，请在手机上确认', 'Scanned. Confirm on your phone'));
+                        else if (ev.type === 'expired') fail(L('二维码已过期，请重新获取', 'QR code expired. Get a new one'));
+                    }
+                }
+                if (!done && retry.hidden && !signal.aborted) fail(L('扫码登录未完成，请重试', 'Sign-in did not finish. Try again'));
+            } catch (error) {
+                if (error.name !== 'AbortError') fail(error.message);
+            }
+        }
+        function setTab(tab) {
+            panel.classList.toggle('welink-mode', tab === 'scan');
+            box.querySelectorAll('[data-wl-tab]').forEach(button => { const on = button.dataset.wlTab === tab; button.classList.toggle('is-on', on); button.setAttribute('aria-selected', String(on)); });
+            if (tab === 'scan') start(); else { controller?.abort(); controller = null; document.getElementById('username')?.focus(); }
+        }
+        box.querySelectorAll('[data-wl-tab]').forEach(button => button.addEventListener('click', () => setTab(button.dataset.wlTab)));
+        retry.addEventListener('click', start);
+        fetch('/api/auth/welink/status', { cache: 'no-store' }).then(res => (res.ok ? res.json() : null)).then(state => {
+            if (!state?.available) return;
+            box.querySelector('[data-wl-tab="scan"]').textContent = L('WeLink 扫码', 'WeLink QR');
+            box.querySelector('[data-wl-tab="password"]').textContent = L('账号密码', 'Password');
+            document.getElementById('welinkTitle').textContent = state.name ? L(`${state.name}，扫码即可登录`, `${state.name}, scan to sign in`) : L('用手机 WeLink 扫码登录', 'Sign in with WeLink');
+            box.hidden = false;
+            setTab(state.firstTime ? 'scan' : 'password');
+        }).catch(() => {});
+    })();
+    </script>
 </body>
 
 </html>
