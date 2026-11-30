@@ -132,6 +132,13 @@ test('a remote desktop joins with the link token, syncs both ways through the ho
     assert.equal(exported.body.rows[0].author, `lan:${remote.peerId}:bob`);
     assert.match((await call('POST', `/api/lan-peer/${shareId}/heartbeat`, { url: remote.url }, peerHeaders)).body.commentSig, /^1:/);
 
+    // 在线观看：远端心跳带上它那台电脑上正在看的账号 → 主持状态里带显示名，本机频道的在线列表也有它
+    const withViewers = await call('POST', `/api/lan-peer/${shareId}/heartbeat`, { url: remote.url, viewers: ['bob'] }, peerHeaders);
+    assert.ok(withViewers.body.viewers.some(viewer => viewer.username === `lan:${remote.peerId}:bob` && viewer.name === '鲍勃'));
+    assert.ok(require('../backend/models/shared-live').presenceOf(shareId).viewers.some(viewer => viewer.username === `lan:${remote.peerId}:bob`));
+    await call('POST', `/api/lan-peer/${shareId}/heartbeat`, { url: remote.url, viewers: [] }, peerHeaders);
+    assert.equal(require('../backend/models/shared-live').presenceOf(shareId).viewers.length, 0);
+
     // 成员条：远端成员显示名字
     const detail = await call('GET', `/api/shared-conversations/session/${sessionId}`);
     assert.ok(detail.body.share.members.some(member => member.username === `lan:${remote.peerId}` && member.name === '鲍勃'));

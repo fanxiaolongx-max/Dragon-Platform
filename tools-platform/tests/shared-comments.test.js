@@ -111,4 +111,35 @@ test('members comment on a shared message and on selected text; everyone sees th
     assert.equal((await call('bob', 'DELETE', `/session/${bobSession}/comments/${aliceOwn.body.comment.id}`)).status, 403);
     assert.equal((await call('alice', 'DELETE', `/session/${aliceSession}/comments/${bobComment.id}`)).status, 200);
     assert.deepEqual((await call('bob', 'GET', `/session/${bobSession}/comments`)).body.comments.map(item => item.body), ['整条回答都对', '问题本身']);
+
+    // 在线观看：两人都打开实时连接 → 都看到对方；一人关掉 → 另一人收到更新
+    const open = async (user, sessionId) => {
+        const controller = new AbortController();
+        const res = await fetch(`${base}/session/${sessionId}/live`, { headers: { Authorization: `Bearer tok-${user}` }, signal: controller.signal });
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        const next = async predicate => {
+            for (;;) {
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) { if (!line.trim()) continue; const event = JSON.parse(line); if (predicate(event)) { buffer = lines.slice(lines.indexOf(line) + 1).join('\n') + (buffer ? `\n${buffer}` : ''); return event; } }
+                const { value, done } = await reader.read();
+                if (done) throw new Error('stream ended');
+                buffer += decoder.decode(value, { stream: true });
+            }
+        };
+        return { next, close: () => controller.abort() };
+    };
+    const aliceLive = await open('alice', aliceSession);
+    await aliceLive.next(event => event.type === 'presence' && event.viewers.some(viewer => viewer.username === 'alice'));
+    const bobLive = await open('bob', bobSession);
+    const both = await bobLive.next(event => event.type === 'presence' && event.viewers.length === 2);
+    assert.deepEqual(both.viewers.map(viewer => viewer.name).sort(), ['ALICE', 'BOB']);
+    assert.equal(both.askingBy, '');
+    await aliceLive.next(event => event.type === 'presence' && event.viewers.length === 2);
+    aliceLive.close();
+    const alone = await bobLive.next(event => event.type === 'presence' && event.viewers.length === 1);
+    assert.equal(alone.viewers[0].username, 'bob');
+    bobLive.close();
 });

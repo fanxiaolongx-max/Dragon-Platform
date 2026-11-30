@@ -75,6 +75,28 @@
 .shc-ico svg,.shc-dialog svg,.shc-banner svg,.shc-inbox svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .shc-avatar{--shc-h:210;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;font:600 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.02em;color:hsl(var(--shc-h) 55% 32%);background:hsl(var(--shc-h) 70% 90%);box-shadow:inset 0 0 0 1px hsl(var(--shc-h) 40% 50% / .18)}
 .shc-avatar.is-sm{width:20px;height:20px;font-size:9.5px}
+.shc-presence{display:inline-flex;align-items:center;flex:none;position:relative;margin-left:4px;padding-left:6px;animation:shcListIn .28s cubic-bezier(.2,.8,.2,1)}
+.shc-presence.is-leaving{animation:shcListOut .2s ease forwards}
+.shc-pv{--shc-h:210;position:relative;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin-left:-6px;border-radius:50%;font:600 10px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.03em;color:hsl(var(--shc-h) 55% 30%);background:hsl(var(--shc-h) 70% 89%);box-shadow:0 0 0 2px var(--v2-surface,#fff);transition:margin .22s cubic-bezier(.2,.8,.2,1),transform .22s cubic-bezier(.2,.8,.2,1)}
+.shc-presence > .shc-pv:first-child{margin-left:0}
+.shc-presence:hover > .shc-pv{margin-left:2px}
+.shc-presence:hover > .shc-pv:first-child{margin-left:0}
+.shc-pv.is-more{color:var(--v2-ink2,#4b5563);background:var(--v2-chip,#eef0f3);font-size:9.5px}
+.shc-pv.is-asking{box-shadow:0 0 0 2px var(--v2-surface,#fff),0 0 0 3.5px var(--v2-accent,#10a37f);transform:translateY(-1px)}
+.shc-pv.is-asking::after{content:"";position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;border-radius:50%;background:var(--v2-accent,#10a37f);box-shadow:0 0 0 2px var(--v2-surface,#fff);animation:shcPulse 1.6s ease-in-out infinite}
+@keyframes shcPulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.8)}}
+.shc-pv.is-sm{width:20px;height:20px;margin:0;font-size:9px}
+.shc-pv-pop{position:fixed;top:0;left:0;z-index:2700;min-width:200px;max-width:280px;padding:8px;border-radius:12px;background:var(--v2-surface,#fff);border:1px solid var(--v2-line,rgba(15,17,21,.1));box-shadow:0 14px 36px -14px rgba(15,17,21,.3);opacity:0;pointer-events:none;transform:translateY(-4px);transition:opacity .16s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
+.shc-presence > .shc-pv-pop{display:none}
+.shc-pv-pop.show{opacity:1;pointer-events:auto;transform:none}
+.shc-pv-pop b{display:block;font-size:11.5px;font-weight:600;color:var(--v2-ink3,#8a9099);padding:2px 4px 6px}
+.shc-pv-row{display:flex;align-items:center;gap:8px;padding:5px 4px;border-radius:8px;font-size:12.5px}
+.shc-pv-name{flex:1;min-width:0;color:var(--v2-ink,#1f2328);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shc-pv-row em{font-style:normal;font-size:11.5px;color:var(--v2-ink3,#8a9099)}
+.shc-pv-row em.is-asking{color:var(--v2-accent,#10a37f);font-weight:600}
+html[data-theme="dark"] .shc-pv{color:hsl(var(--shc-h) 70% 84%);background:hsl(var(--shc-h) 35% 27%)}
+html[data-theme="dark"] .shc-pv-pop{background:var(--v2-surface,#1f2126);border-color:rgba(255,255,255,.08)}
+@media (prefers-reduced-motion:reduce){.shc-presence,.shc-pv,.shc-pv-pop,.shc-pv.is-asking::after{animation:none!important;transition:none!important}}
 .shc-c-btn{position:relative}
 .shc-c-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
 .shc-c-btn.has-count::after{content:attr(data-count);position:absolute;top:-3px;right:-4px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--v2-accent,#10a37f);color:#fff;font:600 9.5px/14px system-ui,sans-serif;text-align:center}
@@ -879,6 +901,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                     liveRetryDelay = 0;
                     if (event.type === 'revoked') { revoked = true; continue; }
                     if (event.type === 'comments') { refreshComments(true); continue; }
+                    if (event.type === 'presence') { applyPresence(sessionId, event); continue; }
                     try { window.DragonClaw?.handleSharedLiveEvent?.(event); } catch {}
                 }
                 if (done) break;
@@ -888,6 +911,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             if (liveAbort !== controller) return;
             liveAbort = null;
             liveSessionId = '';
+            clearPresence();
             // 连接断了：本地的“有人在提问”状态可能已经过时，交给 idle 收尾，再用落库消息对齐
             try { window.DragonClaw?.handleSharedLiveEvent?.({ type: 'turn_idle' }); } catch {}
             if (revoked) { liveRevokedSession = sessionId; syncActive(true); return; }
@@ -902,6 +926,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
     }
 
     function disconnectLive() {
+        clearPresence();
         clearTimeout(liveRetryTimer);
         liveRetryTimer = null;
         if (liveAbort) {
@@ -921,6 +946,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             if (sessionId && isShared(sessionId)) connectLive(sessionId);
             else disconnectLive();
         }
+        renderPresence(); // 顶栏被重绘或换了对话：补上 / 收起在线头像
         if (!sessionId || !isShared(sessionId) || state.syncing || (document.hidden && !force)) return;
         refreshComments(); // /live 没连上时的兜底，内部 15 秒节流
         state.syncing = true;
@@ -1476,6 +1502,89 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         state.dialog = null;
         d.overlay.classList.remove('show');
         setTimeout(() => d.overlay.remove(), immediate || reduced() ? 0 : 200);
+    }
+
+    // ── 在线观看：顶部标题右侧叠放正在看这个共享对话的人，正在提问的人带高亮圈 ──
+    const presence = { sessionId: '', viewers: [], askingBy: '', askingName: '' };
+    /** 头像文字：中文姓名取后两个字（张三丰 → 三丰），英文取首字母，工号取前两位；括号里的工号 / IP 不算 */
+    function presenceInitials(name, username) {
+        const base = String(name || '').replace(/[（(][^）)]*[）)]/g, '').trim() || String(username || '').split(':').pop();
+        const chars = Array.from(base.replace(/\s+/g, ''));
+        if (/[㐀-鿿]/.test(base)) { const cjk = chars.filter(ch => /[㐀-鿿]/.test(ch)); return (cjk.length > 2 ? cjk.slice(-2) : cjk).join(''); }
+        const words = base.split(/[\s._-]+/).filter(Boolean);
+        if (words.length > 1 && /^[a-z]/i.test(words[0]) && /^[a-z]/i.test(words[1])) return (words[0][0] + words[1][0]).toUpperCase();
+        return chars.slice(0, 2).join('').toUpperCase();
+    }
+    function applyPresence(sessionId, event) {
+        presence.sessionId = sessionId;
+        presence.viewers = Array.isArray(event.viewers) ? event.viewers : [];
+        presence.askingBy = String(event.askingBy || '');
+        presence.askingName = String(event.askingName || '');
+        renderPresence();
+    }
+    function clearPresence() {
+        presence.sessionId = ''; presence.viewers = []; presence.askingBy = ''; presence.askingName = '';
+        renderPresence();
+    }
+    function renderPresence() {
+        const title = document.querySelector('.dc-chat-head .dc-chat-title');
+        if (!title) return;
+        let host = title.querySelector(':scope > .shc-presence');
+        const sid = currentSession();
+        const mine = me();
+        const list = sid && presence.sessionId === sid && isShared(sid) ? presence.viewers.map(viewer => ({ ...viewer })) : [];
+        if (list.length && presence.askingBy && !list.some(viewer => viewer.username === presence.askingBy)) list.push({ username: presence.askingBy, name: presence.askingName || presence.askingBy, away: true });
+        const others = list.filter(viewer => !same(viewer.username, mine));
+        if (!others.length) {
+            document.getElementById('shcPresencePop')?.classList.remove('show');
+            if (host && !host.classList.contains('is-leaving')) { host.classList.add('is-leaving'); setTimeout(() => { if (host.classList.contains('is-leaving')) host.remove(); }, reduced() ? 0 : 200); }
+            return;
+        }
+        ensureStyle();
+        // 提问者在前，其他人随后，自己放最后
+        const ordered = [...others.filter(viewer => viewer.username === presence.askingBy), ...others.filter(viewer => viewer.username !== presence.askingBy), ...list.filter(viewer => same(viewer.username, mine))];
+        const shown = ordered.slice(0, 5);
+        const label = viewer => `${viewer.name || viewer.username}${same(viewer.username, mine) ? L('（我）', ' (me)') : ''}`;
+        const state = viewer => viewer.username === presence.askingBy ? L('正在提问', 'Asking') : viewer.away ? L('在其他设备', 'Elsewhere') : L('正在看', 'Viewing');
+        const html = `${shown.map((viewer, i) => `<span class="shc-pv${viewer.username === presence.askingBy ? ' is-asking' : ''}" style="--shc-h:${hue(viewer.username)};z-index:${10 - i}" title="${esc(`${label(viewer)} · ${state(viewer)}`)}">${esc(presenceInitials(viewer.name, viewer.username))}</span>`).join('')}${ordered.length > shown.length ? `<span class="shc-pv is-more" title="${esc(ordered.slice(5).map(label).join('、'))}">+${ordered.length - shown.length}</span>` : ''}
+            <div class="shc-pv-pop" role="tooltip"><b>${esc(L(`${ordered.length} 人在线`, `${ordered.length} online`))}</b>${ordered.map(viewer => `<div class="shc-pv-row"><span class="shc-pv is-sm${viewer.username === presence.askingBy ? ' is-asking' : ''}" style="--shc-h:${hue(viewer.username)}">${esc(presenceInitials(viewer.name, viewer.username))}</span><span class="shc-pv-name">${esc(label(viewer))}</span><em${viewer.username === presence.askingBy ? ' class="is-asking"' : ''}>${esc(state(viewer))}</em></div>`).join('')}</div>`;
+        if (!host) {
+            host = document.createElement('div');
+            host.className = 'shc-presence';
+            host.setAttribute('role', 'group');
+            const name = title.querySelector('.dc-chat-name');
+            name ? name.after(host) : title.append(host);
+            // 标题栏裁切 / 形成定位容器：浮层挂到 body，悬停时按头像位置摆放
+            let hideTimer = 0;
+            const floating = () => {
+                let pop = document.getElementById('shcPresencePop');
+                if (!pop) {
+                    pop = document.createElement('div');
+                    pop.id = 'shcPresencePop';
+                    pop.className = 'shc-pv-pop';
+                    pop.setAttribute('role', 'tooltip');
+                    pop.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+                    pop.addEventListener('mouseleave', () => { hideTimer = setTimeout(() => pop.classList.remove('show'), 150); });
+                    document.body.append(pop);
+                }
+                return pop;
+            };
+            host.addEventListener('mouseenter', () => {
+                clearTimeout(hideTimer);
+                const source = host.querySelector('.shc-pv-pop');
+                if (!source) return;
+                const pop = floating();
+                pop.innerHTML = source.innerHTML;
+                const rect = host.getBoundingClientRect();
+                pop.style.left = `${Math.max(8, Math.min(window.innerWidth - 288, rect.left))}px`;
+                pop.style.top = `${rect.bottom + 8}px`;
+                requestAnimationFrame(() => pop.classList.add('show'));
+            });
+            host.addEventListener('mouseleave', () => { hideTimer = setTimeout(() => document.getElementById('shcPresencePop')?.classList.remove('show'), 150); });
+        }
+        host.classList.remove('is-leaving');
+        host.setAttribute('aria-label', L(`${ordered.length} 人正在看这个对话`, `${ordered.length} people viewing this conversation`));
+        if (host.dataset.sig !== html) { host.dataset.sig = html; host.innerHTML = html; }
     }
 
     // ── 评论：选中消息里的文字或点消息下方的评论按钮发表评论，所有共享成员可见 ──

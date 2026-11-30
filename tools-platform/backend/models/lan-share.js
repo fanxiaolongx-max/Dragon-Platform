@@ -274,11 +274,28 @@ function publicMember(row, hostPeerId) {
         joinOrder: Number(row.join_order) || 0, status: row.status, lastSeen: Number(row.last_seen) || 0, host: row.peer_id === hostPeerId
     };
 }
+// ── 在线观看：成员心跳带上本机正在看的账号，主持汇总（加上自己的）随状态下发 ──
+const peerViewers = new Map(); // shareId → Map(peerId → { users: [账号], at })
+async function viewersOf(lan) {
+    const self = await selfPeerId();
+    const out = sharedLive.localViewers(lan.share_id).map(viewer => ({ username: `lan:${self}:${viewer.username}`, name: names.get(self) || viewer.name }));
+    for (const [peerId, entry] of peerViewers.get(lan.share_id) || []) {
+        if (now() - entry.at > OFFLINE_MS) continue;
+        for (const user of entry.users) out.push({ username: `lan:${peerId}:${user}`, name: names.get(peerId) || user });
+    }
+    return out;
+}
+/** 主持：远端观看者注入本机频道（本机自己的观看者 shared-live 已有） */
+async function refreshHostViewers(lan) {
+    const self = await selfPeerId();
+    sharedLive.setRemoteViewers(lan.share_id, (await viewersOf(lan)).filter(viewer => !viewer.username.startsWith(`lan:${self}:`)));
+}
 async function stateOf(lan) {
     const members = await listMembers(lan.share_id);
     const commentSig = await comments().signature(lan.share_id).catch(() => '');
     return {
         commentSig,
+        viewers: lan.role === 'host' ? await viewersOf(lan) : [],
         shareId: lan.share_id, title: lan.title, status: lan.status, term: Number(lan.term) || 1,
         hostPeerId: lan.host_peer_id, hostUrl: lan.host_url, originPeerId: lan.origin_peer_id, token: lan.token,
         members: members.map(row => publicMember(row, lan.host_peer_id))
@@ -346,6 +363,7 @@ async function applyState(shareId, state) {
             for (const row of rows) if (!known.has(row.peer_id) && row.status === 'active') await run("UPDATE lan_share_members SET status = 'removed' WHERE share_id = ? AND peer_id = ?", [shareId, row.peer_id]);
         }
         const fresh = await getLan(shareId);
+        if (Array.isArray(state.viewers)) sharedLive.setRemoteViewers(shareId, state.viewers.filter(viewer => !String(viewer?.username || '').startsWith(`lan:${self}:`)));
         await syncPseudoMembers(fresh, await listMembers(shareId));
         if (fresh.title && fresh.title !== lan.title) await run('UPDATE shared_conversations SET title = ? WHERE id = ?', [fresh.title, shareId]).catch(() => {});
         return fresh;
@@ -705,7 +723,8 @@ async function hostTick(lan) {
     node.ticks += 1;
     if (node.ticks % 3 === 1 && await resolveSplit(lan)) return;
     const members = await listMembers(lan.share_id);
-    const sig = JSON.stringify(members.map(row => [row.peer_id, row.url, row.name, row.status, now() - row.last_seen < OFFLINE_MS]));
+    await refreshHostViewers(lan);
+    const sig = JSON.stringify([members.map(row => [row.peer_id, row.url, row.name, row.status, now() - row.last_seen < OFFLINE_MS]), (await viewersOf(lan)).map(viewer => viewer.username)]);
     if (sig !== node.sig) { node.sig = sig; await broadcastState(lan); }
 }
 
@@ -716,7 +735,7 @@ async function peerTick(lan) {
     detachHostListener(lan.share_id);
     try {
         const state = await call(lan.host_url, lan.share_id, '/heartbeat', {
-            method: 'POST', body: { url: selfUrl(), name: names.get(self) || await nodeName(lan.local_username), username: lan.local_username }, lan
+            method: 'POST', body: { url: selfUrl(), name: names.get(self) || await nodeName(lan.local_username), username: lan.local_username, viewers: sharedLive.localViewers(lan.share_id).map(viewer => viewer.username) }, lan
         });
         node.failures = 0;
         lan = await applyState(lan.share_id, state) || lan;
@@ -1019,6 +1038,14 @@ shared.shareEvents.on('appended', ({ shareId, lan: fromLan }) => {
     }
 });
 
+// 本机有人打开 / 关掉了这个共享对话：主持立即下发新状态；成员提前发一次心跳上报
+sharedLive.presenceEvents.on('local', shareId => {
+    const node = nodes.get(shareId);
+    if (!node) return;
+    if (node.role === 'host') getLan(shareId).then(lan => lan && broadcastState(lan)).catch(() => {});
+    else if (node.role === 'peer') setTimeout(() => tick(shareId).catch(() => {}), 50);
+});
+
 // 评论有变化：主持通知成员对账；成员把本机新评论交给主持
 shared.shareEvents.on('commented', ({ shareId }) => {
     const node = nodes.get(shareId);
@@ -1141,7 +1168,13 @@ async function peerHeartbeat(shareId, req) {
     await run("UPDATE lan_share_members SET last_seen = ?, url = CASE WHEN ? <> '' THEN ? ELSE url END, name = CASE WHEN ? <> '' THEN ? ELSE name END, status = 'active' WHERE share_id = ? AND peer_id = ?",
         [now(), url, url, name, name, shareId, member.peer_id]);
     if (name) names.set(member.peer_id, name);
-    if (changed) {
+    const users = (Array.isArray(req.body?.viewers) ? req.body.viewers : []).map(user => String(user || '').slice(0, 120)).filter(Boolean).slice(0, 50);
+    if (!peerViewers.has(shareId)) peerViewers.set(shareId, new Map());
+    const before = JSON.stringify(peerViewers.get(shareId).get(member.peer_id)?.users || []);
+    peerViewers.get(shareId).set(member.peer_id, { users, at: now() });
+    const viewersChanged = before !== JSON.stringify(users);
+    if (viewersChanged) await refreshHostViewers(lan);
+    if (changed || viewersChanged) {
         await syncPseudoMembers(lan, await listMembers(shareId));
         await broadcastState(lan);
     }

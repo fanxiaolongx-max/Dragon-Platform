@@ -25,6 +25,51 @@ const REMOTE_IDLE_MS = 3 * 60 * 1000;
 
 const channel = shareId => `share:${shareId}`;
 
+// ── 在线观看：每条 /live 连接算一个观看者；presence 事件带上观看者与正在提问的人 ──
+// 内网直连（lan-share）的远端观看者由主持汇总后经状态下发，setRemoteViewers 注入；by 为空，所有连接都收到。
+const viewers = new Map(); // shareId → Map(username → { username, name, count })
+const remoteViewers = new Map(); // shareId → [{ username, name }]
+const presenceEvents = new EventEmitter();
+presenceEvents.setMaxListeners(0);
+function presenceOf(shareId) {
+    const id = String(shareId || '');
+    const out = new Map();
+    for (const viewer of viewers.get(id)?.values() || []) out.set(viewer.username, { username: viewer.username, name: viewer.name });
+    for (const viewer of remoteViewers.get(id) || []) if (!out.has(viewer.username)) out.set(viewer.username, viewer);
+    const asking = current(id);
+    return { type: 'presence', by: '', viewers: [...out.values()], askingBy: asking?.by || '', askingName: asking?.name || '' };
+}
+function emitPresence(shareId) { hub.emit(channel(shareId), presenceOf(shareId)); }
+function addViewer(shareId, username, name) {
+    if (!viewers.has(shareId)) viewers.set(shareId, new Map());
+    const map = viewers.get(shareId);
+    const viewer = map.get(username) || { username, name, count: 0 };
+    viewer.count += 1;
+    viewer.name = name || viewer.name;
+    map.set(username, viewer);
+    if (viewer.count === 1) { emitPresence(shareId); presenceEvents.emit('local', shareId); }
+}
+function removeViewer(shareId, username) {
+    const map = viewers.get(shareId);
+    const viewer = map?.get(username);
+    if (!viewer) return;
+    viewer.count -= 1;
+    if (viewer.count > 0) return;
+    map.delete(username);
+    if (!map.size) viewers.delete(shareId);
+    emitPresence(shareId);
+    presenceEvents.emit('local', shareId);
+}
+/** 本机正在看这个共享的账号（内网直连上报给主持用） */
+function localViewers(shareId) { return [...(viewers.get(String(shareId || ''))?.values() || [])].map(viewer => ({ username: viewer.username, name: viewer.name })); }
+function setRemoteViewers(shareId, list = []) {
+    const id = String(shareId || '');
+    const next = (Array.isArray(list) ? list : []).filter(item => item?.username).slice(0, 200).map(item => ({ username: String(item.username), name: String(item.name || item.username).slice(0, 120) }));
+    const before = JSON.stringify(remoteViewers.get(id) || []);
+    if (next.length) remoteViewers.set(id, next); else remoteViewers.delete(id);
+    if (JSON.stringify(next) !== before) emitPresence(id);
+}
+
 function compact(event) {
     const out = {};
     for (const key of FORWARD_FIELDS) {
@@ -103,6 +148,7 @@ async function track(run) {
     active.get(shareId).set(run.id, entry);
     // 带上已生成的部分：查共享关系期间可能已经输出了几段
     hub.emit(channel(shareId), snapshot(entry, 'stream_start'));
+    emitPresence(shareId);
 
     const onEvent = event => {
         if (!event || !FORWARD_TYPES.has(event.type)) return;
@@ -121,6 +167,7 @@ async function track(run) {
         // 同一共享里还有别人在进行的一轮：让围观端接着看那一轮
         const next = current(shareId);
         if (next) hub.emit(channel(shareId), snapshot(next, 'stream_start'));
+        emitPresence(shareId);
     };
     run.emitter.on('event', onEvent);
     if (run.done) onEnd();
@@ -164,6 +211,7 @@ function ingestRemote(shareId, event) {
     if (!map.size) remote.delete(id);
     if (out.type === 'idle') return;
     hub.emit(channel(id), out);
+    if (out.type === 'stream_start' || out.type === 'turn_ended') emitPresence(id);
 }
 
 /** 远端连接断了：收掉 prefix（lan:<节点>）开头的所有进行中轮次，围观端随即解锁 */
@@ -177,6 +225,7 @@ function clearRemote(shareId, prefix = 'lan:') {
         hub.emit(channel(id), { type: 'turn_ended', by });
     }
     if (!map.size) remote.delete(id);
+    emitPresence(id);
 }
 
 chatLiveRuns.lifecycle.on('session', run => { track(run).catch(error => console.warn('[shared-live] track failed:', error?.message || error)); });
@@ -205,6 +254,7 @@ async function attach(req, res, { tenantId, username }) {
         clearInterval(timer);
         hub.off(channel(shareId), onEvent);
         hub.off(`kick:${shareId}`, onKick);
+        removeViewer(shareId, username);
         if (!res.writableEnded) res.end();
     };
     const send = event => {
@@ -223,9 +273,11 @@ async function attach(req, res, { tenantId, username }) {
     send(entry ? snapshot(entry, 'catchup') : { type: 'idle' });
     hub.on(channel(shareId), onEvent);
     hub.on(`kick:${shareId}`, onKick);
+    addViewer(shareId, username, target.name);
+    send(presenceOf(shareId)); // 自己是第一个时 addViewer 不会重复推送：这里补一份当前在线
     timer = setInterval(() => send({ type: 'ping' }), 15000);
     if (typeof timer.unref === 'function') timer.unref();
     res.on('close', close);
 }
 
-module.exports = { attach, activeTurn, snapshots, ingestRemote, clearRemote, channel, hub, _active: active, _remote: remote, _hub: hub };
+module.exports = { attach, activeTurn, snapshots, ingestRemote, clearRemote, channel, hub, presenceOf, localViewers, setRemoteViewers, presenceEvents, _active: active, _remote: remote, _hub: hub };
