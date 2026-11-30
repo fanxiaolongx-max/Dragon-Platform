@@ -119,6 +119,72 @@ router.post('/login', async (req, res) => {
     }
 });
 
+// ── 桌面版内网：登录页用 WeLink 扫码直接登录本机超级管理员 ──
+// 只在桌面版、请求来自本机（127.0.0.1）、公司内网、装了 welink-cli 时可用：扫码的是这台电脑的主人，等同于用默认管理员账号登录。
+// 本机第一次扫码后记住此人的 WeLink 身份；之后换了别人的 WeLink 扫码会被拒绝（只能用账号密码登录）。
+function ndjson(res) {
+    res.status(200);
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+    return payload => { if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(payload)}\n`); };
+}
+const isLocalRequest = req => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(String(req.socket?.remoteAddress || ''));
+async function welinkLoginState(req) {
+    const lanShare = require('../models/lan-share');
+    if (!lanShare.enabled() || !isLocalRequest(req)) return { available: false };
+    const status = await lanShare.availability().catch(() => ({ available: false }));
+    if (!status.available) return { available: false };
+    const install = await require('../models/channels/welink-cli-runner').detect().catch(() => null);
+    if (!install?.available) return { available: false };
+    const { items } = await authUsersRepo.listUsers();
+    const users = Object.values(items || {});
+    const owner = users.find(user => user.username === 'admin' && user.role === 'admin' && user.isSuper) || users.find(user => user.role === 'admin' && user.isSuper);
+    if (!owner) return { available: false };
+    const saved = await lanShare.savedIdentity().catch(() => null);
+    return { available: true, owner, saved, firstTime: !saved?.uid };
+}
+router.get('/welink/status', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const state = await welinkLoginState(req).catch(() => ({ available: false }));
+    res.json({ available: Boolean(state.available), firstTime: Boolean(state.firstTime), name: state.saved?.name || '' });
+});
+router.post('/welink/login', async (req, res) => {
+    const state = await welinkLoginState(req).catch(() => ({ available: false }));
+    if (!state.available) return res.status(404).json({ error: 'WeLink 扫码登录仅在公司内网的桌面版本机可用' });
+    const runner = require('../models/channels/welink-cli-runner');
+    const lanShare = require('../models/lan-share');
+    // 流式响应发出后不能再设 Cookie：先生成令牌并写进 Cookie，扫码成功后才落会话（失败时这个令牌无效）
+    const token = crypto.randomBytes(32).toString('hex');
+    const sessionMaxAgeMs = await getSessionMaxAgeMs();
+    res.cookie('tools_token', token, getAuthCookieOptions(req, { maxAge: sessionMaxAgeMs }));
+    const write = ndjson(res);
+    const controller = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) controller.abort(); });
+    try {
+        await runner.login({ signal: controller.signal, onEvent: event => write({ type: 'event', event }) });
+        const auth = await runner.authStatus({ refresh: true });
+        if (auth?.loggedIn !== true || !auth.uid) throw Object.assign(new Error('没有拿到 WeLink 登录身份，请重试'), { code: 'WELINK_LOGIN_NO_UID' });
+        const key = value => String(value || '').trim().toLowerCase();
+        if (state.saved?.uid && key(state.saved.uid) !== key(auth.uid)) {
+            auditLog.record(req, { actor: String(auth.uid).slice(0, 80), action: 'login_failed', detail: 'WeLink 扫码身份与本机主人不一致' });
+            throw Object.assign(new Error('这台电脑已绑定其他人的 WeLink，请用账号密码登录'), { code: 'WELINK_LOGIN_OWNER_MISMATCH' });
+        }
+        await lanShare.welinkIdentity({ refresh: true }).catch(() => null);
+        const user = state.owner;
+        const tenantId = user.tenantId || tenantsRepo.DEFAULT_TENANT_ID;
+        await authSessionsRepo.saveSession(token, user.username, user.role, Date.now() + sessionMaxAgeMs, tenantId);
+        authSecurityMonitor.clearSuccessfulLoginState(req, user.username);
+        touchUserActivity(user.username);
+        auditLog.record(req, { actor: user.username, action: 'login', tenantId, detail: `WeLink 扫码登录（${auth.uid}）` });
+        write({ type: 'done', token, role: user.role, username: user.username, tenantId, isSuper: user.isSuper });
+    } catch (error) {
+        if (!controller.signal.aborted) write({ type: 'error', code: error.code || 'WELINK_LOGIN_FAILED', error: error.message || 'WeLink 扫码登录失败' });
+    }
+    res.end();
+});
+
 // POST /api/auth/logout
 router.post('/logout', checkAuth, async (req, res) => {
     try {

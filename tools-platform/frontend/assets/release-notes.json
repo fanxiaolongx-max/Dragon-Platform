@@ -6,7 +6,8 @@
     "内网直连共享对话里，每条消息的发送人按那台电脑的显示名标注（WeLink 姓名（工号）或账号（内网 IP）），不再出现内部编号，大家都是 admin 时也能分清是谁发的。",
     "共享对话支持评论。选中消息里的任意文字会浮出评论栏，评论后这段文字带上评论人颜色的底色，所有成员悬停即可查看。每条提问和回答的复制按钮旁新增评论按钮，评论整齐列在消息下方，长评论自动折叠，点击展开，点别处或滑走自动收起。内网直连共享同样实时同步。",
     "共享对话顶部标题右侧会叠放显示正在看这个对话的成员头像（中文姓名取后两个字，工号取前两位），正在提问的人带高亮圈和呼吸点；悬停可看到在线名单和各自状态。内网直连共享里其他电脑上正在看的人也会显示。",
-    "桌面版扫码登录过 WeLink 后，左下角账号区和账号菜单显示 WeLink 姓名和工号，代替 admin，超级管理员标志保留。"
+    "桌面版扫码登录过 WeLink 后，左下角账号区和账号菜单显示 WeLink 姓名和工号，代替 admin，超级管理员标志保留。",
+    "桌面版在公司内网时，登录页新增「WeLink 扫码」登录：本机第一次登录默认直接显示二维码，用手机 WeLink 扫码确认后自动登录本机管理员账号；之后默认账号密码，扫码随时可切换。扫码人会被记为这台电脑的主人，换成别人的 WeLink 扫码会被拒绝。"
   ],
   "en": [
     "Shared conversation names now follow the owner. When the owner renames a conversation or it receives a new generated title, members' sidebars update to match. Names that members set themselves are kept. This also applies to intranet direct sharing.",
@@ -15,6 +16,7 @@
     "In intranet direct shared conversations, each message shows its sender by that PC's display name (WeLink name and employee ID, or account and intranet IP) instead of an internal ID, so senders can be told apart even when everyone uses admin.",
     "Shared conversations now support comments. Selecting any text in a message opens a floating comment bar; commented text gets a highlight in the commenter's color that every member can hover to read. A comment button next to Copy on each question and answer lists comments neatly below the message, with long comments folded until clicked and folding again when you click elsewhere or scroll away. Comments sync live over intranet direct sharing too.",
     "Shared conversations now show overlapping avatars of members currently viewing next to the title (last two characters of Chinese names, or the first two of an employee ID). Whoever is asking gets a highlighted ring with a pulsing dot, and hovering shows who is online and what each person is doing. Viewers on other PCs appear too in intranet direct shares.",
-    "After a WeLink sign-in by QR code on the desktop app, the account area and account menu show the WeLink name and employee ID instead of admin, keeping the super administrator badge."
+    "After a WeLink sign-in by QR code on the desktop app, the account area and account menu show the WeLink name and employee ID instead of admin, keeping the super administrator badge.",
+    "On the intranet, the desktop login page adds WeLink QR sign-in. The first sign-in on a PC shows the QR code right away; scanning and confirming in WeLink signs in to the local administrator account. Later visits default to password sign-in with the QR tab one click away. The first person to scan is remembered as the PC's owner, and a different person's WeLink scan is rejected."
   ]
 }

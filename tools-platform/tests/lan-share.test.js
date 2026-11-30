@@ -189,3 +189,43 @@ test('the node name prefers the WeLink name and employee ID once welink-cli has 
     assert.equal(await lanShare.nodeName('alice'), '张三（WX1545337）');
     lanShare._setIdentityProbe(async () => ({ cli: false }));
 });
+
+test('on the intranet desktop the login page signs the owner in with a WeLink scan and rejects another person afterwards', async t => {
+    const runner = require('../backend/models/channels/welink-cli-runner');
+    const saved = { detect: runner.detect, login: runner.login, authStatus: runner.authStatus };
+    let uid = 'T00000001';
+    runner.detect = async () => ({ available: true });
+    runner.login = async ({ onEvent }) => { onEvent({ type: 'qrcode', url: 'https://example.test/qr.png' }); onEvent({ type: 'scanned' }); return { ok: true }; };
+    runner.authStatus = async () => ({ loggedIn: true, uid });
+    lanShare._setIdentityProbe(async () => ({ cli: true, loggedIn: true, uid, person: { name: '测试员', employeeNumber: uid } }));
+    t.after(() => { Object.assign(runner, saved); lanShare._setIdentityProbe(async () => ({ cli: false })); });
+    // 这台电脑之前没记过 WeLink 身份（前面的用例写过，先清掉）
+    await controlDb.run("DELETE FROM lan_node WHERE key = 'welink_identity'");
+
+    const app = express();
+    app.use(express.json());
+    app.use('/api/auth', require('../backend/routes/auth'));
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+    const base = `http://127.0.0.1:${server.address().port}/api/auth`;
+    await authUsers.ensureReady();
+
+    const status = await (await fetch(`${base}/welink/status`)).json();
+    assert.deepEqual([status.available, status.firstTime], [true, true]);
+    const scan = async () => (await (await fetch(`${base}/welink/login`, { method: 'POST' })).text()).trim().split('\n').map(line => JSON.parse(line));
+    const events = await scan();
+    assert.equal(events[0].event.type, 'qrcode');
+    const done = events.find(event => event.type === 'done');
+    assert.ok(done?.token, 'the scan signs in');
+    assert.equal(done.isSuper, true);
+    const me = await (await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${done.token}` } })).json();
+    assert.equal(me.username, done.username);
+    assert.equal((await (await fetch(`${base}/welink/status`)).json()).firstTime, false, 'the owner is remembered');
+
+    // 换了别人的 WeLink 扫码：拒绝
+    uid = 'T00000002';
+    const other = await scan();
+    assert.equal(other.find(event => event.type === 'done'), undefined);
+    assert.equal(other.find(event => event.type === 'error').code, 'WELINK_LOGIN_OWNER_MISMATCH');
+});

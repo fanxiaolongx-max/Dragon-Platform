@@ -1332,7 +1332,7 @@ async function start() {
 function stopAll() { for (const shareId of [...nodes.keys()]) stopNode(shareId); }
 
 module.exports = {
-    availability, enabled, requestAllowed, selfUrl, lanAddresses, isPrivateIPv4, displayName, welinkIdentity, identityLabel, nodeName, pickPerson,
+    availability, enabled, requestAllowed, selfUrl, lanAddresses, isPrivateIPv4, displayName, welinkIdentity, savedIdentity, identityLabel, nodeName, pickPerson,
     peerComments, peerCommentsPost,
     _setIdentityProbe: probe => { identityProbe = probe || defaultIdentityProbe; identity.value = null; identity.at = 0; },
     sessionInfo, ensureHostLink, join, start, stopAll, parseLink,
