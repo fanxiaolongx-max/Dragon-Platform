@@ -38,14 +38,20 @@ router.use((req, res, next) => {
     const started = Date.now(), request = requestBody;
     let heartbeat;
     if (streaming) {
+        const controller = new AbortController();
+        store.signal = controller.signal;
+        res.once('close', () => {
+            clearInterval(heartbeat);
+            if (!res.writableEnded) controller.abort();
+        });
         res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no' });
         res.flushHeaders();
         store.emit = event => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(event) + '\n'); };
         store.emit({ type: 'progress', stage: 'received', requestId: req.requestId || '', at: new Date().toISOString() });
         heartbeat = setInterval(() => store.emit({ type: 'heartbeat' }), 15000);
-        res.on('close', () => clearInterval(heartbeat));
     }
     res.json = body => {
+        if (res.destroyed) return res;
         // _rounds：本次请求里每轮模型调用的耗时与速度（models/ai-round-tracker.js），页面显示在 AI 回复下方
         const result = body && typeof body === 'object' && !Array.isArray(body) ? { ...body, ...(store.rounds.length ? { _rounds: store.rounds } : {}), ...(debug ? { _trace: redactValue(store.steps), _request: request } : {}) } : body;
         if (!streaming) return json(result);
@@ -67,10 +73,13 @@ const traced = client => !client || client.__traced ? client : new Proxy(client,
     };
     if (key !== 'generateChat') return Reflect.get(target, key, receiver);
     return async options => {
+        const signal = traceStore.getStore()?.signal;
+        signal?.throwIfAborted();
         progress('model');
         const started = Date.now(), entry = trace({ kind: 'ai', status: 'running', system: clip(options.systemInstruction || ''), messages: clip((options.messages || []).map(item => ({ role: item.role, content: item.content, ...(item.toolCalls ? { toolCalls: item.toolCalls } : {}), ...(item.toolResults ? { toolResults: item.toolResults } : {}) }))), tools: (options.tools || []).map(tool => tool.name) });
         try {
-            const result = await target.generateChat(options);
+            const result = await target.generateChat(signal ? { ...options, signal } : options);
+            signal?.throwIfAborted();
             Object.assign(entry, {
                 ms: Date.now() - started,
                 reply: clip(result.text || ''),
@@ -89,6 +98,7 @@ const TOOL_RESULT_CHARS = 14000;
 
 const handle = fn => async (req, res) => {
     try { await fn(req, res); } catch (error) {
+        if (res.destroyed) return;
         const status = error.status || 500;
         if (status >= 500) console.error('[AI Report]', error);
         res.status(status).json({ error: error.message || 'AI report request failed' });
@@ -402,6 +412,7 @@ async function checkConflict(client, result, { message, chat, sides }) {
 
 // Runs the model with data tools until it gives a reply that `accept` takes; `accept` returns a result or a correction to send back.
 async function runWithTools(client, { system, month, messages, accept, fallback, tools = true, context = {} }) {
+    const signal = traceStore.getStore()?.signal;
     const toolLog = [], retries = [];
     for (let step = 0; step < MAX_TOOL_STEPS + 2; step++) {
         const result = await client.generateChat({ systemInstruction: system, messages, tools: tools && step < MAX_TOOL_STEPS ? TOOLS : undefined, maxOutputTokens: 8000, temperature: 0.2 });
@@ -410,6 +421,7 @@ async function runWithTools(client, { system, month, messages, accept, fallback,
             messages.push({ role: 'model', content: result.text || '', toolCalls: result.toolCalls });
             const toolResults = [];
             for (const call of result.toolCalls) {
+                signal?.throwIfAborted();
                 toolLog.push(call.name);
                 progress('tool', call.name, 'running');
                 const started = Date.now(), entry = trace({ kind: 'tool', name: call.name, args: redactValue(call.args || {}), status: 'running' });
@@ -430,6 +442,7 @@ async function runWithTools(client, { system, month, messages, accept, fallback,
         }
         const parsed = parseReplyDetailed(result.text);
         const outcome = await accept(parsed.value, toolLog);
+        signal?.throwIfAborted();
         if (outcome.result) return outcome.result;
         const reason = parsed.error ? `JSON 无法解析（${parsed.error}）。请检查括号是否配对、代码字符串里的反斜杠和换行是否转义，重新输出完整 JSON。` : outcome.retry;
         retries.push(parsed.error ? `parse: ${parsed.error}` : outcome.retry.slice(0, 120));

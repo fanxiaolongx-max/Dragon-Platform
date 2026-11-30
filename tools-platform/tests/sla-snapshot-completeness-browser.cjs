@@ -60,18 +60,23 @@ app.whenReady().then(async () => {
     server = await new Promise(resolve => { const s = web.listen(0, '127.0.0.1', () => resolve(s)); });
     const base = 'http://127.0.0.1:' + server.address().port;
     const session = 'a'.repeat(32), token = 'b'.repeat(32);
-    for (const source of sources) {
+    async function stage(session, source) {
         const response = await fetch(`${base}/api/uiv-auto-import/${session}/datasets?token=${token}`, {
             method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(source)
         });
         assert.equal(response.ok, true);
     }
+    for (const source of sources) await stage(session, source);
     win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { contextIsolation: true, nodeIntegration: false } });
     await win.loadURL(`${base}/pages/sla.html?uivImportSession=${session}&uivImportToken=${token}&targetMonth=10`);
     for (let i = 0; i < 200; i++) {
-        if ((await snapshots.listSnapshots()).items.length) break;
+        const result = await fetch(`${base}/api/uiv-auto-import/${session}/status?token=${token}`).then(res => res.json());
+        if (result.status === 'completed') break;
         await new Promise(resolve => setTimeout(resolve, 50));
     }
+    const receipt = await fetch(`${base}/api/uiv-auto-import/${session}?token=${token}`).then(res => res.json());
+    assert.equal(receipt.importStatus, 'completed');
+    assert.deepEqual(receipt.datasets, []);
     const auto = (await snapshots.listSnapshots()).items[0];
     assert.ok(auto, 'automatic import should save a snapshot');
     assert.equal(auto.importSource, 'uivf12');
@@ -97,13 +102,24 @@ app.whenReady().then(async () => {
     assert.deepEqual(values(auto), values(manual));
     assert.deepEqual(all.find(s => s.id === auto.id), auto, 'manual import must preserve the automatic snapshot');
     assert.ok([...failures.values()].every(n => n === 0));
+    const retrySession = 'c'.repeat(32);
+    await stage(retrySession, sources[0]);
+    const retryUrl = `${base}/pages/sla.html?uivImportSession=${retrySession}&uivImportToken=${token}`;
+    const retryStatus = () => fetch(`${base}/api/uiv-auto-import/${retrySession}/status?token=${token}`).then(res => res.json());
+    await win.loadURL(retryUrl + '&targetMonth=9');
+    for (let i = 0; i < 200 && (await retryStatus()).status !== 'skipped'; i++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.equal((await retryStatus()).status, 'skipped');
     permanentFailure = Object.keys(prefs)[0];
-    await win.loadURL(`${base}/pages/sla.html?uivImportSession=${session}&uivImportToken=${token}&targetMonth=10`);
+    await win.loadURL(retryUrl + '&targetMonth=10');
     for (let i = 0; i < 200; i++) {
         if (await evaluate(() => document.getElementById('main-wrapper')?.textContent.includes('自动导入失败'))) break;
         await new Promise(resolve => setTimeout(resolve, 50));
     }
     assert.ok(await evaluate(() => document.getElementById('main-wrapper').textContent.includes('自动导入失败')));
+    const failure = await retryStatus();
+    assert.equal(failure.status, 'failed');
     assert.equal((await snapshots.listSnapshots()).items.length, 2, 'a persistent rule failure must not save a partial snapshot');
     console.log('PASS: despite eight transient rule failures, automatic and manual imports both persist 50 metrics, 150 collapsed children and October targets; original snapshot preserved.');
     console.log('PASS: persistent rule failures show an import error and do not create a partial snapshot.');

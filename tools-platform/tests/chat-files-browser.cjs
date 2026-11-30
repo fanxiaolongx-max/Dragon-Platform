@@ -45,6 +45,18 @@ app.whenReady().then(async () => {
             +'<div class="ai-msg ai" id="assistantFiles">'+ChatFiles.chipHtml('/tmp/c.csv')+ChatFiles.chipHtml('/tmp/d.txt')+'</div>'
             +'<div class="dc-msg dc-msg--user" id="userFiles">'+ChatFiles.chipHtml('/tmp/upload.csv')+ChatFiles.chipHtml('/tmp/upload.txt')+'</div>';
         document.body.append(fileReplies);`);
+    await evaluate(`
+        const msg = document.createElement('div');
+        msg.innerHTML = '<div class="dc-msg-main"><div class="dc-msg-body"></div></div>';
+        fileReplies.append(msg);
+        DragonClawWorkspace.replayEvents(msg, [
+            { type:'tool_start', tool:'generate_image', callId:'image', args:{} },
+            { type:'tool_result', tool:'generate_image', callId:'image', ok:true, images:['/tmp/cat.png','/tmp/cat.png'] }
+        ]);
+        window.generatedGallery = msg.querySelector('details .dc-tool-images'); void 0;
+    `);
+    assert.equal(await evaluate("generatedGallery.querySelectorAll('img').length"), 1);
+    assert.equal(await evaluate("generatedGallery.closest('details').open"), false);
     await until(`multiFiles.querySelectorAll('.ai-file-chip--compact').length===2`);
     assert.equal(await evaluate(`multiFiles.querySelector('.ai-file-chip-name').textContent`), 'a.md', 'compact references show filenames instead of CODE labels');
     assert.equal(await evaluate(`getComputedStyle(multiFiles.querySelector('.ai-file-chip')).display`), 'inline', 'files separated by prose remain inline');

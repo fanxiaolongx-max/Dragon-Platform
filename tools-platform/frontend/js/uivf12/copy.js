@@ -1953,11 +1953,11 @@ function buildUivCompletionDialogScript(summary) {
                     '<button type="button" id="uivf12-completion-close" style="border:0;background:transparent;color:#94a3b8;font-size:24px;cursor:pointer;line-height:1;">×</button>' +
                 '</div>' +
                 '<div style="padding:18px 22px;">' +
-                    '<div style="margin-bottom:14px;padding:11px 13px;border:1px solid rgba(251,191,36,.42);border-radius:10px;background:rgba(146,64,14,.2);color:#fef3c7;font-size:12px;font-weight:800;line-height:1.55;">' + summary.tenantWarning + '</div>' +
+                    (importUrl && hasImportedFiles ? '<div role="status" id="uivf12-import-status" style="margin-bottom:14px;padding:11px 13px;border:1px solid rgba(251,191,36,.42);border-radius:10px;background:rgba(146,64,14,.2);color:#fef3c7;font-size:12px;font-weight:800;line-height:1.55;">' + summary.statusLabels.staged + '</div>' : '') +
                     '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px;">' +
                         '<div style="border:1px solid rgba(103,232,249,.18);border-radius:10px;padding:10px;background:rgba(8,47,73,.28);"><div style="font-size:10px;color:#7dd3fc;text-transform:uppercase;">脚本任务</div><div style="font-size:22px;font-weight:900;">' + summary.taskCount + '</div></div>' +
                         '<div style="border:1px solid rgba(103,232,249,.18);border-radius:10px;padding:10px;background:rgba(8,47,73,.28);"><div style="font-size:10px;color:#7dd3fc;text-transform:uppercase;">实际文件</div><div style="font-size:22px;font-weight:900;">' + (hasActualFiles ? actualFiles.length : '未检测') + '</div></div>' +
-                        '<div style="border:1px solid rgba(103,232,249,.18);border-radius:10px;padding:10px;background:rgba(8,47,73,.28);"><div style="font-size:10px;color:#7dd3fc;text-transform:uppercase;">自动导入</div><div style="font-size:22px;font-weight:900;">' + (hasImportedFiles ? importedFiles.length : '未暂存') + '</div></div>' +
+                        '<div style="border:1px solid rgba(103,232,249,.18);border-radius:10px;padding:10px;background:rgba(8,47,73,.28);"><div style="font-size:10px;color:#7dd3fc;text-transform:uppercase;">' + summary.statusLabels.count + '</div><div style="font-size:22px;font-weight:900;">' + (hasImportedFiles ? importedFiles.length : '未暂存') + '</div></div>' +
                     '</div>' +
                     '<div style="font-size:12px;color:#cbd5e1;margin-bottom:10px;">文件会继续下载到浏览器默认下载目录；自动导入只上传浏览器端解析后的结构化 rows，不上传原始 CSV 文件。</div>' +
                     (importUrl && hasImportedFiles ? '<div id="uivf12-import-open-hint" style="margin-bottom:12px;padding:10px;border:1px solid rgba(34,197,94,.28);border-radius:10px;background:rgba(22,101,52,.16);font-size:12px;color:#bbf7d0;line-height:1.55;">' +
@@ -1985,16 +1985,30 @@ function buildUivCompletionDialogScript(summary) {
             };
             if (monthSelect) monthSelect.addEventListener('change', syncImportLink);
             syncImportLink();
-            setTimeout(function () {
-                const opened = window.open(syncImportLink(), '_blank', 'noopener');
-                if (!opened) {
-                    const hint = overlay.querySelector('#uivf12-import-open-hint');
-                    if (hint) {
-                        hint.style.borderColor = 'rgba(251,191,36,.42)';
-                        hint.style.background = 'rgba(146,64,14,.18)';
-                    }
-                }
+            const hint = overlay.querySelector('#uivf12-import-open-hint');
+            const statusText = overlay.querySelector('#uivf12-import-status');
+            const statusUrl = new URL(summary.autoImport.uploadUrl);
+            statusUrl.pathname = statusUrl.pathname.replace(/datasets$/, 'status');
+            const autoOpen = setTimeout(function () {
+                if (overlay.isConnected) window.open(syncImportLink(), '_blank', 'noopener');
             }, 1800);
+            openLink.addEventListener('click', () => clearTimeout(autoOpen));
+            async function refreshStatus() {
+                if (!overlay.isConnected) return;
+                let status = 'unknown';
+                try {
+                    const response = await fetch(statusUrl.href, { credentials: 'omit', cache: 'no-store' });
+                    if (response.ok) status = (await response.json()).status;
+                } catch (_) {}
+                if (!overlay.isConnected) return;
+                statusText.textContent = summary.statusLabels[status] || summary.statusLabels.unknown;
+                if (status === 'completed' || status === 'processing') {
+                    clearTimeout(autoOpen);
+                    hint.hidden = true;
+                }
+                if (status !== 'completed') setTimeout(refreshStatus, status === 'unknown' ? 10000 : 2500);
+            }
+            refreshStatus();
         }
         return 'completion-shown';
     })();`;
@@ -2050,6 +2064,8 @@ function buildUivDownloadRecorderScript(options = {}) {
             writeWindowState(bag);
         }
         function rememberFetchDiagnostic(info) {
+            // Platform handoff requests contain a session token and are not capture-site diagnostics.
+            if (String(info.url || '').includes('/api/uiv-auto-import/')) return;
             try {
                 const bag = readWindowState();
                 const list = Array.isArray(bag.uivf12FetchDiagnostics) ? bag.uivf12FetchDiagnostics : [];
@@ -2644,7 +2660,7 @@ function buildUivBatchMacro(scriptsToRun, groupName, options = {}) {
             groupName,
             taskCount: usableScripts.length,
             finishedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
-            tenantWarning: UIVT('uiv.repo.batchTenantCompletionWarning'),
+            statusLabels: Object.fromEntries(['staged', 'processing', 'completed', 'failed', 'skipped', 'unknown', 'count'].map(key => [key, UIVT('uiv.repo.importStatus.' + key)])),
             autoImport
         }),
         Value: '',

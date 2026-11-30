@@ -50,6 +50,13 @@
         }
     }
 
+    async function reload() {
+        const href = currentHref();
+        if (!await confirmLeaveTool()) return;
+        if (activeSurface) open(href, { push: false });
+        else frame.src = href;
+    }
+
     function toolAssistant() {
         if (!root || root.hidden) return null;
         try {
@@ -223,10 +230,7 @@
                 else window.DragonBrowserSidebar?.open();
             }
             else if (act === 'close') close();
-            else if (act === 'reload') {
-                if (activeSurface) open(currentHref(), { push: false });
-                else frame.src = currentHref();
-            }
+            else if (act === 'reload') reload();
             else if (act === 'external') {
                 if (staticNav) staticNav.openStandalone(currentHref());
                 else window.open(window.ToolsNavigation.toolUrl(currentHref()), '_blank', 'noopener');
@@ -246,10 +250,7 @@
                     onDelete: () => {
                         close();
                     },
-                    onReload: () => {
-                        if (activeSurface) open(currentHref(), { push: false });
-                        else frame.src = currentHref();
-                    }
+                    onReload: reload
                 });
             }
         });
@@ -271,10 +272,7 @@
                 onDelete: () => {
                     close();
                 },
-                onReload: () => {
-                    if (activeSurface) open(currentHref(), { push: false });
-                    else frame.src = currentHref();
-                }
+                onReload: reload
             });
         });
         // 工具内部跳转后同步标题与地址
@@ -338,7 +336,8 @@
                     try { open(href, { push, skipConfirm: true, syncUrl }); }
                     finally { leaveBypass = false; }
                 });
-                return false;
+                // The shell owns this navigation while confirmation is pending.
+                return true;
             }
         }
         if (desktop && url.origin === location.origin && /^\/custom-tools\/datacom-protocol-expert\/(?:index\.html)?$/.test(url.pathname)) url.pathname = datacom;

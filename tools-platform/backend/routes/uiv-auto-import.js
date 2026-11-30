@@ -201,6 +201,7 @@ router.post('/:sessionId/datasets', (req, res) => {
     try {
         const access = assertSessionAccess(req, res);
         if (!access) return;
+        if (access.meta?.importStatus === 'completed') return res.status(409).json({ error: '自动导入已完成' });
         const rows = normalizeRows(req.body?.rows);
         if (!rows.length) return res.status(400).json({ error: '缺少结构化 rows 数据' });
 
@@ -232,12 +233,37 @@ router.post('/:sessionId/datasets', (req, res) => {
     }
 });
 
+router.get('/:sessionId/status', (req, res) => {
+    const access = assertSessionAccess(req, res);
+    if (!access) return;
+    if (!access.meta) return res.sendStatus(404);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ status: access.meta.importStatus || 'staged' });
+});
+
+router.post('/:sessionId/status', (req, res) => {
+    const access = assertSessionAccess(req, res);
+    if (!access) return;
+    if (!access.meta) return res.sendStatus(404);
+    const status = req.body?.status;
+    if (!['processing', 'completed', 'failed', 'skipped'].includes(status)) return res.sendStatus(400);
+    if (access.meta.importStatus !== 'completed') {
+        access.meta.importStatus = status;
+        access.meta.updatedAt = new Date().toISOString();
+        if (status === 'completed') access.meta.datasets = [];
+        writeMeta(access.sessionDir, access.meta);
+        if (status === 'completed') fs.rmSync(path.join(access.sessionDir, 'datasets'), { recursive: true, force: true });
+    }
+    res.json({ status: access.meta.importStatus });
+});
+
 router.get('/:sessionId', (req, res) => {
     const access = assertSessionAccess(req, res);
     if (!access) return;
     if (!access.meta) return res.status(404).json({ error: '自动导入会话不存在或已过期' });
     res.setHeader('Cache-Control', 'no-store');
     res.json({
+        importStatus: access.meta.importStatus || 'staged',
         id: access.meta.id,
         createdAt: access.meta.createdAt,
         updatedAt: access.meta.updatedAt,

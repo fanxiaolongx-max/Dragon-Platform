@@ -138,7 +138,7 @@ function formatFailurePayload(err, settings = {}, { durationMs = 0, requestSumma
 
     let friendlyError = scrub(err?.message || '模型测试失败');
     if (isTimeout) {
-        friendlyError = `连接模型超时（${durationMs}ms，超过 ${Math.round(TEST_TIMEOUT_MS / 1000)} 秒未响应）`;
+        friendlyError = `连接模型超时（已等待 ${durationMs}ms）`;
     } else if (/^fetch failed$/i.test(String(err?.message || '').trim()) || causeCode) {
         const suffix = [causeCode, causeMessage].filter(Boolean).join(': ');
         friendlyError = suffix ? `网络请求失败（${suffix}）` : friendlyError;
@@ -345,14 +345,19 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
             hasExtraBody: Boolean(settings.extraBody && Object.keys(settings.extraBody).length)
         };
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
+        const trial = req.body?.testGeneration === true && ['image', 'video'].includes(settings.category);
+        const timeoutMs = trial ? (settings.category === 'video' ? 300000 : 180000) : TEST_TIMEOUT_MS;
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         let result;
-        const ascendMediaTest = isAscendMediaTest(settings);
-        const imageTest = isImageConnectionTest(settings);
+        const ascendMediaTest = !trial && isAscendMediaTest(settings);
+        const imageTest = trial ? settings.category === 'image' : isImageConnectionTest(settings);
+        const videoTest = trial && settings.category === 'video';
         try {
             const client = aiProviderClient.createClient(settings);
             if (ascendMediaTest) {
                 result = await client.probeAscendMedia({ signal: controller.signal });
+            } else if (videoTest) {
+                result = await client.generateVideo({ prompt: 'A blue circle moving across a white background', signal: controller.signal });
             } else if (imageTest) {
                 result = await client.generateImage({
                     prompt: 'A clean minimal geometric blue circle on white background',
@@ -371,11 +376,9 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
         } finally {
             clearTimeout(timer);
         }
-        const replyText = ascendMediaTest
-            ? String(result?.text || 'OK').trim()
-            : (imageTest
-                ? (Array.isArray(result?.images) && result.images.length ? `OK（已生成 ${result.images.length} 张测试图片）` : String(result?.text || '').trim())
-                : String(result?.text || '').trim());
+        let replyText = String(result?.text || '').trim();
+        if (imageTest) replyText = result?.images?.length ? `已生成 ${result.images.length} 张测试图片` : '';
+        if (videoTest) replyText = result?.videos?.length ? `已生成 ${result.videos.length} 个测试视频` : '';
         if (!replyText) {
             const err = new Error(result?.reasoningOnly
                 ? '模型已连通但本次输出仅包含思考过程（reasoning），未返回最终正文。'
@@ -394,6 +397,7 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
         }
         res.json({
             success: true,
+            ...(ascendMediaTest ? { probeOnly: true } : {}),
             provider: settings.provider,
             authMode: settings.authMode,
             customAuthHeader: settings.customAuthHeader || '',

@@ -201,3 +201,44 @@ test('the import page archives an auto-import session on the server instead of r
     assert.equal(require('../backend/routes/uiv-auto-import').readSession(id, TOKEN), null);
     await appDb.closeDatabase(); await pool.closeAll();
 });
+
+test('the retained capture dialog shows the import receipt for its own staged batch', async () => {
+    const macro = loadBatchBuilder()([{ name: 'one', url: 'https://site.example', code: 'return 1;' }], 'test', {
+        autoImportSessionId: SESSION, autoImportToken: TOKEN
+    });
+    const script = macro.Commands.find(c => c.Description === 'Show UIVF12 completion summary dialog.').Target;
+    const elements = new Map();
+    const overlay = {
+        isConnected: true, style: {}, addEventListener() {},
+        querySelector(id) {
+            if (!elements.has(id)) elements.set(id, { addEventListener() {} });
+            return elements.get(id);
+        }
+    };
+    let status = 'processing';
+    const timers = new Map();
+    const context = {
+        name: JSON.stringify({ uivf12AutoImportDatasets: ['one.csv'] }),
+        URL, location: { origin: 'https://site.example' },
+        document: { getElementById: () => null, createElement: () => overlay, documentElement: { appendChild() {} } },
+        setTimeout(fn, delay) { timers.set(delay, fn); return delay; },
+        clearTimeout(key) { timers.delete(key); },
+        fetch: async url => {
+            assert.equal(url, ORIGIN + '/api/uiv-auto-import/' + SESSION + '/status?token=' + TOKEN);
+            return { ok: true, json: async () => ({ status }) };
+        }
+    };
+    context.window = context;
+    vm.runInNewContext(script, context);
+    await new Promise(resolve => setImmediate(resolve));
+    const banner = elements.get('#uivf12-import-status');
+    assert.equal(banner.textContent, 'uiv.repo.importStatus.processing');
+    assert.equal(timers.has(1800), false, 'do not reopen a processing batch');
+    status = 'completed';
+    const refresh = timers.get(2500);
+    timers.clear();
+    await refresh();
+    assert.equal(banner.textContent, 'uiv.repo.importStatus.completed');
+    assert.equal(elements.get('#uivf12-import-open-hint').hidden, true);
+    assert.equal(timers.size, 0);
+});

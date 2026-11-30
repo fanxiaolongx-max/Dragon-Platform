@@ -576,6 +576,9 @@ test('POST /api/ai-settings/test probes Ascend /v1/models and /v1/videos/__probe
                 headers: { 'content-type': 'application/json' }
             });
         }
+        if (url === 'http://models.ascend.huawei.com/v1/videos') {
+            return Response.json({ error: { code: 'model_not_found', message: 'No channel in group free' } }, { status: 503 });
+        }
         return new Response(JSON.stringify({ error: { message: `unexpected endpoint ${url}` } }), {
             status: 503,
             headers: { 'content-type': 'application/json' }
@@ -600,6 +603,19 @@ test('POST /api/ai-settings/test probes Ascend /v1/models and /v1/videos/__probe
             'http://models.ascend.huawei.com/v1/models',
             'http://models.ascend.huawei.com/v1/videos/__probe__'
         ]);
+        assert.equal(data.probeOnly, true);
+        for (const [category, model] of [['image', 'qwen-image-2.1'], ['video', 'minimax-h3']]) {
+            const trial = await realFetch(localBase + '/api/ai-settings/test', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category, model, provider: 'openai-compatible', authMode: 'none',
+                    apiBaseUrl: 'http://models.ascend.huawei.com/v1', testGeneration: true })
+            });
+            assert.equal(trial.status, 503);
+            assert.equal((await trial.json()).details.upstreamStatus, 503);
+            assert.equal(outbound.at(-1).url, 'http://models.ascend.huawei.com/v1/videos');
+            assert.equal(outbound.at(-1).body.model, model);
+            assert.ok(outbound.at(-1).body.prompt);
+        }
     });
 });
 

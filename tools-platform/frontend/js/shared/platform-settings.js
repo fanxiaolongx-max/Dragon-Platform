@@ -1557,6 +1557,8 @@ function renderNavAiModelChips(settings) {
         primaryModel = models[0];
         if (primaryInput) primaryInput.value = primaryModel;
     }
+    const mediaTest = ['image', 'video'].includes(settings?.category || currentAiProfile()?.category || navState.aiCategory);
+    const testLabel = mediaTest ? navLocaleText('试生成', 'Test generation') : navT('nav.ai.modelTest');
     host.innerHTML = models.map(m => {
         const isPrimary = m === primaryModel;
         return `
@@ -1566,7 +1568,7 @@ function renderNavAiModelChips(settings) {
                     ? `<span class="nav-ai-chip-star" title="${navEscape(navT('nav.ai.modelPrimary'))}">${navEscape(navT('nav.ai.modelPrimary'))}</span>`
                     : `<button type="button" class="nav-ai-chip-star" onclick="navAiSetPrimaryModel('${navEscape(m)}')" title="${navEscape(navT('nav.ai.modelSetPrimary'))}">☆ ${navEscape(navT('nav.ai.modelSetPrimary'))}</button>`
                 }
-                <button type="button" class="nav-ai-chip-test" onclick="testAiSettingsNow('${navEscape(m)}')" title="${navEscape(navT('nav.ai.modelTest'))}">⌁ ${navEscape(navT('nav.ai.modelTest'))}</button>
+                <button type="button" class="nav-ai-chip-test" onclick="testAiSettingsNow('${navEscape(m)}', ${mediaTest})" title="${navEscape(testLabel)}">⌁ ${navEscape(testLabel)}</button>
                 ${models.length > 1
                     ? `<button type="button" class="nav-ai-chip-del" onclick="navAiRemoveModel('${navEscape(m)}')" title="删除模型">✕</button>`
                     : ''
@@ -1888,10 +1890,9 @@ function buildAiTestHttpError(res, data, rawText, payload, startedAt) {
     return err;
 }
 
-window.testAiSettingsNow = async function (specificModel) {
+window.testAiSettingsNow = async function (specificModel, testGeneration = false) {
     const resultEl = document.getElementById('navAiTestResult');
     const indicator = document.getElementById('navSettingsSaveState');
-    clearTimeout(navState.aiSaveTimer);
     navState.aiLastTestFailure = null;
     const targetModel = specificModel || document.getElementById('navAiModel')?.value;
     const testingLabel = targetModel ? `${navT('nav.ai.testing')} [${targetModel}]` : navT('nav.ai.testing');
@@ -1907,10 +1908,11 @@ window.testAiSettingsNow = async function (specificModel) {
         payload = collectAiSettingsPayload();
         payload.category = currentAiProfile()?.category || navState.aiCategory || 'chat';
         if (specificModel) payload.model = specificModel;
+        if (testGeneration) payload.testGeneration = true;
         const testUrl = `/api/ai-settings/profiles/${encodeURIComponent(profileId)}/test`;
         let { res, data, rawText } = await runSingleAiTestRequest(testUrl, payload);
         let autoVerifySwitchedTo = null;
-        if ((!res.ok || !data.success) && !currentAiProfile()?.locked) {
+        if ((!res.ok || !data.success) && !testGeneration && !currentAiProfile()?.locked) {
             const retryVerifySsl = getAutoRetryVerifySslTarget(res, data, payload);
             if (retryVerifySsl !== null) {
                 const retryLabel = navLocaleText(
@@ -1942,6 +1944,7 @@ window.testAiSettingsNow = async function (specificModel) {
                 await saveAiSettingsNow().catch(() => {});
             }
         }
+        const resultLabel = data.probeOnly ? navLocaleText('连通性探测', 'Connectivity probe') : navT('nav.ai.testOk');
         const reply = data.reply ? `：${data.reply}` : '';
         const modelTag = data.model ? `[${data.model}] ` : '';
         const verifyNote = autoVerifySwitchedTo !== null
@@ -1953,9 +1956,9 @@ window.testAiSettingsNow = async function (specificModel) {
         const durationTag = Number.isFinite(Number(data.durationMs)) ? ` (${data.durationMs}ms)` : '';
         if (resultEl) {
             resultEl.className = 'nav-ai-test-result ok';
-            resultEl.textContent = `${modelTag}${navT('nav.ai.testOk')}${verifyNote}${reply}${durationTag}`;
+            resultEl.textContent = `${modelTag}${resultLabel}${verifyNote}${reply}${durationTag}`;
         }
-        if (indicator) indicator.textContent = `${modelTag}${navT('nav.ai.testOk')}${verifyNote}${durationTag}`;
+        if (indicator) indicator.textContent = `${modelTag}${resultLabel}${verifyNote}${durationTag}`;
     } catch (e) {
         const modelTag = targetModel ? `[${targetModel}] ` : '';
         const fallbackDetails = e.details || {

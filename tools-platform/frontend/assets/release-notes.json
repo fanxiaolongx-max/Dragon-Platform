@@ -1,12 +1,14 @@
 {
   "zh": [
-    "大幅升级内置工具「行政作战地图」（tool-mttuw8kn）：新增专属场景化视图框架（scenes.js/scenes.css）与统一应用内交互层（ui.js/ui.css），全面替换浏览器原生弹窗，新增全局搜索（Ctrl/⌘+K）、今日与本周待办面板及按业务域定制的运营/工作台交互体验。",
-    "增强「TaiSha 服务器批量开局台」智能组网体检与一键修正：新增向导实时组网体检条、SW2 网段错配与同机双 TOR 二层环路检测、连通性探测自动发现同网段存活对端管理交换机（如 SW2 192.168.56.253）及一键应用全部推荐修正（改 SW2 IP / 移除多余 SW3 / 均衡分配主机）。",
-    "更新「行政作战地图」与「TaiSha」内置工具使用指南说明（builtin-tool-guides.json）。"
+    "AI BI 看板支持停止正在进行的生成和计算。切换看板、撤销或重做时会取消旧任务，避免过期结果覆盖当前编辑。",
+    "AI 助手的图片和视频模型新增「试生成」，使用与对话相同的生成流程。01 平台的连接探测会注明媒体生成能力是否经过实际验证。",
+    "对话生图的工具卡预览按文件去重并默认折叠，回复正文仍可放大和下载图片。历史对话也适用。",
+    "UIVF12 批量抓取与 SLA 数据导入按批次同步状态。抓取结果显示已暂存数据集数量，以及导入完成、失败或目标月份不匹配等结果。"
   ],
   "en": [
-    "Major upgrade to the built-in Admin Battle Map tool (tool-mttuw8kn): added scene-specific navigation shells (scenes.js/scenes.css) and a unified in-app interaction layer (ui.js/ui.css) replacing native browser alerts/prompts with theme-aware overlays, plus global search (Ctrl/⌘+K) and a Today/This-Week follow-up drawer.",
-    "Enhanced TaiSha Batch Provisioner with real-time topology diagnostics, peer TOR auto-discovery (e.g. SW2 192.168.56.253), same-server dual-TOR VLAN loop detection, and one-click auto-fix (update SW2 IP, remove extra/business SW3, balance hosts across SW1/SW2).",
-    "Updated built-in tool guides for Admin Battle Map and TaiSha (builtin-tool-guides.json)."
+    "AI BI dashboards can stop generation and calculations in progress. Switching boards, undoing, or redoing cancels stale work so late results cannot overwrite current edits.",
+    "AI Assistant settings add generation tests for image and video models using the same flow as chat. 01 Platform connectivity probes indicate when media generation has yet to be verified.",
+    "Chat image tool previews are deduplicated by file and collapsed by default. Images in the reply can still be enlarged and downloaded. This also applies to conversation history.",
+    "UIVF12 batch capture and SLA data import now share per-batch status. Capture results show the staged dataset count and report completion, failure, or a target-month mismatch."
   ]
 }

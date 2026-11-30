@@ -1,7 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'platform-media-catalog-'));
+process.env.TOOLS_MEDIA_DIR = path.join(sandbox, 'media');
+process.env.TOOLS_DATA_DIR = path.join(sandbox, 'data');
+process.env.TOOLS_DISABLE_FEINIU_SYNC = '1';
+
 const express = require('express');
 const request = require('supertest');
 
@@ -16,6 +23,11 @@ const {
 } = require('../backend/models/platform-media-catalog');
 
 const { router, scanMediaList, isMediaFeatureEnabled, setMediaFeatureEnabled } = require('../backend/routes/media');
+
+test.after(async () => {
+    await require('../backend/models/platform-db').closeDatabase();
+    fs.rmSync(sandbox, { recursive: true, force: true });
+});
 
 test('平台与知识类视频清单包含平台类与知识类两个主分类', () => {
     const catalog = getPlatformMediaCatalog();

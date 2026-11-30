@@ -1,5 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'media-feature-toggle-'));
+process.env.TOOLS_MEDIA_DIR = path.join(sandbox, 'media');
+process.env.TOOLS_DATA_DIR = path.join(sandbox, 'data');
+process.env.TOOLS_DISABLE_FEINIU_SYNC = '1';
+
 const express = require('express');
 const request = require('supertest');
 const authSessionsRepo = require('../backend/models/auth-sessions-repository');
@@ -9,6 +18,11 @@ const {
     setMediaFeatureEnabled,
     hasAdminMediaSession
 } = require('../backend/routes/media');
+
+test.after(async () => {
+    await require('../backend/models/platform-db').closeDatabase();
+    fs.rmSync(sandbox, { recursive: true, force: true });
+});
 
 test('媒体资源总开关功能测试：控制公开接口可用性与影视入口状态', async () => {
     const wasInitiallyEnabled = isMediaFeatureEnabled();

@@ -529,7 +529,7 @@ async function runToolLoop({
             }
             if (!outcome.declined && !outcome.silent && !outcome.silentRow) {
                 // 截图、看过的图片：界面在工具行下显示缩略图，点击看大图（随会话记录入库，历史里也能看）
-                const previews = [...(outcome.imagePaths || []), ...(outcome.previewPaths || [])].slice(0, 4);
+                const previews = [...new Set([...(outcome.imagePaths || []), ...(outcome.previewPaths || [])])].slice(0, 4);
                 write({ type: 'tool_result', ...eventFields, callId, tool: shown, ok: !outcome.isError, summary: String(outcome.summary || '').slice(0, 200), truncated: Boolean(outcome.truncated), durationMs,
                     ...(outcome.output ? { output: outcome.output } : {}), ...(artifact ? { artifact } : {}), ...(previews.length ? { images: previews } : {}) });
             }

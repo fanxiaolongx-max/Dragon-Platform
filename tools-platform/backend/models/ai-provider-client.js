@@ -1329,7 +1329,7 @@ class AiProviderClient {
         if (probeRes.status === 404 || probeRes.status === 405) {
             return {
                 ok: true,
-                text: `OK（01 平台令牌验证通过，模型 ${this.model} 将走 /v1/videos 异步通道）`,
+                text: `令牌已验证。通道探测接口返回 HTTP ${probeRes.status}，模型 ${this.model} 的生成能力尚未验证。`,
                 endpoint: safeProbeEndpoint,
                 usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
                 finishReason: 'stop',
@@ -1358,7 +1358,7 @@ class AiProviderClient {
         }
         return {
             ok: true,
-            text: `OK（01 平台异步通道 /v1/videos 探测通过，模型 ${this.model}）`,
+            text: `01 平台 /v1/videos 通道探测已响应，尚未实际生成媒体（${this.model}）。`,
             endpoint: safeProbeEndpoint,
             usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
             finishReason: 'stop',

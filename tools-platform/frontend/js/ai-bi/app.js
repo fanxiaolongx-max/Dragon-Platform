@@ -10,7 +10,7 @@
     const t=(zh,en)=>lang()==='en'?en:zh;
     const BOARD='bi-board';
     const previousMonth=()=>{const date=new Date();date.setUTCDate(1);date.setUTCMonth(date.getUTCMonth()-1);return date.toISOString().slice(0,7);};
-    const state={board:null,boards:[],selected:null,busy:new Map(),planning:false,abort:null,saved:'',undo:[],redo:[],zoom:'fit',focus:null,presenting:false,advanced:false};
+    const state={board:null,boards:[],selected:null,busy:new Map(),turn:null,generation:new AbortController(),saved:'',undo:[],redo:[],zoom:'fit',focus:null,presenting:false,advanced:false};
     const dataCache=new Map();
     const fresh=new Set(); // cells whose content just landed: they fade in once
     const canvasNode=$('#biCanvas'),scaler=$('#biScaler'),stage=$('#biStage'),side=$('#biSide');
@@ -19,8 +19,8 @@
     const snapshot=()=>JSON.stringify(state.board);
     const dirty=()=>!!state.board&&snapshot()!==state.saved;
     function checkpoint(){state.undo.push(snapshot());if(state.undo.length>50)state.undo.shift();state.redo=[];}
-    function undo(){const previous=state.undo.pop();if(!previous)return status(t('没有可撤销的操作','Nothing to undo'));state.redo.push(snapshot());state.board=JSON.parse(previous);marker?.load?.(state.board.marks||[],{silent:true});render();status(t('已撤销','Undone'));}
-    function redo(){const next=state.redo.pop();if(!next)return status(t('没有可重做的操作','Nothing to redo'));state.undo.push(snapshot());state.board=JSON.parse(next);marker?.load?.(state.board.marks||[],{silent:true});render();status(t('已重做','Redone'));}
+    function undo(){const previous=state.undo.pop();if(!previous)return status(t('没有可撤销的操作','Nothing to undo'));state.redo.push(snapshot());resetGeneration();state.board=JSON.parse(previous);marker?.load?.(state.board.marks||[],{silent:true});render();status(t('已撤销','Undone'));}
+    function redo(){const next=state.redo.pop();if(!next)return status(t('没有可重做的操作','Nothing to redo'));state.undo.push(snapshot());resetGeneration();state.board=JSON.parse(next);marker?.load?.(state.board.marks||[],{silent:true});render();status(t('已重做','Redone'));}
     const item=id=>state.board?.items.find(entry=>entry.id===id)||null;
     let statusTimer=0;
     function status(message){const node=$('#biStatus');node.textContent=message||(dirty()?t('未保存','Unsaved'):'');node.classList.toggle('is-dirty',!message&&dirty());$('[data-bi=save]').disabled=!dirty();clearTimeout(statusTimer);if(message)statusTimer=setTimeout(()=>status(''),3200);}
@@ -29,29 +29,37 @@
     const viewOf=entry=>entry?.recipe?T.viewFromRender(entry.recipe.render):null;
 
     // ── Running a cell: data (cached per month and sources) → sandbox; template views are fitted to the cell size ──
-    async function inputFor(entry){
-        const key=JSON.stringify([month(),entry.recipe.sources]);
-        if(!dataCache.has(key))dataCache.set(key,window.AiReportTrace.post(entry.id,t('读取数据','Read data'),'/api/ai-report/run-data',{month:month(),recipe:entry.recipe}).catch(error=>{dataCache.delete(key);throw error;}));
+    async function inputFor(entry,recipe,reportMonth,signal){
+        const key=JSON.stringify([reportMonth,recipe.sources]);
+        if(!dataCache.has(key)){
+            const pending=window.AiReportTrace.post(entry.id,t('读取数据','Read data'),'/api/ai-report/run-data',{month:reportMonth,recipe},{signal}).catch(error=>{if(dataCache.get(key)===pending)dataCache.delete(key);throw error;});
+            dataCache.set(key,pending);
+        }
         const data=await dataCache.get(key);
-        return {...JSON.parse(JSON.stringify(data.input||{})),$month:month()};
+        signal.throwIfAborted();
+        return {...JSON.parse(JSON.stringify(data.input||{})),$month:reportMonth};
     }
-    async function runItem(entry){
-        const view=viewOf(entry),zoom=B.scaleOf(entry,state.board.canvas),render=view?T.renderSource(B.fitView(view,{w:entry.w/zoom,h:entry.h/zoom},T)):entry.recipe.render;
-        const input=await inputFor(entry);
-        const {html,widgets}=await window.AiReportSandbox.run({compute:entry.recipe.compute,render,input,summary:false}).catch(error=>{const hint=T.dataHint(input);throw new Error(hint?`${error.message}\n${hint}`:error.message);});
-        entry.output={html:window.AiReportSanitize.clean(html),widgets:window.AiReportWidgets.cleanSpecs(widgets),month:month(),error:'',generatedAt:new Date().toISOString()};
+    async function runItem(entry,signal,recipe=entry.recipe){
+        const reportMonth=month(),view=T.viewFromRender(recipe.render),zoom=B.scaleOf(entry,state.board.canvas),render=view?T.renderSource(B.fitView(view,{w:entry.w/zoom,h:entry.h/zoom},T)):recipe.render;
+        const input=await inputFor(entry,recipe,reportMonth,signal);
+        const {html,widgets}=await window.AiReportSandbox.run({compute:recipe.compute,render,input,summary:false},{signal}).catch(error=>{signal.throwIfAborted();const hint=T.dataHint(input);throw new Error(hint?`${error.message}\n${hint}`:error.message);});
+        signal.throwIfAborted();
+        entry.output={html:window.AiReportSanitize.clean(html),widgets:window.AiReportWidgets.cleanSpecs(widgets),month:reportMonth,error:'',generatedAt:new Date().toISOString()};
         fresh.add(entry.id);
     }
     // Compiling asks the AI for a recipe (template first); a failed run goes back once with the error.
-    async function compileItem(entry){
+    async function compileItem(entry,signal){
         // A rebuild after a failed run starts from that error, so the AI fixes it instead of repeating it.
         const isFallback=r=>r?.summary?.en==='AI Report Cell';
         let error=entry.recipe&&entry.prompt===entry.recipePrompt?entry.output?.error||'':'';
+        let recipe=entry.recipe;
         for(let attempt=0;attempt<3;attempt++){
+            signal.throwIfAborted();
             const zoom=B.scaleOf(entry,state.board.canvas);
             const prompt=`${entry.prompt}\n【尺寸约束】格子宽 ${Math.round(entry.w/zoom)}px、高 ${Math.round(entry.h/zoom)}px，全部内容必须在这个范围内完整显示，不出现滚动条。`;
-            const ref=isFallback(entry.recipe)?null:entry.recipe;
-            const reply=await window.AiReportTrace.post(entry.id,t('生成格子','Build cell'),'/api/ai-report/cell/compile',{month:month(),interactive:false,prompt,recipe:ref,previousPrompt:isFallback(entry.recipe)?'':entry.recipePrompt||'',error});
+            const ref=isFallback(recipe)?null:recipe;
+            const reply=await window.AiReportTrace.post(entry.id,t('生成格子','Build cell'),'/api/ai-report/cell/compile',{month:month(),interactive:false,prompt,recipe:ref,previousPrompt:isFallback(recipe)?'':entry.recipePrompt||'',error},{signal});
+            signal.throwIfAborted();
             if(reply.type==='ask')throw Object.assign(new Error(reply.question),{ask:true});
             if(reply.fallback){
                 const reason=reply.fallbackReason||reply.aiError||t('模型未能生成有效配方','AI did not return a valid recipe');
@@ -59,22 +67,39 @@
                 if(reply.aiError||attempt>=1)throw new Error(reason);
                 error=reason;continue;
             }
-            entry.recipe=reply.recipe;
-            try{await runItem(entry);entry.recipePrompt=entry.prompt;return;}catch(problem){error=problem.message||String(problem);}
+            recipe=reply.recipe;
+            try{await runItem(entry,signal,recipe);entry.recipe=recipe;entry.recipePrompt=entry.prompt;return;}
+            catch(problem){signal.throwIfAborted();error=problem.message||String(problem);}
         }
         throw new Error(error);
     }
-    async function work(entry,label,job){
-        if(state.busy.has(entry.id))return;
-        state.busy.set(entry.id,label);paint();
-        try{await job();}
-        catch(error){entry.output={...(entry.output||{html:'',widgets:[]}),error:error.message||String(error)};}
-        finally{state.busy.delete(entry.id);render();}
+    async function work(entry,label,job,signal=state.generation.signal,extracting=false){
+        if(signal.aborted||item(entry.id)!==entry||state.busy.has(entry.id))return;
+        const run={label,extracting};
+        state.busy.set(entry.id,run);paint();
+        try{await job(signal);}
+        catch(error){if(!signal.aborted)entry.output={...(entry.output||{html:'',widgets:[]}),error:error.message||String(error)};}
+        finally{if(state.busy.get(entry.id)===run){state.busy.delete(entry.id);render();}}
     }
-    const build=entry=>work(entry,t('AI 正在生成…','Building…'),()=>compileItem(entry));
-    const rerun=entry=>entry.recipe?work(entry,t('正在计算…','Computing…'),()=>runItem(entry)):Promise.resolve();
+    const build=(entry,signal)=>work(entry,t('AI 正在生成…','Building…'),s=>compileItem(entry,s),signal);
+    const rerun=(entry,signal)=>entry.recipe?work(entry,t('正在计算…','Computing…'),s=>runItem(entry,s),signal):Promise.resolve();
     // Two at a time: each cell has its own sandbox run.
-    async function queue(list,job){const pending=[...list];const next=async()=>{while(pending.length)await job(pending.shift());};await Promise.all([next(),next()]);}
+    async function queue(list,job,signal=state.generation.signal){
+        const pending=[...list];
+        const next=async()=>{while(!signal.aborted&&pending.length)await job(pending.shift(),signal);};
+        await Promise.all([next(),next()]);
+    }
+    function resetGeneration(){
+        state.generation.abort();
+        state.generation=new AbortController();
+        state.turn=null;state.busy.clear();dataCache.clear();
+    }
+    function stopGeneration(){
+        resetGeneration();
+        state.board.chat.push({role:'ai',kind:'note',text:t('已停止本次生成。','Generation stopped.')});
+        paint();
+    }
+    const generating=()=>Boolean(state.turn||state.busy.size);
 
     // ── Canvas ───────────────────────────────────────────────────────────────────────────────────────────────
     const ZOOM_STOPS=[0.25,0.33,0.5,0.67,0.75,0.9,1,1.1,1.25,1.5,1.75,2];
@@ -122,7 +147,7 @@
         canvasNode.style.setProperty('--air-accent',palette()[0]);
     }
     function itemHtml(entry){
-        const busy=state.busy.get(entry.id),error=entry.output?.error,selected=state.selected===entry.id;
+        const busy=state.busy.get(entry.id)?.label,error=entry.output?.error,selected=state.selected===entry.id;
         const stateHtml=busy?`<div class="bi-item-state is-busy"><span class="bi-spin"></span>${esc(busy)}</div>`
             :error?`<div class="bi-item-state is-error"><strong>${t('这个格子没有生成成功','This cell failed')}</strong><span>${esc(error.slice(0,240))}</span><button type="button" data-item-build="${esc(entry.id)}">${t('重新生成','Rebuild')}</button></div>`
             :!entry.output?.html?`<div class="bi-item-state is-idle">${entry.prompt?`<span>${esc(entry.prompt.slice(0,120))}</span><button type="button" data-item-build="${esc(entry.id)}">${t('生成','Build')}</button>`:`<span>${t('选中后在右边说说这个格子要展示什么','Select and describe what this cell shows')}</span>`}</div>`:'';
@@ -250,30 +275,37 @@
         }
     });
     async function markItem(id,mark){
-        const entry=item(id);if(!entry)return;state.selected=id;state.focus=id;
+        const entry=item(id);if(!entry||generating())return;state.selected=id;state.focus=id;
         const where=[mark.slot&&t(`分区 ${mark.slot}`,`slot ${mark.slot}`),mark.kind==='chart'?t('图表','chart'):mark.text&&`“${mark.text}”`].filter(Boolean).join(' · ');
         const text=`📍 ${entry.title||t('格子','Cell')}${where?`（${where}）`:''}：${mark.note}`;
-        state.board.chat.push({role:'user',text});
-        if(await adjust(entry,mark.note,{slot:mark.slot,text:mark.text,kind:mark.kind,title:mark.title}))return;
-        state.board.chat.pop();window.setTimeout(()=>send(text),0);
+        return send(text,mark);
     }
     // One sentence → new display settings (template and parameters), without rebuilding the cell. False when the
     // request needs more than display settings; the caller then hands it to the board conversation.
-    async function adjust(entry,note,target={}){
+    async function adjust(entry,note,target,signal){
         const view=viewOf(entry),free=!view&&entry.recipe?T.freeParams(entry.recipe.render):null;
         if(!view&&!free)return false;
         let done=false;
         await work(entry,t('正在调整…','Adjusting…'),async()=>{
-            const reply=await window.AiReportTrace.post(entry.id,t('调整展示','Adjust display'),'/api/ai-report/cell/adjust',{...(view?{view}:{params:free.defs}),prompt:entry.prompt,note,target}).catch(()=>null);
+            const reply=await window.AiReportTrace.post(entry.id,t('调整展示','Adjust display'),'/api/ai-report/cell/adjust',{...(view?{view}:{params:free.defs}),prompt:entry.prompt,note,target},{signal}).catch(()=>null);
+            signal.throwIfAborted();
             let change=null;
             if(reply?.type==='view'&&reply.view&&view)change={render:T.renderSource(reply.view),prompt:T.withDescription(entry.prompt,reply.view)};
             else if(reply?.type==='params'&&reply.values&&free){const code=T.setFreeParams(entry.recipe.render,reply.values);change={render:code,prompt:T.withFreeDescription(entry.prompt,T.freeParams(code).defs)};}
             if(!change||change.render===entry.recipe.render)return;
-            checkpoint();applyChange(entry,change,false);done=true;
+            const draft={...entry};
+            applyChange(draft,change,false);
+            try{await runItem(draft,signal);}catch(error){
+                signal.throwIfAborted();
+                draft.output={...(draft.output||{html:'',widgets:[]}),error:error.message||String(error)};
+                await compileItem(draft,signal);
+            }
+            signal.throwIfAborted();
+            checkpoint();
+            const {recipe,prompt,recipePrompt,output}=draft;
+            Object.assign(entry,{recipe,prompt,recipePrompt,output});done=true;
             state.board.chat.push({role:'ai',text:reply.reply||t('已调整。','Adjusted.')});
-            // The new settings are in; a cell whose data step fails anyway is rebuilt from that error.
-            try{await runItem(entry);}catch(error){entry.output={...(entry.output||{html:'',widgets:[]}),error:error.message||String(error)};await compileItem(entry);}
-        });
+        },signal);
         return done;
     }
     // "字大一点 / 缩小一些": the cell's size factor moves one step, no AI involved.
@@ -293,18 +325,17 @@
         if(run)rerun(entry);
     }
     // A cell whose code has no settings yet: one AI step pulls its display values into kit.params; nothing else changes.
-    const extracting=new Set();
     async function extractItem(entry){
-        if(extracting.has(entry.id))return;extracting.add(entry.id);paintSide();
         const before=entry.recipe;
-        await work(entry,t('正在整理可调设置…','Making settings…'),async()=>{
-            const reply=await window.AiReportTrace.post(entry.id,t('整理可调设置','Make settings'),'/api/ai-report/cell/params',{render:entry.recipe.render,prompt:entry.prompt});
+        await work(entry,t('正在整理可调设置…','Making settings…'),async signal=>{
+            const reply=await window.AiReportTrace.post(entry.id,t('整理可调设置','Make settings'),'/api/ai-report/cell/params',{render:entry.recipe.render,prompt:entry.prompt},{signal});
+            signal.throwIfAborted();
             if(!reply.render||!T.freeParams(reply.render))throw new Error(t('没能整理出可调设置，可以在对话里直接说要改什么','No settings found; describe the change in the conversation'));
-            checkpoint();entry.recipe={...entry.recipe,render:reply.render};
-            try{await runItem(entry);}catch(error){entry.recipe=before;throw error;}
+            checkpoint();
+            const recipe={...before,render:reply.render};
+            await runItem(entry,signal,recipe);entry.recipe=recipe;
             const synced=entry.recipePrompt===entry.prompt;entry.prompt=T.withFreeDescription(entry.prompt,T.freeParams(reply.render).defs);if(synced)entry.recipePrompt=entry.prompt;
-        });
-        extracting.delete(entry.id);paintSide();
+        },state.generation.signal,true);
     }
 
     // ── Side panel: one conversation. A selected cell shows as a slim bar above the message box; everything
@@ -315,7 +346,7 @@
         const settings=!open?'':`<div class="bi-adv">
             <label>${t('名称','Name')}<input data-item-title value="${esc(entry.title)}" maxlength="80"></label>
             <label>${t('提示词','Prompt')}<textarea data-item-prompt rows="3" ${busy?'disabled':''} placeholder="${esc(t('这个格子展示什么','What this cell shows'))}">${esc(entry.prompt)}</textarea></label>
-            ${entry.recipe?`<div class="bi-view">${window.AiReportParamPanel.html({recipe:entry.recipe,scale:entry.scale||null,autoScale:B.autoScale(state.board.canvas),t,lang:lang(),busy,skip:['height'],extracting:extracting.has(entry.id)})}</div>`:''}
+            ${entry.recipe?`<div class="bi-view">${window.AiReportParamPanel.html({recipe:entry.recipe,scale:entry.scale||null,autoScale:B.autoScale(state.board.canvas),t,lang:lang(),busy,skip:['height'],extracting:state.busy.get(entry.id)?.extracting})}</div>`:''}
             <div class="bi-row"><button type="button" class="bi-primary" data-item-action="build" ${busy||!entry.prompt?'disabled':''}>${entry.recipe?(changed?t('按提示词重新生成','Rebuild from prompt'):t('重新生成','Rebuild')):t('生成','Build')}</button>
                 <button type="button" data-item-action="frame">${entry.frame===false?t('显示卡片底','Show card'):t('去掉卡片底','No card')}</button>
                 <button type="button" data-item-action="duplicate">${t('复制','Duplicate')}</button><button type="button" data-item-action="delete" class="bi-danger">${t('删除','Delete')}</button></div>
@@ -337,11 +368,11 @@
             const choices=entry.choices?.length&&index===state.board.chat.length-1?`<div class="bi-choices">${entry.choices.map(choice=>`<button type="button" data-choice="${esc(choice)}">${esc(choice)}</button>`).join('')}</div>`:'';
             return `<div class="bi-msg is-${entry.kind==='note'?'note':entry.role}${index>=shownMessages?' is-new':''}">${esc(entry.text)}${choices}</div>`;}).join('');
         const empty=state.board.chat.length?'':`<div class="bi-examples"><p>${t('说说想看什么，AI 会排好看板并取数生成。','Say what you want to see; the AI lays out the board and builds it.')}</p>${EXAMPLES().map(text=>`<button type="button" data-choice="${esc(text)}">${esc(text)}</button>`).join('')}</div>`;
-        const entry=state.selected&&item(state.selected);
+        const entry=state.selected&&item(state.selected),stoppingAvailable=generating();
         const hint=entry?(entry.recipe?t('说说这个格子要怎么改…','How should this cell change…'):t('这个格子要展示什么…','What should this cell show…')):t('说说想做什么看板，或要怎么改…','Describe the board, or what to change…');
         return `<div class="bi-chat"><div class="bi-side-head"><span>${t('对话','Conversation')}</span>${state.board.chat.length?`<button type="button" class="bi-link" data-bi-clear title="${esc(t('清空对话记录（看板不变）','Clear the conversation (the board stays)'))}">${t('清空','Clear')}</button>`:''}</div>
-            <div class="bi-log">${empty}${log}${state.planning?`<div class="bi-msg is-ai">${t('AI 正在处理','Working')}<span class="bi-typing" aria-hidden="true"><i></i><i></i><i></i></span></div>`:''}</div>
-            <div class="bi-dock">${entry?cellBar(entry):''}<form class="bi-chat-form" data-composer><div class="bi-composer"><textarea class="bi-composer-input" rows="1" maxlength="4000" aria-label="${esc(t('消息','Message'))}" placeholder="${esc(hint)}" ${state.planning?'disabled':''}></textarea><div class="bi-composer-bar"><small>${t('Enter 发送 · Shift+Enter 换行','Enter to send · Shift+Enter for a new line')}</small><button type="${state.planning?'button':'submit'}" ${state.planning?'data-bi-stop':'disabled'} class="bi-send${state.planning?' is-stop':''}" aria-label="${esc(state.planning?t('停止','Stop'):t('发送','Send'))}" title="${esc(state.planning?t('停止当前回复','Stop generating'):t('发送','Send'))}">${state.planning?'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'}</button></div></div></form></div></div>`;
+            <div class="bi-log">${empty}${log}${stoppingAvailable?`<div class="bi-msg is-ai">${t('AI 正在处理','Working')}<span class="bi-typing" aria-hidden="true"><i></i><i></i><i></i></span></div>`:''}</div>
+            <div class="bi-dock">${entry?cellBar(entry):''}<form class="bi-chat-form" data-composer><div class="bi-composer"><textarea class="bi-composer-input" rows="1" maxlength="4000" aria-label="${esc(t('消息','Message'))}" placeholder="${esc(hint)}" ${stoppingAvailable?'disabled':''}></textarea><div class="bi-composer-bar"><small>${t('Enter 发送 · Shift+Enter 换行','Enter to send · Shift+Enter for a new line')}</small><button type="${stoppingAvailable?'button':'submit'}" ${stoppingAvailable?'data-bi-stop':'disabled'} class="bi-send${stoppingAvailable?' is-stop':''}" aria-label="${esc(stoppingAvailable?t('停止','Stop'):t('发送','Send'))}" title="${esc(stoppingAvailable?t('停止当前回复','Stop generating'):t('发送','Send'))}">${stoppingAvailable?'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'}</button></div></div></form></div></div>`;
     }
     // Only messages and panels that are new animate in; redraws of what is already shown stay still.
     let shownMessages=Infinity,shownPanel='';
@@ -350,7 +381,7 @@
         input.style.height='auto';
         input.style.height=Math.min(input.scrollHeight,200)+'px';
         const button=side.querySelector('.bi-send');
-        if(button&&!state.planning)button.disabled=!input.value.trim()||input.disabled;
+        if(button&&!generating())button.disabled=!input.value.trim()||input.disabled;
     }
     function paintSide(){
         if(!state.board){side.innerHTML='';return;}
@@ -377,7 +408,7 @@
         if(event.target.closest('[data-advanced]')){state.advanced=!state.advanced;return paintSide();}
         const say=event.target.closest('[data-say]');if(say)return send(say.dataset.say);
         const fill=event.target.closest('[data-fill]');if(fill){const input=side.querySelector('.bi-composer textarea');input.value=fill.dataset.fill;fitComposer(input);input.focus();return;}
-        if(event.target.closest('[data-bi-stop]')){state.abort?.abort();return;}
+        if(event.target.closest('[data-bi-stop]')){stopGeneration();return;}
         if(event.target.closest('[data-bi-clear]')){checkpoint();state.board.chat=[];return paintSide();}
         if(event.target.closest('[data-pp-extract]')){const entry=state.selected&&item(state.selected);if(entry?.recipe)extractItem(entry);return;}
         if(event.target.closest('.bi-composer')&&!event.target.closest('button')){side.querySelector('.bi-composer textarea')?.focus();return;}
@@ -400,34 +431,37 @@
 
     // ── Conversation → plan → only new or changed cells are built ─────────────────────────────────────────────
     const brief=()=>({name:state.board.name,canvas:state.board.canvas,items:state.board.items.map(entry=>({id:entry.id,title:entry.title,x:entry.x,y:entry.y,w:entry.w,h:entry.h,prompt:entry.prompt}))});
-    async function send(text){
-        if(state.planning||!state.board)return;
-        const focusId=state.focus||'';
+    async function send(text,mark=null){
+        if(generating()||!state.board)return;
+        const focusId=state.focus||'',signal=state.generation.signal;
+        state.turn=signal;
         state.board.chat.push({role:'user',text});
-        const target=focusId&&item(focusId);
-        if(target&&!state.busy.has(target.id)){
-            // An empty cell takes the sentence as its prompt; size words and display settings need no rebuild.
-            if(!target.recipe&&!target.prompt){checkpoint();target.prompt=text.slice(0,4000);paintSide();return build(target);}
-            if(resize(target,text))return paintSide();
-            state.planning=true;paintSide();
-            const done=await adjust(target,text);
-            if(done){state.planning=false;return paint();}
-        }
-        const abort=new AbortController();state.abort=abort;
-        state.planning=true;paintSide();
-        let plan=null;
+        paintSide();
         try{
-            const reply=await window.AiReportTrace.post(BOARD,t('看板对话','Board conversation'),'/api/ai-report/bi/plan',{month:month(),message:text,chat:state.board.chat.slice(0,-1),board:brief(),focus:state.focus||''},{signal:abort.signal});
-            if(reply.type==='plan')plan=reply;
+            const target=focusId&&item(focusId);
+            if(target){
+                // An empty cell takes the sentence as its prompt; size words need no AI rebuild.
+                if(!mark&&!target.recipe&&!target.prompt){
+                    checkpoint();target.prompt=text.slice(0,4000);await build(target,signal);return;
+                }
+                if(!mark&&resize(target,text))return;
+                const where=mark?{slot:mark.slot,text:mark.text,kind:mark.kind,title:mark.title}:{};
+                const done=await adjust(target,mark?.note||text,where,signal);
+                signal.throwIfAborted();
+                if(done)return;
+            }
+            const reply=await window.AiReportTrace.post(BOARD,t('看板对话','Board conversation'),'/api/ai-report/bi/plan',{month:month(),message:text,chat:state.board.chat.slice(0,-1),board:brief(),focus:focusId},{signal});
+            signal.throwIfAborted();
+            if(reply.type==='plan')await applyPlan(reply,focusId,text,signal);
             else if(reply.type==='ask')state.board.chat.push({role:'ai',text:reply.question,choices:reply.choices||[]});
             else state.board.chat.push({role:'ai',text:reply.text||t('（没有回答）','(No answer)')});
         }catch(error){
-            if(error?.name==='AbortError')state.board.chat.push({role:'ai',kind:'note',text:t('已停止本次生成。','Generation stopped.')});
-            else state.board.chat.push({role:'ai',kind:'note',text:t('出错了：','Error: ')+(error.message||error)});
+            if(!signal.aborted)state.board.chat.push({role:'ai',kind:'note',text:t('出错了：','Error: ')+(error.message||error)});
+        }finally{
+            if(state.turn===signal){state.turn=null;paint();}
         }
-        if(state.abort===abort)state.abort=null;
-        state.planning=false;
-        if(!plan)return paint();
+    }
+    async function applyPlan(plan,focusId,text,signal){
         checkpoint();
         const before=new Map(state.board.items.map(entry=>[entry.id,entry]));
         state.board.name=plan.name||state.board.name;state.board.canvas=plan.canvas;
@@ -440,7 +474,8 @@
         state.board.chat.push({role:'ai',text:`${plan.reply||t('看板已更新。','Board updated.')}${toBuild.length?t(`\n正在生成 ${toBuild.length} 个格子…`,`\nBuilding ${toBuild.length} cells…`):''}`});
         if(state.selected&&!item(state.selected)){state.selected=null;state.focus=null;}
         paint();
-        await Promise.all([queue(toBuild,build),queue(toFit,rerun)]);
+        await Promise.all([queue(toBuild,build,signal),queue(toFit,rerun,signal)]);
+        signal.throwIfAborted();
         if(toBuild.length){const failed=toBuild.filter(entry=>entry.output?.error).length;state.board.chat.push({role:'ai',kind:'note',text:failed?t(`${toBuild.length-failed} 个格子已生成，${failed} 个没成功（点格子上的“重新生成”，或在对话里补充说明）`,`${toBuild.length-failed} built, ${failed} failed`):t(`${toBuild.length>1?`${toBuild.length} 个格子都`:'格子'}生成好了。拖动 ⠿ 可移动，右下角可调大小；选中格子后直接说要怎么改。`,`All ${toBuild.length} cells built.`)});paintSide();}
     }
 
@@ -461,8 +496,15 @@
         status('');
     }
     async function loadBoards(){try{state.boards=await API.get('/api/ai-bi/boards');}catch(_){state.boards=[];}}
-    async function confirmDiscard(){return !dirty()||await window.AppDialog?.confirm?.(t('当前看板有未保存的修改，放弃这些修改吗？','Discard unsaved changes?'),{confirmText:t('放弃修改','Discard')})===true||(!window.AppDialog&&confirm(t('放弃未保存的修改？','Discard unsaved changes?')));}
-    function adopt(board){shownMessages=Infinity;state.board=B.normalize(board);state.board.month||=previousMonth();state.saved=board.id?JSON.stringify(state.board):'';state.selected=null;state.focus=null;state.undo=[];state.redo=[];dataCache.clear();marker?.load?.(state.board.marks||[],{silent:true});render();}
+    async function confirmDiscard(hostConfirm){
+        if(!dirty())return true;
+        const message=t('当前看板有未保存的修改，放弃这些修改吗？','Discard unsaved changes to this board?');
+        if(hostConfirm)return hostConfirm(message);
+        return window.AppDialog?.confirm
+            ? window.AppDialog.confirm(message,{confirmText:t('放弃修改','Discard')})
+            : window.confirm(message);
+    }
+    function adopt(board){resetGeneration();shownMessages=Infinity;state.board=B.normalize(board);state.board.month||=previousMonth();state.saved=snapshot();state.selected=null;state.focus=null;state.undo=[];state.redo=[];marker?.load?.(state.board.marks||[],{silent:true});render();}
     async function openBoard(id){if(!await confirmDiscard())return;try{adopt(await API.get('/api/ai-bi/boards/'+encodeURIComponent(id)));refreshMissing();}catch(error){status(error.message);}}
     async function newBoard(){if(!await confirmDiscard())return;adopt({name:t('未命名看板','Untitled board'),month:month(),canvas:{width:1920,height:1080}});}
     async function save(){
@@ -504,11 +546,11 @@
         if(action==='present')return present(true);
         if(action==='export')return exportHtml();
         if(action==='rename'){const name=await ask(t('看板名称','Board name'),state.board.name);if(name&&name.trim()){checkpoint();state.board.name=name.trim().slice(0,120);render();}return;}
-        if(action==='copy'){const name=await ask(t('另存为','Save as'),state.board.name+t(' 副本',' copy'));if(name&&name.trim()){state.board={...JSON.parse(snapshot()),id:'',name:name.trim().slice(0,120)};state.saved='';await save();}return;}
+        if(action==='copy'){const name=await ask(t('另存为','Save as'),state.board.name+t(' 副本',' copy'));if(name&&name.trim()){resetGeneration();state.board={...JSON.parse(snapshot()),id:'',name:name.trim().slice(0,120)};state.saved='';await save();}return;}
         if(action==='delete'){if(!state.board.id)return newBoard();const ok=window.AppDialog?.confirm?await window.AppDialog.confirm(t('删除这个看板？删除后无法恢复。','Delete this board? This cannot be undone.'),{tone:'danger',confirmText:t('删除','Delete')}):confirm(t('删除这个看板？','Delete this board?'));if(!ok)return;
             try{await API.delete('/api/ai-bi/boards/'+encodeURIComponent(state.board.id));state.saved=snapshot();await loadBoards();if(state.boards.length)await openBoard(state.boards[0].id);else adopt({name:t('未命名看板','Untitled board'),month:month()});}catch(error){status(error.message);}}
     });
-    $('#biMonth').addEventListener('change',event=>{if(!B.validMonth(event.target.value))return;checkpoint();state.board.month=event.target.value;dataCache.clear();toolbar();queue(state.board.items.filter(entry=>entry.recipe),rerun);});
+    $('#biMonth').addEventListener('change',event=>{if(!B.validMonth(event.target.value))return;checkpoint();resetGeneration();state.board.month=event.target.value;paint();queue(state.board.items.filter(entry=>entry.recipe),rerun);});
     function resizeCanvas(width,height){
         checkpoint();state.board.canvas=B.canvas({...state.board.canvas,width,height});const size=state.board.canvas;
         // Cells keep their place and shrink to fit when the canvas gets smaller.
@@ -598,7 +640,15 @@
         else if((event.key==='Delete'||event.key==='Backspace')&&!editing&&state.selected){checkpoint();const removed=state.selected;state.board.items=state.board.items.filter(entry=>entry.id!==removed);state.board.marks=(state.board.marks||[]).filter(m=>m.cellId!==removed);marker?.load?.(state.board.marks,{silent:true});state.selected=null;state.focus=null;paint();}
     });
     let nudging=false,nudgeTimer=0;
-    window.addEventListener('beforeunload',event=>{if(dirty()){event.preventDefault();event.returnValue='';}});
+    if(window.parent!==window){
+        // The home shell confirms navigation before replacing the iframe.
+        window.__dhIsDirty=dirty;
+        window.__dhConfirmLeave=confirmDiscard;
+    }else{
+        window.addEventListener('beforeunload',event=>{if(dirty()){event.preventDefault();event.returnValue='';}});
+    }
+    window.addEventListener('pagehide',resetGeneration);
+    window.addEventListener('pageshow',event=>{if(event.persisted)paint();});
 
     // Present: only the canvas, fitted to the screen (full screen when the browser allows it).
     function present(on){

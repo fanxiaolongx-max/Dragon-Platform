@@ -637,7 +637,7 @@ async function processBatchFilesInternal(files, meta = {}) {
         if (mainWrapper) {
             mainWrapper.innerHTML = `<div style="text-align:center;color:#92400e;background:#fffbeb;padding:28px;border:1px solid #fde68a;border-radius:10px;">所选文件均不是目标月份 ${monthFilter.targetMonth} 月的数据，已忽略导入。<br><br><span style="color:#666;font-size:13px;">请切换目标月份或选择对应月份文件后重试。</span></div>`;
         }
-        return;
+        return 0;
     }
     document.getElementById('main-wrapper').innerHTML = `<div class="loading-text">${SLAT('sla.upload.smartLoading')}</div>`;
 
@@ -714,6 +714,7 @@ async function processBatchFilesInternal(files, meta = {}) {
     
     // 所有来源初始化完成后统一计算并保存，不依赖 DOM 重绘时机。
     await captureAndUploadSnapshot(files.map(f => f.name), { source: meta.source || 'manual', sourceBatchId });
+    return files.length;
 }
 
 function getUivAutoImportParams() {
@@ -749,12 +750,25 @@ async function importUivAutoSession() {
         <div style="max-width:720px;margin:14px auto;padding:12px 14px;border:1px solid #f59e0b;border-radius:10px;background:#fffbeb;color:#92400e;font-size:13px;font-weight:800;line-height:1.6;text-align:center;">
             ${SLAT('sla.upload.uivTenantWarning')}
         </div>`;
+    const sessionUrl = '/api/uiv-auto-import/' + encodeURIComponent(params.sessionId);
+    const query = '?token=' + encodeURIComponent(params.token);
+    async function reportStatus(status) {
+        const response = await fetch(sessionUrl + '/status' + query, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status })
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+    }
     try {
-        const metaUrl = `/api/uiv-auto-import/${encodeURIComponent(params.sessionId)}?token=${encodeURIComponent(params.token)}`;
+        const metaUrl = sessionUrl + query;
         const meta = await fetch(metaUrl, { cache: 'no-store' }).then(res => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             return res.json();
         });
+        if (meta.importStatus === 'completed') {
+            if (mainWrapper) mainWrapper.textContent = SLAT('sla.upload.uivAlreadyCompleted');
+            return true;
+        }
+        await reportStatus('processing').catch(() => {});
         const datasets = Array.isArray(meta.datasets) ? meta.datasets : [];
         if (!datasets.length) throw new Error('自动导入会话中没有可导入数据集');
         const sources = datasets.map(dataset => ({
@@ -762,21 +776,29 @@ async function importUivAutoSession() {
             __uivRows: Array.isArray(dataset.rows) ? dataset.rows : []
         })).filter(source => source.__uivRows.length);
         if (!sources.length) throw new Error('自动导入数据集为空');
-        await processBatchFiles(sources, {
+        const importedCount = await processBatchFiles(sources, {
             type: 'uiv-auto-import',
             source: 'uivf12',
             autoImport: { sessionId: params.sessionId, token: params.token },
             historyAction: 'UIVF12 自动导入',
             summaryTitle: `📊 UIVF12 自动导入成功 (共解析 ${sources.length} 个数据集)`
         });
-        // 已归档并生成快照，临时会话不再需要（否则会在磁盘上留 48 小时）
-        fetch(metaUrl, { method: 'DELETE', cache: 'no-store' }).catch(() => {});
-        if (typeof showToast === 'function') showToast(`✅ 已自动导入 UIVF12 抓取数据集：${sources.length} 个`);
+        if (!importedCount) {
+            await reportStatus('skipped').catch(() => {});
+            return true;
+        }
+        try {
+            await reportStatus('completed').catch(() => reportStatus('completed'));
+        } catch (_) {
+            if (typeof showToast === 'function') showToast(SLAT('sla.upload.uivStatusSyncFailed'), 'warning');
+        }
+        if (typeof showToast === 'function') showToast(`✅ 已自动导入 UIVF12 抓取数据集：${importedCount} 个`);
         const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
         window.history.replaceState({}, document.title, cleanUrl);
         return true;
     } catch (err) {
-        logSLAUploadError('UIVF12 自动导入', err, params);
+        await reportStatus('failed').catch(() => {});
+        logSLAUploadError('UIVF12 自动导入', err, { sessionId: params.sessionId });
         if (mainWrapper) {
             mainWrapper.innerHTML = `<div style="text-align:center;color:#b91c1c;background:#fff5f5;padding:28px;border:1px solid #fecaca;border-radius:10px;">UIVF12 自动导入失败：${escapeHTML(err.message || String(err))}<br><br><span style="color:#666;font-size:13px;">抓取文件仍会保留在浏览器默认下载目录，可手动点击上方批量导入。</span></div>`;
         }
