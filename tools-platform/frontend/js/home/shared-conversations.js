@@ -550,6 +550,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             const res = await api('GET', `/session/${encodeURIComponent(sessionId)}`);
             if (res?.share) {
                 state.sessionDetails.set(sessionId, res.share);
+                if (sessionId === currentSession()) refreshLanAuthors();
                 const nextMissing = (res.share.missingCapabilities?.skills || []).length;
                 if (prevMissing > nextMissing) window.DragonClawSkills?.refresh?.();
                 renderThreadBar();
@@ -707,16 +708,36 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         renderCapabilitiesBar(thread, sessionId, detail, bar);
     }
 
+    // 内网直连的作者 lan:<电脑>:<账号>：按那台电脑现在的显示名（WeLink 姓名（工号）或 账号（内网 IP））署名，不露内部编号
+    function lanAuthorName(author, fallback) {
+        if (!String(author || '').startsWith('lan:')) return fallback;
+        const peer = String(author).split(':')[1];
+        const hit = (state.sessionDetails.get(currentSession())?.members || []).find(member => member.username === `lan:${peer}`);
+        return hit?.name && !hit.name.startsWith('lan:') ? hit.name : fallback;
+    }
+    function authorHtml(author, stored, isAi) {
+        const lan = String(author || '').startsWith('lan:');
+        const name = lanAuthorName(author, stored || (lan ? String(author).split(':').slice(2).join(':') : '') || author);
+        const label = isAi ? L(`${name} 的 AI 回答`, `Answered for ${name}`) : name;
+        return `${avatar(author, name)}<span><b>${esc(label)}</b>${!isAi && !lan && name !== author ? ` · ${esc(author)}` : ''}</span>`;
+    }
     function decorateMessage(message, events) {
         const author = (Array.isArray(events) ? events : []).find(event => event?.type === 'shared_author');
         if (!author || !message || message.querySelector('.dc-msg-author')) return;
         ensureStyle();
-        const isAi = message.classList.contains('dc-msg--ai');
-        const label = isAi ? L(`${author.name || author.author} 的 AI 回答`, `Answered for ${author.name || author.author}`) : (author.name || author.author);
         const node = document.createElement('div');
         node.className = 'dc-msg-author';
-        node.innerHTML = `${avatar(author.author, author.name)}<span><b>${esc(label)}</b>${!isAi && author.name && author.name !== author.author ? ` · ${esc(author.author)}` : ''}</span>`;
+        node.dataset.shcAuthor = author.author || '';
+        node.dataset.shcName = author.name || '';
+        node.innerHTML = authorHtml(author.author, author.name, message.classList.contains('dc-msg--ai'));
         message.querySelector('.dc-msg-main')?.prepend(node);
+    }
+    /** 成员表到了 / 有人换了名字：已渲染的内网作者署名跟着更新 */
+    function refreshLanAuthors() {
+        for (const node of document.querySelectorAll('.dc-msg-author[data-shc-author^="lan:"]')) {
+            const html = authorHtml(node.dataset.shcAuthor, node.dataset.shcName, Boolean(node.closest('.dc-msg--ai')));
+            if (node.innerHTML !== html) node.innerHTML = html;
+        }
     }
     // 共享对话里自己发的消息也标出账号，大家看到的是同一套署名
     function decorateOwn(thread) {

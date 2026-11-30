@@ -2,11 +2,13 @@
   "zh": [
     "共享对话的名字跟发起者对齐：发起者改名或对话生成了新标题后，成员侧栏里的共享对话会同步换成新名字。成员自己改过的名字保留不动。内网直连共享同样适用。",
     "共享对话标题不再出现被截断的文件链接。",
-    "桌面版内网直连共享里，每台电脑显示为 WeLink 姓名（工号）。没扫码登录过 welink-cli 时显示为账号（内网 IP）。从没登录过的电脑在生成内网链接前会弹出 WeLink 扫码，也可以跳过直接分享。"
+    "桌面版内网直连共享里，每台电脑显示为 WeLink 姓名（工号）。没扫码登录过 welink-cli 时显示为账号（内网 IP）。从没登录过的电脑在生成内网链接前会弹出 WeLink 扫码，也可以跳过直接分享。",
+    "内网直连共享对话里，每条消息的发送人按那台电脑的显示名标注（WeLink 姓名（工号）或账号（内网 IP）），不再出现内部编号，大家都是 admin 时也能分清是谁发的。"
   ],
   "en": [
     "Shared conversation names now follow the owner. When the owner renames a conversation or it receives a new generated title, members' sidebars update to match. Names that members set themselves are kept. This also applies to intranet direct sharing.",
     "Shared conversation titles no longer show truncated file links.",
-    "In intranet direct sharing on the desktop app, each PC appears as its WeLink name and employee ID. PCs without a welink-cli sign-in appear as the account name with the intranet IP. A PC that has never signed in shows a WeLink QR code before creating the intranet link, and you can skip it and share anyway."
+    "In intranet direct sharing on the desktop app, each PC appears as its WeLink name and employee ID. PCs without a welink-cli sign-in appear as the account name with the intranet IP. A PC that has never signed in shows a WeLink QR code before creating the intranet link, and you can skip it and share anyway.",
+    "In intranet direct shared conversations, each message shows its sender by that PC's display name (WeLink name and employee ID, or account and intranet IP) instead of an internal ID, so senders can be told apart even when everyone uses admin."
   ]
 }
