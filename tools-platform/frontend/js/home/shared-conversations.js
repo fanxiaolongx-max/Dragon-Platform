@@ -132,7 +132,7 @@ mark.shc-c-hl.is-flash{animation:shcHlFlash 1.4s ease}
 .dc-msg--user > .shc-c-list{flex:0 0 100%;min-width:0;max-width:100%}
 .dc-msg--user > .shc-c-list > *{box-sizing:border-box;max-width:360px;margin-left:auto}
 .shc-c-chips{display:flex;flex-wrap:wrap;gap:6px}
-.dc-msg--user .shc-c-chips{justify-content:flex-end}
+.dc-msg--user > .shc-c-list > .shc-c-chips{max-width:min(78%,800px);justify-content:flex-end}
 .shc-c-chip{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;max-width:min(100%,170px);min-width:0;min-height:30px;padding:4px 8px 4px 5px;border:1px solid var(--v2-line-strong,#d8dee6);border-radius:999px;background:var(--v2-chip,#f1f5f9);color:var(--v2-ink2,#475467);font:inherit;font-size:12px;text-align:left;cursor:pointer;transition:background .18s ease,border-color .18s ease}
 .shc-c-chip:hover,.shc-c-chip[aria-expanded="true"]{border-color:var(--c-line);background:color-mix(in srgb,var(--c-dot) 12%,var(--v2-chip,#f1f5f9))}
 .shc-c-chip:focus-visible{outline:2px solid var(--v2-accent,#0d8461);outline-offset:2px}

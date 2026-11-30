@@ -2,13 +2,13 @@
   "zh": [
     "生成的图片和视频在同一条对话回复中只预览一次。工具区直接显示图片或播放器，正文再次引用同一文件时提供下载链接。",
     "重新打开历史对话时也会去除重复预览。只有正文引用的媒体文件仍可直接预览。",
-    "共享对话中的消息评论和段落批注在消息下方显示为紧凑胶囊。AI 回复下方可横排更多短评论，空间不足时自动换行，原消息气泡宽度保持不变。点击胶囊可展开，点击外部或按 Esc 可收起。",
+    "共享对话中的消息评论和段落批注在消息下方显示为紧凑胶囊。AI 回复和右侧提问下方都能横排更多短评论，空间不足时自动换行，原消息气泡宽度保持不变。点击胶囊可展开，点击外部或按 Esc 可收起。",
     "服务状态中心的状态概览、运行日志、平台自检和失败请求明细随平台切换浅色和深色主题，筛选控件和日志详情也使用同一主题。"
   ],
   "en": [
     "Generated images and videos are previewed once per chat reply. The tool area shows the image or player, and repeated references in the reply are download links.",
     "Reopened conversations also show each generated preview once. Media referenced only in the reply can still be previewed inline.",
-    "Message comments and text annotations in shared conversations appear as compact chips below the message. Short comments fit more densely under AI replies, wrapping when space runs out without changing the message bubble width. Click a chip to expand it, then click outside or press Escape to collapse it.",
+    "Message comments and text annotations in shared conversations appear as compact chips below the message. More short comments fit on each row below both AI replies and right-aligned user messages. Chips wrap as needed while the original message bubble keeps its width. Click a chip to expand it, then click outside or press Escape to collapse it.",
     "The Service Status Center follows the platform theme across the overview, runtime logs, self-checks, and failed request details, including filters and expanded log entries."
   ]
 }
