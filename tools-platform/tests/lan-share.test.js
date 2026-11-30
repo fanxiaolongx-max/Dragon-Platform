@@ -24,6 +24,8 @@ const pool = require('../backend/models/tenant-sqlite-pool');
 const appDb = require('../backend/models/app-db');
 const platformDb = require('../backend/models/platform-db');
 const controlDb = require('../backend/models/control-db');
+// 测试里不碰真实的 welink-cli：默认当本机没装
+lanShare._setIdentityProbe(async () => ({ cli: false }));
 
 test.after(async () => {
     lanShare.stopAll();
@@ -95,6 +97,8 @@ test('a remote desktop joins with the link token, syncs both ways through the ho
     const joined = await call('POST', `/api/lan-peer/${shareId}/join`, { ...remote, token });
     assert.equal(joined.status, 200);
     assert.deepEqual(joined.body.state.members.map(member => [member.peerId === remote.peerId ? 'remote' : 'host', member.joinOrder]), [['host', 0], ['remote', 1]]);
+    // 没扫码登录过 WeLink：内网里显示「账号（内网 IP）」
+    assert.equal(joined.body.state.members.find(member => member.host).name, '爱丽丝（127.0.0.1）');
     const peerHeaders = { 'x-lan-peer': remote.peerId, 'x-lan-key': remote.key };
     assert.equal((await call('POST', `/api/lan-peer/${shareId}/heartbeat`, { url: remote.url }, { ...peerHeaders, 'x-lan-key': 'bad' })).status, 403);
     assert.equal((await call('POST', `/api/lan-peer/${shareId}/heartbeat`, { url: remote.url }, peerHeaders)).status, 200);
@@ -142,4 +146,28 @@ test('peer endpoints are disabled outside the desktop runtime', async t => {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/api/lan-peer/shr_x1234/state`);
     assert.equal(res.status, 404);
     assert.equal((await lanShare.availability()).available, false);
+});
+
+test('the node name prefers the WeLink name and employee ID once welink-cli has been signed in', async () => {
+    // search person 的真实结构：data 数组，按工号 / 账号对上本人
+    const json = { code: '200', data: [{ employeeNumber: 'WX1111111', chineseName: '别人' }, { w3account: 'dwx1545337', employeeNumber: 'WX1545337', chineseName: '张三' }] };
+    assert.deepEqual(lanShare.pickPerson(json, 'dwx1545337'), { name: '张三', employeeNumber: 'WX1545337' });
+    assert.equal(lanShare.pickPerson({ data: [] }, 'dwx1'), null);
+
+    lanShare._setIdentityProbe(async () => ({ cli: true, loggedIn: false }));
+    const never = await lanShare.welinkIdentity({ refresh: true });
+    assert.equal(never.everLoggedIn, false, 'never signed in: the share dialog recommends scanning');
+    assert.equal(await lanShare.nodeName('alice'), '爱丽丝（127.0.0.1）');
+
+    lanShare._setIdentityProbe(async () => ({ cli: true, loggedIn: true, uid: 'dwx1545337', person: { name: '张三', employeeNumber: 'WX1545337' } }));
+    const signed = await lanShare.welinkIdentity({ refresh: true });
+    assert.equal(lanShare.identityLabel(signed), '张三（WX1545337）');
+    assert.equal(await lanShare.nodeName('alice'), '张三（WX1545337）');
+
+    // 凭据过期后不再推荐扫码，仍显示记住的身份
+    lanShare._setIdentityProbe(async () => ({ cli: true, loggedIn: false }));
+    const expired = await lanShare.welinkIdentity({ refresh: true });
+    assert.equal(expired.everLoggedIn, true);
+    assert.equal(await lanShare.nodeName('alice'), '张三（WX1545337）');
+    lanShare._setIdentityProbe(async () => ({ cli: false }));
 });

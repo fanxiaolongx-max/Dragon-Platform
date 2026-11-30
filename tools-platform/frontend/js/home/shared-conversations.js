@@ -151,6 +151,14 @@ html[data-theme="dark"] .shc-avatar{color:hsl(var(--shc-h) 70% 82%);background:h
 .shc-dot{width:7px;height:7px;border-radius:50%;background:var(--v2-ink3,#8a9099);display:inline-block;flex:none}
 .shc-dot.is-on{background:var(--v2-accent,#10a37f)}
 .shc-lan-join{display:flex;gap:6px;margin-top:8px}
+.shc-scan{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid var(--v2-line,#e5e7eb);border-radius:10px}
+.shc-scan-qr{width:128px;height:128px;flex:none;display:grid;place-items:center;background:#fff;border-radius:8px;overflow:hidden;color:#6b7280;font-size:11.5px;text-align:center}
+.shc-scan-qr img{width:100%;height:100%;object-fit:contain}
+.shc-scan-qr pre{font:4px/1 monospace;color:#000;margin:0}
+.shc-scan-body{flex:1 1 180px;min-width:0;font-size:12.5px;line-height:1.55;color:var(--v2-ink2,#4b5563)}
+.shc-scan-body b{display:block;color:var(--v2-ink,#1f2328);font-size:13px;margin-bottom:4px}
+.shc-scan-body .is-error{color:#d14343}
+.shc-scan-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
 .shc-lan-join input{flex:1;min-width:0;border:1px solid var(--v2-line,#e7e7ea);border-radius:9px;padding:6px 9px;background:var(--v2-bg,#fff);color:var(--v2-ink,#1f2328);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;outline:0}
 .shc-lan-join input:focus{border-color:var(--v2-accent,#10a37f)}
 .shc-hint{margin:7px 2px 0;font-size:11.5px;line-height:1.55;color:var(--v2-ink3,#8a9099)}
@@ -973,33 +981,95 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             hint.textContent = host.hidden ? hint.dataset.accountHint : L('同在公司内网的同事用自己的 Dragon Claw 桌面版打开这个链接即可加入，不需要在你的电脑上登录。之后大家的提问与回答经你的电脑实时互相同步；你的 IP 变了，已加入的成员会自动跟随。', 'Colleagues on the intranet open this link in their own Dragon Claw desktop app to join; no account on your PC is needed. Questions and answers sync live through your PC, and members follow automatically if your IP changes.');
         }
         if (host.hidden) { host.innerHTML = ''; return; }
+        if (d.lanScan) { host.innerHTML = lanScanHtml(d); return; }
         const online = (lan?.members || []).filter(member => member.online).length;
         const hostMember = lan?.members?.find(member => member.host);
         const meta = lan
             ? `<span class="shc-dot is-on"></span><span>${esc(L('内网直连', 'Intranet'))} · ${lan.isHost ? `<b>${esc(L('本机主持', 'Hosted on this PC'))}</b>` : `${esc(L('当前主持', 'Host'))} <b>${esc(hostMember?.name || lan.hostName || '')}</b>`}${lan.isHost && !lan.isOrigin ? esc(L('（发起者离线，临时接任）', ' (standing in for the owner)')) : ''}</span><span>· ${esc(L(`${online}/${lan.members.length} 台电脑在线`, `${online}/${lan.members.length} online`))}</span>`
             : `<span class="shc-dot"></span><span>${esc(L(`检测到内网环境（${info.address}），可生成同事直接访问的内网链接`, `Intranet detected (${info.address}); create a direct link for colleagues`))}</span>`;
-        host.innerHTML = `<div class="shc-link is-lan"><span class="shc-ico">${icon.people}</span><input type="text" readonly value="${esc(lan?.link || (d.lanCreating ? L('正在生成内网链接…', 'Creating intranet link…') : L('同事用桌面版打开即可加入，无需在本机登录', 'Colleagues open it in their desktop app; no account here needed')))}" aria-label="${esc(L('内网共享链接', 'Intranet share link'))}"><button type="button" class="shc-btn sm" data-shc-lan-copy ${d.lanCreating ? 'disabled' : ''}>${esc(lan?.link ? L('复制内网链接', 'Copy') : L('生成内网链接', 'Create link'))}</button></div>
+        host.innerHTML = `<div class="shc-link is-lan"><span class="shc-ico">${icon.people}</span><input type="text" readonly value="${esc(lan?.link || (d.lanCreating ? d.lanCreatingText || L('正在生成内网链接…', 'Creating intranet link…') : L('同事用桌面版打开即可加入，无需在本机登录', 'Colleagues open it in their desktop app; no account here needed')))}" aria-label="${esc(L('内网共享链接', 'Intranet share link'))}"><button type="button" class="shc-btn sm" data-shc-lan-copy ${d.lanCreating ? 'disabled' : ''}>${esc(lan?.link ? L('复制内网链接', 'Copy') : L('生成内网链接', 'Create link'))}</button></div>
             <div class="shc-lan-meta">${meta}</div>`;
+    }
+    // 生成内网链接前：本机从没扫码登录过 welink-cli 就推荐扫一下，同事看到的是姓名和工号；也可以跳过直接分享
+    function lanScanHtml(d) {
+        const scan = d.lanScan;
+        const qr = scan.qrUrl ? `<img src="${esc(scan.qrUrl)}" alt="WeLink QR" draggable="false">`
+            : scan.qrText ? `<pre>${esc(scan.qrText)}</pre>`
+                : `<span>${esc(scan.phase === 'failed' ? L('未获取到二维码', 'No QR code') : L('正在获取二维码…', 'Loading QR code…'))}</span>`;
+        const fallback = scan.id?.displayName || '';
+        return `<div class="shc-scan"><div class="shc-scan-qr">${qr}</div><div class="shc-scan-body">
+            <b>${esc(L('用手机 WeLink 扫码，同事看到的是你的姓名和工号', 'Scan with WeLink so colleagues see your name and employee ID'))}</b>
+            <span>${esc(fallback ? L(`不扫码也能分享，内网里会显示为「${fallback}」。`, `You can share without scanning; you will appear as “${fallback}”.`) : L('不扫码也能分享。', 'You can share without scanning.'))}</span>
+            <div class="${scan.phase === 'failed' ? 'is-error' : ''}">${esc(scan.text || '')}</div>
+            <div class="shc-scan-actions">${scan.phase === 'failed' ? `<button type="button" class="shc-btn sm" data-shc-lan-scan>${esc(L('重新扫码', 'Try again'))}</button>` : ''}<button type="button" class="shc-btn sm${scan.phase === 'failed' ? '' : ' ghost'}" data-shc-lan-skip ${scan.phase === 'done' ? 'disabled' : ''}>${esc(L('跳过，直接分享', 'Skip and share'))}</button></div>
+        </div></div>`;
+    }
+    async function startLanScan(d) {
+        d.lanScan?.controller?.abort();
+        const controller = new AbortController();
+        const scan = d.lanScan = { ...(d.lanScan || {}), phase: 'running', text: L('正在连接 WeLink PC…', 'Connecting to WeLink PC…'), qrUrl: '', qrText: '', controller };
+        renderLan(d);
+        const fail = message => { scan.phase = 'failed'; scan.text = message; };
+        try {
+            const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
+            const res = await fetch('/api/channels/welink-cli/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: '{}', signal: controller.signal });
+            if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) {
+                    let msg;
+                    try { msg = JSON.parse(line); } catch { continue; }
+                    const ev = msg.event || {};
+                    if (msg.type === 'done') { scan.phase = 'done'; scan.text = L('登录成功，正在生成内网链接…', 'Signed in. Creating the link…'); }
+                    else if (msg.type === 'error') fail(msg.error || L('扫码登录未完成', 'Sign-in did not finish'));
+                    else if (ev.type === 'qrcode') { scan.qrUrl = ev.url; scan.text = L('请用手机 WeLink 扫码登录', 'Scan with WeLink on your phone'); }
+                    else if (ev.type === 'qrtext') { scan.qrText = ev.text; scan.text = L('请用手机 WeLink 扫码登录', 'Scan with WeLink on your phone'); }
+                    else if (ev.type === 'scanned') scan.text = L('已扫码，请在手机上确认', 'Scanned. Confirm on your phone');
+                    else if (ev.type === 'expired') fail(L('二维码已过期，请重新扫码', 'QR code expired. Try again'));
+                }
+                if (state.dialog === d && d.lanScan === scan) renderLan(d);
+            }
+            if (scan.phase === 'running') fail(L('扫码登录未完成', 'Sign-in did not finish'));
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            fail(error.message);
+        }
+        if (state.dialog !== d || d.lanScan !== scan) return;
+        if (scan.phase !== 'done') { renderLan(d); return; }
+        renderLan(d);
+        await api('GET', '/identity?refresh=1', undefined, LAN_API).catch(() => null);
+        if (state.dialog !== d || d.lanScan !== scan) return;
+        d.lanScan = null;
+        createLanLink(d);
+    }
+    function skipLanScan(d) {
+        d.lanScan?.controller?.abort();
+        d.lanScan = null;
+        createLanLink(d);
     }
     async function handleLanAction(d, button) {
         if (d.lanCreating) return;
         const lan = d.lanInfo?.lan;
         if (!lan?.link) {
-            d.lanCreating = true;
-            renderLan(d);
-            try {
-                const result = await api('POST', `/session/${encodeURIComponent(d.sessionId)}/link`, { title: d.title }, LAN_API);
-                d.lanInfo = { ...(d.lanInfo || {}), available: true, lan: result.lan };
-                state.closedLocally.delete(d.sessionId);
-                const current = await api('GET', `/session/${encodeURIComponent(d.sessionId)}`).catch(() => null);
-                if (current?.share?.status === 'active') d.share = current.share;
-            } catch (error) {
-                toast(error.message);
-            } finally {
+            if (!d.identityChecked) {
+                d.identityChecked = true;
+                d.lanCreating = true;
+                d.lanCreatingText = L('正在确认本机 WeLink 身份…', 'Checking WeLink identity…');
+                renderLan(d);
+                const id = await api('GET', '/identity', undefined, LAN_API).catch(() => null);
                 d.lanCreating = false;
-                if (state.dialog === d) renderDialog(d);
+                d.lanCreatingText = '';
+                if (state.dialog !== d) return;
+                if (id?.recommendScan) { d.lanScan = { id }; startLanScan(d); return; }
             }
-            return;
+            return createLanLink(d);
         }
         // 每次复制前刷新一次：IP 变了会拿到新地址的链接
         await loadLan(d, true);
@@ -1010,6 +1080,23 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         if (fresh) { fresh.classList.add('is-done'); fresh.innerHTML = `${icon.check}${esc(L('已复制', 'Copied'))}`; }
         clearTimeout(d.lanCopyTimer);
         d.lanCopyTimer = setTimeout(() => { if (state.dialog === d) renderLan(d); }, 1800);
+    }
+    async function createLanLink(d) {
+        if (d.lanCreating) return;
+        d.lanCreating = true;
+        renderLan(d);
+        try {
+            const result = await api('POST', `/session/${encodeURIComponent(d.sessionId)}/link`, { title: d.title }, LAN_API);
+            d.lanInfo = { ...(d.lanInfo || {}), available: true, lan: result.lan };
+            state.closedLocally.delete(d.sessionId);
+            const current = await api('GET', `/session/${encodeURIComponent(d.sessionId)}`).catch(() => null);
+            if (current?.share?.status === 'active') d.share = current.share;
+        } catch (error) {
+            toast(error.message);
+        } finally {
+            d.lanCreating = false;
+            if (state.dialog === d) renderDialog(d);
+        }
     }
     function lanMember(d, username) {
         if (!String(username).startsWith('lan:')) return null;
@@ -1112,7 +1199,10 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         const host = d.overlay.querySelector('.shc-members-wrap');
         const members = (d.share?.members || []).filter(member => ['accepted', 'pending'].includes(member.status));
         if (members.length < 2 && !members.some(member => member.username !== me())) { host.innerHTML = ''; return; }
-        host.innerHTML = `<div class="shc-label"><span class="shc-ico">${icon.share}</span>${esc(L('共享成员', 'Members'))}<em>${members.length}</em></div><div class="shc-members">${members.map(member => `<div class="shc-member">${avatar(member.username, member.name, 'sm')}<span>${esc(member.name)}${member.username === me() ? ` <span class="shc-n">(${esc(L('我', 'me'))})</span>` : ''}</span><span class="shc-tag${member.status === 'accepted' ? ' is-ok' : ''}">${esc(member.role === 'owner' ? L('发起者', 'Owner') : member.status === 'accepted' ? L('已加入', 'Joined') : L('待接受', 'Pending'))}</span>${lanMember(d, member.username) ? `<span class="shc-tag" title="${esc(lanMember(d, member.username).url || '')}"><span class="shc-dot${lanMember(d, member.username).online ? ' is-on' : ''}"></span> ${esc(lanMember(d, member.username).host ? L('主持', 'Host') : lanMember(d, member.username).online ? L('在线', 'Online') : L('离线', 'Offline'))}</span>` : ''}${d.share.isOwner && member.username !== me() ? `<button type="button" class="shc-x" data-shc-remove="${esc(member.username)}" aria-label="${esc(L('移除', 'Remove'))}">${icon.close}</button>` : ''}</div>`).join('')}</div>`;
+        // 内网直连：自己也按内网里的显示名（WeLink 姓名（工号）或 账号（IP））显示，和别人电脑上看到的一致
+        const lanSelf = d.lanInfo?.lan?.members?.find(member => member.self);
+        const nameOf = member => (member.username === me() && lanSelf?.name) || member.name;
+        host.innerHTML = `<div class="shc-label"><span class="shc-ico">${icon.share}</span>${esc(L('共享成员', 'Members'))}<em>${members.length}</em></div><div class="shc-members">${members.map(member => `<div class="shc-member">${avatar(member.username, nameOf(member), 'sm')}<span>${esc(nameOf(member))}${member.username === me() ? ` <span class="shc-n">(${esc(L('我', 'me'))})</span>` : ''}</span><span class="shc-tag${member.status === 'accepted' ? ' is-ok' : ''}">${esc(member.role === 'owner' ? L('发起者', 'Owner') : member.status === 'accepted' ? L('已加入', 'Joined') : L('待接受', 'Pending'))}</span>${lanMember(d, member.username) ? `<span class="shc-tag" title="${esc(lanMember(d, member.username).url || '')}"><span class="shc-dot${lanMember(d, member.username).online ? ' is-on' : ''}"></span> ${esc(lanMember(d, member.username).host ? L('主持', 'Host') : lanMember(d, member.username).online ? L('在线', 'Online') : L('离线', 'Offline'))}</span>` : ''}${d.share.isOwner && member.username !== me() ? `<button type="button" class="shc-x" data-shc-remove="${esc(member.username)}" aria-label="${esc(L('移除', 'Remove'))}">${icon.close}</button>` : ''}</div>`).join('')}</div>`;
     }
 
     function toggle(d, username, force) {
@@ -1165,6 +1255,8 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             }
             if (target.closest('[data-shc-cancelgroup]')) { d.creatingGroup = false; return renderSuggest(d); }
             if (target.closest('[data-shc-savegroup]')) return saveGroup(d);
+            if (target.closest('[data-shc-lan-skip]')) return skipLanScan(d);
+            if (target.closest('[data-shc-lan-scan]')) return startLanScan(d);
             const lanButton = target.closest('[data-shc-lan-copy]');
             if (lanButton) return handleLanAction(d, lanButton);
             const linkButton = target.closest('[data-shc-copy]');
@@ -1302,6 +1394,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
     function closeDialog(immediate = false) {
         const d = state.dialog;
         if (!d) return;
+        d.lanScan?.controller?.abort();
         state.dialog = null;
         d.overlay.classList.remove('show');
         setTimeout(() => d.overlay.remove(), immediate || reduced() ? 0 : 200);

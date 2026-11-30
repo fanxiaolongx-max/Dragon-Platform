@@ -177,6 +177,85 @@ async function localUserName(username) {
     } catch { return username; }
 }
 
+// ── 本机身份：扫码登录过 welink-cli 的电脑在内网共享里显示「姓名（工号）」，否则显示「账号（内网 IP）」 ──
+const IDENTITY_TTL_MS = 10 * 60 * 1000;
+const identity = { value: null, at: 0, pending: null };
+/** 从 search person 的结果里找出本人：工号 / 账号对得上的那条；只有一条时直接用 */
+function pickPerson(json, uid) {
+    const lists = [];
+    const visit = (value, depth = 0) => {
+        if (!value || depth > 3) return;
+        if (Array.isArray(value)) { if (value.some(item => item && typeof item === 'object')) lists.push(value); return; }
+        if (typeof value === 'object') for (const key of ['data', 'list', 'items', 'result', 'persons', 'users', 'records']) visit(value[key], depth + 1);
+    };
+    visit(json);
+    const people = lists.flat().filter(item => item && typeof item === 'object');
+    const norm = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const digits = value => String(value || '').replace(/\D/g, '');
+    const ids = person => [person.w3account, person.w3Account, person.account, person.uid, person.userId, person.employeeNumber, person.employeeNo, person.empNo];
+    const match = people.find(person => ids(person).some(value => value && norm(value) === norm(uid)))
+        || (digits(uid).length >= 5 ? people.find(person => ids(person).some(value => digits(value) === digits(uid))) : null)
+        || (people.length === 1 ? people[0] : null);
+    if (!match) return null;
+    const name = String(match.chineseName || match.cnName || match.nameCn || match.name || match.displayName || match.userName || match.englishName || '').trim();
+    const employeeNumber = String(match.employeeNumber || match.employeeNo || match.empNo || match.w3account || '').trim();
+    return name ? { name: name.slice(0, 60), employeeNumber: employeeNumber.slice(0, 40) } : null;
+}
+async function defaultIdentityProbe({ refresh }) {
+    const runner = require('./channels/welink-cli-runner');
+    const install = await runner.detect();
+    if (!install?.available) return { cli: false };
+    const auth = await runner.authStatus({ refresh });
+    if (auth?.loggedIn !== true || !auth.uid) return { cli: true, loggedIn: false };
+    const found = await runner.run(['search', 'person', '--text', auth.uid], { timeoutMs: 30000 }).catch(() => null);
+    return { cli: true, loggedIn: true, uid: auth.uid, person: found?.ok ? pickPerson(found.json, auth.uid) : null };
+}
+let identityProbe = defaultIdentityProbe;
+async function savedIdentity() {
+    await ensureReady();
+    try { return JSON.parse((await get("SELECT value FROM lan_node WHERE key = 'welink_identity'"))?.value || 'null'); } catch { return null; }
+}
+/** 本机 WeLink 身份；登录过一次就记在本机，之后凭据过期也照样显示 */
+async function welinkIdentity({ refresh = false } = {}) {
+    if (!refresh && identity.value && Date.now() - identity.at < IDENTITY_TTL_MS) return identity.value;
+    if (identity.pending) return identity.pending;
+    identity.pending = (async () => {
+        const saved = await savedIdentity();
+        let probe = {};
+        try { if (enabled() && (await availability()).available) probe = await identityProbe({ refresh }) || {}; } catch { probe = {}; }
+        let value = saved?.uid ? saved : null;
+        if (probe.loggedIn && probe.uid) {
+            if (probe.person?.name) value = { uid: probe.uid, name: probe.person.name, employeeNumber: probe.person.employeeNumber || '' };
+            else if (value?.uid !== probe.uid) value = { uid: probe.uid, name: '', employeeNumber: '' };
+            if (JSON.stringify(value) !== JSON.stringify(saved)) {
+                await run("INSERT INTO lan_node (key, value) VALUES ('welink_identity', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [JSON.stringify(value)]);
+            }
+        }
+        identity.value = {
+            cli: Boolean(probe.cli), loggedIn: Boolean(probe.loggedIn), everLoggedIn: Boolean(value?.uid),
+            uid: value?.uid || '', name: value?.name || '', employeeNumber: value?.employeeNumber || ''
+        };
+        identity.at = Date.now();
+        return identity.value;
+    })().finally(() => { identity.pending = null; });
+    return identity.pending;
+}
+function identityLabel(id) {
+    if (!id?.uid) return '';
+    const code = id.employeeNumber || id.uid;
+    return id.name ? `${id.name}（${code}）` : code;
+}
+/** 本机在内网共享里的显示名：优先 WeLink 姓名（工号），否则 账号（内网 IP）。不等 CLI，过期时后台刷新 */
+async function nodeName(username) {
+    const known = identity.value || await savedIdentity();
+    if (!identity.value || Date.now() - identity.at >= IDENTITY_TTL_MS) welinkIdentity().catch(() => {});
+    const label = identityLabel(known);
+    if (label) return label.slice(0, 120);
+    const local = await localUserName(username);
+    const address = selfAddress();
+    return (address ? `${local}（${address}）` : local).slice(0, 120);
+}
+
 // ── 进程内互斥 ──
 const locks = new Map();
 function withLock(key, task) {
@@ -290,7 +369,7 @@ async function exportRows(lan, rows, { includeRemote = true } = {}) {
             seq: row.seq,
             origin: origin || `${self}:${row.seq}`,
             author: author.startsWith('lan:') ? author : `lan:${self}:${author}`,
-            authorName: row.author_name || author,
+            authorName: author.startsWith('lan:') ? row.author_name || author : names.get(self) || row.author_name || author,
             role: row.role === 'model' ? 'model' : 'user',
             content: String(row.content || ''),
             // 文件路径只在原电脑上有效：不带共享附件清单，正文与过程事件照常同步
@@ -587,7 +666,8 @@ async function hostTick(lan) {
         console.log(`[lan-share] ${lan.share_id} 本机地址变为 ${url}，通知成员`);
         await announceHost(lan);
     }
-    await run('UPDATE lan_share_members SET last_seen = ?, url = ? WHERE share_id = ? AND peer_id = ?', [now(), lan.host_url, lan.share_id, self]);
+    const selfName = names.get(self) || '';
+    await run("UPDATE lan_share_members SET last_seen = ?, url = ?, name = CASE WHEN ? <> '' THEN ? ELSE name END WHERE share_id = ? AND peer_id = ?", [now(), lan.host_url, selfName, selfName, lan.share_id, self]);
     if (lan.origin_peer_id === self) {
         // 发起者改名 / AI 起了新标题：共享标题跟着变，随状态分发给成员
         const title = await tenantContext.runWithTenant(lan.local_tenant, () => shared.alignTitleFor({ tenantId: lan.local_tenant, username: lan.local_username, sessionId: lan.local_session_id })).catch(() => '');
@@ -600,7 +680,7 @@ async function hostTick(lan) {
     node.ticks += 1;
     if (node.ticks % 3 === 1 && await resolveSplit(lan)) return;
     const members = await listMembers(lan.share_id);
-    const sig = JSON.stringify(members.map(row => [row.peer_id, row.url, row.status, now() - row.last_seen < OFFLINE_MS]));
+    const sig = JSON.stringify(members.map(row => [row.peer_id, row.url, row.name, row.status, now() - row.last_seen < OFFLINE_MS]));
     if (sig !== node.sig) { node.sig = sig; await broadcastState(lan); }
 }
 
@@ -611,7 +691,7 @@ async function peerTick(lan) {
     detachHostListener(lan.share_id);
     try {
         const state = await call(lan.host_url, lan.share_id, '/heartbeat', {
-            method: 'POST', body: { url: selfUrl(), name: names.get(self) || await localUserName(lan.local_username), username: lan.local_username }, lan
+            method: 'POST', body: { url: selfUrl(), name: names.get(self) || await nodeName(lan.local_username), username: lan.local_username }, lan
         });
         node.failures = 0;
         lan = await applyState(lan.share_id, state) || lan;
@@ -637,7 +717,7 @@ async function tick(shareId) {
     try {
         const lan = await getLan(shareId);
         if (!lan || lan.status !== 'active') { stopNode(shareId); return; }
-        if (!names.get(await selfPeerId())) names.set(await selfPeerId(), await localUserName(lan.local_username));
+        names.set(await selfPeerId(), await nodeName(lan.local_username));
         node.role = lan.role;
         if (lan.role === 'host') await hostTick(lan);
         else await peerTick(lan);
@@ -804,7 +884,7 @@ async function ensureHostLink({ tenantId, username, sessionId, title }) {
     if (!status.available) throw fail(409, 'LAN_UNAVAILABLE', status.hint || '内网直连共享不可用');
     const share = await shared.ensureShare({ tenantId, username, sessionId, title });
     const self = await selfPeerId();
-    const name = await localUserName(username);
+    const name = await nodeName(username);
     await withLock(`state:${share.id}`, async () => {
         const lan = await getLan(share.id);
         if (lan && lan.status === 'active') return;
@@ -852,7 +932,7 @@ async function join({ tenantId, username, link }) {
         throw fail(409, 'LAN_OTHER_ACCOUNT', '本机的其他账号已加入这个共享对话');
     }
     const key = randomToken(24);
-    const name = await localUserName(username);
+    const name = await nodeName(username);
     const body = { token, peerId: self, username, name, url: selfUrl(), key };
     let target = hostUrl;
     let data = null;
@@ -1163,7 +1243,8 @@ async function start() {
 function stopAll() { for (const shareId of [...nodes.keys()]) stopNode(shareId); }
 
 module.exports = {
-    availability, enabled, requestAllowed, selfUrl, lanAddresses, isPrivateIPv4, displayName,
+    availability, enabled, requestAllowed, selfUrl, lanAddresses, isPrivateIPv4, displayName, welinkIdentity, identityLabel, nodeName, pickPerson,
+    _setIdentityProbe: probe => { identityProbe = probe || defaultIdentityProbe; identity.value = null; identity.at = 0; },
     sessionInfo, ensureHostLink, join, start, stopAll, parseLink,
     peerJoin, peerHeartbeat, peerLog, peerAppend, peerStream, peerLive, peerState, peerHostChanged, peerLeave, peerClosed, peerRemoved, peerPreview,
     _nodes: nodes, _tick: tick, _selfPeerId: selfPeerId

@@ -3,6 +3,7 @@
 const express = require('express');
 const lanShare = require('../models/lan-share');
 const { getTenantId } = require('../models/tenant-context');
+const { isSuperAdmin } = require('../middleware/auth');
 
 const router = express.Router();
 const me = req => String(req.user?.username || '');
@@ -18,6 +19,14 @@ const handle = fn => async (req, res) => {
 };
 const ctx = req => ({ tenantId: getTenantId(), username: me(req) });
 
+// 本机 WeLink 身份（共享前推荐扫码用）：扫码入口只给默认团队的超级管理员，与频道设置里的扫码一致
+router.get('/identity', handle(async (req, res) => {
+    const status = await lanShare.availability();
+    if (!status.available) return res.json({ available: false, recommendScan: false });
+    const id = await lanShare.welinkIdentity({ refresh: req.query.refresh === '1' });
+    const canScan = isSuperAdmin(req.user) && require('../models/channels/welink-cli-runner').tenantAllowed(getTenantId());
+    res.json({ available: true, ...id, label: lanShare.identityLabel(id), displayName: await lanShare.nodeName(me(req)), canScan, recommendScan: Boolean(id.cli && !id.everLoggedIn && canScan) });
+}));
 router.get('/status', handle(async (req, res) => res.json(await lanShare.availability({ refresh: req.query.refresh === '1' }))));
 router.get('/session/:sessionId', handle(async (req, res) => res.json(await lanShare.sessionInfo({ ...ctx(req), sessionId: req.params.sessionId, refresh: req.query.refresh === '1' }))));
 router.post('/session/:sessionId/link', handle(async (req, res) => res.json({ lan: await lanShare.ensureHostLink({ ...ctx(req), sessionId: req.params.sessionId, title: req.body?.title }) })));
