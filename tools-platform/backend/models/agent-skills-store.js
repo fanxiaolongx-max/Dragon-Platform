@@ -4,6 +4,7 @@
 // - 内置 Skill 的改名、删除（隐藏）记在 agent_skill_overrides，不改动源文件，可随时恢复。
 // - 对话加载时合并两者：@id 只在白名单（当前租户可见的 Skill）中匹配，不读取任何用户路径。
 const fs = require('fs');
+const path = require('path');
 const JSZip = require('jszip');
 const { run, get, all, getDatabase } = require('./app-db');
 const builtinSkills = require('./agent-skills');
@@ -844,6 +845,55 @@ function packageNote(custom, inlined, tenantId) {
         + `要运行其中的脚本时，用命令工具在该目录下执行，例如 cd "${dir}" && python3 scripts/xxx.py。脚本读写数据用自己目录下的相对路径，不要改动包内文件。`;
 }
 
+function listBuiltinPackageFiles(dir, rel = '') {
+    const out = [];
+    const base = rel ? path.join(dir, rel) : dir;
+    let entries = [];
+    try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { return out; }
+    for (const entry of entries) {
+        if (entry.name.startsWith('.')) continue;
+        const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+        const full = path.join(dir, nextRel);
+        if (entry.isDirectory()) {
+            out.push(...listBuiltinPackageFiles(dir, nextRel));
+        } else if (entry.isFile() && nextRel.toLowerCase() !== 'skill.md') {
+            try {
+                const stat = fs.statSync(full);
+                const ext = path.extname(entry.name);
+                const binary = !TEXT_FILE_RE.test(ext) && ext !== '';
+                out.push({ path: nextRel.replace(/\\/g, '/'), size: stat.size, binary });
+            } catch { /* ignore unreadable */ }
+        }
+    }
+    return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+function readBuiltinPackageFile(id, filePath) {
+    const builtin = builtinSkills.builtin(id);
+    if (!builtin?.dir) return { missing: true, files: [] };
+    const files = listBuiltinPackageFiles(builtin.dir).map(f => f.path);
+    const wanted = skillFiles.safeRelative(filePath);
+    if (!wanted || wanted.toLowerCase() === 'skill.md') return { missing: true, files };
+    const rootReal = fs.realpathSync(builtin.dir);
+    const abs = path.resolve(rootReal, wanted);
+    if (!abs.startsWith(rootReal + path.sep)) return { missing: true, files };
+    let stat;
+    try {
+        const lstat = fs.lstatSync(abs);
+        if (lstat.isSymbolicLink()) return { missing: true, files };
+        stat = fs.statSync(abs);
+    } catch {
+        return { missing: true, files };
+    }
+    if (!stat.isFile()) return { missing: true, files };
+    const ext = path.extname(abs);
+    if (ext && !TEXT_FILE_RE.test(ext)) {
+        return { path: wanted, binary: true, location: abs };
+    }
+    const content = fs.readFileSync(abs, 'utf8');
+    return { path: wanted, content: content.slice(0, LIMITS.body), truncated: content.length > LIMITS.body, location: abs };
+}
+
 /** load_skill 带 file 参数：读取技能包里的一个文件（文本直接返回，二进制给出硬盘路径） */
 async function readPackageFile(id, user, filePath, tenantId = require('./tenant-context').getTenantId()) {
     const cleanId = String(id || '').toLowerCase();
@@ -852,12 +902,15 @@ async function readPackageFile(id, user, filePath, tenantId = require('./tenant-
     const read = async () => getCustom(cleanId);
     const custom = item.shared && !item.personal
         ? await require('./tenant-context').runWithTenant(require('./tenant-context').DEFAULT_TENANT_ID, read) : await read();
+    if (!custom && item.builtIn) {
+        return readBuiltinPackageFile(cleanId, filePath);
+    }
     const wanted = skillFiles.safeRelative(filePath);
     const file = custom?.files.find(entry => entry.path === wanted);
     if (!file) return { missing: true, files: (custom?.files || []).map(entry => entry.path) };
     const dir = skillFiles.sync(cleanId, { markdown: skillMarkdown(custom, custom.body), files: custom.files }, tenantId);
-    if (skillFiles.isBinary(file)) return { path: wanted, binary: true, location: require('path').join(dir, wanted) };
-    return { path: wanted, content: file.content.slice(0, LIMITS.body), truncated: file.content.length > LIMITS.body, location: require('path').join(dir, wanted) };
+    if (skillFiles.isBinary(file)) return { path: wanted, binary: true, location: path.join(dir, wanted) };
+    return { path: wanted, content: file.content.slice(0, LIMITS.body), truncated: file.content.length > LIMITS.body, location: path.join(dir, wanted) };
 }
 
 // 只影响对话能力推荐；管理列表仍保留未启用的技能，方便配置与维护。

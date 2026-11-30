@@ -37,7 +37,15 @@ app.whenReady().then(async () => {
         ] }
     };
 
+    const mockSessionStates = [
+        { id: 'codex', enabled: true, connected: true, canSend: true },
+        { id: 'claudecode', enabled: true, connected: true, canSend: true },
+        { id: 'antigravity', enabled: true, connected: true, canSend: true },
+        { id: 'workbuddy', enabled: true, connected: false, canSend: false }
+    ];
     web.get('/api/desktop-agents/settings', (_req, res) => res.json({ owned: true, settings: mockSettings }));
+    web.get('/api/desktop-agents/sessions', (_req, res) => res.json({ providers: mockSessionStates }));
+    web.post('/api/desktop-agents/sync', (_req, res) => res.json({ providers: mockSessionStates }));
     web.get('/api/desktop-agents/quota', (_req, res) => res.json({ providers: Object.keys(mockSettings.providers).filter(id => mockSettings.providers[id]), quotas: mockQuotas }));
     web.get('/api/desktop-agents/quota/history', (req, res) => {
         const to = Date.now(), step = 15 * 60 * 1000;
@@ -65,6 +73,7 @@ app.whenReady().then(async () => {
 <body style="margin:0;min-height:100vh;background:#fff;">
     <script src="/js/shared/quota-trend-chart.js"></script>
     <script src="/js/shared/desktop-quota-bar.js"></script>
+    <script src="/js/shared/desktop-agent-settings.js"></script>
 </body>
 </html>`);
     });
@@ -230,7 +239,49 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate('document.querySelector(".dqb").classList.contains("expanded")'),true,'closing browser restores detailed quota view');
     assert.equal(await evaluate('document.querySelector(".dqb").classList.contains("tucked")'),false,'closing restores always-visible preference');
     assert.equal(await evaluate('localStorage.getItem("tools_desktop_quota_bar_v2")'),storedBeforeReading);
-    console.log('PASS: quota bar auto-hide, extra usage amounts, safe currency text, unknown limits, light/dark narrow layout, and compare mode selection');
+
+    // 2. When no valid third-party quota agent is connected/usable, quota bar must hide automatically
+    //    and the settings toggle must be disabled & unchecked without corrupting localStorage preference.
+    const savedStatuses = { codex: mockQuotas.codex.status, claudecode: mockQuotas.claudecode.status, antigravity: mockQuotas.antigravity.status };
+    mockQuotas.codex.status = 'not_installed';
+    mockQuotas.claudecode.status = 'api_key';
+    mockQuotas.antigravity.status = 'offline';
+    for (const s of mockSessionStates) s.connected = s.id === 'workbuddy';
+    await evaluate('ToolsDesktopQuotaBar.sync()');
+    assert.equal(await evaluate('ToolsDesktopQuotaBar.isActive()'), false, 'quota bar stops when no third-party agent has usable quota');
+    assert.equal(await evaluate('document.querySelector(".dqb").hidden'), true, 'quota bar stays hidden when no valid third-party agent exists');
+
+    await evaluate(`
+        const tab = document.createElement('button');
+        tab.className = 'nav-settings-tab active';
+        tab.dataset.tab = 'desktopAgents';
+        const host = document.createElement('div');
+        host.id = 'da-settings-test';
+        document.body.append(tab, host);
+        window.ToolsDesktopAgentSettings.render(host);
+    `);
+    await until('(() => { const t = document.querySelector("#da-settings-test form [data-hint=\\"quotaBar\\"]")?.textContent || ""; return t.includes("未检测到") || t.includes("No valid third-party agent"); })()');
+    assert.equal(await evaluate('document.querySelector("#da-settings-test form").elements.quotaBar.disabled'), true, 'quotaBar toggle disabled with no valid agents');
+    assert.equal(await evaluate('document.querySelector("#da-settings-test form").elements.quotaBar.checked'), false, 'quotaBar toggle unchecked when disabled');
+
+    // Reconnect Codex -> inspect unlocks quotaBar toggle and restores top bar automatically
+    mockQuotas.codex.status = savedStatuses.codex;
+    mockQuotas.claudecode.status = savedStatuses.claudecode;
+    mockQuotas.antigravity.status = savedStatuses.antigravity;
+    mockSessionStates[0].connected = true;
+    await evaluate('document.querySelector("#da-settings-test [data-desktop-inspect]").click()');
+    await until('!document.querySelector("#da-settings-test form").elements.quotaBar.disabled && ToolsDesktopQuotaBar.isActive()');
+    assert.equal(await evaluate('document.querySelector("#da-settings-test form").elements.quotaBar.checked'), true, 'quotaBar restores checked state once valid agent connects');
+
+    // Unchecking all 3 quota providers immediately disables & unchecks quotaBar
+    await evaluate(`
+        const f = document.querySelector("#da-settings-test form");
+        for (const k of ['codex', 'claudecode', 'antigravity']) { f.elements[k].checked = false; f.elements[k].dispatchEvent(new Event('change')); }
+    `);
+    assert.equal(await evaluate('document.querySelector("#da-settings-test form").elements.quotaBar.disabled'), true, 'quotaBar disabled when all quota providers unchecked');
+    assert.equal(await evaluate('document.querySelector("#da-settings-test form").elements.quotaBar.checked'), false, 'quotaBar unchecked when all quota providers unchecked');
+
+    console.log('PASS: quota bar auto-hide, extra usage amounts, safe currency text, unknown limits, light/dark narrow layout, compare mode, and empty-agent guard');
     server.close();
     win.destroy();
     app.exit(0);

@@ -2382,6 +2382,7 @@
         const reply = addMessage('ai');
         const activity = showThinking(reply);
         const controller = new AbortController();
+        controller.questionAt = Date.now();
         state.controller = controller;
         updateSendButton();
 
@@ -3462,9 +3463,16 @@
             const id = entry._raw?.id || entry.id;
             return Boolean(entry._raw?.busy || entry.busy) || (Boolean(state.controller) && !external.active && Boolean(state.sessionId) && id === state.sessionId);
         }
-        if (['codex', 'claudecode', 'antigravity', 'workbuddy'].includes(entry._sourceType)) return Boolean(window.HomeDesktopAgents?.isBusy?.(entry.provider, entry._raw?.id || entry.id));
+        if (['codex', 'claudecode', 'antigravity', 'workbuddy'].includes(entry._sourceType)) return Boolean(entry._raw?.busy);
         if (['weixin', 'welink'].includes(entry._sourceType)) return Boolean(entry._raw?.busy || entry.busy);
         return false;
+    }
+
+    function sidebarChatDate(item) {
+        const localQuestionAt = (!item._sourceType || item._sourceType === 'mine') && !external.active && item.id === state.sessionId
+            ? state.controller?.questionAt : null;
+        return window.HomeConversationList?.activityDate(item, isItemRunning(item), localQuestionAt)
+            ?? (item.updatedAt || item.updated_at || item.lastActiveAt || item.created_at);
     }
 
     function markRunningChats() {
@@ -3511,7 +3519,7 @@
             items: items,
             query: el.chatSearch?.value.trim() || '',
             id: item => item.id || item._id,
-            date: item => item.updatedAt || item.updated_at || item.lastActiveAt || item.created_at,
+            date: sidebarChatDate,
             title: item => {
                 const pref = window.HomeConversationList?.get?.('mine', item.id || item._id);
                 if (pref?.title) return pref.title;
@@ -3577,7 +3585,7 @@
         function renderItemHtml(item, index, isIndented = false) {
             chatList.renderedItems[index] = item;
             const active = isItemActive(item);
-            const date = parseChatTime(item.updatedAt || item.updated_at || item.created_at), valid = !Number.isNaN(date.getTime()), group = valid ? chatGroupKey(date) : 'chatOlder';
+            const date = parseChatTime(config.date(item)), valid = !Number.isNaN(date.getTime()), group = valid ? chatGroupKey(date) : 'chatOlder';
             const pref = window.HomeConversationList?.get?.('mine', item.id || item._id);
             const title = pref?.title || item.title || (config.title ? config.title(item) : String(item.firstQuestion || item.lastQuestion || item.id || '').replace(/\s+/g, ' ').trim().slice(0, 100));
 
@@ -3636,7 +3644,7 @@
 
                 // 筛选时间：今天、最近 7 天、最近 30 天
                 if (activeFilter.time && activeFilter.time !== 'all') {
-                    const dateRaw = item.updatedAt || item.updated_at || item.lastActiveAt || item.created_at || item._raw?.updatedAt || item._raw?.lastActiveAt || item._raw?.created_at;
+                    const dateRaw = config.date(item);
                     const time = parseChatTime(dateRaw).getTime();
                     if (Number.isNaN(time)) return false;
                     const startOfToday = new Date();
@@ -3653,15 +3661,12 @@
             }
 
             function sortEntries(a, b) {
-                if (a.running !== b.running) return Number(b.running) - Number(a.running);
                 const prefA = window.HomeConversationList?.get?.('mine', a.item.id || a.item._id) || {};
                 const prefB = window.HomeConversationList?.get?.('mine', b.item.id || b.item._id) || {};
                 const pinA = Number(Boolean(prefA.pinned));
                 const pinB = Number(Boolean(prefB.pinned));
                 if (pinB !== pinA) return pinB - pinA;
-                const timeA = parseChatTime(a.item.updatedAt || a.item.updated_at || a.item.lastActiveAt || a.item.created_at || 0).getTime() || 0;
-                const timeB = parseChatTime(b.item.updatedAt || b.item.updated_at || b.item.lastActiveAt || b.item.created_at || 0).getTime() || 0;
-                return timeB - timeA || a.index - b.index;
+                return b.time - a.time || String(a.item.id).localeCompare(String(b.item.id));
             }
 
             const pinnedEntries = [];
@@ -3673,7 +3678,7 @@
                 const item = allItems[i];
                 if (!passesFilter(item)) continue;
                 const pref = window.HomeConversationList?.get?.('mine', item.id || item._id) || {};
-                const entry = { item, index: i, running: isItemRunning(item) };
+                const entry = { item, index: i, time: parseChatTime(config.date(item)).getTime() || 0 };
                 if (item._sourceType === 'mine' && window.HomeSharedConversations?.isShared?.(item.id)) {
                     sharedEntries.push(entry);
                 } else if (pref.pinned) {
@@ -3699,8 +3704,8 @@
             }
 
             const sortedProjects = [...projectMap.entries()].sort((a, b) => {
-                const timeA = Math.max(...a[1].map(e => parseChatTime(e.item.updatedAt || e.item.updated_at || e.item.lastActiveAt || e.item.created_at || 0).getTime() || 0));
-                const timeB = Math.max(...b[1].map(e => parseChatTime(e.item.updatedAt || e.item.updated_at || e.item.lastActiveAt || e.item.created_at || 0).getTime() || 0));
+                const timeA = Math.max(...a[1].map(e => e.time));
+                const timeB = Math.max(...b[1].map(e => e.time));
                 return timeB - timeA;
             });
 
@@ -4070,7 +4075,6 @@
             }
         });
         window.addEventListener('home:desktop-agents-updated', () => renderChatList());
-        window.addEventListener('home:desktop-agents-busy', markRunningChats);
         // 核对其他标签页、定时任务、后台并行对话的生成状态：有对话在转圈时每 3 秒查一次，否则每 10 秒。
         // 后台对话回复完：提示一下并刷新列表（标题、排序）；出现列表里还没有的进行中对话也刷新。
         let busyPollAt = 0;
@@ -4089,18 +4093,26 @@
             try {
                 const res = await fetch(`/api/ai/sessions?mine=1&pagePath=%2F&limit=${Math.min(100, Math.max(CHAT_PAGE, chatList.serverCount))}`, { cache: 'no-store', credentials: 'same-origin', headers: authHeaders() });
                 if (!res.ok || seq !== chatList.seq) return;
-                const busy = new Set((await res.json()).items?.filter(item => item.busy).map(item => item.id) || []);
-                let changed = false, reload = [...busy].some(id => !chatList.items.some(item => item.id === id));
-                chatList.items.forEach(item => {
-                    const next = busy.has(item.id);
-                    if (Boolean(item.busy) === next) return;
-                    if (item.busy && !next) {
+                const data = await res.json();
+                if (seq !== chatList.seq) return;
+                const latest = new Map((data.items || []).map(item => [item.id, item]));
+                let changed = false;
+                let reload = [...latest.values()].some(item => item.busy && !chatList.items.some(row => row.id === item.id));
+                for (const item of chatList.items) {
+                    const next = latest.get(item.id);
+                    if (!next) { if (item.busy) reload = true; continue; }
+                    if (Boolean(item.busy) === Boolean(next.busy) && item.lastUserAt === next.lastUserAt
+                        && item.lastReplyAt === next.lastReplyAt && item.updatedAt === next.updatedAt) continue;
+                    if (item.busy && !next.busy) {
                         reload = true;
                         if (item.id !== state.sessionId) showToast(tx('chatBgDone', { title: String(item.title || item.firstQuestion || '').replace(/\s+/g, ' ').trim().slice(0, 40) || '…' }));
                     }
-                    item.busy = next; changed = true;
-                });
-                if (changed) markRunningChats();
+                    const wasBusy = isItemRunning(item);
+                    const previousDate = sidebarChatDate(item);
+                    Object.assign(item, { busy: Boolean(next.busy), lastUserAt: next.lastUserAt, lastReplyAt: next.lastReplyAt, updatedAt: next.updatedAt });
+                    if (wasBusy !== isItemRunning(item) || previousDate !== sidebarChatDate(item)) changed = true;
+                }
+                if (changed) renderChatList();
                 if (reload) scheduleChatListRefresh(0);
             } catch { /* 下次再试 */ }
         }, 3000);
@@ -4161,6 +4173,13 @@
         const controller = state.controller;
         if (!controller) return true;
         if (!controller.background) return false;
+        const item = chatList.items.find(row => row.id === state.sessionId);
+        if (item) {
+            item.busy = true;
+            if (controller.questionAt && controller.questionAt > (parseChatTime(item.lastUserAt).getTime() || 0)) {
+                item.lastUserAt = new Date(controller.questionAt).toISOString();
+            }
+        }
         controller.detached = true;
         controller.abort();
         if (state.controller === controller) state.controller = null;

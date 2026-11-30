@@ -17,6 +17,7 @@ test('returns only enabled providers, without credentials or extra fields', asyn
         return all;
     } });
     assert.deepEqual(data.providers, ['codex', 'antigravity']);
+    assert.equal(data.hasAny, true);
     assert.deepEqual(Object.keys(data.quotas), ['codex', 'antigravity']);
     assert.equal(data.quotas.codex.groups[0].windows[0].remainingPercent, 80);
     assert.equal(data.quotas.codex.creditsBalance, 2476);
@@ -59,4 +60,17 @@ test('trends merge the desktop app and server samples of this account only', asy
     await assert.rejects(quota.trends('alice', 'claudecode', 1), e => e.status === 400, 'disabled providers have no trends');
     await assert.rejects(quota.trends('alice', 'codex', 91), e => e.status === 400);
     await assert.rejects(quota.trends('bob', 'codex', 1), e => e.status === 403, 'another account cannot read this desktop');
+});
+
+test('hasAny is false when enabled providers have no active or cached quota', async () => {
+    await host.save('alice', { enabled: true, providers: { codex: true, claudecode: true, antigravity: true } });
+    const data = await quota.read('alice', {
+        detect: async () => ({
+            codex: { provider: 'codex', active: false, status: 'not_installed', groups: [] },
+            claudecode: { provider: 'claudecode', active: false, status: 'api_key', groups: [] },
+            antigravity: { provider: 'antigravity', active: false, status: 'offline', groups: [] }
+        })
+    });
+    assert.deepEqual(data.providers, ['codex', 'claudecode', 'antigravity']);
+    assert.equal(data.hasAny, false);
 });

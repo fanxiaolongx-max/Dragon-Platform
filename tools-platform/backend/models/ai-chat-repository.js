@@ -254,7 +254,9 @@ async function listOwnedSessions({ owner, pagePath, query = '', limit = 30, offs
         `SELECT s.id, s.auto_title, s.created_at, s.updated_at, s.is_archived, s.agent_session_id, s.agent_root${prefsCol},
                 (SELECT COUNT(*) FROM ai_chat_messages m WHERE m.session_id = s.id) AS message_count,
                 (SELECT content FROM ai_chat_messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.created_at ASC, f.rowid ASC LIMIT 1) AS first_question,
-                (SELECT content FROM ai_chat_messages l WHERE l.session_id = s.id AND l.role = 'user' ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1) AS last_question
+                (SELECT content FROM ai_chat_messages l WHERE l.session_id = s.id AND l.role = 'user' ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1) AS last_question,
+                (SELECT MAX(u.created_at) FROM ai_chat_messages u WHERE u.session_id = s.id AND u.role = 'user') AS last_user_at,
+                (SELECT MAX(a.created_at) FROM ai_chat_messages a WHERE a.session_id = s.id AND a.role = 'model') AS last_reply_at
          FROM ai_chat_sessions s
          ${prefsJoin}
          WHERE s.owner = ? AND s.page_path = ? ${excludeSql} ${filter}
@@ -274,6 +276,8 @@ async function listOwnedSessions({ owner, pagePath, query = '', limit = 30, offs
         id: row.id,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
+        lastUserAt: row.last_user_at,
+        lastReplyAt: row.last_reply_at,
         archived: Boolean(row.is_archived),
         pinned: Boolean(row.pref_pinned),
         messageCount: Number(row.message_count) || 0,

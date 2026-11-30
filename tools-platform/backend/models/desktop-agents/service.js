@@ -78,7 +78,7 @@ async function scan(owner, cfg) {
     if ((invalidatedAt.get(key(owner)) || 0) < startedAt) cache.set(key(owner), value);
     return value;
 }
-function publicSession(row) { return { id: row.id, provider: row.provider, title: row.title, updatedAt: row.updatedAt, observedAt: row.observedAt, source: row.source }; }
+function publicSession(row) { return { id: row.id, provider: row.provider, title: row.title, updatedAt: row.updatedAt, lastUserAt: row.lastUserAt, observedAt: row.observedAt, source: row.source }; }
 // 侧栏「运行中」转圈：最近 6 小时有活动的 Codex / Claude Code 会话（最多 12 个）读一次记录尾部判断是否还在这一轮里
 const BUSY_WINDOW_MS = 6 * 60 * 60 * 1000, BUSY_MAX = 12;
 async function list(owner, { provider, q = '', force = false } = {}) {
@@ -86,10 +86,16 @@ async function list(owner, { provider, q = '', force = false } = {}) {
     const items = state.rows.filter(r => (!provider || r.provider === provider) && r.title.toLowerCase().includes(String(q).slice(0, 200).toLowerCase())).map(publicSession);
     const recent = state.rows.filter(r => ['codex', 'claudecode', 'workbuddy'].includes(r.provider) && Date.now() - Date.parse(r.updatedAt) < BUSY_WINDOW_MS)
         .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).slice(0, BUSY_MAX);
-    const busy = new Set((await Promise.all(recent.map(async r => (r.provider === 'workbuddy' ? (await wb.transcript(r).catch(() => ({}))).busy : await catalog.busyState(r)) && `${r.provider}:${r.id}`))).filter(Boolean));
-    if (state.rows.some(r => r.provider === 'antigravity'))
-        for (const id of await ag.busyIds()) busy.add(`antigravity:${id}`);
-    items.forEach(item => { item.busy = busy.has(`${item.provider}:${item.id}`); });
+    const activity = new Map(await Promise.all(recent.map(async row => {
+        const state = row.provider === 'workbuddy'
+            ? catalog.transcriptActivity(await wb.transcript(row).catch(() => ({})))
+            : await catalog.activityState(row);
+        return [`${row.provider}:${row.id}`, state];
+    })));
+    if (state.rows.some(row => row.provider === 'antigravity')) {
+        for (const id of await ag.busyIds()) activity.set(`antigravity:${id}`, { busy: true });
+    }
+    for (const item of items) Object.assign(item, { busy: false }, activity.get(`${item.provider}:${item.id}`));
     // 客户端标题通常是第一句话：显示模型精简的短标题（缓存），完整原标题放 fullTitle
     const titled = await require('../ai-title-generator').agentTitles(items).catch(() => items);
     return { items: titled, providers: state.providers, syncedAt: new Date(state.at).toISOString() };

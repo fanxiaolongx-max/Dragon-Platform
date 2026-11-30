@@ -593,6 +593,7 @@ app.use('/api/ai-settings', aiSettingsRoutes); // Dragon Claw 智能体模型配
 app.use('/api/agent-workspace', require('./routes/agent-workspace')); // Dragon Claw 工作区：本地目录联想、审批、变更撤销
 app.use('/api/agent-files', require('./routes/agent-files')); // 对话里引用的本机文件：图片预览、文件下载（本机/管理员全盘，其他账号仅 outputs）
 app.use('/api/channels', require('./routes/channels')); // 频道对接（WeLink / 微信助理）：配置、连通性、名单、主动推送
+app.use('/api/admin-map-reminder', require('./routes/admin-map-reminder')); // 行政作战地图 · 每日到期提醒推送（Beta：内网 welink-cli / 外网微信）
 app.use('/api/digital-human', superAdminOnly(), requireAdmin, require('./routes/digital-human')); // 数字人基座对接：NetCare 业务库只读查询、应用库读写、表目录（第一期仅管理员）
 app.use('/api/agent-mcp', require('./routes/agent-mcp'));
 app.use('/api/lan-share', require('./routes/lan-share')); // 内网直连共享：桌面版 + 内网时生成带本机内网 IP 的共享链接、用别人的链接加入
@@ -974,6 +975,9 @@ async function startServer() {
                 .catch(err => console.error('[Weixin] 自动连接失败：', err.message));
             // 频道跟进任务：每分钟检查到期提醒，在原群/单聊 @ 相关人
             require('./models/channels/followup-scheduler')
+                .start(async () => (await tenantsRepo.listManagedTenants()).filter(item => item.status === 'active').map(item => item.id));
+            // 行政作战地图 · 每日到期提醒（Beta，默认关闭）：到点按团队设置经 welink-cli 或微信推送
+            require('./models/admin-map-reminder')
                 .start(async () => (await tenantsRepo.listManagedTenants()).filter(item => item.status === 'active').map(item => item.id));
             // 自动化运营：每分钟检查到期的运营计划，生成草稿或推送到运营群组
             require('./models/channels/ops-service')

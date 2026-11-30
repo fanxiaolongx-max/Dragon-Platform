@@ -59,6 +59,15 @@ test('legacy, invalid, blank and oversized names have stable defaults and limits
     assert.equal(repo.normalizeSettings({ platformName: 'a'.repeat(100) }).platformName.length, 80);
 });
 
+test('isPlatformUsageQuestion requires word boundaries for English tokens so translator/coding prompts do not false-trigger', () => {
+    const { isPlatformUsageQuestion } = require('../backend/models/platform-usage-video');
+    assert.equal(isPlatformUsageQuestion('我要开发一个名为 juniper-to-huawei-translator 的 Agent Skill，如何读取文档'), false);
+    assert.equal(isPlatformUsageQuestion('Please translate router config and explain how to show output'), false);
+    assert.equal(isPlatformUsageQuestion('这个平台怎么使用？'), true);
+    assert.equal(isPlatformUsageQuestion('How do I use Dragon Claw?'), true);
+    assert.equal(isPlatformUsageQuestion('UIVF12 催办功能怎么操作'), true);
+});
+
 const source = require('./helpers/platform-source.cjs').readPlatformSource();
 // 全局设置里的名称保存逻辑在按需加载的 platform-settings.js
 const settingsSource = fs.readFileSync(path.join(__dirname, '../frontend/js/shared/platform-settings.js'), 'utf8');

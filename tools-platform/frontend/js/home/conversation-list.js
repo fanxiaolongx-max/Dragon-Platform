@@ -10,6 +10,22 @@
     const sourceOf=(config,item)=>(typeof config?.itemSource==='function'?config.itemSource(item):null)||config.source;
     const signal=source=>window.dispatchEvent(new CustomEvent('home:conversation-list-changed',{detail:{source}}));
     const stamp=value=>{if(!value)return NaN;if(typeof value==='number')return value;const s=String(value).trim();if(/^\d+$/.test(s))return Number(s);return Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(s)?s:(s.replace(' ','T')+'Z'))};
+    // Use the question while a reply streams. A source without prompt timestamps keeps its first observed time.
+    const busyDates = new Map();
+    function activityDate(item, busy = item.busy, localQuestionAt) {
+        const raw = item._raw || item;
+        const id = key(item._sourceType || raw.provider || 'mine', raw.id || item.id || item._id);
+        const updated = stamp(item.updatedAt || raw.updatedAt || raw.lastActiveAt || raw.updated_at || raw.created_at) || 0;
+        const question = Math.max(stamp(localQuestionAt) || 0, stamp(raw.lastUserAt) || 0);
+        if (busy) {
+            const date = question || busyDates.get(id) || updated;
+            if (date) busyDates.set(id, date);
+            return date;
+        }
+        busyDates.delete(id);
+        const reply = stamp(raw.lastReplyAt) || 0;
+        return reply && reply >= question ? reply : Math.max(question, updated);
+    }
     function latest(items,config){return items.filter(item=>{const p=get(config.source,config.id(item));return !p.hidden&&!p.archived;}).map((item,index)=>({item,index})).sort((a,b)=>(stamp(config.date(b.item))||0)-(stamp(config.date(a.item))||0)||a.index-b.index)[0]?.item;}
     function healthDot(health={level:'warning',reason:'checking'}){
         const level=['ok','warning','error'].includes(health.level)?health.level:'warning';
@@ -77,7 +93,7 @@
         const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||L('操作失败，请重试','Could not save. Please retry.'));return data;
     }
     async function load(){
-        const current=identity(),version=++epoch;account=current;prefs.clear();views.clear();close();
+        const current=identity(),version=++epoch;if(current!==account)busyDates.clear();account=current;prefs.clear();views.clear();close();
         try{const data=await request('GET');if(current!==identity()||version!==epoch)return;for(const pref of data.items||[])prefs.set(key(pref.source,pref.id),pref);signal('*');}catch{/* Keep native lists usable if preferences cannot load. */}
     }
     async function save(source,id,patch){
@@ -299,7 +315,7 @@
         {const binding=bindings.get(list);if(binding){binding.paging={hasMore,loading,onMore};renderBatch(list);}return;}
 
     }
-    window.HomeConversationList={stamp,sections,comparePins,deferRender:(list,render)=>{const binding=bindings.get(list);if(!binding?.sorting)return false;binding.pendingRender=render;return true;},getFilter,setFilter,getSources,matchesSource,passesFilter,enhance,bucket,get,latest,hide,healthDot,close,refresh:load,pager,reset:list=>{const binding=bindings.get(list);if(binding){binding.limit=6;binding.limits?.clear();renderBatch(list);}},
+    window.HomeConversationList={stamp,activityDate,sections,comparePins,deferRender:(list,render)=>{const binding=bindings.get(list);if(!binding?.sorting)return false;binding.pendingRender=render;return true;},getFilter,setFilter,getSources,matchesSource,passesFilter,enhance,bucket,get,latest,hide,healthDot,close,refresh:load,pager,reset:list=>{const binding=bindings.get(list);if(binding){binding.limit=6;binding.limits?.clear();renderBatch(list);}},
         // 分区「展开更多」计数清零：match(key) 为真的分区（如 'spaces' 及其下的 'project:…'）回到默认条数
         resetScopes:(list,match)=>{const binding=bindings.get(list);if(binding?.limits)for(const key of [...binding.limits.keys()])if(match(key))binding.limits.delete(key);},toggleArchived:source=>{views.set(source,views.get(source)==='archived'?'active':'archived');signal(source);},isArchived:source=>views.get(source)==='archived',_action:action};
     document.addEventListener('pointerdown',event=>{if(menu&&!menu.contains(event.target)&&!event.target.closest('[data-conversation-more]'))close();},true);

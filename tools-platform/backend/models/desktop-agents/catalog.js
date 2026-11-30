@@ -307,32 +307,33 @@ async function transcript(session) {
     return { items: items.slice(-200),performanceTurns, available: true, busy, busySince: busy ? busySince : null };
 }
 // 会话列表的「运行中」标记：只看最近有活动的会话，按记录文件的修改时间与大小缓存，文件没变就不重读
-const busyCache = new Map();
-async function busyState(session) {
+function transcriptActivity({ items = [], busy, busySince }) {
+    return {
+        busy: Boolean(busy),
+        lastUserAt: items.findLast(item => item.role === 'user' && item.createdAt)?.createdAt || busySince || null,
+        lastReplyAt: items.findLast(item => item.role === 'assistant' && (!item.channel || item.channel === 'final') && item.content && item.createdAt)?.createdAt || null
+    };
+}
+const activityCache = new Map();
+async function activityState(session) {
     const id = `${session.provider}:${session.id}`;
     try {
-        const cached = busyCache.get(id);
+        const cached = activityCache.get(id);
         const file = cached?.file || await transcriptFile(session);
-        if (!file)
-            return false;
+        if (!file) return {};
         const stat = await fs.stat(file), stamp = `${stat.mtimeMs}:${stat.size}`;
-        // 超过 STALE_MS 没写入：transcript() 也会判为已停止，不必再读
-        if (Date.now() - stat.mtimeMs >= STALE_MS) {
-            busyCache.set(id, { file, stamp, busy: false, at: Date.now() });
-            return false;
+        if (cached?.stamp === stamp) {
+            if (Date.now() - stat.mtimeMs >= STALE_MS) return { ...cached.activity, busy: false };
+            if (!cached.activity.busy || Date.now() - cached.at < 30000) return cached.activity;
         }
-        // 文件没变：空闲直接沿用；运行中每 30 秒复核一次（Claude 无结束钩子时 end_turn 后 60 秒才算结束）
-        if (cached && cached.stamp === stamp && (!cached.busy || Date.now() - cached.at < 30000))
-            return cached.busy;
-        const { busy } = await transcript({ ...session, file });
-        busyCache.set(id, { file, stamp, busy, at: Date.now() });
-        if (busyCache.size > 200)
-            busyCache.delete(busyCache.keys().next().value);
-        return busy;
-    }
-    catch {
-        busyCache.delete(id);
-        return false;
+        if (Date.now() - stat.mtimeMs >= STALE_MS) return {};
+        const activity = transcriptActivity(await transcript({ ...session, file }));
+        activityCache.set(id, { file, stamp, activity, at: Date.now() });
+        if (activityCache.size > 200) activityCache.delete(activityCache.keys().next().value);
+        return activity;
+    } catch {
+        activityCache.delete(id);
+        return {};
     }
 }
 async function antigravityTimestamps(ids = []) {
@@ -389,6 +390,7 @@ async function antigravity(limit) {
                 provider: 'antigravity',
                 title: safe(r.title || r.preview || 'Antigravity'),
                 updatedAt: best > 0 ? new Date(best).toISOString() : null,
+                lastUserAt: Number.isFinite(tUser) ? new Date(tUser).toISOString() : null,
                 observedAt: now,
                 order: i,
                 cwd: parseWorkspaceCwd(r.workspace_uris),
@@ -557,4 +559,4 @@ async function antigravityTranscript(sessionOrId) {
     const busy = dbBusy !== null ? Boolean(dbBusy && fresh) : Boolean(busySince && !turnSettled && fresh);
     return { items: items.slice(-200), modelUsage: [...modelUsage.values()], available: true, busy, busySince: busy ? (busySince || lastStamp) : null };
 }
-module.exports = { home, roots, entries, json, readDb, safe, userText, codex, claude, transcript, busyState, antigravityTimestamps, antigravity, antigravityBusyIds, antigravityTranscript };
+module.exports = { home, roots, entries, json, readDb, safe, userText, codex, claude, transcript, activityState, transcriptActivity, antigravityTimestamps, antigravity, antigravityBusyIds, antigravityTranscript };

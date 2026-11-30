@@ -1822,7 +1822,8 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             result.text = String(result.text || '') + pendingNote;
             if (streamRequested) writeStreamEvent({ type: 'delta', delta: pendingNote });
         }
-        const usageVideoFooter = analysisCode ? '' : await getUsageVideoFooter(lastMessage.content, uiLanguage);
+        const skipUsageVideo = Boolean(analysisCode || (agentResult && (agentResult.toolLog?.length || (agentResult.stopReason && agentResult.stopReason !== 'done'))));
+        const usageVideoFooter = skipUsageVideo ? '' : await getUsageVideoFooter(lastMessage.content, uiLanguage);
         if (usageVideoFooter && !String(result.text || '').includes(usageVideoFooter.trim())) {
             result.text = String(result.text || '') + usageVideoFooter;
             if (streamRequested) writeStreamEvent({ type: 'delta', delta: usageVideoFooter });
@@ -2387,13 +2388,18 @@ router.get('/sessions', checkAuth, async (req, res) => {
                 archived: req.query.archived
             });
             // 侧栏转圈：服务器上仍在生成回复的会话（其他标签页、定时任务、频道桥接等）
-            items.forEach(item => { if (activeChats.has(chatLockKey(item.id))) item.busy = true; });
+            const running = chatLiveRuns.runningSessions(req.user?.username);
+            const started = new Map(running.map(run => [run.sessionId, run.startedAt]));
+            items.forEach(item => {
+                if (activeChats.has(chatLockKey(item.id)) || started.has(item.id)) item.busy = true;
+                if (started.has(item.id)) item.lastUserAt = new Date(started.get(item.id)).toISOString();
+            });
             // 刚开始就切走的新对话还没有已保存的消息、查不出来：第一页补在最前面，侧栏能看到并点回去
             if (!req.query.query && !Number(req.query.offset)) {
                 const listed = new Set(items.map(item => item.id));
-                const fresh = chatLiveRuns.runningSessions(req.user?.username).filter(run => !listed.has(run.sessionId))
+                const fresh = running.filter(run => !listed.has(run.sessionId))
                     .map(run => ({ id: run.sessionId, createdAt: new Date(run.startedAt).toISOString().replace('T', ' ').slice(0, 19), updatedAt: new Date(run.startedAt).toISOString().replace('T', ' ').slice(0, 19), archived: false, pinned: false, messageCount: 0,
-                        title: require('../models/ai-chat-repository').conversationTitle?.(run.question) || run.question.slice(0, 40), firstQuestion: run.question.slice(0, 160), lastQuestion: run.question.slice(0, 160), discussionMode: null, agent: null, busy: true }));
+                        title: require('../models/ai-chat-repository').conversationTitle?.(run.question) || run.question.slice(0, 40), firstQuestion: run.question.slice(0, 160), lastQuestion: run.question.slice(0, 160), discussionMode: null, agent: null, busy: true, lastUserAt: new Date(run.startedAt).toISOString() }));
                 items.unshift(...fresh);
             }
             // 旧对话的长标题在后台逐个交给模型精简，下次读取列表时生效

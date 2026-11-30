@@ -294,3 +294,21 @@ test('removing a third-party conversation persists hidden and announces it so th
  assert.deepEqual(puts.at(-1), { source: 'desktop:codex', id: 't2', hidden: true });
  assert.equal(hidden().at(-1).detail.source, 'desktop:codex');
 });
+
+test('streaming conversations retain question order across sources and move on completion', () => {
+ const storage={getItem:()=>null},window={addEventListener(){}};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../frontend/js/home/conversation-list.js'),'utf8'),{window,localStorage:storage,sessionStorage:storage,document:{readyState:'loading',addEventListener(){}},Date,Map,WeakMap,Set,CustomEvent:class{}});
+ const {activityDate}=window.HomeConversationList;
+ const native={id:'native',provider:'codex',busy:true,lastUserAt:'2026-11-30T10:00:00Z'};
+ const chat={id:'chat',busy:true,lastUserAt:'2026-11-30 10:01:00'};
+ const fallback={id:'fallback',provider:'antigravity',busy:true,updatedAt:'2026-11-30T09:59:00Z'};
+ const order=()=>[native,chat,fallback].sort((a,b)=>activityDate(b)-activityDate(a)).map(item=>item.id);
+ assert.deepEqual(order(),['chat','native','fallback']);
+ native.updatedAt=fallback.updatedAt='2026-11-30T10:02:00Z';
+ native.lastReplyAt='2026-11-30T10:02:00Z';
+ assert.deepEqual(order(),['chat','native','fallback']);
+ native.busy=false;
+ assert.deepEqual(order(),['native','chat','fallback']);
+ fallback.busy=false;
+ assert.equal(activityDate(fallback),Date.parse(fallback.updatedAt));
+});

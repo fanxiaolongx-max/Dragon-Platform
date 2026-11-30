@@ -324,3 +324,14 @@ test('skills that a command writes into local AI-tool skill folders are copied i
     assert.equal(pureLoaded.selected[0].id, 'pure-guide');
     fs.rmSync(home, { recursive: true, force: true });
 });
+
+test('readPackageFile resolves bundled reference files for built-in skills and blocks path traversal', async () => {
+    const hosp = await store.readPackageFile('egypt-medical-guide', null, 'references/hospitals.md');
+    assert.ok(hosp && !hosp.missing && !hosp.truncated);
+    assert.match(hosp.content, /萨拉姆国际医院/);
+    const docs = await store.readPackageFile('egypt-medical-guide', null, 'references/doctors-and-tips.md');
+    assert.ok(docs && !docs.missing && !docs.truncated);
+    assert.match(docs.content, /Sir Magdi Yacoub/);
+    const blocked = await store.readPackageFile('egypt-medical-guide', null, '../../SKILL.md');
+    assert.equal(blocked.missing, true);
+});

@@ -400,3 +400,54 @@ test('command output collector automatically decodes GBK/GB18030 without questio
     assert.ok(!result.content.includes('\uFFFD'), 'GBK output must not contain Unicode replacement character');
     fs.rmSync(gbkScript);
 });
+
+test('search supports targeting a single file and enforces secret/missing checks', async () => {
+    const file = path.join(ROOT, 'single-search.txt');
+    const other = path.join(ROOT, 'other-search.txt');
+    const envFile = path.join(ROOT, '.env');
+    fs.writeFileSync(file, 'alpha\ntarget line here\nomega\n');
+    fs.writeFileSync(other, 'target line elsewhere\n');
+    fs.writeFileSync(envFile, 'SECRET_KEY=target\n');
+
+    const hit = await tools.execute(ctx(), 'search', { path: 'single-search.txt', query: 'target line' });
+    assert.equal(hit.isError, undefined);
+    assert.match(hit.content, /1 处命中，扫描 1 个文件/);
+    assert.match(hit.content, /single-search\.txt:2:target line here/);
+    assert.doesNotMatch(hit.content, /other-search\.txt/);
+
+    const globMiss = await tools.execute(ctx(), 'search', { path: 'single-search.txt', query: 'target', glob: '*.py' });
+    assert.equal(globMiss.isError, undefined);
+    assert.match(globMiss.content, /0 处命中，扫描 0 个文件/);
+
+    const missing = await tools.execute(ctx(), 'search', { path: 'no-such-file.txt', query: 'target' });
+    assert.equal(missing.isError, true);
+    assert.match(missing.content, /路径不存在/);
+
+    const secret = await tools.execute(ctx(), 'search', { path: '.env', query: 'SECRET_KEY' });
+    assert.equal(secret.isError, true);
+    assert.match(secret.content, /AGENT_SECRET_FILE|凭据|环境变量/);
+
+    fs.rmSync(file);
+    fs.rmSync(other);
+    fs.rmSync(envFile);
+});
+
+test('scrubbedEnv enforces UTF-8 for Python subprocesses and prepareCommandLaunch blocks multiline cmd on win32', () => {
+    const env = tools.scrubbedEnv();
+    assert.equal(env.DRAGON_CLAW_AGENT, '1');
+    assert.equal(env.PYTHONUTF8, '1');
+    assert.equal(env.PYTHONIOENCODING, 'utf-8');
+
+    assert.throws(
+        () => tools.prepareCommandLaunch('python -c "\nprint(1)\n"', 'win32', { ComSpec: 'cmd.exe' }),
+        err => err?.code === 'AGENT_ARGS' && /cmd\.exe 不支持多行命令/.test(err.message)
+    );
+
+    const winSingle = tools.prepareCommandLaunch('python -c "print(1)"', 'win32', { ComSpec: 'cmd.exe' });
+    assert.deepEqual(winSingle.shellArgs.slice(0, 3), ['/d', '/s', '/c']);
+    assert.equal(winSingle.shellArgs[3], '"python -c "print(1)""');
+
+    const posixMulti = tools.prepareCommandLaunch('python3 -c "\nprint(1)\n"', 'linux', { SHELL: '/bin/sh' });
+    assert.equal(posixMulti.shellArgs[0], '-c');
+    assert.match(posixMulti.shellArgs[1], /\nprint\(1\)\n/);
+});

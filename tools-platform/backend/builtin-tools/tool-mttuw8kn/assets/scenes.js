@@ -235,7 +235,7 @@
       '<div class="scene-side-head"><span>优先跟进</span><b>全年</b></div>' +
       '<div class="scene-ring" style="--pct:' + st.rate + '%"><div><b>' + st.rate + '%</b><span>全年完成率</span></div></div>' +
       (rows.length ? '<div class="scene-side-list">' + rows.map(function (r) {
-        return '<button type="button" class="scene-side-evt" data-work="edit" data-row-key="' + esc(r.mod.id + '|' + r.kind + '|' + r.month + '|' + (r.title || '')) + '">' +
+        return '<button type="button" class="scene-side-evt" data-work="edit" data-row-key="' + esc(r.key) + '">' +
           '<span class="scene-side-mark tone-' + (r.rank <= 1 ? 'bad' : 'plan') + '">' + esc(r.status) + '</span>' +
           '<span><strong>' + esc(r.title) + '</strong><small>' + esc(r.month) + ' 月 · ' + esc(r.owner || '待分派') + ' · ' + esc(r.flag) + '</small></span></button>';
       }).join('') + '</div>' : '<p class="scene-side-empty">当前没有待办，保持住。</p>') +

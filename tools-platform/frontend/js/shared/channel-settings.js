@@ -52,6 +52,7 @@
         dirty: false,
         busy: '',
         notice: null,
+        saveNotice: null,
         testResult: null,
         qr: null,
         targetFilter: { kind: 'all', q: '' },
@@ -171,9 +172,14 @@
 .nch-tab i.ok{background:#22c55e}
 .nch-kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px 14px;margin-top:10px;font-size:12px}
 .nch-kv div{min-width:0;word-break:break-all}.nch-kv b{color:#475569;margin-right:6px}
-.nch-savebar{position:sticky;bottom:0;display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 12px;margin-top:-4px;border:1px solid #e2e8f0;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 -6px 18px rgba(15,23,42,.06);z-index:2}
-.nch-savebar span{margin-right:auto;font-size:12px;color:#64748b}
-.nch-savebar span.dirty{color:#b45309;font-weight:800}
+.nch-savebar{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end;padding:10px 12px;margin-top:-4px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;box-shadow:0 -6px 18px rgba(15,23,42,.06);z-index:2}
+.nch-savebar [data-role="save-state"]{flex:1 1 160px;font-size:12px;color:#475569;overflow-wrap:anywhere}
+.nch-savebar [data-role="save-state"].dirty{color:#92400e;font-weight:800}
+.nch-savebar [data-role="save-state"].bad{color:#b91c1c}
+:is(html[data-theme="dark"],html[data-platform-theme="dark"]) .nch-savebar{background:var(--nsw-side,#15181d);border-color:var(--nsw-line,#334155)}
+:is(html[data-theme="dark"],html[data-platform-theme="dark"]) .nch-savebar [data-role="save-state"]{color:var(--nsw-ink2,#cbd5e1)}
+:is(html[data-theme="dark"],html[data-platform-theme="dark"]) .nch-savebar [data-role="save-state"].dirty{color:#fcd34d}
+:is(html[data-theme="dark"],html[data-platform-theme="dark"]) .nch-savebar [data-role="save-state"].bad{color:#fca5a5}
 @media (max-width:640px){.nch-actions{margin-left:0}.nch-steps li{grid-template-columns:20px minmax(0,1fr)}.nch-steps li span:last-child{grid-column:2}}
 `;
         document.head.appendChild(style);
@@ -271,8 +277,24 @@
 
     function markDirty() {
         view.dirty = true;
+        view.saveNotice = null;
+        renderSaveBar();
+    }
+
+    function renderSaveBar() {
         const bar = view.content?.querySelector('[data-role="save-state"]');
-        if (bar) { bar.textContent = L('有未保存的修改', 'Unsaved changes'); bar.classList.add('dirty'); }
+        if (!bar) return;
+        const saving = view.busy === 'save';
+        const notice = view.saveNotice;
+        const savedAt = view.config.updatedAt && new Date(view.config.updatedAt).toLocaleString();
+        bar.textContent = saving ? L('正在保存配置…', 'Saving settings…')
+            : notice?.text || (view.dirty ? L('有未保存的修改', 'Unsaved changes')
+                : savedAt ? L('上次保存：' + savedAt, 'Last saved: ' + savedAt) : L('尚未保存过配置', 'Not saved yet'));
+        bar.classList.toggle('dirty', view.dirty && !notice && !saving);
+        bar.classList.toggle('bad', notice?.kind === 'bad' && !saving);
+        for (const button of bar.parentElement.querySelectorAll('button')) {
+            button.disabled = !view.dirty || Boolean(view.busy);
+        }
     }
 
     function setNotice(kind, text) {
@@ -284,13 +306,16 @@
         if (view.busy) return;
         view.busy = name;
         renderStatusCard();
+        renderSaveBar();
         try {
             await task();
         } catch (error) {
-            setNotice('bad', error.message);
+            if (name === 'save') view.saveNotice = { kind: 'bad', text: L('保存失败：' + error.message, 'Save failed: ' + error.message) };
+            else setNotice('bad', error.message);
         } finally {
             view.busy = '';
             renderStatusCard();
+            renderSaveBar();
         }
     }
 
@@ -699,12 +724,13 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
                 <section class="nch-card" data-role="targets-card">${renderTargetsCard()}</section>
                 <section class="nch-card" data-role="messages-card">${renderMessagesCard()}</section>
                 <div class="nch-savebar">
-                    <span data-role="save-state" class="${view.dirty ? 'dirty' : ''}">${esc(view.dirty ? L('有未保存的修改', 'Unsaved changes') : (view.config.updatedAt ? L(`上次保存：${new Date(view.config.updatedAt).toLocaleString()}`, `Last saved: ${new Date(view.config.updatedAt).toLocaleString()}`) : L('尚未保存过配置', 'Not saved yet')))}</span>
+                    <span data-role="save-state" role="status"></span>
                     <button type="button" class="nch-btn" data-action="reload">${esc(L('放弃修改', 'Discard'))}</button>
                     <button type="button" class="nch-btn primary" data-action="save">${esc(L('保存配置', 'Save'))}</button>
                 </div>
             </div>`;
         renderStatusCard();
+        renderSaveBar();
         bindMessageLog();
         renderWelinkCliCard();
         renderWelinkSlashCommandsCard();
@@ -798,9 +824,13 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         view.dirty = false;
         render();
         const st = result.status || {};
-        if (st.enabled && !st.connected && !isWeixin() && !st.sdk?.available) setNotice('ok', L('配置已保存（SDK 就绪后即可连接）', 'Settings saved (connect once the SDK is available)'));
-        else if (st.lastError && st.enabled && !st.connected) setNotice('bad', L(`已保存，但连接失败：${st.lastError.message}`, `Saved, but connection failed: ${st.lastError.message}`));
-        else setNotice('ok', L('配置已保存', 'Settings saved'));
+        const showResult = (kind, text) => {
+            if (view.busy === 'save') view.saveNotice = { kind, text };
+            else setNotice(kind, text);
+        };
+        if (st.enabled && !st.connected && !isWeixin() && !st.sdk?.available) showResult('ok', L('配置已保存（SDK 就绪后即可连接）', 'Settings saved (connect once the SDK is available)'));
+        else if (st.lastError && st.enabled && !st.connected) showResult('bad', L(`已保存，但连接失败：${st.lastError.message}`, `Saved, but connection failed: ${st.lastError.message}`));
+        else showResult('ok', L('配置已保存', 'Settings saved'));
     }
 
     async function runQr() {
@@ -906,11 +936,11 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
     }
 
     async function switchChannel(channel) {
-        if (!CHANNEL_TABS.some(tab => tab.id === channel) || channel === view.channel) return undefined;
+        if (view.busy || !CHANNEL_TABS.some(tab => tab.id === channel) || channel === view.channel) return undefined;
         if (view.dirty && !await confirmDialog(L('当前频道有未保存的修改，切换后将丢失。继续？', 'Unsaved changes will be lost. Continue?'), { title: L('切换频道', 'Switch channel'), confirmText: L('切换', 'Switch') })) return undefined;
         view.channel = channel;
         try { localStorage.setItem(CHANNEL_STORE_KEY, channel); } catch (_) { /* 仅记住选项卡 */ }
-        Object.assign(view, { notice: null, testResult: null, qr: null, busy: '', targetFilter: { kind: 'all', q: '' } });
+        Object.assign(view, { notice: null, saveNotice: null, testResult: null, qr: null, busy: '', targetFilter: { kind: 'all', q: '' } });
         view.content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载频道对接配置…', 'Loading channel settings…'))}</div>`;
         await loadAll();
         return render();
@@ -937,8 +967,13 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         if (action === 'connect' || action === 'restart' || action === 'disconnect') {
             return runAction(action, async () => { view.notice = null; view.status = await api('POST', `/${action}`); });
         }
-        if (action === 'save') return runAction('save', () => save());
-        if (action === 'reload') return runAction('reload', async () => { await loadAll(); render(); });
+        if (action === 'save' && view.dirty) return runAction('save', () => save());
+        if (action === 'reload' && view.dirty && !view.busy) {
+            view.draft = { ...clone(view.config), sk: '', token: '' };
+            view.dirty = false;
+            view.saveNotice = { kind: 'ok', text: L('已放弃未保存的修改', 'Unsaved changes discarded') };
+            return render();
+        }
         if (action === 'clear-sk') {
             if (!await confirmDialog(L('确定清除已保存的 SK？清除后无法连接网关。', 'Clear the saved SK? The gateway connection will stop working.'), { title: L('清除 SK', 'Clear SK'), tone: 'danger', confirmText: L('清除', 'Clear') })) return;
             return runAction('save', () => save({ clearSk: true }));
@@ -1178,6 +1213,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
     async function renderInto(content) {
         ensureStyle();
         view.content = content;
+        view.saveNotice = null;
         content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载频道对接配置…', 'Loading channel settings…'))}</div>`;
         try {
             await Promise.all([loadScript('/js/shared/channels.js', 'ToolsChannels'), loadScript('/js/shared/qr-code.js', 'ToolsQrCode')]);

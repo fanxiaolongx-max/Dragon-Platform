@@ -10,6 +10,8 @@
   var PLAN_BG = 'FF99F6E4';
   var HEADER_FONT = { bold: true, color: { argb: WHITE }, name: 'Microsoft YaHei', size: 11 };
   var BODY_FONT = { name: 'Microsoft YaHei', size: 10 };
+  // Plan year of the workbook being written; set per export.
+  var PLAN_YEAR = 2027;
   var MONTHS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 
   function statusFill(v) {
@@ -389,7 +391,7 @@
     });
 
     r += 2;
-    ws.getRow(r).getCell(1).value = (mod.progress && mod.progress.title) || '2027 进展跟踪表';
+    ws.getRow(r).getCell(1).value = (mod.progress && mod.progress.title) || (PLAN_YEAR + ' 进展跟踪表');
     ws.getRow(r).getCell(1).font = { bold: true, size: 12, name: 'Microsoft YaHei', color: { argb: TEAL } };
     ws.mergeCells(r, 1, r, 6);
     r++;
@@ -523,9 +525,9 @@
 
   function writeHolidays(wb, state) {
     var h = state.holidays || {};
-    var ws = wb.addWorksheet(uniqueSheetName(wb, '附 埃及节假日2027'));
+    var ws = wb.addWorksheet(uniqueSheetName(wb, '附 埃及节假日' + PLAN_YEAR));
     setColWidths(ws, [22, 10, 28, 14, 16, 40]);
-    ws.getRow(1).getCell(1).value = h.title || '附 埃及节假日2027';
+    ws.getRow(1).getCell(1).value = h.title || ('附 埃及节假日' + PLAN_YEAR);
     ws.getRow(1).getCell(1).font = { bold: true, size: 14, name: 'Microsoft YaHei' };
     ws.mergeCells(1, 1, 1, 6);
     ws.getRow(2).getCell(1).value = h.subtitle || '';
@@ -608,6 +610,7 @@
   window.exportAdminBattleExcel = async function (state) {
     if (typeof ExcelJS === 'undefined') throw new Error('ExcelJS 未加载');
     if (!state) throw new Error('无数据可导出');
+    PLAN_YEAR = Number(state.meta && state.meta.year) || 2027;
 
     var wb = new ExcelJS.Workbook();
     wb.creator = 'Admin Battle Map';
@@ -627,8 +630,8 @@
     writeA3(wb, state);
     writeBoard(
       wb,
-      'B0 2027待办看板',
-      (state.b0 && state.b0.title) || 'B0 2027待办看板',
+      'B0 ' + PLAN_YEAR + '待办看板',
+      (state.b0 && state.b0.title) || ('B0 ' + PLAN_YEAR + '待办看板'),
       (state.b0 && state.b0.subtitle) || '',
       (state.b0 && state.b0.rows) || [],
       ((state.b0 && state.b0.rule) || '') + '\n' + ((state.b0 && state.b0.note) || '')

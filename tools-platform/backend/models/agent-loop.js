@@ -25,6 +25,224 @@ const COMPACT_KEEP_RATIO = 0.18;
 const RETRY_OUTPUT_TOKENS = 8192;
 const UNFINISHED_TEXT_RE = /(?:未(?:能)?完成|未执行|未能|无法(?:继续|执行|处理|找到)|下一步|还(?:需|需要|未)|剩余(?:步骤|任务)?|暂未|部分完成|请确认|由于.{0,20}(?:受限|失败|错误))/i;
 
+const TOOL_CALL_OPEN = '<tool_call>';
+const TOOL_CALL_CLOSE = '</tool_call>';
+const PSEUDO_TOOL_CALL_BODY_RE = /^<tool_call>\s*(?:[a-zA-Z0-9_.-]+\s*(?:<(?:arg_key|parameter\b)|$)|\{[\s\S]*?(?:"(?:name|arguments)")|<arg_key>|<parameter\b)/i;
+
+function longestOpenTagPrefixLen(tail) {
+    const lower = tail.toLowerCase();
+    for (let len = Math.min(lower.length, TOOL_CALL_OPEN.length - 1); len >= 1; len -= 1) {
+        if (TOOL_CALL_OPEN.startsWith(lower.slice(lower.length - len))) return len;
+    }
+    return 0;
+}
+
+/**
+ * 流式/一次性剥离模型在文本通道泄漏的伪 XML `<tool_call>...</tool_call>`（仅在 Markdown 代码块与行内反引号之外生效）。
+ */
+function createToolCallSanitizer(onEmit) {
+    let buf = '';
+    let inToolCall = false;
+    let toolBuf = '';
+    let inFence = false;
+    let fenceChar = '';
+    let fenceLen = 0;
+    let inlineTicks = 0;
+    let atLineStart = true;
+
+    const emit = chunk => {
+        if (chunk) onEmit(chunk);
+    };
+
+    const advancePlainCharState = ch => {
+        if (ch === '\n') {
+            atLineStart = true;
+            return;
+        }
+        if (ch !== ' ' && ch !== '\t') atLineStart = false;
+    };
+
+    const drain = flush => {
+        while (true) {
+            if (inToolCall) {
+                const closeIdx = toolBuf.toLowerCase().indexOf(TOOL_CALL_CLOSE);
+                if (closeIdx !== -1) {
+                    const after = toolBuf.slice(closeIdx + TOOL_CALL_CLOSE.length);
+                    toolBuf = '';
+                    inToolCall = false;
+                    buf = after + buf;
+                    continue;
+                }
+                if (flush) {
+                    const pending = toolBuf;
+                    toolBuf = '';
+                    inToolCall = false;
+                    if (!PSEUDO_TOOL_CALL_BODY_RE.test(pending)) emit(pending);
+                }
+                break;
+            }
+            if (!buf) break;
+
+            if (inFence) {
+                if (atLineStart) {
+                    const closeRe = new RegExp(`^( {0,3}${fenceChar}{${fenceLen},}[ \\t]*)(?:\\r?\\n|$)`);
+                    const m = buf.match(closeRe);
+                    if (m && (m[0].endsWith('\n') || flush)) {
+                        inFence = false;
+                        fenceChar = '';
+                        fenceLen = 0;
+                        atLineStart = m[0].endsWith('\n');
+                        emit(m[0]);
+                        buf = buf.slice(m[0].length);
+                        continue;
+                    }
+                    if (!flush && /^ {0,3}[`~]*[ \t]*\r?$/.test(buf)) break;
+                }
+                const nl = buf.indexOf('\n');
+                if (nl !== -1) {
+                    emit(buf.slice(0, nl + 1));
+                    buf = buf.slice(nl + 1);
+                    atLineStart = true;
+                    continue;
+                }
+                emit(buf);
+                atLineStart = false;
+                buf = '';
+                break;
+            }
+
+            if (inlineTicks > 0) {
+                const ticks = '`'.repeat(inlineTicks);
+                const closeIdx = buf.indexOf(ticks);
+                const blankMatch = buf.match(/\r?\n\r?\n/);
+                if (blankMatch && (closeIdx === -1 || blankMatch.index < closeIdx)) {
+                    const end = blankMatch.index + blankMatch[0].length;
+                    emit(buf.slice(0, end));
+                    buf = buf.slice(end);
+                    inlineTicks = 0;
+                    atLineStart = true;
+                    continue;
+                }
+                if (closeIdx !== -1) {
+                    if (!flush && closeIdx + inlineTicks === buf.length) break;
+                    let end = closeIdx + inlineTicks;
+                    while (buf[end] === '`') end += 1;
+                    emit(buf.slice(0, end));
+                    if (end - closeIdx === inlineTicks) inlineTicks = 0;
+                    atLineStart = buf[end - 1] === '\n';
+                    buf = buf.slice(end);
+                    continue;
+                }
+                if (!flush && inlineTicks > 1 && buf.endsWith('`')) {
+                    const hold = Math.min(inlineTicks - 1, buf.length);
+                    emit(buf.slice(0, buf.length - hold));
+                    buf = buf.slice(buf.length - hold);
+                    atLineStart = false;
+                    break;
+                }
+                emit(buf);
+                atLineStart = buf.endsWith('\n');
+                buf = '';
+                break;
+            }
+
+            if (atLineStart) {
+                if (!flush && /^ {0,3}(?:`{1,}|~{1,})?$/.test(buf)) break;
+                const openM = buf.match(/^( {0,3})(`{3,}|~{3,})/);
+                if (openM) {
+                    inFence = true;
+                    fenceChar = openM[2][0];
+                    fenceLen = openM[2].length;
+                    atLineStart = false;
+                    emit(openM[0]);
+                    buf = buf.slice(openM[0].length);
+                    continue;
+                }
+            }
+
+            const lower = buf.toLowerCase();
+            const tagIdx = lower.indexOf(TOOL_CALL_OPEN);
+            const tickIdx = buf.indexOf('`');
+            let nextIdx = -1;
+            if (tagIdx !== -1 && (tickIdx === -1 || tagIdx < tickIdx)) nextIdx = tagIdx;
+            else if (tickIdx !== -1) nextIdx = tickIdx;
+
+            if (nextIdx === -1) {
+                let hold = 0;
+                if (!flush) {
+                    hold = longestOpenTagPrefixLen(buf);
+                    if (!hold) {
+                        const tailLine = buf.slice(buf.lastIndexOf('\n') + 1);
+                        if (/^ {0,3}$/.test(tailLine)) hold = tailLine.length;
+                    }
+                }
+                const safeEnd = buf.length - hold;
+                if (safeEnd > 0) {
+                    const safe = buf.slice(0, safeEnd);
+                    emit(safe);
+                    atLineStart = safe.endsWith('\n');
+                    buf = buf.slice(safeEnd);
+                }
+                break;
+            }
+
+            if (nextIdx > 0) {
+                const nlBefore = buf.lastIndexOf('\n', nextIdx - 1);
+                if (nlBefore !== -1) {
+                    const chunk = buf.slice(0, nlBefore + 1);
+                    emit(chunk);
+                    buf = buf.slice(nlBefore + 1);
+                    atLineStart = true;
+                    continue;
+                }
+                const chunk = buf.slice(0, nextIdx);
+                emit(chunk);
+                buf = buf.slice(nextIdx);
+                for (let k = 0; k < chunk.length; k += 1) advancePlainCharState(chunk[k]);
+                continue;
+            }
+
+            if (tagIdx === 0) {
+                inToolCall = true;
+                toolBuf = buf;
+                buf = '';
+                atLineStart = false;
+                continue;
+            }
+
+            if (!flush && /^`+$/.test(buf)) break;
+            let tickEnd = 0;
+            while (buf[tickEnd] === '`') tickEnd += 1;
+            inlineTicks = tickEnd;
+            emit(buf.slice(0, tickEnd));
+            buf = buf.slice(tickEnd);
+            atLineStart = false;
+        }
+    };
+
+    return {
+        push(chunk) {
+            if (!chunk) return;
+            if (inToolCall) toolBuf += String(chunk);
+            else buf += String(chunk);
+            drain(false);
+        },
+        flush() {
+            drain(true);
+        }
+    };
+}
+
+function stripPseudoToolCalls(text) {
+    const raw = String(text || '');
+    if (!raw || !raw.toLowerCase().includes(TOOL_CALL_OPEN)) return raw;
+    const chunks = [];
+    const sanitizer = createToolCallSanitizer(chunk => chunks.push(chunk));
+    sanitizer.push(raw);
+    sanitizer.flush();
+    return chunks.join('').replace(/\n{3,}/g, '\n\n');
+}
+
 // 没有文件工具的场景：出现大结果文件后补上这个只能读本人结果文件的 read_file
 const ARTIFACT_READER = {
     name: 'read_file',
@@ -390,37 +608,49 @@ async function runToolLoop({
             write({ type: 'status', status: `较早的 ${fitted.droppedTurns} 轮已移出模型上下文，完整记录仍保留在会话档案中。` });
         }
         let result;
+        const deltaSanitizer = createToolCallSanitizer(delta => write({ type: 'delta', delta }));
         try {
-            result = await activeClient.generateText({
-                systemInstruction: systemPrompt,
-                messages,
-                tools,
-                ...(toolChoice ? { toolChoice } : {}),
-                maxOutputTokens: stepMaxOutput,
-                temperature,
-                signal,
-                onDelta: delta => write({ type: 'delta', delta }),
-                onReasoning: delta => write({ type: 'thinking', delta })
-            });
+            try {
+                result = await activeClient.generateText({
+                    systemInstruction: systemPrompt,
+                    messages,
+                    tools,
+                    ...(toolChoice ? { toolChoice } : {}),
+                    maxOutputTokens: stepMaxOutput,
+                    temperature,
+                    signal,
+                    onDelta: delta => deltaSanitizer.push(delta),
+                    onReasoning: delta => write({ type: 'thinking', delta })
+                });
+            } finally {
+                deltaSanitizer.flush();
+            }
         } catch (error) {
             // 模型 / 网关不支持函数调用：按预设退回不带工具的普通回复
             if (steps !== 1 || error?.code !== 'AI_TOOLS_UNSUPPORTED' || !toolsUnsupported) throw error;
             const fallbackPlan = toolsUnsupported() || {};
-            if (fallbackPlan.text !== undefined) return { text: fallbackPlan.text, usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
+            if (fallbackPlan.text !== undefined) return { text: stripPseudoToolCalls(fallbackPlan.text), usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
             // 不带工具的普通回复：客户端有 generateChat 时用它（不会再带上工具说明）
             const plainCall = typeof activeClient.generateChat === 'function' ? activeClient.generateChat.bind(activeClient) : activeClient.generateText.bind(activeClient);
-            const plain = await plainCall({ systemInstruction: `${systemPrompt}\n\n${fallbackPlan.note || ''}`, messages, maxOutputTokens, temperature, signal,
-                onDelta: delta => write({ type: 'delta', delta }), onReasoning: delta => write({ type: 'thinking', delta }) });
+            const plainSanitizer = createToolCallSanitizer(delta => write({ type: 'delta', delta }));
+            let plain;
+            try {
+                plain = await plainCall({ systemInstruction: `${systemPrompt}\n\n${fallbackPlan.note || ''}`, messages, maxOutputTokens, temperature, signal,
+                    onDelta: delta => plainSanitizer.push(delta), onReasoning: delta => write({ type: 'thinking', delta }) });
+            } finally {
+                plainSanitizer.flush();
+            }
             collect(plain);
-            return { text: redactText(String(plain.text || ''), secrets), usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
+            return { text: redactText(stripPseudoToolCalls(String(plain.text || '')), secrets), usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
         }
         if (result.providerClient) activeClient = result.providerClient;
         collect(result);
         toolChoice = undefined;
         // Canonicalize before parallel/read-only classification, previews and approvals.
         const toolCalls = Array.isArray(result.toolCalls) ? result.toolCalls.map(call => ({ ...call, args: parseToolArgs(call.args) })) : [];
+        const cleanResultText = stripPseudoToolCalls(String(result.text || ''));
         if (!toolCalls.length) {
-            const text = String(result.text || '');
+            const text = cleanResultText;
             // 回答写到一半碰到输出上限：保留已写部分，请模型从断点接着写；推理就耗尽了上限、一个字没写时，调高上限再试
             if (TRUNCATED_RE.test(String(result.finishReason || '')) && continuations < MAX_CONTINUATIONS) {
                 continuations += 1;
@@ -487,8 +717,8 @@ async function runToolLoop({
             stepMaxOutput = Math.max(Number(stepMaxOutput) || 2048, RETRY_OUTPUT_TOKENS);
             write({ type: 'status', status: '工具参数超出单次输出上限被截断，正在提示模型改用文件分段提交…' });
         }
-        if (result.text) write({ type: 'delta', delta: '\n\n' });
-        const modelMessage = { role: 'model', content: result.text || '', toolCalls };
+        if (cleanResultText.trim()) write({ type: 'delta', delta: '\n\n' });
+        const modelMessage = { role: 'model', content: cleanResultText, toolCalls };
         messages.push(modelMessage);
         const toolResults = [];
         const toolMessage = { role: 'tool', toolResults };
@@ -626,15 +856,20 @@ async function runToolLoop({
         const facts = { reason: stopReason, steps: stepsUsed, toolCallCount, base: budget.base, limit: budget.limit, tool: stuck?.tool };
         const notice = `\n\n${stepBudget.stopNotice(facts)}`;
         let summary = '';
+        const closingSanitizer = createToolCallSanitizer(delta => write({ type: 'delta', delta }));
         try {
-            const closing = await activeClient.generateText({
-                systemInstruction: systemPrompt,
-                messages: [...messages, { role: 'user', content: stepBudget.closingPrompt(facts) }],
-                tools, toolChoice: 'none', maxOutputTokens, temperature, signal,
-                onDelta: delta => write({ type: 'delta', delta })
-            });
-            collect(closing);
-            summary = String(closing.text || '');
+            try {
+                const closing = await activeClient.generateText({
+                    systemInstruction: systemPrompt,
+                    messages: [...messages, { role: 'user', content: stepBudget.closingPrompt(facts) }],
+                    tools, toolChoice: 'none', maxOutputTokens, temperature, signal,
+                    onDelta: delta => closingSanitizer.push(delta)
+                });
+                collect(closing);
+                summary = stripPseudoToolCalls(String(closing.text || ''));
+            } finally {
+                closingSanitizer.flush();
+            }
         } catch (error) {
             if (signal?.aborted) throw error;
         }
@@ -670,4 +905,4 @@ async function readArtifact(call, { owner, sensitiveValues, start }) {
     return toolsService.execute({ artifactOwner: owner, sensitiveValues }, 'read_file', { path: target, startLine: call.args?.startLine, limit: call.args?.limit });
 }
 
-module.exports = { MAX_STEPS, BUILTIN_DEFINITIONS, runToolLoop, previewArgs, compactionCut, planCompaction, compactMessages };
+module.exports = { MAX_STEPS, BUILTIN_DEFINITIONS, runToolLoop, previewArgs, compactionCut, planCompaction, compactMessages, createToolCallSanitizer, stripPseudoToolCalls };

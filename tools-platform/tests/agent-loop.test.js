@@ -295,3 +295,67 @@ test('tool arguments cut off by the output limit are not run; the model is told 
     assert.equal(budgets[0], 2048);
     assert.ok(budgets[1] >= 8192);
 });
+
+test('stripPseudoToolCalls and createToolCallSanitizer drop leaked XML tags outside Markdown code', () => {
+    const { stripPseudoToolCalls, createToolCallSanitizer } = agentLoop;
+
+    const leaked = '前缀文本\n<tool_call>update_plan\n<arg_key>explanation</arg_key>\n<arg_value>step1</arg_value>\n</tool_call>\n后缀文本';
+    assert.equal(stripPseudoToolCalls(leaked), '前缀文本\n\n后缀文本');
+
+    // Truncated unclosed pseudo tool call should also be removed
+    const truncated = '进度说明\n<tool_call>run_command\n<arg_key>command</arg_key><arg_value>echo 1';
+    assert.equal(stripPseudoToolCalls(truncated), '进度说明\n');
+
+    // Code spans and fenced code blocks mentioning <tool_call> must stay intact
+    const docs = '请不要在输出中出现 `<tool_call>` 标签。\n```xml\n<tool_call>demo\n<arg_key>k</arg_key>\n</tool_call>\n```\n正文 <tool_call>run_command<arg_key>command</arg_key></tool_call> 结束';
+    assert.equal(
+        stripPseudoToolCalls(docs),
+        '请不要在输出中出现 `<tool_call>` 标签。\n```xml\n<tool_call>demo\n<arg_key>k</arg_key>\n</tool_call>\n```\n正文  结束'
+    );
+
+    // Chunked streaming across tag boundaries must never emit partial XML tags
+    const streamed = [];
+    const sanitizer = createToolCallSanitizer(chunk => streamed.push(chunk));
+    for (const part of ['第一段', '<to', 'ol_call>update_plan\n<arg_key>k</arg_key></tool_', 'call>第二段']) {
+        sanitizer.push(part);
+    }
+    sanitizer.flush();
+    assert.equal(streamed.join(''), '第一段第二段');
+});
+
+test('runToolLoop sanitizes leaked <tool_call> XML during streaming and step-limit closing summary', async () => {
+    const events = [];
+    let call = 0;
+    const result = await agentLoop.runToolLoop({
+        client: {
+            generateText: async options => {
+                call += 1;
+                if (call <= 2) {
+                    return {
+                        text: '',
+                        toolCalls: [{ id: `t${call}`, name: 'list_directory', args: { path: call === 1 ? 'a' : 'b' } }]
+                    };
+                }
+                // Closing summary turn after soft step limit: model ignores toolChoice='none' and leaks <tool_call>
+                const leak = '<tool_call>update_plan\n<arg_key>explanation</arg_key>\n</tool_call>';
+                options.onDelta?.('总结：');
+                options.onDelta?.(leak.slice(0, 6));
+                options.onDelta?.(leak.slice(6));
+                options.onDelta?.('已完成前两步。');
+                return { text: `总结：${leak}已完成前两步。`, finishReason: 'stop' };
+            }
+        },
+        systemPrompt: 'sys',
+        messages: [{ role: 'user', content: 'run' }],
+        maxSteps: 2,
+        executeCall: async () => ({ content: 'ok', summary: 'ok' }),
+        write: event => events.push(event)
+    });
+
+    assert.equal(result.stopReason, 'limit');
+    assert.doesNotMatch(result.text, /<tool_call>/i);
+    assert.match(result.text, /总结：已完成前两步。/);
+    const streamedDeltas = events.filter(e => e.type === 'delta').map(e => e.delta).join('');
+    assert.doesNotMatch(streamedDeltas, /<tool_call>/i);
+    assert.match(streamedDeltas, /总结：已完成前两步。/);
+});

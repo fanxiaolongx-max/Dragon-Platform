@@ -88,7 +88,7 @@ const DEFINITIONS = [
             type: 'object',
             properties: {
                 query: { type: 'string', description: '要搜索的文本或正则' },
-                path: { type: 'string', description: '限定搜索的子目录，默认 "."' },
+                path: { type: 'string', description: '限定搜索的子目录或单个文件路径，默认 "."' },
                 regex: { type: 'boolean', description: 'query 是否为正则表达式，默认 false' },
                 caseSensitive: { type: 'boolean', description: '是否区分大小写，默认 false' },
                 glob: { type: 'string', description: '文件名通配，如 *.js' }
@@ -240,7 +240,7 @@ const DEFINITIONS = [
     {
         name: 'run_command',
         kind: 'command',
-        description: '在工作目录中执行一条 shell 命令（如运行测试、git status、构建、安装依赖）。输出会被截断；默认 60 秒超时，最长 300 秒。命令运行中需要用户输入（登录后粘贴凭据/验证码、确认提示、交互式选择）时，设 interactive=true：命令在用户右侧终端面板的真终端里运行，用户直接在终端里输入，命令结束后返回输出（用户输入的内容会被隐藏），交互命令默认等待 10 分钟、最长 30 分钟。',
+        description: '在工作目录中执行一条 shell 命令（如运行测试、git status、构建、安装依赖）。Windows 下 cmd.exe 不支持换行多行命令（如多行 python -c 或 << heredoc），请写为单行命令或先用 write_file 写入脚本文件再运行。输出会被截断；默认 60 秒超时，最长 300 秒。命令运行中需要用户输入（登录后粘贴凭据/验证码、确认提示、交互式选择）时，设 interactive=true：命令在用户右侧终端面板的真终端里运行，用户直接在终端里输入，命令结束后返回输出（用户输入的内容会被隐藏），交互命令默认等待 10 分钟、最长 30 分钟。',
         parameters: {
             type: 'object',
             properties: {
@@ -596,7 +596,19 @@ function globToRegExp(glob) {
 async function search(ctx, args = {}) {
     if (!args.query) throw toolError('AGENT_ARGS', '缺少 query');
     const allowOutside = ctx.permissionMode === 'full' && !ctx.confined; // 团队账号即使完全访问也不能越出团队空间
-    const abs = guard.resolveInsideRoot(ctx.root, args.path || '.', { allowOutside });
+    const targetPath = String(args.path || '.');
+    const absPath = path.isAbsolute(targetPath) ? path.resolve(targetPath) : path.resolve(ctx.root, targetPath);
+    if (artifacts.isUnderBase(absPath) || artifacts.isUnderUploads(absPath)) {
+        if (!ctx.artifactOwner || !artifacts.ownsFile(ctx.artifactOwner, absPath)) {
+            throw toolError('AGENT_FORBIDDEN', '无法搜索属于其他账号或会话的私有产物文件');
+        }
+    }
+    const artifact = ctx.artifactOwner && path.isAbsolute(targetPath) && artifacts.ownsFile(ctx.artifactOwner, targetPath);
+    const abs = artifact ? path.resolve(targetPath) : guard.resolveInsideRoot(ctx.root, targetPath, { allowOutside });
+    const displayTarget = artifact ? abs : guard.toDisplayPath(ctx.root, abs);
+    const rootStat = await fsp.stat(abs).catch(() => null);
+    if (!rootStat) throw toolError('AGENT_NOT_FOUND', `路径不存在：${displayTarget}`);
+
     const flags = args.caseSensitive ? 'g' : 'gi';
     let pattern;
     try {
@@ -609,44 +621,67 @@ async function search(ctx, args = {}) {
     const started = Date.now();
     let filesScanned = 0;
     let stopped = '';
-    const walk = async dir => {
+
+    const scanFile = async (full, baseName, knownStat, { explicit = false } = {}) => {
         if (stopped) return;
-        let entries;
-        try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch (_error) { return; }
-        for (const entry of entries) {
-            if (stopped) return;
-            if (ctx.signal?.aborted) { stopped = '已中止'; return; }
-            const full = path.join(dir, entry.name);
-            if (entry.isDirectory()) {
-                if (!guard.isIgnoredDirName(entry.name) && !entry.name.startsWith('.')) await walk(full);
-                continue;
-            }
-            if (!entry.isFile()) continue;
-            if (fileFilter && !fileFilter.test(entry.name)) continue;
-            if (guard.looksBinaryByName(full) || guard.isSecretFile(full)) continue;
-            filesScanned += 1;
-            if (filesScanned % 200 === 0) {
-                await yieldToLoop();
-                if (Date.now() - started > LIMITS.searchBudgetMs) { stopped = '超过时间预算'; return; }
-            }
-            if (filesScanned > LIMITS.searchFiles) { stopped = '文件数过多'; return; }
-            let stat;
-            try { stat = await fsp.stat(full); } catch (_error) { continue; }
-            if (stat.size > LIMITS.searchFileBytes) continue;
-            let buffer;
-            try { buffer = await fsp.readFile(full); } catch (_error) { continue; }
-            if (guard.isBinaryBuffer(buffer)) continue;
-            const lines = buffer.toString('utf8').split('\n');
-            const display = guard.toDisplayPath(ctx.root, full);
-            for (let index = 0; index < lines.length; index += 1) {
-                pattern.lastIndex = 0;
-                if (!pattern.test(lines[index])) continue;
-                matches.push(`${display}:${index + 1}:${lines[index].trim().slice(0, 300)}`);
-                if (matches.length >= LIMITS.searchMatches) { stopped = '命中过多'; return; }
-            }
+        if (ctx.signal?.aborted) { stopped = '已中止'; return; }
+        if (explicit) guard.assertNotSecretFile(full);
+        if (fileFilter && !fileFilter.test(baseName)) return;
+        if (guard.looksBinaryByName(full) || (!explicit && guard.isSecretFile(full))) {
+            if (explicit) stopped = '不支持搜索二进制文件';
+            return;
+        }
+        filesScanned += 1;
+        if (filesScanned % 200 === 0) {
+            await yieldToLoop();
+            if (Date.now() - started > LIMITS.searchBudgetMs) { stopped = '超过时间预算'; return; }
+        }
+        if (filesScanned > LIMITS.searchFiles) { stopped = '文件数过多'; return; }
+        let stat = knownStat;
+        if (!stat) {
+            try { stat = await fsp.stat(full); } catch (_error) { return; }
+        }
+        if (stat.size > LIMITS.searchFileBytes) {
+            if (explicit) stopped = `文件超过 ${formatSize(LIMITS.searchFileBytes)} 上限`;
+            return;
+        }
+        let buffer;
+        try { buffer = await fsp.readFile(full); } catch (_error) { return; }
+        if (guard.isBinaryBuffer(buffer)) {
+            if (explicit) stopped = '不支持搜索二进制文件';
+            return;
+        }
+        const lines = buffer.toString('utf8').split('\n');
+        const display = artifact && full === abs ? full : guard.toDisplayPath(ctx.root, full);
+        for (let index = 0; index < lines.length; index += 1) {
+            pattern.lastIndex = 0;
+            if (!pattern.test(lines[index])) continue;
+            matches.push(`${display}:${index + 1}:${lines[index].trim().slice(0, 300)}`);
+            if (matches.length >= LIMITS.searchMatches) { stopped = '命中过多'; return; }
         }
     };
-    await walk(abs);
+
+    if (rootStat.isFile()) {
+        await scanFile(abs, path.basename(abs), rootStat, { explicit: true });
+    } else if (rootStat.isDirectory()) {
+        const walk = async dir => {
+            if (stopped) return;
+            let entries;
+            try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch (_error) { return; }
+            for (const entry of entries) {
+                if (stopped) return;
+                if (ctx.signal?.aborted) { stopped = '已中止'; return; }
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                    if (!guard.isIgnoredDirName(entry.name) && !entry.name.startsWith('.')) await walk(full);
+                    continue;
+                }
+                if (!entry.isFile()) continue;
+                await scanFile(full, entry.name, null);
+            }
+        };
+        await walk(abs);
+    }
     const header = `搜索 "${args.query}"：${matches.length} 处命中，扫描 ${filesScanned} 个文件${stopped ? `（${stopped}，结果不完整）` : ''}`;
     return { content: [header, ...matches].join('\n'), summary: `${matches.length} 处命中` };
 }
@@ -826,6 +861,9 @@ function scrubbedEnv() {
         env[key] = value;
     });
     env.DRAGON_CLAW_AGENT = '1';
+    // 避免 Windows 默认 GBK 控制台编码下 Python 打印 Unicode 触发 UnicodeEncodeError
+    if (!env.PYTHONUTF8) env.PYTHONUTF8 = '1';
+    if (!env.PYTHONIOENCODING) env.PYTHONIOENCODING = 'utf-8';
     return require('./agent-trash-shim').withShim(env); // rm 移到废纸篓（macOS）
 }
 
@@ -990,6 +1028,26 @@ function interactiveUpgrade(command) {
     return { command: text, stripped: false };
 }
 
+/**
+ * 为 run_command 解析 shell 与参数；Windows cmd.exe /d /s /c 遇到换行符会静默截断，直接拦截并返回明确提示。
+ */
+function prepareCommandLaunch(command, platform = process.platform, env = process.env) {
+    const isWin = platform === 'win32';
+    if (isWin && /[\r\n]/.test(String(command || ''))) {
+        throw toolError(
+            'AGENT_ARGS',
+            'Windows cmd.exe 不支持多行命令（换行后的内容会被静默截断，例如多行 python -c 或 << heredoc）。请改写为单行命令，或先用 write_file 写入 .py/.ps1 脚本后再执行。'
+        );
+    }
+    const resolved = resolveShell(platform, env);
+    // 与 Node 的 cmd.exe shell 调用一致：/s 去掉外层引号，保留命令内的引号。
+    return {
+        isWin,
+        shell: resolved.shell,
+        shellArgs: [...resolved.args, isWin ? `"${command}"` : command]
+    };
+}
+
 async function runCommand(ctx, args = {}) {
     const command = String(args.command || '').trim();
     if (!command) throw toolError('AGENT_ARGS', '缺少 command');
@@ -1011,11 +1069,7 @@ async function runCommand(ctx, args = {}) {
         return { content: '当前对话没有可供用户输入的终端（例如频道对话或后台任务），交互式命令无法执行。请告诉用户到 Dragon Claw 网页端打开右侧「终端」面板自行运行该命令。', summary: '无交互终端', isError: true };
     }
     const timeoutMs = Math.min(LIMITS.commandMaxTimeoutMs, Math.max(1000, Number(args.timeoutMs) || LIMITS.commandTimeoutMs));
-    const isWin = process.platform === 'win32';
-    const resolved = resolveShell();
-    const shell = resolved.shell;
-    // 与 Node 的 cmd.exe shell 调用一致：/s 去掉外层引号，保留命令内的引号。
-    const shellArgs = [...resolved.args, isWin ? `"${command}"` : command];
+    const { isWin, shell, shellArgs } = prepareCommandLaunch(command);
     const started = Date.now();
     return new Promise(resolve => {
         const outputLimit = ctx.fullResults ? LIMITS.commandArtifactBytes : LIMITS.commandOutputBytes;
@@ -1348,4 +1402,4 @@ function errorResult(ctx, error) {
     return { content, summary: message, isError: true };
 }
 
-module.exports = { interactiveUpgrade, LIMITS, definitions, kindOf, preview, execute, errorResult, scrubbedEnv, resolveShell, killTree, decodeProcessBuffer };
+module.exports = { interactiveUpgrade, LIMITS, definitions, kindOf, preview, execute, errorResult, scrubbedEnv, resolveShell, prepareCommandLaunch, killTree, decodeProcessBuffer };

@@ -168,7 +168,8 @@
       ctrl = '<input ' + common + ' type="' + esc(f.type || 'text') + '" value="' + esc(f.value == null ? '' : f.value) + '"' +
         (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') +
         (f.min ? ' min="' + esc(f.min) + '"' : '') + (f.max ? ' max="' + esc(f.max) + '"' : '') +
-        (f.maxlength ? ' maxlength="' + esc(f.maxlength) + '"' : '') + '>';
+        (f.maxlength ? ' maxlength="' + esc(f.maxlength) + '"' : '') +
+        (f.list ? ' list="' + esc(f.list) + '" autocomplete="off"' : '') + '>';
     }
     return label + ctrl + (f.help ? '<small>' + esc(f.help) + '</small>' : '') + '<b class="ui-field-error" hidden></b></div>';
   }
@@ -370,7 +371,29 @@
     });
   }
 
+  // ─── Clipboard ───────────────────────────────────────────────
+  function copy(text) {
+    var value = String(text == null ? '' : text);
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = value;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+      return ok ? Promise.resolve(true) : Promise.reject(new Error('copy failed'));
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(value).then(function () { return true; }, fallback);
+    }
+    return fallback();
+  }
+
   window.AdminUI = {
+    copy: copy,
     toast: toast,
     confirm: confirm,
     form: form,

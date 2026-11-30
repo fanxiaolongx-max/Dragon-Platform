@@ -33,7 +33,9 @@ async function read(owner, { force = false, detect = detector.detectAllQuotas } 
     if (force) lastForce = Date.now();
     const all = providers.length ? await detect(force, providers) : {};
     if (providers.length) await history.record(owner, DEVICE, Object.fromEntries(providers.map(id => [id, all[id]]))).catch(() => {});
-    return { providers, quotas: Object.fromEntries(providers.map(id => [id, publicQuota(all[id])])), checkedAt: Date.now() };
+    const quotas = Object.fromEntries(providers.map(id => [id, publicQuota(all[id])]));
+    const hasAny = providers.some(id => ['live', 'cached'].includes(quotas[id]?.status));
+    return { providers, quotas, hasAny, checkedAt: Date.now() };
 }
 async function trends(owner, provider, days) {
     const cfg = await repo.access(owner);

@@ -26,7 +26,7 @@
   function collect(state, today = localDate()) {
     const rows = [];
     for (const mod of state.modules) {
-      function add(source, kind, month, title, instructions, raw, date = '') {
+      function add(source, kind, month, title, instructions, raw, date = '', index = 0) {
         const monthly = kind === 'task';
         const detail = monthly ? source.followUp?.[month] || {} : source.followUp || {};
         const textPlan = monthly && raw && !labels[raw];
@@ -35,38 +35,66 @@
         const owner = detail.owner || source.owner || mod.owner || '';
         const overdue = Boolean(due && due < today && status !== '✓');
         rows.push({ mod, source, kind, month: Number(month), title, instructions, status, owner, due,
+          // Stable identity for selection, deep links and the side panel; titles are not unique.
+          key: [mod.id, kind, source.id || index, month].join(':'),
           action: detail.action || '', result: detail.result || '', textPlan,
+          links: Array.isArray(detail.links) ? detail.links : [],
+          log: Array.isArray(detail.log) ? detail.log : [],
           flag: status === '✓' ? '已完成' : overdue ? '已逾期' : status === '!' || status === '✗' ? labels[status] :
             due === today ? '今日到期' : !owner || owner.includes('待定') ? '待定责' : due ? '已排期' : '待定日期',
           rank: status === '✓' ? 5 : overdue ? 0 : status === '!' || status === '✗' ? 1 : due === today ? 2 : due ? 3 : 4 });
       }
-      for (const task of mod.tasks || []) {
+      (mod.tasks || []).forEach((task, i) => {
         for (const [month, raw] of Object.entries(task.months || {})) {
-          if (raw) add(task, 'task', month, task.item, [labels[raw] ? '' : raw, task.content].filter(Boolean).join(' · '), raw);
+          if (raw) add(task, 'task', month, task.item, [labels[raw] ? '' : raw, task.content].filter(Boolean).join(' · '), raw, '', i);
         }
-      }
-      for (const event of mod.events || []) add(event, 'event', event.month, event.title, '', event.status, event.date);
-      for (const theme of mod.themes || []) {
+      });
+      (mod.events || []).forEach((event, i) => add(event, 'event', event.month, event.title, '', event.status, event.date, i));
+      (mod.themes || []).forEach((theme, i) => {
         const sites = [['SV', theme.sv], ['CFC', theme.cfc], ['Odin', theme.odin], ['安朴', theme.anpu]];
-        add(theme, 'theme', theme.monthNum, '环境点亮 · ' + theme.month, sites.filter(s => s[1] && s[1] !== '—').map(s => s.join(' · ')).join('\n'), theme.status);
-      }
-      for (const order of mod.orders || []) add(order, 'order', order.month, order.title, '', order.status);
+        add(theme, 'theme', theme.monthNum, '环境点亮 · ' + theme.month, sites.filter(s => s[1] && s[1] !== '—').map(s => s.join(' · ')).join('\n'), theme.status, '', i);
+      });
+      (mod.orders || []).forEach((order, i) => add(order, 'order', order.month, order.title, '', order.status, '', i));
     }
     return rows.sort((a, b) => a.rank - b.rank || (a.due || '9999').localeCompare(b.due || '9999') || a.month - b.month);
   }
 
+  const LOG_LIMIT = 60;
+  const LOGGED = ['status', 'owner', 'due', 'action', 'result'];
+
+  // Appends one history entry describing what this save changed, so a later
+  // follow-up never silently overwrites the previous one.
+  function withLog(previous, row, values) {
+    const log = Array.isArray(previous.log) ? previous.log.slice() : [];
+    const before = { status: row.status, owner: row.owner, due: row.due, action: row.action, result: row.result };
+    const changed = LOGGED.filter(k => values[k] !== undefined && String(values[k] || '') !== String(before[k] || ''));
+    const links = Array.isArray(values.links) ? values.links : (previous.links || []);
+    const linksChanged = JSON.stringify(links) !== JSON.stringify(previous.links || []);
+    if (changed.length || linksChanged || values.note) {
+      const entry = { at: values.at || new Date().toISOString(), by: values.by || '', changed };
+      LOGGED.forEach(k => { if (changed.includes(k)) entry[k] = values[k] || ''; });
+      if (linksChanged) entry.links = links.length;
+      if (values.note) entry.note = values.note;
+      log.push(entry);
+    }
+    return { log: log.slice(-LOG_LIMIT), links };
+  }
+
   function update(row, values) {
     const { source, month } = row;
-    const detail = { action: values.action, result: values.result, due: values.due, owner: values.owner };
+    const previous = (row.kind === 'task' ? source.followUp?.[month] : source.followUp) || {};
+    const detail = { action: values.action, result: values.result, due: values.due, owner: values.owner, ...withLog(previous, row, values) };
     if (row.kind === 'task') {
       if (row.textPlan) detail.status = values.status;
       else source.months[month] = values.status;
       (source.followUp ||= {})[month] = detail;
     } else {
       if (row.kind === 'event') {
-        source.date = values.due;
-        source.month = Number(values.due.slice(5, 7));
-        source.day = Number(values.due.slice(8));
+        if (/^\d{4}-\d{2}-\d{2}$/.test(values.due || '')) {
+          source.date = values.due;
+          source.month = Number(values.due.slice(5, 7));
+          source.day = Number(values.due.slice(8));
+        }
         source.owner = values.owner;
         delete detail.due;
         delete detail.owner;

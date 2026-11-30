@@ -40,8 +40,18 @@
   var saveTimer = null;
   var saveInFlight = false;
   var dirty = false;
+  var currentUser = '';
+  // Server copy the local edits are based on; used for three-way merge on 409.
+  var baseSnapshot = null;
+  var undoStack = [];
+  var redoStack = [];
+  var lastStable = null;
+  var historyTimer = null;
+  var HISTORY_LIMIT = 30;
+  var OWNER_LIST_ID = 'abm-owners';
   var workbench = window.createAdminWorkbench({
     getState: () => state, esc: esc, navigate: setView,
+    whoami: () => currentUser, ownerListId: OWNER_LIST_ID,
     save: () => { recomputeB0(); markDirty(); renderView(); }
   });
 
@@ -74,6 +84,77 @@
 
   function uid(prefix) {
     return (prefix || 'id') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function syncYear() {
+    YEAR = Number(state && state.meta && state.meta.year) || 2027;
+  }
+
+  // ─── Undo / redo ─────────────────────────────────────────────
+  // Snapshots are taken after a short idle so a burst of typing is one step.
+  function resetHistory() {
+    undoStack = [];
+    redoStack = [];
+    lastStable = state ? JSON.stringify(state) : null;
+    if (historyTimer) { clearTimeout(historyTimer); historyTimer = null; }
+  }
+
+  function commitHistory() {
+    if (historyTimer) { clearTimeout(historyTimer); historyTimer = null; }
+    if (!state) return;
+    var now = JSON.stringify(state);
+    if (now === lastStable) return;
+    if (lastStable) {
+      undoStack.push(lastStable);
+      if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+    }
+    redoStack = [];
+    lastStable = now;
+  }
+
+  function scheduleHistory() {
+    if (historyTimer) clearTimeout(historyTimer);
+    historyTimer = setTimeout(commitHistory, 450);
+  }
+
+  function stepHistory(direction) {
+    commitHistory();
+    var from = direction < 0 ? undoStack : redoStack;
+    var to = direction < 0 ? redoStack : undoStack;
+    if (!from.length) {
+      toast(direction < 0 ? '没有可撤销的操作' : '没有可重做的操作');
+      return;
+    }
+    to.push(lastStable);
+    lastStable = from.pop();
+    state = JSON.parse(lastStable);
+    syncYear();
+    recomputeB0();
+    scheduleSave();
+    renderView({ keepScroll: true });
+    toast(direction < 0 ? '已撤销上一步（⇧⌘Z 重做）' : '已重做', 'success');
+  }
+
+  // ─── Owners ──────────────────────────────────────────────────
+  function normalizeOwner(v) {
+    return String(v || '').replace(/[\s\u3000]+/g, ' ').trim();
+  }
+
+  function refreshOwnerList() {
+    if (!state) return;
+    var set = new Set();
+    var add = function (v) { v = normalizeOwner(v); if (v && v.indexOf('待定') < 0) set.add(v); };
+    state.modules.forEach(function (m) { add(m.owner); });
+    window.AdminWorklist.collect(state).forEach(function (r) { add(r.owner); });
+    ((state.b0 && state.b0.rows) || []).forEach(function (r) { add(r.owner); });
+    var list = document.getElementById(OWNER_LIST_ID);
+    if (!list) {
+      list = document.createElement('datalist');
+      list.id = OWNER_LIST_ID;
+      document.body.appendChild(list);
+    }
+    list.innerHTML = Array.from(set).sort(function (a, b) { return a.localeCompare(b, 'zh'); })
+      .map(function (o) { return '<option value="' + esc(o) + '"></option>'; }).join('');
   }
 
   // ─── Scene context & everyday helpers ────────────────────────
@@ -195,21 +276,96 @@
     return null;
   }
 
+  var SNAPSHOT_REASONS = { '恢复初始数据': 1, '复制为下一年计划': 1, '合并冲突后保存': 1 };
+
   async function writeServerState(reason) {
+    var sent = JSON.stringify(state);
     var res = await fetch('/api/custom-tools/' + encodeURIComponent(SLUG) + '/state', {
       method: 'PUT',
       headers: Object.assign({ 'Content-Type': 'application/json' }, authHeaders()),
-      body: JSON.stringify({
-        data: state,
-        reason: reason || '自动保存',
-        expectedUpdatedAt: revision,
-        createSnapshot: reason === '恢复初始数据'
-      })
+      body: '{"data":' + sent + ',"reason":' + JSON.stringify(reason || '自动保存') +
+        ',"expectedUpdatedAt":' + JSON.stringify(revision) +
+        ',"createSnapshot":' + (SNAPSHOT_REASONS[reason] ? 'true' : 'false') + '}'
     });
     var body = await res.json().catch(function () { return {}; });
-    if (!res.ok) throw new Error(res.status === 409 ? '版本冲突，请先导出再刷新' : '保存失败，请重试');
+    if (!res.ok) {
+      var err = new Error(res.status === 409 ? '别人刚刚也保存过，正在合并…' : '保存失败，请重试');
+      err.conflict = res.status === 409;
+      throw err;
+    }
     revision = body.updatedAt || null;
+    baseSnapshot = sent;
     return body;
+  }
+
+  // ─── Conflict merge ──────────────────────────────────────────
+  var resolving = false;
+
+  function previewValue(v) {
+    if (v === undefined || v === null || v === '') return '（空）';
+    var text = typeof v === 'string' ? v : JSON.stringify(v);
+    return text.length > 90 ? text.slice(0, 90) + '…' : text;
+  }
+
+  function chooseConflicts(conflicts) {
+    return new Promise(function (resolve) {
+      var shown = conflicts.slice(0, 40);
+      var m = window.AdminUI.modal({
+        kicker: '同时编辑', title: '有 ' + conflicts.length + ' 处和别人的修改冲突', wide: true,
+        body: '<p class="ui-confirm-msg">其他修改已自动合并。下面这些位置你和对方都改了，请选择保留哪一份：</p>' +
+          '<div class="merge-list">' + shown.map(function (c, i) {
+            return '<div class="merge-item"><div class="merge-path">' + esc(c.path.filter(Boolean).join(' › ') || '整个工作区') + '</div>' +
+              '<label class="merge-opt"><input type="radio" name="mc' + i + '" value="local" checked><span><b>我的</b>' + esc(previewValue(c.local)) + '</span></label>' +
+              '<label class="merge-opt"><input type="radio" name="mc' + i + '" value="remote"><span><b>对方的</b>' + esc(previewValue(c.remote)) + '</span></label></div>';
+          }).join('') + '</div>' +
+          (conflicts.length > shown.length ? '<p class="ui-note">另有 ' + (conflicts.length - shown.length) + ' 处默认保留你的版本。</p>' : ''),
+        footer: '<button type="button" class="btn" data-pick="remote">全部用对方的</button>' +
+          '<button type="button" class="btn" data-pick="local">全部用我的</button>' +
+          '<button type="button" class="btn btn-primary" data-pick="chosen">按所选合并</button>',
+        onCancel: function () { resolve(shown.map(function () { return 'local'; })); }
+      });
+      m.box.querySelectorAll('[data-pick]').forEach(function (b) {
+        b.onclick = function () {
+          var mode = b.getAttribute('data-pick');
+          resolve(shown.map(function (_c, i) {
+            if (mode !== 'chosen') return mode;
+            var r = m.box.querySelector('input[name="mc' + i + '"]:checked');
+            return r ? r.value : 'local';
+          }));
+          m.close();
+        };
+      });
+    });
+  }
+
+  async function resolveConflict() {
+    if (resolving) return;
+    resolving = true;
+    try {
+      setSaveStatus('检测到他人修改，正在合并…', 'saving');
+      var remote = await loadServerState();
+      if (!remote) throw new Error('无法读取最新数据');
+      var base = baseSnapshot ? JSON.parse(baseSnapshot) : {};
+      var result = window.AdminPlanning.merge3(base, JSON.parse(JSON.stringify(state)), remote);
+      if (result.conflicts.length) {
+        var picks = await chooseConflicts(result.conflicts);
+        picks.forEach(function (p, i) { if (p === 'remote') result.conflicts[i].useRemote(); });
+      }
+      state = result.merged;
+      baseSnapshot = JSON.stringify(remote);
+      syncYear();
+      recomputeB0();
+      commitHistory();
+      renderView({ keepScroll: true });
+      toast(result.conflicts.length ? '已合并，冲突处按你的选择处理' : '已自动合并他人的修改', 'success');
+      dirty = true;
+      await doSave('合并冲突后保存');
+    } catch (e) {
+      dirty = true;
+      setSaveStatus('合并失败：' + (e.message || '请刷新后重试'), 'err');
+    } finally {
+      resolving = false;
+    }
   }
 
   function scheduleSave() {
@@ -226,6 +382,8 @@
   async function doSave(reason) {
     if (!state || saveInFlight) return;
     if (offline) { setSaveStatus('预览模式 · 更改仅在本页有效', 'warn'); return; }
+    // While a merge is pending, saving the unmerged copy would overwrite the other edits.
+    if (resolving && reason !== '合并冲突后保存') { dirty = true; return; }
     saveInFlight = true;
     document.getElementById('btn-reset').disabled = true;
     dirty = false;
@@ -236,7 +394,8 @@
       else setSaveStatus('已保存', 'ok');
     } catch (e) {
       dirty = true;
-      setSaveStatus(e.message || '保存失败，请重试', 'err');
+      setSaveStatus(e.message || '保存失败，请重试', e.conflict ? 'saving' : 'err');
+      if (e.conflict) setTimeout(resolveConflict, 0);
     } finally {
       saveInFlight = false;
       document.getElementById('btn-reset').disabled = false;
@@ -244,6 +403,7 @@
   }
 
   function markDirty() {
+    scheduleHistory();
     scheduleSave();
   }
 
@@ -451,7 +611,7 @@
     renderNav();
     var item = operations.routes().find(([id]) => id === currentView);
     el.title.textContent = item ? item[1] : '行政作战地图';
-    renderView();
+    renderView({ enter: prev !== currentView });
     el.sidebar.classList.remove('open');
     el.overlay.classList.remove('show');
     el.root.parentElement.scrollTop = 0;
@@ -926,9 +1086,9 @@
       }
       (byDay[iso] || []).forEach(function (ev) {
         var ecls = 'cal-evt' + eventStatusClass(ev.status || '', ev);
-        var tip = esc(ev.title) + '（单击改状态；悬停可编辑/删除）';
+        var tip = esc(ev.title) + '（单击改状态 · 拖到其他日期可改期 · 悬停可编辑/删除）';
         html +=
-          '<button type="button" class="' + ecls + '" data-action="cal-evt-cycle" data-mi="' +
+          '<button type="button" class="' + ecls + '" draggable="true" data-action="cal-evt-cycle" data-mi="' +
           esc(mod.id) + '" data-eid="' + esc(ev.id) + '" title="' + tip + '">' +
           '<span class="cal-evt-text">' + esc(ev.title) + '</span>' +
           '<span class="cal-evt-status">' + esc(ev.status || '') + '</span>' +
@@ -992,9 +1152,9 @@
       (byDay[iso] || []).forEach(function (ev) {
         var cat = ev.category || 'ops';
         var ecls = 'cal-evt cat-' + cat + eventStatusClass(ev.status || '', ev);
-        var tip = esc(ev.title) + ' · ' + esc(cateringCatLabel(mod, cat));
+        var tip = esc(ev.title) + ' · ' + esc(cateringCatLabel(mod, cat)) + '（单击改状态 · 拖动改期）';
         html +=
-          '<button type="button" class="' + ecls + '" data-cat="' + esc(cat) + '" style="background:' + esc(cateringCatColor(mod, cat)) +
+          '<button type="button" class="' + ecls + '" draggable="true" data-cat="' + esc(cat) + '" style="--evt-bg:' + esc(cateringCatColor(mod, cat)) +
           '" data-action="cal-evt-cycle" data-mi="' + esc(mod.id) + '" data-eid="' + esc(ev.id) +
           '" title="' + tip + '">' +
           '<span class="cal-evt-text">' + esc(ev.title) + '</span>' +
@@ -1027,7 +1187,7 @@
     var prog = mod.progress || { months: [], rules: [], title: '进展跟踪表' };
     var stats = computeCateringProgressStats(mod);
     var html = '<div class="section-block catering-progress">';
-    html += '<h3>' + esc(prog.title || '2027 进展跟踪表') + '</h3>';
+    html += '<h3>' + esc(prog.title || (YEAR + ' 进展跟踪表')) + '</h3>';
     html +=
       '<p class="cal-hint">点击进展格循环：☐ 待办 → ☑ 完成 → ☒ 未完成。本月 ☒=1 标黄、≥2 标红；全年汇总随勾选自动统计。</p>';
 
@@ -1387,7 +1547,10 @@
   }
 
   // ─── Render router ───────────────────────────────────────────
-  function renderView() {
+  function renderView(opts) {
+    opts = opts || {};
+    var scroller = el.root.parentElement;
+    var keepTop = scroller ? scroller.scrollTop : 0;
     var html = '';
     if (currentView === 'home') html = operations.home();
     else if (currentView === 'catalog') html = operations.catalog();
@@ -1410,9 +1573,84 @@
       }
     }
     else html = '<p>未知视图</p>';
-    el.root.className = 'content ' + window.AdminScenes.sceneClass(currentView, state);
+    // The entrance animation only plays on navigation; edits re-render in place
+    // without replaying it or moving the scroll position.
+    el.root.className = 'content ' + window.AdminScenes.sceneClass(currentView, state) + (opts.enter ? ' view-enter' : '');
     el.root.innerHTML = window.AdminScenes.wrap(currentView, html, sceneCtx());
     restoreSceneFilters();
+    refreshOwnerList();
+    el.root.querySelectorAll('input[data-path$=".owner"]').forEach(function (input) {
+      input.setAttribute('list', OWNER_LIST_ID);
+      input.setAttribute('autocomplete', 'off');
+    });
+    if (scroller && !opts.enter) scroller.scrollTop = keepTop;
+  }
+
+  function flashEvent(eventId) {
+    if (!eventId) return;
+    var node = el.root.querySelector('.cal-evt[data-eid="' + (window.CSS && CSS.escape ? CSS.escape(eventId) : eventId) + '"]');
+    if (node) node.classList.add('just-changed');
+  }
+
+  // ─── Calendar drag & drop ────────────────────────────────────
+  var dragInfo = null;
+
+  function clearDropTargets() {
+    el.root.querySelectorAll('.drop-target').forEach(function (c) { c.classList.remove('drop-target'); });
+  }
+
+  function onDragStart(e) {
+    var evt = e.target.closest && e.target.closest('.cal-evt[data-eid]');
+    if (!evt) return;
+    dragInfo = { mi: evt.getAttribute('data-mi'), eid: evt.getAttribute('data-eid') };
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', dragInfo.eid); } catch (err) { /* some browsers restrict */ }
+    requestAnimationFrame(function () { evt.classList.add('dragging'); el.root.classList.add('is-dragging'); });
+  }
+
+  function onDragOver(e) {
+    if (!dragInfo) return;
+    var cell = e.target.closest && e.target.closest('.cal-cell[data-date]');
+    if (!cell) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (!cell.classList.contains('drop-target')) { clearDropTargets(); cell.classList.add('drop-target'); }
+  }
+
+  function onDragEnd() {
+    dragInfo = null;
+    clearDropTargets();
+    el.root.classList.remove('is-dragging');
+    el.root.querySelectorAll('.cal-evt.dragging').forEach(function (n) { n.classList.remove('dragging'); });
+  }
+
+  function onDrop(e) {
+    if (!dragInfo) return;
+    var cell = e.target.closest && e.target.closest('.cal-cell[data-date]');
+    var info = dragInfo;
+    onDragEnd();
+    if (!cell) return;
+    e.preventDefault();
+    var mi = moduleIndexById(info.mi);
+    if (mi < 0) return;
+    var mod = state.modules[mi];
+    var i = findEventIndex(mod, info.eid);
+    if (i < 0) return;
+    var ev = mod.events[i];
+    var d = cell.getAttribute('data-date');
+    if ((ev.date || '').slice(0, 10) === d) return;
+    var from = (ev.date || '').slice(5, 10);
+    ev.date = d;
+    ev.month = Number(d.slice(5, 7));
+    ev.day = Number(d.slice(8, 10));
+    selectedDate = d;
+    recomputeB0();
+    markDirty();
+    renderView();
+    flashEvent(ev.id);
+    window.AdminUI.toast('「' + (ev.title || '节点') + '」' + (from ? from + ' → ' : '移到 ') + d.slice(5), {
+      type: 'success', actionLabel: '撤销', onAction: function () { stepHistory(-1); }
+    });
   }
 
   function restoreSceneFilters() {
@@ -1498,6 +1736,10 @@
     if (!path) return;
 
     var value = t.value;
+    if (e.type === 'change' && /\.owner$/.test(path)) {
+      value = normalizeOwner(value);
+      if (t.value !== value) t.value = value;
+    }
     if (t.getAttribute('data-tags') === '1') {
       value = value.split(/[,，]/).map(function (s) { return s.trim(); }).filter(Boolean);
     }
@@ -1671,13 +1913,7 @@
   }
 
   function openRowByKey(key) {
-    var parts = String(key || '').split('|');
-    var row = window.AdminWorklist.collect(state).find(function (r) {
-      return r.mod.id === parts[0] && r.kind === parts[1] &&
-        String(r.month) === parts[2] && String(r.title || '') === parts.slice(3).join('|');
-    });
-    if (row) workbench.edit(row);
-    else toast('该事项已变更，请到事项队列中查找', 'warn');
+    if (!workbench.editByKey(key)) toast('该事项已变更，请到事项队列中查找', 'warn');
   }
 
   function selectCalendarDay(modId, isoDate) {
@@ -1768,6 +2004,7 @@
       recomputeB0();
       markDirty();
       renderView();
+      flashEvent(mod.events[i].id);
       return;
     }
     if (action === 'cal-evt-edit') {
@@ -1945,6 +2182,8 @@
     });
     if (!ok) return;
     state = deepClone(window.ADMIN_BATTLE_SEED);
+    syncYear();
+    resetHistory();
     recomputeB0();
     clearTimeout(saveTimer);
     saveTimer = null;
@@ -1956,13 +2195,128 @@
     toast('已恢复年度模板', 'success');
   }
 
+  // ─── Reports, reminders, next-year plan ──────────────────────
+  function openReport(kind) {
+    if (!state) return;
+    var P = window.AdminPlanning;
+    var mode = kind || 'week';
+    var ref = P.defaultRef(YEAR);
+    var m = window.AdminUI.modal({
+      kicker: '汇报文本', title: '周报 / 月报 / 今日提醒', wide: true,
+      body: '<div class="report-controls"><div class="seg" role="tablist">' +
+        [['week', '周报'], ['month', '月报'], ['remind', '今日提醒']].map(function (o) {
+          return '<button type="button" role="tab" data-mode="' + o[0] + '">' + o[1] + '</button>';
+        }).join('') + '</div>' +
+        '<label class="report-ref">基准日期<input type="date" value="' + esc(ref) + '"></label></div>' +
+        '<div class="report-counts"></div>' +
+        '<textarea class="report-text" readonly spellcheck="false"></textarea>' +
+        '<p class="ui-note">按「截止日期」和「跟进历史」统计；可直接复制到微信、邮件。周从周日开始（埃及工作周）。</p>',
+      footer: '<button type="button" class="btn" data-ui="close">关闭</button>' +
+        '<button type="button" class="btn btn-primary" data-ui="copy">复制文本</button>'
+    });
+    var area = m.box.querySelector('.report-text');
+    var dateInput = m.box.querySelector('.report-ref input');
+    var counts = m.box.querySelector('.report-counts');
+    function draw() {
+      m.box.querySelectorAll('[data-mode]').forEach(function (b) {
+        b.setAttribute('aria-selected', String(b.getAttribute('data-mode') === mode));
+      });
+      var day = /^\d{4}-\d{2}-\d{2}$/.test(dateInput.value) ? dateInput.value : ref;
+      var chips;
+      if (mode === 'remind') {
+        var r = P.buildReminder(state, day);
+        area.value = r.text;
+        chips = [['今日到期', r.dueToday], ['已逾期', r.overdue]];
+      } else {
+        var rep = P.buildReport(state, { kind: mode, ref: day, org: (state.cover && state.cover.dept) || '行政服务部' });
+        area.value = rep.text;
+        chips = [['完成', rep.counts.done], ['逾期', rep.counts.overdue], ['需协调', rep.counts.risk], [mode === 'month' ? '下月计划' : '下周计划', rep.counts.upcoming]];
+      }
+      counts.innerHTML = chips.map(function (c) { return '<span><b>' + c[1] + '</b>' + esc(c[0]) + '</span>'; }).join('');
+    }
+    m.box.querySelectorAll('[data-mode]').forEach(function (b) {
+      b.onclick = function () { mode = b.getAttribute('data-mode'); draw(); };
+    });
+    dateInput.addEventListener('change', draw);
+    m.box.querySelector('[data-ui="close"]').onclick = function () { m.close(); };
+    m.box.querySelector('[data-ui="copy"]').onclick = function () {
+      window.AdminUI.copy(area.value).then(function () { toast('已复制，可直接粘贴发送', 'success'); },
+        function () { area.select(); toast('浏览器不允许自动复制，已选中文本，请按 ⌘C', 'warn'); });
+    };
+    draw();
+  }
+
+  function remindOnce() {
+    if (!state || offline) return;
+    var today = window.AdminWorklist.localDate();
+    var key = 'abm-remind-' + SLUG + '-' + today;
+    try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { /* storage unavailable */ }
+    var r = window.AdminPlanning.buildReminder(state, today);
+    if (!r.dueToday && !r.overdue) return;
+    window.AdminUI.toast('今日到期 ' + r.dueToday + ' 项 · 已逾期 ' + r.overdue + ' 项', {
+      type: r.overdue ? 'warn' : 'info', icon: '◷', duration: 12000, actionLabel: '去处理',
+      onAction: function () { workbench.openQueue(0, '', 'open', '', r.overdue ? 'overdue' : 'today'); }
+    });
+  }
+
+  async function onRollover() {
+    if (!state) return;
+    var next = YEAR + 1;
+    var v = await window.AdminUI.form({
+      kicker: '年度切换', title: '复制为 ' + next + ' 年计划',
+      submitText: '生成 ' + next + ' 年计划',
+      fields: [{ name: 'archive', label: '存档', type: 'checkbox', value: true, checkLabel: '先下载 ' + YEAR + ' 年完整 Excel 存档' }],
+      note: '保留全部服务、任务、排期节点和责任人；状态重置为「计划」，日期顺延一年，跟进记录与临时事项清空。' +
+        '伊斯兰节日每年日期不同，生成后请到「节假日安排」核对。保存前会自动留一份云端快照，也可用 ⌘Z 撤销。'
+    });
+    if (!v) return;
+    if (v.archive) await onExport();
+    commitHistory();
+    var result = window.AdminPlanning.rollOverYear(state);
+    state = result.state;
+    syncYear();
+    recomputeB0();
+    calMonth = 1;
+    selectedDate = null;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    scheduleHistory();
+    dirty = true;
+    renderView({ keepScroll: true });
+    doSave('复制为下一年计划');
+    window.AdminUI.toast('已生成 ' + result.to + ' 年计划：' + result.summary.tasks + ' 项任务、' + result.summary.events +
+      ' 个节点；请核对节假日', { type: 'success', duration: 9000, actionLabel: '去核对', onAction: function () { setView('holidays'); } });
+  }
+
+  function openPushSettings() {
+    window.AdminReminderPush.open({ authHeaders: authHeaders, offline: offline });
+  }
+
+  function openMoreMenu(anchor) {
+    window.AdminUI.menu(anchor, [
+      { value: 'week', label: '生成周报', mark: '✎', hint: '本周完成 / 逾期 / 下周计划' },
+      { value: 'month', label: '生成月报', mark: '▤', hint: '按月汇总，可复制' },
+      { value: 'remind', label: '今日提醒文本', mark: '◷', hint: '今日到期与逾期清单' },
+      { value: 'undo', label: '撤销', mark: '↶', hint: '⌘Z' },
+      { value: 'redo', label: '重做', mark: '↷', hint: '⇧⌘Z' },
+      { value: 'push', label: '到期提醒推送 · Beta', mark: '✉', tone: 'warn', hint: '内网 WeLink 工号 / 外网微信' },
+      { value: 'rollover', label: '复制为下一年计划', mark: '⟳', tone: 'plan', hint: '年度切换' }
+    ], { title: '更多操作' }).then(function (picked) {
+      if (!picked) return;
+      if (picked.value === 'undo') stepHistory(-1);
+      else if (picked.value === 'redo') stepHistory(1);
+      else if (picked.value === 'rollover') onRollover();
+      else if (picked.value === 'push') openPushSettings();
+      else openReport(picked.value);
+    });
+  }
+
   function paletteItems() {
     var items = [];
     var pages = [
       ['home', '运营首页', '今日聚焦 · 月度概览', '⌂'],
       ['work', '事项队列', '按月份 / 模块 / 责任人跟进', '☷'],
       ['catalog', '服务目录', '15 项行政服务', '▦'],
-      ['b0', '年度计划', '2027 自检看板', '▤'],
+      ['b0', '年度计划', YEAR + ' 自检看板', '▤'],
       ['holidays', '节假日安排', '埃及节假日与影响', '▥'],
       ['cover', '年度档案 · 卷首', '编制说明与成熟度', '▧'],
       ['a1', 'A1 年度总结', '战略主线与成果', 'A1'],
@@ -1976,7 +2330,13 @@
       ['new', '＋ 新建事项', '把临时任务加入年度计划', '＋'],
       ['today', '◷ 今日 / 临期待办', '打开事项队列并聚焦临期', '◷'],
       ['save', '⤓ 立即保存', '同步到当前工作区', '⤓'],
-      ['export', '⇩ 下载 Excel', '导出完整年度工作簿', '⇩']
+      ['export', '⇩ 下载 Excel', '导出完整年度工作簿', '⇩'],
+      ['week', '✎ 生成周报', '复制到微信 / 邮件', '✎'],
+      ['month', '▤ 生成月报', '按月汇总完成与逾期', '▤'],
+      ['remind', '◷ 今日提醒文本', '今日到期与逾期清单', '◷'],
+      ['undo', '↶ 撤销上一步', '⌘Z', '↶'],
+      ['rollover', '⟳ 复制为下一年计划', '年度切换，保留结构', '⟳'],
+      ['push', '✉ 到期提醒推送（Beta）', '内网 WeLink 工号 / 外网微信', '✉']
     ].forEach(function (p) {
       items.push({ id: 'cmd:' + p[0], label: p[1], hint: p[2], group: '快捷操作', icon: p[3], keywords: p[1] + ' ' + p[2] });
     });
@@ -1987,7 +2347,7 @@
     // Every row is searchable; the palette itself caps what it draws.
     window.AdminWorklist.collect(state).forEach(function (r) {
       if (!r.title) return;
-      items.push({ id: 'row:' + [r.mod.id, r.kind, r.month, r.title].join('|'), label: r.title,
+      items.push({ id: 'row:' + r.key, label: r.title,
         hint: r.mod.name + ' · ' + r.month + ' 月 · ' + (r.owner || '待分派') + ' · ' + r.flag,
         group: '事项', icon: r.status || '●', keywords: r.title + ' ' + r.mod.name + ' ' + (r.owner || '') });
     });
@@ -2008,6 +2368,10 @@
       else if (cmd === 'today') workbench.openQueue(0, '', 'open', '', 'today');
       else if (cmd === 'save') { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } doSave('手动保存'); }
       else if (cmd === 'export') onExport();
+      else if (cmd === 'week' || cmd === 'month' || cmd === 'remind') openReport(cmd);
+      else if (cmd === 'undo') stepHistory(-1);
+      else if (cmd === 'rollover') onRollover();
+      else if (cmd === 'push') openPushSettings();
       return;
     }
     if (id.indexOf('row:') === 0) return openRowByKey(id.slice(4));
@@ -2036,12 +2400,24 @@
     // The follow-up editor is a native <dialog>; single-key shortcuts must not
     // fire behind it (e.g. "N" on a focused button would stack a second editor).
     if (window.AdminUI.hasOpenLayers() || !state || document.querySelector('dialog[open]')) return;
+    if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z') && !isTypingTarget(e.target)) {
+      // Inside a text field the browser's own text undo stays in charge.
+      e.preventDefault();
+      stepHistory(e.shiftKey ? 1 : -1);
+      return;
+    }
+    if (mod && !e.altKey && (e.key === 'y' || e.key === 'Y') && !isTypingTarget(e.target)) {
+      e.preventDefault();
+      stepHistory(1);
+      return;
+    }
     if (e.altKey || mod) return;
     if (isTypingTarget(e.target)) return;
     if (e.key === 'n' || e.key === 'N') { e.preventDefault(); workbench.edit(null); return; }
+    if (e.key === 'r' || e.key === 'R') { e.preventDefault(); openReport('week'); return; }
     if (e.key === '?' || e.key === '/') {
       e.preventDefault();
-      toast('快捷键：Ctrl/⌘ K 搜索 · N 新建 · Ctrl/⌘ S 保存 · ← → 切月');
+      toast('快捷键：⌘K 搜索 · N 新建 · ⌘S 保存 · ⌘Z 撤销 · ⇧⌘Z 重做 · R 周报 · ← → 切月');
       return;
     }
     var calendarScene = /^mod-/.test(currentView) &&
@@ -2073,6 +2449,15 @@
     document.getElementById('btn-today').addEventListener('click', function () {
       workbench.openQueue(0, '', 'open', '', 'today');
     });
+    document.getElementById('btn-report').addEventListener('click', function () { openReport('week'); });
+    document.getElementById('btn-more').addEventListener('click', function (e) { openMoreMenu(e.currentTarget); });
+    el.root.addEventListener('dragstart', onDragStart);
+    el.root.addEventListener('dragover', onDragOver);
+    el.root.addEventListener('drop', onDrop);
+    el.root.addEventListener('dragend', onDragEnd);
+    fetch('/api/auth/me', { headers: authHeaders() }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (me) { if (me) currentUser = me.displayName || me.name || me.username || ''; })
+      .catch(function () { /* anonymous preview */ });
     document.addEventListener('keydown', onGlobalKey);
     document.getElementById('btn-menu').addEventListener('click', function () {
       el.sidebar.classList.toggle('open');
@@ -2111,6 +2496,8 @@
       document.getElementById('preview-start').onclick = function () {
         offline = true;
         state = deepClone(window.ADMIN_BATTLE_SEED);
+        syncYear();
+        resetHistory();
         recomputeB0();
         setSaveStatus('预览模式 · 不会保存', 'warn');
         setView(viewFromHash(), false);
@@ -2139,15 +2526,19 @@
         doSave('切换标签前自动保存');
       }
     });
+    baseSnapshot = loaded ? JSON.stringify(loaded) : null;
+    syncYear();
     recomputeB0();
+    resetHistory();
     setView(viewFromHash(), false);
-
+    setTimeout(remindOnce, 900);
   }
 
   window.AdminBattleApp = {
     getState: function () { return state; },
     setState: function (next) {
       state = next;
+      syncYear();
       recomputeB0();
       markDirty();
       renderView();

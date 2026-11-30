@@ -1907,6 +1907,118 @@
       gap: 6px;
       margin-top: 2px;
     }
+    .taisha-input-err,
+    body[data-ui-skin="light"] .adv-item input.taisha-input-err,
+    body[data-ui-skin="light"] .adv-item select.taisha-input-err,
+    body[data-ui-skin="light"] .wb-input.taisha-input-err,
+    textarea.taisha-input-err {
+      border-color: #ef4444 !important;
+      background: rgba(239, 68, 68, 0.1) !important;
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.16) !important;
+    }
+    body[data-ui-skin="light"] .adv-item input.taisha-input-err,
+    body[data-ui-skin="light"] .adv-item select.taisha-input-err,
+    body[data-ui-skin="light"] textarea.taisha-input-err {
+      background: #fff1f2 !important;
+    }
+    .taisha-input-warn,
+    body[data-ui-skin="light"] .adv-item input.taisha-input-warn,
+    body[data-ui-skin="light"] .adv-item select.taisha-input-warn,
+    textarea.taisha-input-warn {
+      border-color: #f59e0b !important;
+      background: rgba(245, 158, 11, 0.1) !important;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.16) !important;
+    }
+    body[data-ui-skin="light"] .adv-item input.taisha-input-warn,
+    body[data-ui-skin="light"] textarea.taisha-input-warn {
+      background: #fffbeb !important;
+    }
+    .tag-ok {
+      background: rgba(16, 185, 129, 0.14);
+      color: #10b981;
+      border-color: rgba(16, 185, 129, 0.38);
+    }
+    body[data-ui-skin="light"] .tag-ok {
+      background: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+    }
+    .wiz-val-banner {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-left: 4px solid #f59e0b;
+      background: rgba(245, 158, 11, 0.1);
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .wiz-val-banner.is-ok {
+      border-color: rgba(16, 185, 129, 0.42);
+      border-left-color: #10b981;
+      background: rgba(16, 185, 129, 0.09);
+      color: #6ee7b7;
+    }
+    .wiz-val-banner.has-err {
+      border-color: rgba(248, 113, 113, 0.55);
+      border-left-color: #ef4444;
+      background: rgba(239, 68, 68, 0.11);
+    }
+    body[data-ui-skin="light"] .wiz-val-banner {
+      background: #fffbeb;
+      border-color: #fde68a;
+      border-left-color: #d97706;
+      color: #78350f;
+    }
+    body[data-ui-skin="light"] .wiz-val-banner.is-ok {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      border-left-color: #059669;
+      color: #065f46;
+    }
+    body[data-ui-skin="light"] .wiz-val-banner.has-err {
+      background: #fef2f2;
+      border-color: #fecaca;
+      border-left-color: #dc2626;
+      color: #7f1d1d;
+    }
+    .wiz-val-list {
+      margin: 2px 0 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .wb-table td.cell-err {
+      background: rgba(239, 68, 68, 0.14) !important;
+      box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.45);
+    }
+    .wb-table td.cell-warn {
+      background: rgba(245, 158, 11, 0.12) !important;
+      box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.4);
+    }
+    body[data-ui-skin="light"] .wb-table td.cell-err {
+      background: #fff1f2 !important;
+      box-shadow: inset 0 0 0 1px #fda4af;
+    }
+    body[data-ui-skin="light"] .wb-table td.cell-warn {
+      background: #fffbeb !important;
+      box-shadow: inset 0 0 0 1px #fcd34d;
+    }
+    .cell-msg {
+      display: block;
+      margin-top: 2px;
+      font-size: 10.5px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+    .wb-table td.cell-err .cell-msg { color: #f87171; }
+    .wb-table td.cell-warn .cell-msg { color: #fbbf24; }
+    body[data-ui-skin="light"] .wb-table td.cell-err .cell-msg { color: #dc2626; }
+    body[data-ui-skin="light"] .wb-table td.cell-warn .cell-msg { color: #b45309; }
     .wiz-echo {
       margin: 0; padding: 10px 12px; border-radius: 8px;
       background: #0d1117; color: #cbd5e1;
@@ -2171,6 +2283,7 @@
           <h3 class="wiz-title">填写全局登录参数、查看实时联动拓扑，并粘贴极简映射表（一次粘贴同时驱动阶段一 + 阶段二）</h3>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="tag-pill tag-ok" id="wizValBadge" style="display:none;"></span>
           <span class="tag-pill tag-err" id="wizSwWarnBadge" style="display:none;"></span>
           <span class="badge badge-real" id="wizHostStat">当前已映射：1 台服务器</span>
         </div>
@@ -2241,7 +2354,8 @@
             <button class="btn-start" style="padding:5px 12px;font-size:12px;" onclick="parseWizardMinimalMap()">✅ 解析并同步全部脚本</button>
           </div>
         </div>
-        <textarea id="wizMapInput" class="script-textarea" style="min-height:84px;max-height:150px;border:1px solid var(--border);border-radius:8px;padding:8px;" placeholder="直接从 Excel 复制粘贴（Tab 或逗号分隔，支持任意台数与 IP/CIDR 自动拆解）：&#10;• 堆叠极简 (4列): Switch_Port	New_iBMC_IP	OS_IP	Note&#10;• M-LAG / 多TOR极简 (5列): Switch	Switch_Port	New_iBMC_IP	OS_IP	Note（如 SW1/SW2/SW3）&#10;• 仅配OS极简 (3列): iBMC_IP	OS_IP	Note"></textarea>
+        <textarea id="wizMapInput" class="script-textarea" oninput="onWizardMapInputChange()" style="min-height:84px;max-height:150px;border:1px solid var(--border);border-radius:8px;padding:8px;" placeholder="直接从 Excel 复制粘贴（Tab 或逗号分隔，支持任意台数与 IP/CIDR 自动拆解）：&#10;• 堆叠极简 (4列): Switch_Port	New_iBMC_IP	OS_IP	Note&#10;• M-LAG / 多TOR极简 (5列): Switch	Switch_Port	New_iBMC_IP	OS_IP	Note（如 SW1/SW2/SW3）&#10;• 仅配OS极简 (3列): iBMC_IP	OS_IP	Note"></textarea>
+        <div class="wiz-val-banner is-ok" id="wizValidationBanner" style="display:none;" role="status" aria-live="polite"></div>
         <div class="wb-table-wrap" style="max-height:190px;">
           <table class="wb-table">
             <thead>
@@ -2389,8 +2503,8 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <select id="wizStage1PreviewIdx" class="wb-input" style="width:240px;font-size:11.5px;" onchange="updateWizardSingleHostPreviews()"></select>
-          <button class="btn-start" onclick="if (validateStage1BeforeExport()) downloadTextFile('batch_ibmc_ip.sh', generateMobaXtermStage1Script(), 'text/plain;charset=utf-8', '向导下载 batch_ibmc_ip.sh')">⬇️ 下载 batch_ibmc_ip.sh</button>
-          <button class="btn-mini" onclick="if (validateStage1BeforeExport()) copyTextDirect(generateMobaXtermStage1Script(), 'batch_ibmc_ip.sh', this)">📋 复制脚本</button>
+          <button class="btn-start" onclick="gateTaishaAction('stage1', () => downloadTextFile('batch_ibmc_ip.sh', generateMobaXtermStage1Script(), 'text/plain;charset=utf-8', '向导下载 batch_ibmc_ip.sh'))">⬇️ 下载 batch_ibmc_ip.sh</button>
+          <button class="btn-mini" onclick="gateTaishaAction('stage1', () => copyTextDirect(generateMobaXtermStage1Script(), 'batch_ibmc_ip.sh', this))">📋 复制脚本</button>
         </div>
       </div>
       <div class="wiz-split">
@@ -2426,9 +2540,9 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <select id="wizStage2PreviewIdx" class="wb-input" style="width:240px;font-size:11.5px;" onchange="updateWizardSingleHostPreviews()"></select>
-          <button class="btn-start" onclick="downloadTextFile('batch_taishan.sh', generateMobaXtermStage2Script(), 'text/plain;charset=utf-8', '向导下载 batch_taishan.sh')">⬇️ 下载 batch_taishan.sh</button>
-          <button class="btn-mini" onclick="downloadTextFile('taishan_ibmc.mxtsessions', generateMxtSessions(), 'text/plain;charset=utf-8', '向导下载排错会话')">📑 下载 .mxtsessions</button>
-          <button class="btn-mini" onclick="copyTextDirect(generateMobaXtermStage2Script(), 'batch_taishan.sh', this)">📋 复制脚本</button>
+          <button class="btn-start" onclick="gateTaishaAction('stage2', () => downloadTextFile('batch_taishan.sh', generateMobaXtermStage2Script(), 'text/plain;charset=utf-8', '向导下载 batch_taishan.sh'))">⬇️ 下载 batch_taishan.sh</button>
+          <button class="btn-mini" onclick="gateTaishaAction('stage2', () => downloadTextFile('taishan_ibmc.mxtsessions', generateMxtSessions(), 'text/plain;charset=utf-8', '向导下载排错会话'))">📑 下载 .mxtsessions</button>
+          <button class="btn-mini" onclick="gateTaishaAction('stage2', () => copyTextDirect(generateMobaXtermStage2Script(), 'batch_taishan.sh', this))">📋 复制脚本</button>
         </div>
       </div>
       <div class="wiz-split">
@@ -2475,7 +2589,7 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn-download" onclick="downloadAllBundleZip()">📦 一键下载完整包 (.zip · 含多窗口实时监控 + MobaX 双脚本)</button>
-          <button class="btn-mini" onclick="downloadTextFile('taishan_live_monitor.ps1', generatePowerShellLiveMonitorScript(), 'text/plain;charset=utf-8', '下载多窗口实时监控 PS1')">⬇️ 仅下监控 .ps1</button>
+          <button class="btn-mini" onclick="gateTaishaAction('auto', () => downloadTextFile('taishan_live_monitor.ps1', generatePowerShellLiveMonitorScript(), 'text/plain;charset=utf-8', '下载多窗口实时监控 PS1'))">⬇️ 仅下监控 .ps1</button>
         </div>
       </div>
       <div class="wiz-split">
@@ -3330,6 +3444,21 @@ bash batch_taishan.sh</div>
     </div>
   </div>
 
+  <!-- ===== Validation Gate Modal (In-App Block / Confirm, Never Native alert/confirm) ===== -->
+  <div class="modal-backdrop" id="validationGateModal" onclick="if(event.target===this) closeValidationGateModal()">
+    <div class="small-modal-card" style="width:min(660px,94vw);">
+      <div class="modal-head">
+        <div class="modal-title" id="vgModalTitle">🛡️ 防呆校验拦截</div>
+        <button class="btn-mini" onclick="closeValidationGateModal()">✕ 关闭</button>
+      </div>
+      <div class="small-modal-body" id="vgModalBody" style="max-height:60vh;overflow:auto;"></div>
+      <div class="small-modal-foot">
+        <button class="btn-mini" onclick="closeValidationGateModal()">返回检查</button>
+        <button class="btn-start" id="vgModalConfirmBtn" style="display:none;" onclick="confirmValidationGateAction()">⚠️ 确认无误，仍要继续</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toastBox"></div>
 
   <script>
@@ -3390,25 +3519,75 @@ bash batch_taishan.sh</div>
     }
 
     function ipToInt(ip) {
-      const parts = String(ip || "").trim().split(".");
+      const s = String(ip ?? "").trim();
+      const parts = s.split(".");
       if (parts.length !== 4) return null;
       let n = 0;
       for (let i = 0; i < 4; i++) {
-        const oct = Number(parts[i]);
-        if (!Number.isInteger(oct) || oct < 0 || oct > 255) return null;
+        if (!/^(0|[1-9]\d{0,2})$/.test(parts[i])) return null;
+        const oct = parseInt(parts[i], 10);
+        if (oct < 0 || oct > 255) return null;
         n = ((n << 8) | oct) >>> 0;
       }
-      return n;
+      return n >>> 0;
+    }
+
+    function isValidHostIpv4(ip) {
+      const n = ipToInt(ip);
+      if (n === null) return false;
+      const first = (n >>> 24) & 255;
+      // Reject 0.0.0.0/8, 127.0.0.0/8 loopback, 224.0.0.0/4 multicast, and 240.0.0.0/4 reserved/255.255.255.255
+      if (first === 0 || first === 127 || first >= 224) return false;
+      return true;
+    }
+
+    function parseIntStrict(raw) {
+      const s = String(raw ?? "").trim();
+      if (!/^-?\d+$/.test(s)) return null;
+      return parseInt(s, 10);
+    }
+
+    function parseMaskToPrefix(raw, { minPrefix = 1, maxPrefix = 32 } = {}) {
+      const s = String(raw ?? "").trim().replace(/^\//, "");
+      if (!s) return null;
+      if (/^\d{1,2}$/.test(s)) {
+        const p = parseInt(s, 10);
+        return (p >= minPrefix && p <= maxPrefix) ? p : null;
+      }
+      const m = ipToInt(s);
+      if (m === null || m === 0) return null;
+      if (m === 0xffffffff) return (32 >= minPrefix && 32 <= maxPrefix) ? 32 : null;
+      const inv = (~m) >>> 0;
+      if ((((inv + 1) >>> 0) & inv) !== 0) return null;
+      let p = 0;
+      let bit = 0x80000000;
+      while (bit && (m & bit)) {
+        p++;
+        bit = bit >>> 1;
+      }
+      return (p >= minPrefix && p <= maxPrefix) ? p : null;
+    }
+
+    function isNetOrBcastInt(ipInt, prefix) {
+      if (ipInt === null || !Number.isInteger(prefix) || prefix < 1 || prefix > 30) return false;
+      const mask = (0xFFFFFFFF << (32 - prefix)) >>> 0;
+      const net = (ipInt & mask) >>> 0;
+      const bcast = (net | ((~mask) >>> 0)) >>> 0;
+      return ipInt === net || ipInt === bcast;
+    }
+
+    function ipIntInSameSubnet(aInt, bInt, prefixLen) {
+      if (aInt === null || bInt === null) return false;
+      const p = Number(prefixLen);
+      if (!Number.isInteger(p) || p < 0 || p > 32) return false;
+      const mask = p === 0 ? 0 : ((0xFFFFFFFF << (32 - p)) >>> 0);
+      return ((aInt & mask) >>> 0) === ((bInt & mask) >>> 0);
     }
 
     function ipInSameSubnet(ipA, ipB, prefixLen) {
       const a = ipToInt(ipA);
       const b = ipToInt(ipB);
-      if (a === null || b === null) return false;
-      const p = Number(prefixLen);
-      if (!Number.isInteger(p) || p < 0 || p > 32) return false;
-      const mask = p === 0 ? 0 : ((0xFFFFFFFF << (32 - p)) >>> 0);
-      return ((a & mask) >>> 0) === ((b & mask) >>> 0);
+      return ipIntInSameSubnet(a, b, prefixLen);
     }
 
     function parseCidr(str) {
@@ -3431,7 +3610,37 @@ bash batch_taishan.sh</div>
       const s = String(v ?? "").trim().replace(/^\//, "");
       if (!s) return fallback;
       if (/^\d{1,2}$/.test(s)) return prefixToMask(s) || fallback;
-      return ipToInt(s) !== null ? s : fallback;
+      return parseMaskToPrefix(s, { minPrefix: 1, maxPrefix: 32 }) !== null ? s : fallback;
+    }
+
+    function normalizePortKey(port) {
+      return String(port ?? "").trim().toLowerCase().replace(/\s+/g, "")
+        .replace(/^(?:ten-gigabitethernet|tengigabitethernet|xgigabitethernet|xge)/, "10ge")
+        .replace(/^(?:25gigabitethernet|25gige)/, "25ge")
+        .replace(/^(?:40gigabitethernet|40gige)/, "40ge")
+        .replace(/^(?:100gigabitethernet|100gige)/, "100ge")
+        .replace(/^(?:gigabitethernet|gige|gig)/, "ge")
+        .replace(/^fastethernet/, "fe");
+    }
+
+    function isValidLinuxIfaceName(name, { isBond = true } = {}) {
+      const s = String(name ?? "").trim();
+      if (!/^[a-zA-Z0-9._-]{1,15}$/.test(s)) return false;
+      if (s === "." || s === ".." || s.startsWith("-")) return false;
+      const low = s.toLowerCase();
+      if (low === "lo" || low === "all" || low === "default") return false;
+      if (isBond && low === "net-static") return false;
+      return true;
+    }
+
+    function isValidCidrOrIp(str) {
+      const s = String(str ?? "").trim();
+      if (!s) return true;
+      const idx = s.indexOf("/");
+      if (idx < 0) return isValidHostIpv4(s);
+      const ip = s.slice(0, idx).trim();
+      const pre = s.slice(idx + 1).trim();
+      return isValidHostIpv4(ip) && /^\d{1,2}$/.test(pre) && parseInt(pre, 10) >= 1 && parseInt(pre, 10) <= 32;
     }
 
     function splitIpCidr(v) {
@@ -5529,29 +5738,690 @@ bash batch_taishan.sh</div>
       return getActiveSwitches(c)[0].name;
     }
 
-    function validateStage1BeforeExport() {
+    let wizMapDirty = false;
+    let wizMapLastSyncedRaw = "";
+    let lastValidationResult = {
+      errors: [], warnings: [],
+      stage1Errors: [], stage1Warnings: [],
+      stage2Errors: [], stage2Warnings: [],
+      fieldState: {}, extraSwState: {}, hostCellState: {}
+    };
+    let pendingValidationConfirmAction = null;
+
+    const VALIDATION_FIELD_PAIRS = {
+      sw1Ip: ["wizSw1Ip", "cfgSwIp"],
+      sw1User: ["wizSw1User", "cfgSwUser"],
+      sw1Pass: ["wizSw1Pass", "cfgSwPass"],
+      sw2Ip: ["wizSw2Ip", "cfgSw2Ip"],
+      sw2User: ["wizSw2User", "cfgSw2User"],
+      sw2Pass: ["wizSw2Pass", "cfgSw2Pass"],
+      vlan: ["wizVlan", "cfgVlan"],
+      pingTries: ["cfgPingTries"],
+      factoryIbmcIp: ["wizFactoryIp", "cfgFactoryIbmcIp"],
+      ibmcMask: ["wizIbmcMask", "cfgIbmcMask"],
+      ibmcGw: ["wizIbmcGw", "cfgIbmcGw"],
+      ibmcUser: ["wizIbmcUser", "cfgIbmcUser"],
+      ibmcPass: ["wizIbmcPass", "cfgIbmcPass"],
+      osUser: ["wizOsUser", "cfgOsUser"],
+      osPass: ["wizOsPass", "cfgOsPass"],
+      bondName: ["wizBondName", "cfgBondName"],
+      osPrefix: ["wizOsPrefix", "cfgOsPrefix"],
+      osGw: ["wizOsGw", "cfgGw"],
+      pingIp: ["wizPingPcIp", "cfgPingIp"],
+      concurrency: ["wizConc", "cfgConcurrency"],
+      wizTopoPc1: ["wizTopoPc1"],
+      wizTopoPc2: ["wizTopoPc2"],
+      wizMapInput: ["wizMapInput"]
+    };
+
+    function readRawField(id, fallback) {
+      const node = el(id);
+      if (!node || typeof node.value !== "string") return fallback === undefined ? "" : String(fallback);
+      return node.value;
+    }
+
+    function isWizMapPendingParse() {
+      if (!wizMapDirty) return false;
+      const cur = (el("wizMapInput")?.value || "").trim();
+      return cur.length > 0 && cur !== wizMapLastSyncedRaw;
+    }
+
+    function runTaishaValidation({ hosts: hostsOverride = null, cfg: cfgOverride = null, includeDirtyCheck = true } = {}) {
+      const cfg = cfgOverride || getConfig();
+      const hosts = Array.isArray(hostsOverride) ? hostsOverride : getEnabledHostSpecs();
+      const s1On = Boolean(cfg.steps?.sw || cfg.steps?.ibmcIp);
+      const s2On = Boolean(cfg.steps?.osBond || cfg.steps?.sshSelinux || cfg.steps?.verify);
+      const isAS = (cfg.osNetMode || "lacp") === "active-standby";
+      const topoMode = cfg.topoMode || "stack";
+
+      const res = {
+        errors: [], warnings: [],
+        stage1Errors: [], stage1Warnings: [],
+        stage2Errors: [], stage2Warnings: [],
+        fieldState: {}, extraSwState: {}, hostCellState: {}
+      };
+
+      const setField = (key, level, msg) => {
+        const cur = res.fieldState[key];
+        if (!cur || (cur.level !== "err" && level === "err")) res.fieldState[key] = { level, msg };
+      };
+      const setExtraSw = (idx, field, level, msg) => {
+        const k = `${idx}:${field}`;
+        const cur = res.extraSwState[k];
+        if (!cur || (cur.level !== "err" && level === "err")) res.extraSwState[k] = { level, msg };
+      };
+      const setHostCell = (uid, col, level, msg) => {
+        const key = String(uid || "");
+        if (!res.hostCellState[key]) res.hostCellState[key] = {};
+        const cur = res.hostCellState[key][col];
+        if (!cur) res.hostCellState[key][col] = { level, msgs: [msg] };
+        else {
+          if (level === "err") cur.level = "err";
+          if (!cur.msgs.includes(msg)) cur.msgs.push(msg);
+        }
+      };
+      const pushIssue = (scope, level, msg) => {
+        if (level === "err") {
+          res.errors.push(msg);
+          if (scope === "stage1" || scope === "both") res.stage1Errors.push(msg);
+          if (scope === "stage2" || scope === "both") res.stage2Errors.push(msg);
+        } else {
+          res.warnings.push(msg);
+          if (scope === "stage1" || scope === "both") res.stage1Warnings.push(msg);
+          if (scope === "stage2" || scope === "both") res.stage2Warnings.push(msg);
+        }
+      };
+
+      const sw1IpRaw = cleanTsvField(readRawField("cfgSwIp", cfg.swIp));
+      const sw1UserRaw = cleanTsvField(readRawField("cfgSwUser", cfg.swUser));
+      const sw1PassRaw = cleanTsvPass(readRawField("cfgSwPass", cfg.swPass));
+      const sw2IpRaw = cleanTsvField(readRawField("cfgSw2Ip", cfg.sw2Ip));
+      const sw2UserRaw = cleanTsvField(readRawField("cfgSw2User", cfg.sw2User));
+      const sw2PassRaw = cleanTsvPass(readRawField("cfgSw2Pass", cfg.sw2Pass));
+
+      const vlanRaw = readRawField("cfgVlan", cfg.vlan).trim();
+      const pingTriesRaw = readRawField("cfgPingTries", cfg.pingTries).trim();
+      const factoryIpRaw = cleanTsvField(readRawField("cfgFactoryIbmcIp", cfg.factoryIbmcIp));
+      const gIbmcMaskRaw = cleanTsvField(readRawField("cfgIbmcMask", cfg.ibmcMask));
+      const gIbmcGwRaw = cleanTsvField(readRawField("cfgIbmcGw", cfg.ibmcGw));
+      const ibmcUserRaw = cleanTsvField(readRawField("cfgIbmcUser", cfg.ibmcUser));
+      const ibmcPassRaw = cleanTsvPass(readRawField("cfgIbmcPass", cfg.ibmcPass));
+
+      const osUserRaw = cleanTsvField(readRawField("cfgOsUser", cfg.osUser));
+      const osPassRaw = cleanTsvPass(readRawField("cfgOsPass", cfg.osPass));
+      const bondNameRaw = cleanTsvField(readRawField("cfgBondName", cfg.bondName));
+      const gOsPrefixRaw = readRawField("cfgOsPrefix", cfg.osPrefix).trim();
+      const gOsGwRaw = cleanTsvField(readRawField("cfgGw", cfg.gw));
+      const gPingIpRaw = cleanTsvField(readRawField("cfgPingIp", cfg.pingIp));
+      const concRaw = readRawField("cfgConcurrency", cfg.concurrency).trim();
+
+      // Determine whether any host relies on the global iBMC mask/GW or global OS prefix/GW
+      const anyUsesGlobalIbmcMask = !hosts.length || hosts.some(h => !cleanTsvField(h.ibmcMask));
+      const anyUsesGlobalIbmcGw = !hosts.length || hosts.some(h => !cleanTsvField(h.ibmcGw));
+      const anyUsesGlobalOsPrefix = !hosts.length || hosts.some(h => !Number(h.prefix));
+
+      const torIpSet = new Map();
+      const activeSwitchDefs = getActiveSwitches(cfg);
+      const validTorNames = new Set(activeSwitchDefs.map(s => swKey(s.name)));
+
+      // 1. Stage 1 global checks
+      if (s1On) {
+        const validateSwitchEntry = (meta) => {
+          const { label, ip, user, pass, ipKey, userKey, passKey, extraIdx } = meta;
+          const setF = (fieldKey, extraField, level, msg) => {
+            if (extraIdx !== undefined) setExtraSw(extraIdx, extraField, level, msg);
+            else if (fieldKey) setField(fieldKey, level, msg);
+          };
+          if (!isValidHostIpv4(ip)) {
+            setF(ipKey, "ip", "err", "非法主机 IPv4");
+            pushIssue("stage1", "err", `${label} 管理 IP 非法（不能为 0.x / 127.x / 组播或广播地址）：${ip || "(空)"}`);
+          } else {
+            if (torIpSet.has(ip)) {
+              const first = torIpSet.get(ip);
+              setF(ipKey, "ip", "warn", "TOR 管理 IP 重复");
+              pushIssue("stage1", "warn", `TOR 管理 IP 重复：${ip}（${first} 与 ${label}）`);
+            } else {
+              torIpSet.set(ip, label);
+            }
+            if (factoryIpRaw && ip === factoryIpRaw) {
+              setF(ipKey, "ip", "err", "与出厂 iBMC IP 冲突");
+              setField("factoryIbmcIp", "err", "与 TOR 管理 IP 冲突");
+              pushIssue("stage1", "err", `${label} 管理 IP (${ip}) 与出厂默认 iBMC IP 冲突`);
+            }
+          }
+          if (!user) {
+            setF(userKey, "user", "err", "SSH 用户名不能为空");
+            pushIssue("stage1", "err", `${label} SSH 用户名不能为空`);
+          }
+          if (!pass) {
+            setF(passKey, "pass", "warn", "SSH 密码为空");
+            pushIssue("stage1", "warn", `${label} SSH 密码为空，请确认是否无密码登录`);
+          }
+        };
+
+        validateSwitchEntry({ label: "SW1", ip: sw1IpRaw, user: sw1UserRaw, pass: sw1PassRaw, ipKey: "sw1Ip", userKey: "sw1User", passKey: "sw1Pass" });
+        if (topoMode !== "stack") {
+          validateSwitchEntry({ label: "SW2", ip: sw2IpRaw, user: sw2UserRaw, pass: sw2PassRaw, ipKey: "sw2Ip", userKey: "sw2User", passKey: "sw2Pass" });
+        }
+        if (topoMode === "multi") {
+          const seenExtraNames = new Map([["SW1", "SW1"], ["SW2", "SW2"]]);
+          extraSwitches.forEach((sw, idx) => {
+            const name = normalizeSwTag(sw?.name, "");
+            const k = swKey(name);
+            if (!name) {
+              setExtraSw(idx, "name", "err", "名称不能为空");
+              pushIssue("stage1", "err", `额外 TOR #${idx + 3}：交换机名称不能为空`);
+            } else if (seenExtraNames.has(k)) {
+              setExtraSw(idx, "name", "err", "交换机重名");
+              pushIssue("stage1", "err", `TOR 交换机名称重复：「${name}」与「${seenExtraNames.get(k)}」冲突`);
+            } else {
+              seenExtraNames.set(k, name);
+            }
+            validateSwitchEntry({
+              label: name || `TOR#${idx + 3}`,
+              ip: cleanTsvField(sw?.ip || ""),
+              user: cleanTsvField(sw?.user || ""),
+              pass: cleanTsvPass(sw?.pass ?? ""),
+              extraIdx: idx
+            });
+          });
+        }
+
+        const vlanNum = parseIntStrict(vlanRaw);
+        if (vlanNum === null || vlanNum < 1 || vlanNum > 4094) {
+          setField("vlan", "err", "VLAN 须为 1~4094");
+          pushIssue("stage1", "err", `管理网规划 VLAN ID 非法（须为 1~4094 整数）：${vlanRaw || "(空)"}`);
+        } else if (vlanNum === 1) {
+          setField("vlan", "warn", "VLAN 1 无法隔离");
+          pushIssue("stage1", "warn", "管理网 VLAN 设为 1（出厂口默认在 VLAN 1，无法逐口隔离防冲突）");
+        }
+
+        const ptNum = parseIntStrict(pingTriesRaw);
+        if (ptNum === null || ptNum < 1 || ptNum > 60) {
+          setField("pingTries", "err", "须为 1~60");
+          pushIssue("stage1", "err", `出厂 IP 最大 Ping 次数非法（须为 1~60 整数）：${pingTriesRaw || "(空)"}`);
+        }
+
+        if (!isValidHostIpv4(factoryIpRaw)) {
+          setField("factoryIbmcIp", "err", "非法主机 IPv4");
+          pushIssue("stage1", "err", `出厂默认 iBMC IP 非法：${factoryIpRaw || "(空)"}`);
+        }
+
+        const gIbmcPrefix = parseMaskToPrefix(gIbmcMaskRaw, { minPrefix: 1, maxPrefix: 32 });
+        if (gIbmcPrefix === null) {
+          const lvl = anyUsesGlobalIbmcMask ? "err" : "warn";
+          setField("ibmcMask", lvl, "掩码非法");
+          pushIssue("stage1", lvl, `全局 iBMC 目标掩码非法（须为连续子网掩码如 255.255.255.0 或前缀 1~32）：${gIbmcMaskRaw || "(空)"}`);
+        } else if (gIbmcPrefix >= 31) {
+          setField("ibmcMask", "warn", `/${gIbmcPrefix} 极小网段`);
+          pushIssue("stage1", "warn", `全局 iBMC 掩码为 /${gIbmcPrefix}，请确认交换机与 iBMC 支持点对点/主机掩码`);
+        }
+
+        if (!gIbmcGwRaw) {
+          const lvl = anyUsesGlobalIbmcGw ? "warn" : "warn";
+          setField("ibmcGw", lvl, "网关为空");
+          pushIssue("stage1", "warn", "全局 iBMC 默认网关为空（仅纯二层直连场景可留空，跨三层必须填写）");
+        } else if (!isValidHostIpv4(gIbmcGwRaw)) {
+          const lvl = anyUsesGlobalIbmcGw ? "err" : "warn";
+          setField("ibmcGw", lvl, "非法主机 IPv4");
+          pushIssue("stage1", lvl, `全局 iBMC 默认网关非法：${gIbmcGwRaw}`);
+        } else if (gIbmcPrefix !== null && isNetOrBcastInt(ipToInt(gIbmcGwRaw), gIbmcPrefix)) {
+          const lvl = anyUsesGlobalIbmcGw ? "err" : "warn";
+          setField("ibmcGw", lvl, "不能为网络/广播地址");
+          pushIssue("stage1", lvl, `全局 iBMC 默认网关 (${gIbmcGwRaw}/${gIbmcPrefix}) 是网络地址或广播地址`);
+        }
+      }
+
+      // Shared iBMC credentials
+      if (!ibmcUserRaw) {
+        setField("ibmcUser", "err", "不能为空");
+        pushIssue("both", "err", "iBMC 登录用户名不能为空");
+      }
+      if (!ibmcPassRaw) {
+        setField("ibmcPass", "warn", "密码为空");
+        pushIssue("both", "warn", "iBMC 登录密码为空，请确认是否故意留空");
+      }
+
+      // 2. Stage 2 global checks
+      let gOsPrefix = null;
+      let gOsGwInt = null;
+      if (s2On) {
+        if (!osUserRaw) {
+          setField("osUser", "err", "不能为空");
+          pushIssue("stage2", "err", "OS 登录用户名不能为空");
+        }
+        if (!osPassRaw) {
+          setField("osPass", "warn", "密码为空");
+          pushIssue("stage2", "warn", "OS 登录密码为空，请确认是否正确");
+        }
+        if (!isAS && !isValidLinuxIfaceName(bondNameRaw, { isBond: true })) {
+          setField("bondName", "err", "非法接口名");
+          pushIssue("stage2", "err", `Bond 接口名非法（须为 1~15 位字母/数字/._-，不能以 - 开头，且不能为 lo/all/default/net-static/./..）：${bondNameRaw || "(空)"}`);
+        }
+        const pOs = parseIntStrict(gOsPrefixRaw);
+        if (pOs === null || pOs < 1 || pOs > 32) {
+          const lvl = anyUsesGlobalOsPrefix ? "err" : "warn";
+          setField("osPrefix", lvl, "须为 1~32");
+          pushIssue("stage2", lvl, `全局 OS 子网掩码位非法（须为 1~32 整数）：${gOsPrefixRaw || "(空)"}`);
+        } else {
+          gOsPrefix = pOs;
+          if (pOs >= 31) {
+            setField("osPrefix", "warn", `/${pOs} 掩码`);
+            pushIssue("stage2", "warn", `全局 OS 掩码位为 /${pOs}，请确认业务交换机及网关支持 RFC 3021 / 主机路由`);
+          }
+        }
+        if (!isValidHostIpv4(gOsGwRaw)) {
+          setField("osGw", "err", "非法主机 IPv4");
+          pushIssue("stage2", "err", `OS 默认业务网关非法：${gOsGwRaw || "(空)"}`);
+        } else {
+          gOsGwInt = ipToInt(gOsGwRaw);
+          if (gOsPrefix !== null && isNetOrBcastInt(gOsGwInt, gOsPrefix)) {
+            setField("osGw", "err", "不能为网络/广播地址");
+            pushIssue("stage2", "err", `OS 默认业务网关 (${gOsGwRaw}/${gOsPrefix}) 是网络地址或广播地址`);
+          }
+        }
+        if (!isValidHostIpv4(gPingIpRaw)) {
+          setField("pingIp", "err", "非法主机 IPv4");
+          pushIssue("stage2", "err", `安装 PC IP（双向 Ping 目标）非法：${gPingIpRaw || "(空)"}`);
+        } else if (gOsGwRaw && gPingIpRaw === gOsGwRaw) {
+          setField("pingIp", "err", "与 OS 网关冲突");
+          pushIssue("stage2", "err", `安装 PC IP (${gPingIpRaw}) 不能与 OS 默认业务网关相同`);
+        }
+        const concNum = parseIntStrict(concRaw);
+        if (concNum === null || concNum < 1 || concNum > 30) {
+          setField("concurrency", "err", "须为 1~30");
+          pushIssue("stage2", "err", `阶段二并发线程数非法（须为 1~30）：${concRaw || "(空)"}`);
+        } else if (concNum > 15) {
+          setField("concurrency", "warn", "并发偏高");
+          pushIssue("stage2", "warn", `阶段二并发数 ${concNum} 偏高，SOL 串口较多时建议 5~15 并发防超时`);
+        }
+      }
+
+      // SOP display-only PC IP check (Warn only)
+      if (s1On) {
+        const pc1 = (el("wizTopoPc1")?.value || "").trim();
+        const pc2 = (el("wizTopoPc2")?.value || "").trim();
+        if (pc1 && !isValidCidrOrIp(pc1)) {
+          setField("wizTopoPc1", "warn", "格式不规范");
+          pushIssue("stage1", "warn", `拓扑展示用 PC IP 1 格式不规范：${pc1}`);
+        }
+        if (pc2 && !isValidCidrOrIp(pc2)) {
+          setField("wizTopoPc2", "warn", "格式不规范");
+          pushIssue("stage1", "warn", `拓扑展示用 PC IP 2 格式不规范：${pc2}`);
+        }
+      }
+
+      // 3. Unparsed textarea guard & empty hosts
+      if (includeDirtyCheck && isWizMapPendingParse()) {
+        setField("wizMapInput", "err", "尚未解析同步");
+        pushIssue("both", "err", "极简映射表文本框已修改但尚未解析，请先点击「✅ 解析并同步全部脚本」");
+      }
+      if (!hosts.length) {
+        pushIssue("both", "err", "主机列表为空，请先粘贴映射表并解析，或新增至少 1 台主机");
+      }
+
+      // 4. Per-row & cross-row checks
+      const seenSwPort = new Map();
+      const seenIbmcIp = new Map();
+      const seenOsIp = new Map();
+      const seenHostnames = new Map();
+      const seenNotes = new Map();
+
+      hosts.forEach((h, idx) => {
+        const rowNo = idx + 1;
+        const uid = h.uid || `idx-${idx}`;
+        const rawSw = normalizeSwTag(h.swTag, "SW1");
+        const effSw = topoMode === "stack" ? "SW1" : rawSw;
+        const swMissing = topoMode !== "stack" && !validTorNames.has(swKey(rawSw));
+        const port = cleanTsvField(h.mgmtPort || "");
+        const ibmcIp = cleanTsvField(h.ibmcIp || "");
+        const ibmcMaskRaw = cleanTsvField(h.ibmcMask || cfg.ibmcMask);
+        const ibmcGwRaw = cleanTsvField(h.ibmcGw !== undefined ? h.ibmcGw : cfg.ibmcGw);
+        const osIp = cleanTsvField(h.osIp || "");
+        const osPrefixVal = h.prefix !== undefined && h.prefix !== "" ? h.prefix : cfg.osPrefix;
+        const osPrefixNum = parseIntStrict(osPrefixVal);
+        const osGwRaw = cleanTsvField(h.osGw || cfg.gw);
+        const pingPcRaw = cleanTsvField(h.pingPcIp || cfg.pingIp);
+        const bondRaw = cleanTsvField(h.bondName || cfg.bondName);
+        const hostnameRaw = cleanTsvField(h.hostname || "");
+        const noteRaw = cleanTsvField(h.note || "");
+
+        const rowIbmcPrefix = parseMaskToPrefix(ibmcMaskRaw, { minPrefix: 1, maxPrefix: 32 });
+        const rowIbmcInt = ipToInt(ibmcIp);
+        const rowIbmcGwInt = ibmcGwRaw ? ipToInt(ibmcGwRaw) : null;
+        const rowOsInt = ipToInt(osIp);
+        const rowOsGwInt = osGwRaw ? ipToInt(osGwRaw) : null;
+
+        if (s1On) {
+          if (swMissing) {
+            setHostCell(uid, "sw", "err", "未定义 TOR");
+            pushIssue("stage1", "err", `#${rowNo}（${hostnameRaw || ibmcIp || "主机"}）：交换机「${rawSw}」未在 TOR 列表定义`);
+          }
+          if (!port) {
+            setHostCell(uid, "port", "err", "端口为空");
+            pushIssue("stage1", "err", `#${rowNo}：管理交换机单口不能为空（如 GE0/0/2）`);
+          } else if (/\s/.test(port)) {
+            setHostCell(uid, "port", "err", "含空格");
+            pushIssue("stage1", "err", `#${rowNo}：管理交换机端口不能包含空格（${port}）`);
+          } else if (!swMissing) {
+            const pk = `${swKey(effSw)}::${normalizePortKey(port)}`;
+            if (seenSwPort.has(pk)) {
+              const first = seenSwPort.get(pk);
+              setHostCell(first.uid, "port", "err", `与#${rowNo}重口`);
+              setHostCell(uid, "port", "err", `与#${first.rowNo}重口`);
+              pushIssue("stage1", "err", `同交换机端口重复：${effSw} ${port}（#${first.rowNo} 与 #${rowNo}）`);
+            } else {
+              seenSwPort.set(pk, { uid, rowNo });
+            }
+          }
+
+          if (rowIbmcPrefix === null) {
+            setHostCell(uid, "ibmc", "err", "掩码非法");
+            pushIssue("stage1", "err", `#${rowNo}：iBMC 子网掩码非法（${ibmcMaskRaw || "(空)"}）`);
+          }
+          if (ibmcGwRaw) {
+            if (!isValidHostIpv4(ibmcGwRaw)) {
+              setHostCell(uid, "ibmc", "err", "网关非法");
+              pushIssue("stage1", "err", `#${rowNo}：iBMC 网关非法（${ibmcGwRaw}）`);
+            } else if (rowIbmcPrefix !== null && isNetOrBcastInt(rowIbmcGwInt, rowIbmcPrefix)) {
+              setHostCell(uid, "ibmc", "err", "网关为网络/广播地址");
+              pushIssue("stage1", "err", `#${rowNo}：iBMC 网关 (${ibmcGwRaw}/${rowIbmcPrefix}) 不能是网络地址或广播地址`);
+            }
+          }
+        }
+
+        // iBMC IP shared across stage1 + stage2
+        if (!isValidHostIpv4(ibmcIp)) {
+          setHostCell(uid, "ibmc", "err", "iBMC IP 非法");
+          pushIssue("both", "err", `#${rowNo}：规划 iBMC IP 非法（${ibmcIp || "(空)"}）`);
+        } else {
+          if (seenIbmcIp.has(ibmcIp)) {
+            const first = seenIbmcIp.get(ibmcIp);
+            setHostCell(first.uid, "ibmc", "err", `与#${rowNo}重复`);
+            setHostCell(uid, "ibmc", "err", `与#${first.rowNo}重复`);
+            pushIssue("both", "err", `规划 iBMC IP 重复：${ibmcIp}（#${first.rowNo} 与 #${rowNo}）`);
+          } else {
+            seenIbmcIp.set(ibmcIp, { uid, rowNo });
+          }
+          if (s1On) {
+            if (torIpSet.has(ibmcIp)) {
+              setHostCell(uid, "ibmc", "err", "撞 TOR 管理 IP");
+              pushIssue("stage1", "err", `#${rowNo}：规划 iBMC IP (${ibmcIp}) 与 TOR「${torIpSet.get(ibmcIp)}」管理 IP 冲突`);
+            }
+            if (ibmcGwRaw && ibmcIp === ibmcGwRaw) {
+              setHostCell(uid, "ibmc", "err", "与 iBMC 网关相同");
+              pushIssue("stage1", "err", `#${rowNo}：规划 iBMC IP (${ibmcIp}) 不能与 iBMC 网关相同`);
+            }
+            if (factoryIpRaw && ibmcIp === factoryIpRaw) {
+              setHostCell(uid, "ibmc", "warn", "等于出厂 IP");
+              pushIssue("stage1", "warn", `#${rowNo}：规划 iBMC IP (${ibmcIp}) 与出厂 IP 相同，批配时将与后续设备冲突`);
+            }
+            if (rowIbmcPrefix !== null) {
+              if (isNetOrBcastInt(rowIbmcInt, rowIbmcPrefix)) {
+                setHostCell(uid, "ibmc", "err", "网络/广播地址");
+                pushIssue("stage1", "err", `#${rowNo}：规划 iBMC IP (${ibmcIp}/${rowIbmcPrefix}) 是网络地址或广播地址`);
+              }
+              if (rowIbmcGwInt !== null && isValidHostIpv4(ibmcGwRaw) && !ipIntInSameSubnet(rowIbmcInt, rowIbmcGwInt, rowIbmcPrefix)) {
+                setHostCell(uid, "ibmc", "err", "与网关不同网段");
+                pushIssue("stage1", "err", `#${rowNo}：规划 iBMC IP (${ibmcIp}/${rowIbmcPrefix}) 与 iBMC 网关 (${ibmcGwRaw}) 不在同一网段`);
+              }
+            }
+          }
+        }
+
+        // Stage 2 per-row OS IP / prefix / GW / bond / ping PC checks
+        if (s2On) {
+          if (!isAS && bondRaw && !isValidLinuxIfaceName(bondRaw, { isBond: true })) {
+            setHostCell(uid, "os", "err", "Bond 名非法");
+            pushIssue("stage2", "err", `#${rowNo}：Bond 接口名「${bondRaw}」非法`);
+          }
+          if (!isValidHostIpv4(osIp)) {
+            setHostCell(uid, "os", "err", "OS IP 非法");
+            pushIssue("stage2", "err", `#${rowNo}：规划 OS IP 非法（${osIp || "(空)"}）`);
+          } else {
+            if (seenOsIp.has(osIp)) {
+              const first = seenOsIp.get(osIp);
+              setHostCell(first.uid, "os", "err", `与#${rowNo}重复`);
+              setHostCell(uid, "os", "err", `与#${first.rowNo}重复`);
+              pushIssue("stage2", "err", `规划 OS IP 重复：${osIp}（#${first.rowNo} 与 #${rowNo}）`);
+            } else {
+              seenOsIp.set(osIp, { uid, rowNo });
+            }
+            if (osGwRaw && osIp === osGwRaw) {
+              setHostCell(uid, "os", "err", "撞 OS 网关");
+              pushIssue("stage2", "err", `#${rowNo}：规划 OS IP (${osIp}) 不能与 OS 网关相同`);
+            }
+            if (pingPcRaw && osIp === pingPcRaw) {
+              setHostCell(uid, "os", "err", "撞安装 PC IP");
+              pushIssue("stage2", "err", `#${rowNo}：规划 OS IP (${osIp}) 与安装 PC IP 冲突`);
+            }
+            if (ibmcIp && osIp === ibmcIp) {
+              setHostCell(uid, "os", "warn", "与 iBMC IP 相同");
+              pushIssue("stage2", "warn", `#${rowNo}：规划 OS IP 与规划 iBMC IP 完全相同 (${osIp})，请核对是否贴错列`);
+            }
+            if (osPrefixNum === null || osPrefixNum < 1 || osPrefixNum > 32) {
+              setHostCell(uid, "os", "err", "掩码位非法");
+              pushIssue("stage2", "err", `#${rowNo}：OS 掩码位非法（/${osPrefixVal}，须为 1~32）`);
+            } else {
+              if (isNetOrBcastInt(rowOsInt, osPrefixNum)) {
+                setHostCell(uid, "os", "err", "网络/广播地址");
+                pushIssue("stage2", "err", `#${rowNo}：规划 OS IP (${osIp}/${osPrefixNum}) 是网络地址或广播地址`);
+              }
+              if (osGwRaw && isValidHostIpv4(osGwRaw) && !ipIntInSameSubnet(rowOsInt, rowOsGwInt, osPrefixNum)) {
+                setHostCell(uid, "os", "err", "与网关不同网段");
+                pushIssue("stage2", "err", `#${rowNo}：规划 OS IP (${osIp}/${osPrefixNum}) 与 OS 网关 (${osGwRaw}) 不在同一网段`);
+              }
+            }
+          }
+          if (pingPcRaw && !isValidHostIpv4(pingPcRaw)) {
+            setHostCell(uid, "pc", "err", "安装 PC IP 非法");
+            pushIssue("stage2", "err", `#${rowNo}：安装 PC IP 非法（${pingPcRaw}）`);
+          }
+        }
+
+        if (hostnameRaw) {
+          const hk = hostnameRaw.toLowerCase();
+          if (seenHostnames.has(hk)) {
+            const first = seenHostnames.get(hk);
+            setHostCell(first.uid, "note", "warn", `主机名与#${rowNo}重复`);
+            setHostCell(uid, "note", "warn", `主机名与#${first.rowNo}重复`);
+            pushIssue("both", "warn", `主机名重复：「${hostnameRaw}」（#${first.rowNo} 与 #${rowNo}）`);
+          } else {
+            seenHostnames.set(hk, { uid, rowNo });
+          }
+        }
+        if (noteRaw && noteRaw.toLowerCase() !== hostnameRaw.toLowerCase()) {
+          const nk = noteRaw.toLowerCase();
+          if (seenNotes.has(nk)) {
+            const first = seenNotes.get(nk);
+            setHostCell(first.uid, "note", "warn", `备注与#${rowNo}重复`);
+            setHostCell(uid, "note", "warn", `备注与#${first.rowNo}重复`);
+            pushIssue("both", "warn", `备注重复：「${noteRaw}」（#${first.rowNo} 与 #${rowNo}）`);
+          } else {
+            seenNotes.set(nk, { uid, rowNo });
+          }
+        }
+      });
+
+      lastValidationResult = res;
+      return res;
+    }
+
+    function applyValidationUiState(v) {
+      const res = v || lastValidationResult;
+      Object.entries(VALIDATION_FIELD_PAIRS).forEach(([key, domIds]) => {
+        const st = res.fieldState?.[key];
+        domIds.forEach(domId => {
+          const node = el(domId);
+          if (!node || !node.classList) return;
+          node.classList.toggle("taisha-input-err", Boolean(st && st.level === "err"));
+          node.classList.toggle("taisha-input-warn", Boolean(st && st.level === "warn"));
+          if (st) node.title = st.msg;
+          else if (node.dataset && node.dataset.valOrigTitle !== undefined) node.title = node.dataset.valOrigTitle;
+          else if (!node.getAttribute?.("title")) node.title = "";
+        });
+      });
+
+      if (typeof document !== "undefined" && typeof document.querySelectorAll === "function") {
+        document.querySelectorAll("[data-extra-sw-idx]").forEach(node => {
+          const k = `${node.dataset.extraSwIdx}:${node.dataset.extraSwField}`;
+          const st = res.extraSwState?.[k];
+          node.classList.toggle("taisha-input-err", Boolean(st && st.level === "err"));
+          node.classList.toggle("taisha-input-warn", Boolean(st && st.level === "warn"));
+          node.title = st ? st.msg : "";
+        });
+      }
+
+      const badge = el("wizValBadge");
+      if (badge) {
+        const eCnt = res.errors.length;
+        const wCnt = res.warnings.length;
+        badge.style.display = "inline-flex";
+        badge.classList.remove("tag-ok", "tag-warn", "tag-err");
+        if (eCnt > 0) {
+          badge.classList.add("tag-err");
+          badge.textContent = `✕ ${eCnt} 项错误${wCnt ? ` / ${wCnt} 项提醒` : ""}`;
+        } else if (wCnt > 0) {
+          badge.classList.add("tag-warn");
+          badge.textContent = `⚠ ${wCnt} 项提醒`;
+        } else {
+          badge.classList.add("tag-ok");
+          badge.textContent = "✓ 防呆校验通过";
+        }
+      }
+
+      const banner = el("wizValidationBanner");
+      if (banner) {
+        const eCnt = res.errors.length;
+        const wCnt = res.warnings.length;
+        banner.style.display = "flex";
+        banner.classList.remove("is-ok", "has-err");
+        if (eCnt > 0) {
+          banner.classList.add("has-err");
+          const errHtml = res.errors.slice(0, 8).map(m => `<li><strong>[错误]</strong> ${escapeHtml(m)}</li>`).join("");
+          const moreE = eCnt > 8 ? `<li>... 另有 ${eCnt - 8} 项错误请核对标红格子/输入框</li>` : "";
+          const warnHtml = res.warnings.slice(0, 3).map(m => `<li><strong>[提醒]</strong> ${escapeHtml(m)}</li>`).join("");
+          banner.innerHTML = `<div><strong>🚨 防呆校验未通过（导出与直连执行将拦截以下 ${eCnt} 项错误）：</strong></div><ul class="wiz-val-list">${errHtml}${moreE}${warnHtml}</ul>`;
+        } else if (wCnt > 0) {
+          const warnHtml = res.warnings.slice(0, 6).map(m => `<li><strong>[提醒]</strong> ${escapeHtml(m)}</li>`).join("");
+          const moreW = wCnt > 6 ? `<li>... 另有 ${wCnt - 6} 项风险提醒</li>` : "";
+          banner.innerHTML = `<div><strong>⚠️ 未发现硬性错误，但有 ${wCnt} 项风险提醒（导出前将弹窗确认）：</strong></div><ul class="wiz-val-list">${warnHtml}${moreW}</ul>`;
+        } else {
+          banner.classList.add("is-ok");
+          banner.innerHTML = `<div><strong>✓ 全量防呆体检通过：</strong> IPv4 格式、连续子网掩码、网关同网段、网络/广播地址、同 TOR 重口及跨行冲突均已核验无误。</div>`;
+        }
+      }
+    }
+
+    function renderValCellInner(htmlContent, cellState) {
+      if (!cellState) return { cls: "", html: htmlContent };
+      const cls = cellState.level === "err" ? "cell-err" : "cell-warn";
+      const msg = (cellState.msgs || []).map(m => escapeHtml(m)).join(" · ");
+      return { cls, html: `${htmlContent}<span class="cell-msg">${msg}</span>` };
+    }
+
+    window.onWizardMapInputChange = function() {
+      const cur = (el("wizMapInput")?.value || "").trim();
+      wizMapDirty = cur.length > 0 && cur !== wizMapLastSyncedRaw;
+      const v = runTaishaValidation();
+      applyValidationUiState(v);
+    };
+
+    window.closeValidationGateModal = function() {
+      pendingValidationConfirmAction = null;
+      const modal = el("validationGateModal");
+      if (modal) modal.classList.remove("open");
+    };
+
+    window.confirmValidationGateAction = function() {
+      const fn = pendingValidationConfirmAction;
+      pendingValidationConfirmAction = null;
+      const modal = el("validationGateModal");
+      if (modal) modal.classList.remove("open");
+      if (typeof fn === "function") fn();
+    };
+
+    function resolveValidationPhase(phase = "auto") {
+      if (phase === "stage1" || phase === "stage2" || phase === "both") return phase;
       const cfg = getConfig();
-      const hosts = getEnabledHostSpecs();
-      const missing = getUndefinedSwitchTags(hosts, cfg);
-      if (missing.length) {
-        const msg = `⚠️ 映射表中存在未在上方 TOR 列表定义的交换机：${missing.join(", ")}。为防误操作串台，请先点击「➕ 新增 TOR 交换机」补充其管理 IP 与账密（或修正映射表）。`;
-        showToast(msg);
-        if (typeof alert === "function") alert(msg);
+      const s1On = Boolean(cfg.steps?.sw || cfg.steps?.ibmcIp);
+      const s2On = Boolean(cfg.steps?.osBond || cfg.steps?.sshSelinux || cfg.steps?.verify);
+      if (s1On && s2On) return "both";
+      if (s1On) return "stage1";
+      if (s2On) return "stage2";
+      return "both";
+    }
+
+    function getValidationIssuesForPhase(v, phase = "auto") {
+      const p = resolveValidationPhase(phase);
+      if (p === "stage1") return { errs: v.stage1Errors, warns: v.stage1Warnings, phase: p };
+      if (p === "stage2") return { errs: v.stage2Errors, warns: v.stage2Warnings, phase: p };
+      return { errs: v.errors, warns: v.warnings, phase: p };
+    }
+
+    window.gateTaishaAction = function(phase, onProceed) {
+      const v = runTaishaValidation();
+      applyValidationUiState(v);
+      const { errs, warns } = getValidationIssuesForPhase(v, phase);
+      const modal = el("validationGateModal");
+      const titleEl = el("vgModalTitle");
+      const bodyEl = el("vgModalBody");
+      const confirmBtn = el("vgModalConfirmBtn");
+
+      if (errs.length) {
+        if (modal && bodyEl && titleEl && confirmBtn) {
+          titleEl.textContent = `🚨 防呆校验发现 ${errs.length} 项错误，已拦截导出/执行`;
+          confirmBtn.style.display = "none";
+          pendingValidationConfirmAction = null;
+          const errList = errs.slice(0, 10).map(m => `<li>${escapeHtml(m)}</li>`).join("");
+          const more = errs.length > 10 ? `<li>... 共 ${errs.length} 项错误，详见步骤 2 校验摘要</li>` : "";
+          bodyEl.innerHTML = `<div class="wiz-val-banner has-err"><div><strong>请先修正以下问题后再导出或执行：</strong></div><ul class="wiz-val-list">${errList}${more}</ul></div>`;
+          modal.classList.add("open");
+        } else {
+          showToast(`❌ ${errs[0]}`);
+        }
+        return false;
+      }
+
+      if (warns.length) {
+        if (modal && bodyEl && titleEl && confirmBtn && typeof onProceed === "function") {
+          titleEl.textContent = `⚠️ 存在 ${warns.length} 项风险提醒，请确认是否继续`;
+          confirmBtn.style.display = "inline-flex";
+          pendingValidationConfirmAction = onProceed;
+          const warnList = warns.slice(0, 10).map(m => `<li>${escapeHtml(m)}</li>`).join("");
+          const more = warns.length > 10 ? `<li>... 共 ${warns.length} 项提醒</li>` : "";
+          bodyEl.innerHTML = `<div class="wiz-val-banner"><div><strong>未发现硬性阻断错误，请核对以下提醒：</strong></div><ul class="wiz-val-list">${warnList}${more}</ul></div>`;
+          modal.classList.add("open");
+          return false;
+        }
+      }
+
+      if (typeof onProceed === "function") onProceed();
+      return true;
+    };
+
+    function validateStage1BeforeExport() {
+      const v = runTaishaValidation();
+      applyValidationUiState(v);
+      const { errs } = getValidationIssuesForPhase(v, "stage1");
+      if (errs.length) {
+        gateTaishaAction("stage1", null);
         return false;
       }
       return true;
     }
     window.validateStage1BeforeExport = validateStage1BeforeExport;
+    window.runTaishaValidation = runTaishaValidation;
 
     function renderExtraSwitchRows({ force = false } = {}) {
       const mode = el("cfgTopoMode")?.value || "stack";
       const showExtra = mode === "multi" && extraSwitches.length > 0;
       const html = extraSwitches.map((sw, idx) => `
         <div class="tor-sw-row">
-          <div class="adv-item"><label>交换机名称</label><input type="text" value="${escapeHtml(sw.name)}" onchange="updateExtraSwitchField(${idx}, 'name', this.value, this)"></div>
-          <div class="adv-item"><label>TOR 管理 IP</label><input type="text" value="${escapeHtml(sw.ip)}" oninput="updateExtraSwitchField(${idx}, 'ip', this.value)"></div>
-          <div class="adv-item"><label>SSH 用户名</label><input type="text" value="${escapeHtml(sw.user)}" oninput="updateExtraSwitchField(${idx}, 'user', this.value)"></div>
-          <div class="adv-item"><label>SSH 密码</label><input type="password" value="${escapeHtml(sw.pass)}" oninput="updateExtraSwitchField(${idx}, 'pass', this.value)"></div>
+          <div class="adv-item"><label>交换机名称</label><input type="text" data-extra-sw-idx="${idx}" data-extra-sw-field="name" value="${escapeHtml(sw.name)}" onchange="updateExtraSwitchField(${idx}, 'name', this.value, this)"></div>
+          <div class="adv-item"><label>TOR 管理 IP</label><input type="text" data-extra-sw-idx="${idx}" data-extra-sw-field="ip" value="${escapeHtml(sw.ip)}" oninput="updateExtraSwitchField(${idx}, 'ip', this.value)"></div>
+          <div class="adv-item"><label>SSH 用户名</label><input type="text" data-extra-sw-idx="${idx}" data-extra-sw-field="user" value="${escapeHtml(sw.user)}" oninput="updateExtraSwitchField(${idx}, 'user', this.value)"></div>
+          <div class="adv-item"><label>SSH 密码</label><input type="password" data-extra-sw-idx="${idx}" data-extra-sw-field="pass" value="${escapeHtml(sw.pass)}" oninput="updateExtraSwitchField(${idx}, 'pass', this.value)"></div>
           <div><button type="button" class="tor-sw-del" onclick="removeExtraSwitchRow(${idx})" title="移除该交换机">✕</button></div>
         </div>
       `).join("");
@@ -7240,21 +8110,27 @@ bash batch_taishan.sh</div>
     }
 
     function normalizeHostRow(h, idx = 1) {
+      const keepRaw = Boolean(h && h._preserveRaw);
+      const rawIbmcIp = h?.ibmcIp !== undefined ? String(h.ibmcIp).trim() : "";
+      const rawOsIp = h?.osIp !== undefined ? String(h.osIp).trim() : "";
+      const rawPort = h?.mgmtPort !== undefined ? String(h.mgmtPort).trim() : (h?.port1 !== undefined ? String(h.port1).trim() : "");
+      const rawIbmcMask = h?.ibmcMask !== undefined ? String(h.ibmcMask).trim() : "";
+      const rawPrefix = h?.prefix !== undefined && h?.prefix !== "" ? Number(h.prefix) : NaN;
       return {
         uid: h.uid || `host-${idx}-${Date.now().toString(36)}`,
         swTag: normalizeSwTag(h.swTag, "SW1"),
-        mgmtPort: String(h.mgmtPort || h.port1 || `GE0/0/${idx + 1}`).trim(),
+        mgmtPort: keepRaw ? rawPort : (rawPort || `GE0/0/${idx + 1}`),
         hostname: String(h.hostname || `taishan-${String(idx).padStart(2, "0")}`).trim(),
-        ibmcIp: String(h.ibmcIp || `192.168.10.${10 + idx}`).trim(),
-        ibmcMask: normalizeMask(h.ibmcMask || "255.255.255.0"),
-        ibmcGw: String(h.ibmcGw || "192.168.10.1").trim(),
+        ibmcIp: keepRaw ? rawIbmcIp : (rawIbmcIp || `192.168.10.${10 + idx}`),
+        ibmcMask: keepRaw ? (rawIbmcMask || "255.255.255.0") : normalizeMask(h.ibmcMask || "255.255.255.0"),
+        ibmcGw: String(h.ibmcGw !== undefined ? h.ibmcGw : "192.168.10.1").trim(),
         ibmcUser: h.ibmcUser ? String(h.ibmcUser).trim() : "",
         ibmcPass: h.ibmcPass ? String(h.ibmcPass) : "",
         osUser: h.osUser ? String(h.osUser).trim() : "",
         osPass: h.osPass ? String(h.osPass) : "",
         bondName: String(h.bondName || "bond0").trim() || "bond0",
-        osIp: String(h.osIp || `10.11.53.${idx}`).trim(),
-        prefix: Number(h.prefix) || 21,
+        osIp: keepRaw ? rawOsIp : (rawOsIp || `10.11.53.${idx}`),
+        prefix: Number.isFinite(rawPrefix) ? rawPrefix : (keepRaw && h?.prefix !== undefined ? h.prefix : 21),
         osGw: String(h.osGw || "").trim(),
         pingPcIp: String(h.pingPcIp || "").trim(),
         nicPreset: h.nicPreset || "auto",
@@ -10134,7 +11010,7 @@ bash batch_taishan.sh</div>
       showToast(`✅ 已开始下载 ${filename}`);
     };
 
-    window.downloadAllBundleZip = function() {
+    function executeDownloadAllBundleZip() {
       const ts = formatLocalTime().replace(/[-: ]/g, "").slice(0, 14);
       const livebat = customScriptOverrides.livebat ?? generateWindowsLiveMonitorBat();
       const liveps1 = customScriptOverrides.liveps1 ?? generatePowerShellLiveMonitorScript();
@@ -10168,6 +11044,14 @@ bash batch_taishan.sh</div>
       triggerBlobDownload(zipName, new Blob([zipBytes], { type: "application/zip" }));
       recordChangelog("脚本下载", `打包下载傻瓜完整包 (${zipName})`, `包含 多窗口实时监控(.bat/.ps1) + 命令行菜单(.bat/.ps1) + MobaX(v10.1/v19) + mxtsessions + CSV + VRP + CHANGELOG${testReports.length ? " + 测试报告" : ""}`, false);
       showToast(`📦 已导出傻瓜完整部署包 ${zipName}`);
+    }
+
+    window.downloadAllBundleZip = function({ bypassGate = false } = {}) {
+      if (bypassGate) {
+        executeDownloadAllBundleZip();
+        return;
+      }
+      gateTaishaAction("auto", executeDownloadAllBundleZip);
     };
 
     window.generateMobaXtermStage1Script = generateMobaXtermStage1Script;
@@ -10182,6 +11066,14 @@ bash batch_taishan.sh</div>
 
     window.__taishaDebug = {
       buildZipBytes,
+      runTaishaValidation,
+      gateTaishaAction: (...args) => window.gateTaishaAction(...args),
+      ipToInt,
+      isValidHostIpv4,
+      parseMaskToPrefix,
+      isNetOrBcastInt,
+      normalizePortKey,
+      isValidLinuxIfaceName,
       generateWindowsLiveMonitorBat,
       generatePowerShellLiveMonitorScript,
       generateWindowsMenuBat,
@@ -10552,6 +11444,7 @@ bash batch_taishan.sh</div>
       if (el("wizTopoSvg1")) el("wizTopoSvg1").innerHTML = buildTopologySvg("stage1");
       if (el("wizTopoSvg2")) el("wizTopoSvg2").innerHTML = buildTopologySvg("stage2");
       if (el("guideTopoSvg")) el("guideTopoSvg").innerHTML = buildTopologySvg(guideTopoStage);
+      applyValidationUiState(runTaishaValidation());
     };
 
     function renderGuideDynamicWidgets() {
@@ -10641,7 +11534,7 @@ bash batch_taishan.sh</div>
           "8.35.155.30\t60.11.42.100\tNode-02",
           "8.35.155.31\t60.11.42.101\tNode-03"
         ].join("\n");
-        showToast("已填入「仅阶段二」3 列极简映射表示例（iBMC_IP + OS_IP + 备注）");
+        showToast("已填入「仅阶段二」3 列极简映射表示例（iBMC_IP + OS_IP + 备注），请点「✅ 解析并同步全部脚本」");
       } else if (swList.length >= 2) {
         const lines = ["Switch\tSwitch_Port\tNew_iBMC_IP\tOS_IP\tNote"];
         const totalRows = Math.max(3, swList.length);
@@ -10650,7 +11543,7 @@ bash batch_taishan.sh</div>
           lines.push(`${swName}\tGE0/0/${Math.floor(i / swList.length) + 2}\t8.35.155.${29 + i}\t60.11.42.${99 + i}\tNode-0${i + 1}`);
         }
         area.value = lines.join("\n");
-        showToast(`已填入多 TOR / M-LAG 5 列极简映射表示例（覆盖 ${swList.map(s => s.name).join("/")}）`);
+        showToast(`已填入多 TOR / M-LAG 5 列极简映射表示例（覆盖 ${swList.map(s => s.name).join("/")}），请点「✅ 解析并同步全部脚本」`);
       } else {
         area.value = [
           "Switch_Port\tNew_iBMC_IP\tOS_IP\tNote",
@@ -10658,8 +11551,9 @@ bash batch_taishan.sh</div>
           "GE0/0/3\t8.35.155.30\t60.11.42.100\tNode-02",
           "GE0/0/4\t8.35.155.31\t60.11.42.101\tNode-03"
         ].join("\n");
-        showToast("已填入堆叠 4 列极简映射表示例（交换机接口 + iBMC + OS + 备注）");
+        showToast("已填入堆叠 4 列极简映射表示例（交换机接口 + iBMC + OS + 备注），请点「✅ 解析并同步全部脚本」");
       }
+      onWizardMapInputChange();
     };
 
     window.parseWizardMinimalMap = function() {
@@ -10670,6 +11564,8 @@ bash batch_taishan.sh</div>
       }
       const res = parseExcelPaste(raw, "replace", "极简向导映射表");
       if (res && res.ok) {
+        wizMapLastSyncedRaw = raw;
+        wizMapDirty = false;
         refreshWizardUi();
       }
     };
@@ -10766,8 +11662,10 @@ bash batch_taishan.sh</div>
         }
       });
 
-      // 5. Render parsed mapping preview table & undefined TOR fail-fast banner
+      // 5. Run full static validation & render parsed mapping preview table with per-cell flags
       const hosts = getEnabledHostSpecs();
+      const valRes = runTaishaValidation({ hosts, cfg });
+      applyValidationUiState(valRes);
       const missingSws = s1On ? getUndefinedSwitchTags(hosts, cfg) : [];
       const topoLabel = cfg.topoMode === "stack" ? "STACK" : (swList.length > 2 ? `${swList.length}-TOR` : "M-LAG");
       if (el("wizHostStat")) el("wizHostStat").textContent = `当前已映射：${hosts.length} 台服务器 (${topoLabel} · ${isAS ? "主备 net-static" : "LACP Bond4"})`;
@@ -10794,14 +11692,20 @@ bash batch_taishan.sh</div>
             ? `<span class="tag-pill tag-err">${escapeHtml(swTag)} (未定义!)</span>`
             : `<span class="tag-pill ${swKey(swTag) !== "SW1" ? "tag-mix" : "tag-ps"}">${escapeHtml(swTag)}</span>`;
           const nicLabel = isAS ? "net-static" : (h.bondName || cfg.bondName);
+          const cs = valRes.hostCellState[String(h.uid || `idx-${i}`)] || {};
+          const swPortCell = renderValCellInner(`${swBadge} ${escapeHtml(h.mgmtPort || "-")}`, cs.port || cs.sw);
+          const ibmcCell = renderValCellInner(`<strong>${escapeHtml(h.ibmcIp || "-")}</strong> <span style="color:var(--muted);font-size:11px;">(${escapeHtml(h.ibmcMask || cfg.ibmcMask)} / ${escapeHtml(h.ibmcGw || cfg.ibmcGw || "-")})</span>`, cs.ibmc);
+          const osCell = renderValCellInner(`<strong>${escapeHtml(nicLabel)}</strong>: ${escapeHtml(h.osIp || "-")}/${escapeHtml(String(h.prefix ?? (cfg.osPrefix || 19)))} <span style="color:var(--muted);font-size:11px;">(GW ${escapeHtml(h.osGw || cfg.gw)})</span>`, cs.os);
+          const pcCell = renderValCellInner(`${escapeHtml(h.pingPcIp || cfg.pingIp || "-")}`, cs.pc);
+          const noteCell = renderValCellInner(`${escapeHtml(h.note || h.hostname)}`, cs.note);
           return `
           <tr>
             <td>#${i + 1}</td>
-            <td>${swBadge} ${escapeHtml(h.mgmtPort || `GE0/0/${i + 2}`)}</td>
-            <td><strong>${escapeHtml(h.ibmcIp)}</strong> <span style="color:var(--muted);font-size:11px;">(${escapeHtml(normalizeMask(h.ibmcMask || cfg.ibmcMask))} / ${escapeHtml(h.ibmcGw || cfg.ibmcGw)})</span></td>
-            <td><strong>${escapeHtml(nicLabel)}</strong>: ${escapeHtml(h.osIp)}/${Number(h.prefix) || cfg.osPrefix || 19} <span style="color:var(--muted);font-size:11px;">(GW ${escapeHtml(h.osGw || cfg.gw)})</span></td>
-            <td>${escapeHtml(h.pingPcIp || cfg.pingIp)}</td>
-            <td>${escapeHtml(h.note || h.hostname)}</td>
+            <td class="${swPortCell.cls}">${swPortCell.html}</td>
+            <td class="${ibmcCell.cls}">${ibmcCell.html}</td>
+            <td class="${osCell.cls}">${osCell.html}</td>
+            <td class="${pcCell.cls}">${pcCell.html}</td>
+            <td class="${noteCell.cls}">${noteCell.html}</td>
           </tr>
         `;
         }).join("");
@@ -14474,6 +15378,13 @@ bash batch_taishan.sh</div>
       if (action === "selected" && !doS1 && !doS2) {
         throw new Error("请先在第 1 步勾选至少一个执行任务");
       }
+      const valPhase = (doS1 && doS2) ? "both" : (doS1 ? "stage1" : (doS2 ? "stage2" : "auto"));
+      const valRes = runTaishaValidation({ hosts, cfg, includeDirtyCheck: action !== "reach" });
+      applyValidationUiState(valRes);
+      const { errs: phaseErrs } = getValidationIssuesForPhase(valRes, valPhase);
+      if (phaseErrs.length) {
+        throw new Error(phaseErrs[0]);
+      }
       if (doS1) {
         const activeSws = getActiveSwitches(cfg);
         if (!String(activeSws[0]?.ip || "").trim()) throw new Error("请先填写管理交换机 SW1 IP");
@@ -14488,8 +15399,8 @@ bash batch_taishan.sh</div>
         }
       }
       const jump = dcGetJumpConfig();
-      if (jump.enabled && !jump.ip) {
-        throw new Error("已勾选跳板机中转，但尚未填写跳板机 IP");
+      if (jump.enabled && !isValidHostIpv4(jump.ip)) {
+        throw new Error(jump.ip ? `跳板机 IP 非法：${jump.ip}` : "已勾选跳板机中转，但尚未填写跳板机 IP");
       }
 
       const task = wbCreateTask({ action, requestId, hostCount: hosts.length });
@@ -14825,17 +15736,26 @@ bash batch_taishan.sh</div>
       }
     };
 
-    window.copyActiveScript = async function() {
+    function getScriptValidationPhase(kind) {
+      if (kind === "sh1" || kind === "vrp") return "stage1";
+      if (kind === "sh2" || kind === "mxt") return "stage2";
+      return "auto";
+    }
+
+    window.copyActiveScript = function() {
       if (activeScriptKind === "guide") return;
-      const text = el("scriptEditor").value;
-      try {
-        await navigator.clipboard.writeText(text);
-        showToast(`📋 已复制 ${SCRIPT_META[activeScriptKind].filename} 到剪贴板`);
-      } catch (_) {
-        el("scriptEditor").select();
-        document.execCommand("copy");
-        showToast(`📋 已复制 ${SCRIPT_META[activeScriptKind].filename}`);
-      }
+      const kind = activeScriptKind;
+      gateTaishaAction(getScriptValidationPhase(kind), async () => {
+        const text = el("scriptEditor").value;
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast(`📋 已复制 ${SCRIPT_META[kind].filename} 到剪贴板`);
+        } catch (_) {
+          el("scriptEditor").select();
+          document.execCommand("copy");
+          showToast(`📋 已复制 ${SCRIPT_META[kind].filename}`);
+        }
+      });
     };
 
     window.downloadActiveScript = function() {
@@ -14843,10 +15763,13 @@ bash batch_taishan.sh</div>
         downloadAllBundleZip();
         return;
       }
-      const meta = SCRIPT_META[activeScriptKind];
-      let text = el("scriptEditor").value;
-      if (meta.bom && !text.startsWith("\uFEFF")) text = "\uFEFF" + text;
-      downloadTextFile(meta.filename, text, "text/plain;charset=utf-8", `下载 ${meta.filename}`);
+      const kind = activeScriptKind;
+      gateTaishaAction(getScriptValidationPhase(kind), () => {
+        const meta = SCRIPT_META[kind];
+        let text = el("scriptEditor").value;
+        if (meta.bom && !text.startsWith("\uFEFF")) text = "\uFEFF" + text;
+        downloadTextFile(meta.filename, text, "text/plain;charset=utf-8", `下载 ${meta.filename}`);
+      });
     };
 
     // Track manual edits inside script editor
@@ -14966,9 +15889,15 @@ bash batch_taishan.sh</div>
         const s = splitIpCidr(v).ip;
         return Boolean(s) && ipToInt(s) !== null;
       };
+      const looksLikeIpCell = (v) => {
+        const s = splitIpCidr(v).ip;
+        return Boolean(s) && /^\d+(?:\.\d+){1,4}$/.test(s);
+      };
       const isNotMaskCell = (v) => !/^255\./.test(String(v || "").trim());
       const looksLikePort = (v) => /^(?:GE|XGE|10GE|25GE|40GE|100GE|Eth|GigabitEthernet|Ethernet|Ten-GigabitEthernet)\d/i.test(String(v || "").trim()) || /\d+\/\d+\/\d+/.test(String(v || "").trim());
       const firstHeaderIsSwitch = hasHeader && (firstCols[0].toLowerCase() === "switch" || /^sw$/i.test(firstCols[0]) || firstCols[0].includes("交换机") && !firstCols[0].includes("接口") && !firstCols[0].includes("端口"));
+      const headerHasOsCol = hasHeader && /os_ip|osip|业务ip|服务器os|os规划|os地址/i.test(headerJoined);
+      const headerHasPortCol = hasHeader && /switch_port|port|接口|端口/i.test(headerJoined);
 
       // Detect table schema (supports minimal 3~5 col unified mapping incl. Multi-TOR + CIDR + legacy v10 + legacy v16/v19 + 15-col CSV!)
       let schema = "unknown";
@@ -14977,24 +15906,30 @@ bash batch_taishan.sh</div>
         schema = "unified_csv";
       } else if (hasHeader && (/bond名称|bond_name|掩码位|netmask_bits|install_pc|安装pc|ip地址|ip_address/i.test(headerJoined)) && firstCols.length >= 6) {
         schema = "v16_os";
-      } else if (probe.length >= 4 && probe.length <= 5 && (firstHeaderIsSwitch || (!isIpCell(probe[0]) && !looksLikePort(probe[0]) && looksLikePort(probe[1]))) && isIpCell(probe[2]) && isIpCell(probe[3]) && isNotMaskCell(probe[3])) {
+      } else if (hasHeader && firstHeaderIsSwitch && headerHasPortCol && headerHasOsCol) {
         schema = "minimal_mlag";
-      } else if (probe.length >= 3 && probe.length <= 4 && !firstHeaderIsSwitch && !isIpCell(probe[0]) && isIpCell(probe[1]) && isIpCell(probe[2]) && isNotMaskCell(probe[2])) {
+      } else if (hasHeader && !firstHeaderIsSwitch && headerHasPortCol && headerHasOsCol) {
         schema = "minimal_stack";
-      } else if (probe.length >= 2 && probe.length <= 3 && isIpCell(probe[0]) && isIpCell(probe[1]) && isNotMaskCell(probe[1])) {
+      } else if (hasHeader && !firstHeaderIsSwitch && !headerHasPortCol && headerHasOsCol) {
+        schema = "minimal_os";
+      } else if (probe.length >= 4 && probe.length <= 5 && (firstHeaderIsSwitch || (!isIpCell(probe[0]) && !looksLikePort(probe[0]) && looksLikePort(probe[1]))) && (isIpCell(probe[2]) || looksLikeIpCell(probe[2])) && (isIpCell(probe[3]) || looksLikeIpCell(probe[3])) && isNotMaskCell(probe[3])) {
+        schema = "minimal_mlag";
+      } else if (probe.length >= 3 && probe.length <= 4 && !firstHeaderIsSwitch && !isIpCell(probe[0]) && !looksLikeIpCell(probe[0]) && (isIpCell(probe[1]) || looksLikeIpCell(probe[1])) && (isIpCell(probe[2]) || looksLikeIpCell(probe[2])) && isNotMaskCell(probe[2])) {
+        schema = "minimal_stack";
+      } else if (probe.length >= 2 && probe.length <= 3 && (isIpCell(probe[0]) || looksLikeIpCell(probe[0])) && (isIpCell(probe[1]) || looksLikeIpCell(probe[1])) && isNotMaskCell(probe[1])) {
         schema = "minimal_os";
       } else if (firstHeaderIsSwitch) {
         schema = "v10_mlag";
       } else if (hasHeader && /switch_port|port|new_ibmc/i.test(headerJoined)) {
         schema = "v10_stack";
       } else {
-        if (probe.length >= 12 && isIpCell(probe[5]) && isIpCell(probe[9])) {
+        if (probe.length >= 12 && (isIpCell(probe[5]) || looksLikeIpCell(probe[5])) && (isIpCell(probe[9]) || looksLikeIpCell(probe[9]))) {
           schema = "unified_csv";
-        } else if (probe.length >= 7 && isIpCell(probe[0]) && isIpCell(probe[6])) {
+        } else if (probe.length >= 7 && (isIpCell(probe[0]) || looksLikeIpCell(probe[0])) && (isIpCell(probe[6]) || looksLikeIpCell(probe[6]))) {
           schema = "v16_os";
-        } else if (!isIpCell(probe[0]) && !looksLikePort(probe[0]) && isIpCell(probe[2])) {
+        } else if (!isIpCell(probe[0]) && !looksLikePort(probe[0]) && (isIpCell(probe[2]) || looksLikeIpCell(probe[2]))) {
           schema = "v10_mlag";
-        } else if (isIpCell(probe[1])) {
+        } else if (isIpCell(probe[1]) || looksLikeIpCell(probe[1])) {
           schema = "v10_stack";
         }
       }
@@ -15003,77 +15938,87 @@ bash batch_taishan.sh</div>
       const parsedItems = [];
       const seenSwitches = new Set();
       let syncedGlobalCreds = false;
+      let badRowCount = 0;
 
       for (let i = 0; i < dataLines.length && parsedItems.length < MAX_PRODUCTION_HOSTS; i++) {
         const c = splitTableLine(dataLines[i]);
+        if (!c.some(Boolean)) continue;
         if (schema === "minimal_mlag") {
           // Switch, Switch_Port, New_iBMC_IP[/CIDR], OS_IP[/CIDR], Note
           const ibmcO = splitIpCidr(c[2]), osO = splitIpCidr(c[3]);
-          if (ipToInt(ibmcO.ip) === null || ipToInt(osO.ip) === null) continue;
+          if (!c[0] && !c[1] && !ibmcO.ip && !osO.ip) continue;
+          if (!isValidHostIpv4(ibmcO.ip) || !isValidHostIpv4(osO.ip)) badRowCount++;
           const swTag = normalizeSwTag(c[0], "SW1");
           seenSwitches.add(swTag);
           parsedItems.push({
+            _preserveRaw: true,
             schema, swTag,
-            mgmtPort: (c[1] || `GE0/0/${i + 2}`).toUpperCase(),
+            mgmtPort: (c[1] || "").trim().toUpperCase(),
             ibmcIp: ibmcO.ip,
-            ibmcMask: ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || cfg.ibmcMask) : cfg.ibmcMask,
+            ibmcMask: ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || ibmcO.prefix) : cfg.ibmcMask,
             ibmcGw: cfg.ibmcGw,
             bondName: cfg.bondName || "bond0",
             osIp: osO.ip,
-            prefix: (osO.prefix && parseInt(osO.prefix, 10)) || cfg.osPrefix || 19,
+            prefix: osO.prefix ? (parseIntStrict(osO.prefix) ?? osO.prefix) : (cfg.osPrefix || 19),
             osGw: cfg.gw, pingPcIp: cfg.pingIp,
             note: c[4] || `Node-${String(i + 1).padStart(2, "0")}`
           });
         } else if (schema === "minimal_stack") {
           // Switch_Port, New_iBMC_IP[/CIDR], OS_IP[/CIDR], Note
           const ibmcO = splitIpCidr(c[1]), osO = splitIpCidr(c[2]);
-          if (ipToInt(ibmcO.ip) === null || ipToInt(osO.ip) === null) continue;
+          if (!c[0] && !ibmcO.ip && !osO.ip) continue;
+          if (!isValidHostIpv4(ibmcO.ip) || !isValidHostIpv4(osO.ip)) badRowCount++;
           parsedItems.push({
+            _preserveRaw: true,
             schema, swTag: "SW1",
-            mgmtPort: (c[0] || `GE0/0/${i + 2}`).toUpperCase(),
+            mgmtPort: (c[0] || "").trim().toUpperCase(),
             ibmcIp: ibmcO.ip,
-            ibmcMask: ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || cfg.ibmcMask) : cfg.ibmcMask,
+            ibmcMask: ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || ibmcO.prefix) : cfg.ibmcMask,
             ibmcGw: cfg.ibmcGw,
             bondName: cfg.bondName || "bond0",
             osIp: osO.ip,
-            prefix: (osO.prefix && parseInt(osO.prefix, 10)) || cfg.osPrefix || 19,
+            prefix: osO.prefix ? (parseIntStrict(osO.prefix) ?? osO.prefix) : (cfg.osPrefix || 19),
             osGw: cfg.gw, pingPcIp: cfg.pingIp,
             note: c[3] || `Node-${String(i + 1).padStart(2, "0")}`
           });
         } else if (schema === "minimal_os") {
           // iBMC_IP[/CIDR], OS_IP[/CIDR], Note
           const ibmcO = splitIpCidr(c[0]), osO = splitIpCidr(c[1]);
-          if (ipToInt(ibmcO.ip) === null || ipToInt(osO.ip) === null) continue;
+          if (!ibmcO.ip && !osO.ip) continue;
+          if (!isValidHostIpv4(ibmcO.ip) || !isValidHostIpv4(osO.ip)) badRowCount++;
           parsedItems.push({
+            _preserveRaw: true,
             schema, swTag: "SW1",
             mgmtPort: `GE0/0/${i + 2}`,
             ibmcIp: ibmcO.ip,
-            ibmcMask: ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || cfg.ibmcMask) : cfg.ibmcMask,
+            ibmcMask: ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || ibmcO.prefix) : cfg.ibmcMask,
             ibmcGw: cfg.ibmcGw,
             bondName: cfg.bondName || "bond0",
             osIp: osO.ip,
-            prefix: (osO.prefix && parseInt(osO.prefix, 10)) || cfg.osPrefix || 19,
+            prefix: osO.prefix ? (parseIntStrict(osO.prefix) ?? osO.prefix) : (cfg.osPrefix || 19),
             osGw: cfg.gw, pingPcIp: cfg.pingIp,
             note: c[2] || `Node-${String(i + 1).padStart(2, "0")}`
           });
         } else if (schema === "unified_csv") {
           // idx,enabled,hostname,sw_tag,mgmt_port,ibmc_ip,ibmc_mask,ibmc_gw,bond_name,os_ip,prefix,os_gw,ping_pc_ip,nic_preset,note
           const ibmcO = splitIpCidr(c[5]), osO = splitIpCidr(c[9]);
-          if (ipToInt(ibmcO.ip) === null) continue;
+          if (!ibmcO.ip && !osO.ip && !c[4]) continue;
+          if (!isValidHostIpv4(ibmcO.ip) || !isValidHostIpv4(osO.ip)) badRowCount++;
           const swTag = normalizeSwTag(c[3], "SW1");
           seenSwitches.add(swTag);
           parsedItems.push({
+            _preserveRaw: true,
             schema,
             enabled: c[1] !== "false" && c[1] !== "0",
             hostname: c[2] || `taishan-${String(i + 1).padStart(2, "0")}`,
             swTag,
-            mgmtPort: (c[4] || `GE0/0/${i + 2}`).toUpperCase(),
+            mgmtPort: (c[4] || "").trim().toUpperCase(),
             ibmcIp: ibmcO.ip,
-            ibmcMask: c[6] ? normalizeMask(c[6], cfg.ibmcMask) : (ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || cfg.ibmcMask) : cfg.ibmcMask),
+            ibmcMask: c[6] ? String(c[6]).trim() : (ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || ibmcO.prefix) : cfg.ibmcMask),
             ibmcGw: c[7] || cfg.ibmcGw,
             bondName: c[8] || cfg.bondName || "bond0",
-            osIp: ipToInt(osO.ip) !== null ? osO.ip : `10.11.53.${i + 1}`,
-            prefix: parseInt(c[10], 10) || (osO.prefix && parseInt(osO.prefix, 10)) || 21,
+            osIp: osO.ip,
+            prefix: c[10] ? (parseIntStrict(c[10]) ?? c[10]) : (osO.prefix ? (parseIntStrict(osO.prefix) ?? osO.prefix) : 21),
             osGw: c[11] || cfg.gw,
             pingPcIp: c[12] || cfg.pingIp,
             nicPreset: c[13] || "auto",
@@ -15082,36 +16027,42 @@ bash batch_taishan.sh</div>
         } else if (schema === "v10_mlag") {
           // Switch, Switch_Port, New_iBMC_IP[/CIDR], Netmask, Gateway, Note
           const ibmcO = splitIpCidr(c[2]);
-          if (ipToInt(ibmcO.ip) === null) continue;
+          if (!c[1] && !ibmcO.ip) continue;
+          if (!isValidHostIpv4(ibmcO.ip)) badRowCount++;
           const swTag = normalizeSwTag(c[0], "SW1");
           seenSwitches.add(swTag);
           parsedItems.push({
+            _preserveRaw: true,
             schema,
             swTag,
-            mgmtPort: (c[1] || `GE0/0/${i + 2}`).toUpperCase(),
+            mgmtPort: (c[1] || "").trim().toUpperCase(),
             ibmcIp: ibmcO.ip,
-            ibmcMask: c[3] ? normalizeMask(c[3], cfg.ibmcMask) : (ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || cfg.ibmcMask) : cfg.ibmcMask),
+            ibmcMask: c[3] ? String(c[3]).trim() : (ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || ibmcO.prefix) : cfg.ibmcMask),
             ibmcGw: c[4] || cfg.ibmcGw,
             note: c[5] || ""
           });
         } else if (schema === "v10_stack") {
           // Switch_Port, New_iBMC_IP[/CIDR], Netmask, Gateway, Note
           const ibmcO = splitIpCidr(c[1]);
-          if (ipToInt(ibmcO.ip) === null) continue;
+          if (!c[0] && !ibmcO.ip) continue;
+          if (!isValidHostIpv4(ibmcO.ip)) badRowCount++;
           parsedItems.push({
+            _preserveRaw: true,
             schema,
             swTag: "SW1",
-            mgmtPort: (c[0] || `GE0/0/${i + 2}`).toUpperCase(),
+            mgmtPort: (c[0] || "").trim().toUpperCase(),
             ibmcIp: ibmcO.ip,
-            ibmcMask: c[2] ? normalizeMask(c[2], cfg.ibmcMask) : (ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || cfg.ibmcMask) : cfg.ibmcMask),
+            ibmcMask: c[2] ? String(c[2]).trim() : (ibmcO.prefix ? (prefixToMask(ibmcO.prefix) || ibmcO.prefix) : cfg.ibmcMask),
             ibmcGw: c[3] || cfg.ibmcGw,
             note: c[4] || ""
           });
         } else if (schema === "v16_os") {
           // iBMC_IP, iBMC用户, iBMC密码, OS用户, OS密码, Bond名称, IP地址, 掩码位, 网关, 安装PC_IP, 备注
           const ibmcO = splitIpCidr(c[0]), osO = splitIpCidr(c[6]);
-          if (ipToInt(ibmcO.ip) === null || ipToInt(osO.ip) === null) continue;
+          if (!ibmcO.ip && !osO.ip) continue;
+          if (!isValidHostIpv4(ibmcO.ip) || !isValidHostIpv4(osO.ip)) badRowCount++;
           const item = {
+            _preserveRaw: true,
             schema,
             ibmcIp: ibmcO.ip,
             ibmcUser: c[1] || cfg.ibmcUser,
@@ -15120,7 +16071,7 @@ bash batch_taishan.sh</div>
             osPass: c[4] || cfg.osPass,
             bondName: c[5] || cfg.bondName || "bond0",
             osIp: osO.ip,
-            prefix: parseInt(c[7], 10) || (osO.prefix && parseInt(osO.prefix, 10)) || 21,
+            prefix: c[7] ? (parseIntStrict(c[7]) ?? c[7]) : (osO.prefix ? (parseIntStrict(osO.prefix) ?? osO.prefix) : 21),
             osGw: c[8] || cfg.gw,
             pingPcIp: c[9] || cfg.pingIp,
             note: c[10] || ""
@@ -15231,9 +16182,17 @@ bash batch_taishan.sh</div>
       const summary = mode === "replace"
         ? `识别为 ${schemaNames[schema]}，覆盖载入 ${addedCnt} 台主机${topoAutoNote}`
         : `识别为 ${schemaNames[schema]}，按 iBMC_IP 合并更新 ${mergedCnt} 台、新增 ${addedCnt} 台${topoAutoNote}`;
+      if (sourceLabel === "极简向导映射表" && el("wizMapInput")) {
+        wizMapLastSyncedRaw = (el("wizMapInput").value || "").trim();
+        wizMapDirty = false;
+      }
       syncAfterHostMutation(`${sourceLabel}导入 (${schemaNames[schema]})`, summary);
-      showToast(`✅ ${summary}`);
-      return { ok: true, schema, mergedCnt, addedCnt, total: hostInventory.length };
+      if (badRowCount > 0) {
+        showToast(`⚠️ ${summary}；注意有 ${badRowCount} 行 IP 存在格式问题，已保留并在表格中标红提示`);
+      } else {
+        showToast(`✅ ${summary}`);
+      }
+      return { ok: true, schema, mergedCnt, addedCnt, badRowCount, total: hostInventory.length };
     };
 
     window.renderHostsTable = function() {
@@ -15255,24 +16214,32 @@ bash batch_taishan.sh</div>
         return;
       }
 
+      const valRes = runTaishaValidation({ hosts: getEnabledHostSpecs(), cfg, includeDirtyCheck: false });
+
       tbody.innerHTML = rows.map(({ h, idx }) => {
         const swMissing = cfg.topoMode !== "stack" && !findSwitchForTag(h.swTag, cfg);
         const swPill = swMissing
           ? `<span class="tag-pill tag-err">${escapeHtml(h.swTag || "SW1")} (未定义!)</span>`
           : `<span class="tag-pill ${swKey(h.swTag || "SW1") !== "SW1" ? "tag-mix" : "tag-ps"}">${escapeHtml(h.swTag || "SW1")}</span>`;
+        const cs = valRes.hostCellState[String(h.uid || "")] || {};
+        const portCell = renderValCellInner(`${swPill} ${escapeHtml(h.mgmtPort || "-")}`, cs.port || cs.sw);
+        const ibmcCell = renderValCellInner(`${escapeHtml(h.ibmcIp || "-")}<br><span style="color:var(--muted);font-size:10px;">${escapeHtml(h.ibmcMask || cfg.ibmcMask)} / ${escapeHtml(h.ibmcGw || cfg.ibmcGw || "-")}</span>`, cs.ibmc);
+        const osCell = renderValCellInner(`${escapeHtml(h.osIp || "-")}/${escapeHtml(String(h.prefix ?? 21))}`, cs.os);
+        const gwCell = renderValCellInner(`${escapeHtml(h.osGw || cfg.gw)}<br><span style="color:var(--muted);font-size:10px;">PC: ${escapeHtml(h.pingPcIp || cfg.pingIp)}</span>`, cs.pc);
+        const noteCell = renderValCellInner(`${escapeHtml(h.note || "-")}`, cs.note);
         return `
         <tr class="${h.enabled === false ? "row-disabled" : ""}">
           <td><input type="checkbox" class="host-row-chk" data-uid="${escapeHtml(h.uid)}"></td>
           <td>#${idx}</td>
           <td><input type="checkbox" ${h.enabled !== false ? "checked" : ""} onchange="toggleHostEnabled('${escapeHtml(h.uid)}', this.checked)" title="启用/灰度跳过"></td>
           <td><strong>${escapeHtml(h.hostname)}</strong></td>
-          <td>${swPill} ${escapeHtml(h.mgmtPort || `GE0/0/${idx + 1}`)}</td>
-          <td>${escapeHtml(h.ibmcIp)}<br><span style="color:var(--muted);font-size:10px;">${escapeHtml(normalizeMask(h.ibmcMask || cfg.ibmcMask))} / ${escapeHtml(h.ibmcGw || cfg.ibmcGw)}</span></td>
+          <td class="${portCell.cls}">${portCell.html}</td>
+          <td class="${ibmcCell.cls}">${ibmcCell.html}</td>
           <td><code>${escapeHtml((cfg.osNetMode || "lacp") === "active-standby" ? "net-static" : (h.bondName || cfg.bondName || "bond0"))}</code></td>
-          <td>${escapeHtml(h.osIp)}/${Number(h.prefix) || 21}</td>
-          <td>${escapeHtml(h.osGw || cfg.gw)}<br><span style="color:var(--muted);font-size:10px;">PC: ${escapeHtml(h.pingPcIp || cfg.pingIp)}</span></td>
+          <td class="${osCell.cls}">${osCell.html}</td>
+          <td class="${gwCell.cls}">${gwCell.html}</td>
           <td>${escapeHtml(h.nicPreset === "auto" ? "随机10G" : h.nicPreset)}</td>
-          <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(h.note || "")}">${escapeHtml(h.note || "-")}</td>
+          <td class="${noteCell.cls}" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(h.note || "")}">${noteCell.html}</td>
           <td>
             <button class="btn-mini" onclick="openHostModal('${escapeHtml(h.uid)}')">编辑</button>
             <button class="btn-mini" onclick="duplicateHost('${escapeHtml(h.uid)}')">复制</button>
@@ -15343,25 +16310,71 @@ bash batch_taishan.sh</div>
       const mgmtPort = el("ehMgmtPort").value.trim().toUpperCase();
       const ibmcIp = splitIpCidr(el("ehIbmcIp").value.trim()).ip;
       const netParts = el("ehIbmcNet").value.split(/[\/,\s]+/).map(x => x.trim()).filter(Boolean);
-      const ibmcMask = netParts[0] ? normalizeMask(netParts[0], cfg.ibmcMask) : cfg.ibmcMask;
-      const ibmcGw = (netParts[1] && ipToInt(netParts[1]) !== null) ? netParts[1] : cfg.ibmcGw;
+      const rawMaskPart = netParts[0] || cfg.ibmcMask;
+      const ibmcPrefix = parseMaskToPrefix(rawMaskPart, { minPrefix: 1, maxPrefix: 32 });
+      const ibmcMask = netParts[0] ? normalizeMask(netParts[0], netParts[0]) : cfg.ibmcMask;
+      const rawGwPart = netParts[1] !== undefined ? netParts[1] : cfg.ibmcGw;
+      const ibmcGw = rawGwPart;
       const bondName = el("ehBondName").value.trim() || cfg.bondName || "bond0";
       const osIp = splitIpCidr(el("ehOsIp").value.trim()).ip;
-      const prefix = Math.min(32, Math.max(1, parseInt(el("ehPrefix").value, 10) || 21));
+      const prefixNum = parseIntStrict(el("ehPrefix").value);
       const osGw = el("ehOsGw").value.trim() || cfg.gw;
       const pingPcIp = el("ehPingPcIp").value.trim() || cfg.pingIp;
       const nicPreset = el("ehNicPreset").value || "auto";
       const enabled = el("ehEnabled").value === "true";
       const note = el("ehNote").value.trim();
 
-      if (!hostname || ipToInt(ibmcIp) === null || ipToInt(osIp) === null) {
-        showToast("❌ 请填写有效的主机名、目标 iBMC IP 与 OS 业务 IP");
+      if (!hostname) { showToast("❌ 主机名不能为空"); return; }
+      if (!mgmtPort || /\s/.test(mgmtPort)) { showToast("❌ 管理交换机单口不能为空且不能含空格（如 GE0/0/2）"); return; }
+      if (!isValidHostIpv4(ibmcIp)) { showToast(`❌ 规划 iBMC IP 非法：${ibmcIp || "(空)"}`); return; }
+      if (ibmcPrefix === null) { showToast(`❌ iBMC 子网掩码非法：${rawMaskPart}`); return; }
+      if (isNetOrBcastInt(ipToInt(ibmcIp), ibmcPrefix)) { showToast(`❌ iBMC IP (${ibmcIp}/${ibmcPrefix}) 不能为网络/广播地址`); return; }
+      if (ibmcGw) {
+        if (!isValidHostIpv4(ibmcGw)) { showToast(`❌ iBMC 网关非法：${ibmcGw}`); return; }
+        if (isNetOrBcastInt(ipToInt(ibmcGw), ibmcPrefix)) { showToast(`❌ iBMC 网关 (${ibmcGw}/${ibmcPrefix}) 不能为网络/广播地址`); return; }
+        if (ipToInt(ibmcIp) === ipToInt(ibmcGw)) { showToast("❌ 规划 iBMC IP 不能与 iBMC 网关相同"); return; }
+        if (!ipIntInSameSubnet(ipToInt(ibmcIp), ipToInt(ibmcGw), ibmcPrefix)) { showToast(`❌ iBMC IP (${ibmcIp}/${ibmcPrefix}) 与 iBMC 网关 (${ibmcGw}) 不在同一网段`); return; }
+      }
+      if ((cfg.osNetMode || "lacp") !== "active-standby" && !isValidLinuxIfaceName(bondName, { isBond: true })) {
+        showToast(`❌ Bond 接口名非法：${bondName}`);
         return;
       }
-      if (!mgmtPort) {
-        showToast("❌ 管理交换机单口不能为空（如 GE0/0/2）");
+      if (!isValidHostIpv4(osIp)) { showToast(`❌ 规划 OS IP 非法：${osIp || "(空)"}`); return; }
+      if (prefixNum === null || prefixNum < 1 || prefixNum > 32) { showToast(`❌ OS 掩码位非法（须为 1~32）：${el("ehPrefix").value}`); return; }
+      const prefix = prefixNum;
+      if (isNetOrBcastInt(ipToInt(osIp), prefix)) { showToast(`❌ OS IP (${osIp}/${prefix}) 不能为网络/广播地址`); return; }
+      if (!isValidHostIpv4(osGw)) { showToast(`❌ OS 默认业务网关非法：${osGw}`); return; }
+      if (isNetOrBcastInt(ipToInt(osGw), prefix)) { showToast(`❌ OS 默认业务网关 (${osGw}/${prefix}) 不能为网络/广播地址`); return; }
+      if (osIp === osGw) { showToast("❌ OS IP 不能与 OS 网关相同"); return; }
+      if (!ipIntInSameSubnet(ipToInt(osIp), ipToInt(osGw), prefix)) { showToast(`❌ OS IP (${osIp}/${prefix}) 与 OS 网关 (${osGw}) 不在同一网段`); return; }
+      if (pingPcIp && !isValidHostIpv4(pingPcIp)) { showToast(`❌ 安装 PC IP 非法：${pingPcIp}`); return; }
+      if (pingPcIp && pingPcIp === osGw) { showToast("❌ 安装 PC IP 不能与 OS 网关相同"); return; }
+      if (osIp === pingPcIp) { showToast("❌ OS IP 不能与安装 PC IP 冲突"); return; }
+
+      const activeSws = getActiveSwitches(cfg);
+      if (activeSws.some(s => cleanTsvField(s.ip) === ibmcIp)) {
+        showToast(`❌ 规划 iBMC IP (${ibmcIp}) 与管理 TOR IP 冲突`);
         return;
       }
+      if (enabled) {
+        const effSw = (cfg.topoMode || "stack") === "stack" ? "SW1" : swTag;
+        const dupPort = hostInventory.find(x => x.uid !== uid && x.enabled !== false && swKey((cfg.topoMode || "stack") === "stack" ? "SW1" : x.swTag) === swKey(effSw) && normalizePortKey(x.mgmtPort) === normalizePortKey(mgmtPort));
+        if (dupPort) {
+          showToast(`❌ 交换机端口重复：${effSw} ${mgmtPort} 已被 ${dupPort.hostname} 占用`);
+          return;
+        }
+        const dupIbmc = hostInventory.find(x => x.uid !== uid && x.enabled !== false && cleanTsvField(x.ibmcIp) === ibmcIp);
+        if (dupIbmc) {
+          showToast(`❌ 规划 iBMC IP (${ibmcIp}) 与 ${dupIbmc.hostname} 重复`);
+          return;
+        }
+        const dupOs = hostInventory.find(x => x.uid !== uid && x.enabled !== false && cleanTsvField(x.osIp) === osIp);
+        if (dupOs) {
+          showToast(`❌ 规划 OS IP (${osIp}) 与 ${dupOs.hostname} 重复`);
+          return;
+        }
+      }
+
       if (swTag !== "SW1" && swTag !== "SW2" && el("cfgTopoMode")) {
         el("cfgTopoMode").value = "multi";
         syncTopoModeFieldsUi();
@@ -15923,6 +16936,9 @@ bash batch_taishan.sh</div>
       TRACKED_PARAM_IDS.forEach(([id, label, isSecret]) => {
         const node = el(id);
         if (!node) return;
+        node.addEventListener("input", () => {
+          applyValidationUiState(runTaishaValidation());
+        });
         node.addEventListener("change", () => {
           const prev = lastTrackedCfg[id];
           const next = node.value;
@@ -16696,6 +17712,7 @@ bash batch_taishan.sh</div>
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (activeInspectorTarget) closeInspector();
+        closeValidationGateModal();
         closeHostModal();
         closeBatchGenModal();
         closePresetModal();
