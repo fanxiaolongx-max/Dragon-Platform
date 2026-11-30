@@ -119,15 +119,17 @@ test('members comment on a shared message and on selected text; everyone sees th
         const res = await fetch(`${base}/session/${sessionId}/live`, { headers: { Authorization: `Bearer tok-${user}` }, signal: controller.signal });
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
+        const queue = [];
         let buffer = '';
         const next = async predicate => {
             for (;;) {
-                const lines = buffer.split('\n');
-                buffer = lines.pop();
-                for (const line of lines) { if (!line.trim()) continue; const event = JSON.parse(line); if (predicate(event)) { buffer = lines.slice(lines.indexOf(line) + 1).join('\n') + (buffer ? `\n${buffer}` : ''); return event; } }
+                while (queue.length) { const event = queue.shift(); if (predicate(event)) return event; }
                 const { value, done } = await reader.read();
                 if (done) throw new Error('stream ended');
                 buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop();
+                for (const line of lines) if (line.trim()) queue.push(JSON.parse(line));
             }
         };
         return { next, close: () => controller.abort() };
