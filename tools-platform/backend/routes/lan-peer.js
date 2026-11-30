@@ -37,6 +37,7 @@ api.post('/:shareId/host-changed', handle((id, req) => lanShare.peerHostChanged(
 api.post('/:shareId/leave', handle((id, req) => lanShare.peerLeave(id, req)));
 api.post('/:shareId/closed', handle((id, req) => lanShare.peerClosed(id, req)));
 api.post('/:shareId/removed', handle((id, req) => lanShare.peerRemoved(id, req)));
+api.get('/:shareId/file', handle(async (id, req, res) => { await require('../models/lan-share-files').serveToPeer(id, req, res); })); // 共享文件按需传输（支持 Range）
 api.get('/:shareId/preview', handle((id, req) => lanShare.peerPreview(id, String(req.query.t || ''))));
 
 // 落地页探测本机桌面版端口用：允许任意来源（含内网页面访问 127.0.0.1 的私有网络预检），不返回任何隐私信息

@@ -64,9 +64,11 @@ function isUnderUploads(abs) {
     return guard.isInside(realOrSelf(uploadsBase()), realOrSelf(abs));
 }
 
-/** 本人的大结果文件或对话附件：在工作目录之外也允许读取 */
+/** 本人的大结果文件或对话附件：在工作目录之外也允许读取；共享对话里别人引用的文件，成员按共享登记只读 */
 function ownsFile(owner, abs) {
-    return Boolean(owner) && (belongsTo(owner, abs) || guard.isInside(realOrSelf(uploadDir(owner)), realOrSelf(abs)));
+    if (!owner) return false;
+    if (belongsTo(owner, abs) || guard.isInside(realOrSelf(uploadDir(owner)), realOrSelf(abs))) return true;
+    try { return require('./shared-file-grants').canReadSync(owner, abs); } catch (_error) { return false; }
 }
 
 /** JSON 里各数组的项数（顶层和第二层），如「tables：7 项」 */

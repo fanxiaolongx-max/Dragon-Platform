@@ -24,6 +24,7 @@ const os = require('os');
 const { run, get, all } = require('./control-db');
 const tenantContext = require('./tenant-context');
 const shared = require('./shared-conversations');
+const grants = () => require('./shared-file-grants');
 const sharedLive = require('./shared-live');
 
 const HEARTBEAT_MS = Math.max(200, Number(process.env.LAN_SHARE_HEARTBEAT_MS) || 10000);
@@ -388,11 +389,15 @@ async function exportRows(lan, rows, { includeRemote = true } = {}) {
     const seqs = rows.map(row => row.seq);
     const origins = new Map((await all(`SELECT origin, local_seq FROM lan_share_log WHERE share_id = ? AND local_seq IN (${seqs.map(() => '?').join(',')})`, [lan.share_id, ...seqs]))
         .map(row => [row.local_seq, row.origin]));
+    // 本机登记的共享文件（路径 → 大小）：随消息告诉其他节点，对方打开时再按需拉取
+    const localFiles = new Map((await all("SELECT path, size FROM shared_conversation_files WHERE share_id = ? AND origin_peer = ''", [lan.share_id])).map(row => [row.path, row.size]));
     const out = [];
     for (const row of rows) {
         const origin = origins.get(row.seq);
         if (origin && !includeRemote) continue;
         const author = String(row.author || '');
+        let events = parseRowEvents(row.events).filter(event => event && event.type !== 'shared_author');
+        if (!origin) events = withSharedFiles(events, row.content, localFiles);
         out.push({
             seq: row.seq,
             origin: origin || `${self}:${row.seq}`,
@@ -400,13 +405,45 @@ async function exportRows(lan, rows, { includeRemote = true } = {}) {
             authorName: author.startsWith('lan:') ? row.author_name || author : names.get(self) || row.author_name || author,
             role: row.role === 'model' ? 'model' : 'user',
             content: String(row.content || ''),
-            // 文件路径只在原电脑上有效：不带共享附件清单，正文与过程事件照常同步
-            events: parseRowEvents(row.events).filter(event => event && event.type !== 'shared_files' && event.type !== 'shared_author'),
+            // 文件留在原电脑上：shared_files 带上路径与大小，其他节点打开时经 /file 按需拉取
+            events,
             modelName: row.model_name || '',
             createdAt: row.created_at || ''
         });
     }
     return out;
+}
+/** 本机消息：把正文 / 事件里引用、且已登记到共享的本机文件汇总成一条 shared_files（带大小） */
+function withSharedFiles(events, content, localFiles) {
+    if (!localFiles.size) return events;
+    const refs = new Set([...shared.fileRefsIn(content), ...shared.filesOf(events).map(file => file.path)]);
+    const files = new Map();
+    for (const event of events) {
+        if (event?.type !== 'shared_files' || !Array.isArray(event.files)) continue;
+        for (const file of event.files) if (file?.path && localFiles.has(file.path)) files.set(file.path, { ...file, size: localFiles.get(file.path) });
+    }
+    for (const ref of refs) {
+        const clean = String(ref || '').replace(/^<|>$/g, '');
+        if (localFiles.has(clean) && !files.has(clean)) files.set(clean, { name: clean.split(/[\\/]/).pop(), path: clean, tool: 'file', size: localFiles.get(clean) });
+    }
+    const rest = events.filter(event => event?.type !== 'shared_files');
+    return files.size ? [...rest, { type: 'shared_files', files: [...files.values()] }] : rest;
+}
+/** 收到别的节点的消息：登记它带来的文件（文件所在节点 = 消息作者所在节点） */
+async function registerRemoteFiles(shareId, author, events) {
+    const originPeer = peerOfAuthor(author);
+    if (!originPeer) return 0;
+    let count = 0;
+    for (const event of events) {
+        if (event?.type !== 'shared_files' || !Array.isArray(event.files)) continue;
+        for (const file of event.files.slice(0, 200)) {
+            const filePath = String(file?.path || '');
+            if (!filePath || filePath.length > 4096 || !/^(?:\/|[A-Za-z]:[\\/])/.test(filePath)) continue;
+            await grants().register(shareId, filePath, { originPeer, size: Number.isFinite(Number(file.size)) ? Number(file.size) : null, mtimeMs: null });
+            count += 1;
+        }
+    }
+    return count;
 }
 async function exportLog(lan, after = 0) {
     const rows = await all('SELECT * FROM shared_conversation_messages WHERE share_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?', [lan.share_id, Number(after) || 0, LOG_PAGE]);
@@ -426,12 +463,13 @@ async function ingest(shareId, rows) {
             if (!/^[\w-]{3,40}:\d+$/.test(origin) || origin.startsWith(`${self}:`)) continue;
             if (!author.startsWith('lan:') || peerOfAuthor(author) === self) continue;
             if (await get('SELECT 1 FROM lan_share_log WHERE share_id = ? AND origin = ?', [shareId, origin])) continue;
-            const events = Array.isArray(row.events) ? row.events.filter(event => event && typeof event === 'object' && event.type !== 'shared_author' && event.type !== 'shared_files').slice(0, 400) : [];
+            const events = Array.isArray(row.events) ? row.events.filter(event => event && typeof event === 'object' && event.type !== 'shared_author').slice(0, 400) : [];
             const result = await run(`INSERT INTO shared_conversation_messages (share_id, author, author_name, role, content, events, model_name, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), CURRENT_TIMESTAMP))`,
             [shareId, author.slice(0, 200), String(row.authorName || author).slice(0, 120), row.role === 'model' ? 'model' : 'user',
                 String(row.content || '').slice(0, MAX_ROW_CONTENT), JSON.stringify(events), String(row.modelName || '').slice(0, 120), String(row.createdAt || '').slice(0, 40)]);
             await run('INSERT OR IGNORE INTO lan_share_log (share_id, origin, local_seq) VALUES (?, ?, ?)', [shareId, origin, result.lastID]);
+            await registerRemoteFiles(shareId, author, events).catch(error => console.warn('[lan-share] file register failed:', error.message));
             if (row.authorName) names.set(peerOfAuthor(author), names.get(peerOfAuthor(author)) || String(row.authorName).slice(0, 120));
             added += 1;
         }
@@ -1332,6 +1370,7 @@ async function peerPreview(shareId, token) {
 /** 服务启动：恢复所有进行中的内网共享 */
 async function start() {
     if (!enabled()) return;
+    require('./lan-share-files').wire();
     await ensureReady();
     await selfPeerId();
     const rows = await all("SELECT share_id, role FROM lan_shares WHERE status = 'active'");
@@ -1346,5 +1385,6 @@ module.exports = {
     _setIdentityProbe: probe => { identityProbe = probe || defaultIdentityProbe; identity.value = null; identity.at = 0; },
     sessionInfo, ensureHostLink, join, start, stopAll, parseLink,
     peerJoin, peerHeartbeat, peerLog, peerAppend, peerStream, peerLive, peerState, peerHostChanged, peerLeave, peerClosed, peerRemoved, peerPreview,
+    getLan, listMembers, authPeer,
     _nodes: nodes, _tick: tick, _selfPeerId: selfPeerId
 };

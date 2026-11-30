@@ -17,7 +17,6 @@ const tenantContext = require('./tenant-context');
 
 const MAX_MEMBERS = 200;
 const MAX_TITLE = 160;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 let readyPromise = null;
 function ensureReady() {
@@ -116,6 +115,18 @@ function ensureReady() {
                 granted_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (grant_id, username, tenant_id)
             )`);
+            // 共享引用的文件登记：不复制文件，成员按登记 + 成员身份读原文件；origin_peer 非空 = 文件在内网另一台电脑上
+            await run(`CREATE TABLE IF NOT EXISTS shared_conversation_files (
+                share_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                origin_peer TEXT NOT NULL DEFAULT '',
+                name TEXT NOT NULL DEFAULT '',
+                size INTEGER,
+                mtime_ms REAL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (share_id, path)
+            )`);
+            await run('CREATE INDEX IF NOT EXISTS idx_shared_files_path ON shared_conversation_files(path)');
             const cols = await all('PRAGMA table_info(shared_conversations)').catch(() => []);
             const colNames = new Set(cols.map(c => c.name));
             if (!colNames.has('origin_root')) {
@@ -128,6 +139,7 @@ function ensureReady() {
             if (!memberCols.has('synced_title')) {
                 await run("ALTER TABLE shared_conversation_members ADD COLUMN synced_title TEXT NOT NULL DEFAULT ''").catch(() => {});
             }
+            grants().wire();
         })().catch(error => { readyPromise = null; throw error; });
     }
     return readyPromise;
@@ -175,6 +187,7 @@ const FILE_ARG_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit', 'read_f
 const artifacts = () => require('./agent-artifacts');
 const guard = () => require('./agent-path-guard');
 const boundary = () => require('./team-boundary');
+const grants = () => require('./shared-file-grants');
 
 function sharedFilesBase() {
     return path.join(tenantContext.BASE_DATA_DIR, 'platform', 'shared-conversation-files');
@@ -209,17 +222,15 @@ function isSafeCopyTarget(real, allowedRoots = [], allowRelativeDotInTrusted = t
     }
     return allowedRoots.some(root => root && inside(root, real));
 }
-async function copyInto(source, dir, cache = null) {
+/** 登记前确认文件存在且是普通文件；返回真实路径（不复制） */
+async function registerInto(source, shareId, cache = null) {
     const real = realOrSelf(source);
+    if (cache?.has(real)) return cache.get(real);
     const stat = await fsp.stat(real).catch(() => null);
-    if (!stat || !stat.isFile() || stat.size > MAX_FILE_BYTES) return '';
-    const cacheKey = `${real}\0${stat.mtimeMs}\0${stat.size}`;
-    if (cache?.has(cacheKey)) return cache.get(cacheKey);
-    const target = path.join(dir, crypto.randomBytes(4).toString('hex'), path.basename(real));
-    await fsp.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-    await fsp.copyFile(real, target);
-    cache?.set(cacheKey, target);
-    return target;
+    if (!stat || !stat.isFile()) return '';
+    if (shareId) await grants().register(shareId, real, { size: stat.size, mtimeMs: stat.mtimeMs });
+    cache?.set(real, real);
+    return real;
 }
 function normalizeFileRef(raw, { baseRoot = '', allowTilde = false } = {}) {
     let value = String(raw || '').trim();
@@ -250,7 +261,11 @@ async function resolveSenderRoot(member, session) {
     }
     return '';
 }
-function createPathRelinker({ allowedRoots, baseRoot = '', allowTilde = false, allowPlatformOutputs = false, toDir, cache }) {
+/**
+ * 把消息里引用的本机文件登记到共享（安全检查同以前的复制：只认发送者自己的附件 / 结果文件 / 工作区 / 平台 outputs，
+ * 凭据文件和隐藏目录一律不登记）。返回文件真实路径；不允许的返回空串。
+ */
+function createPathRelinker({ allowedRoots, baseRoot = '', allowTilde = false, allowPlatformOutputs = false, shareId = '', cache }) {
     const roots = allowedRoots.filter(Boolean);
     if (allowPlatformOutputs) roots.push(path.resolve(__dirname, '../../outputs'));
     return async (raw, { extraRoots = [] } = {}) => {
@@ -259,25 +274,47 @@ function createPathRelinker({ allowedRoots, baseRoot = '', allowTilde = false, a
         const real = realOrSelf(resolved);
         const permitted = [...roots, ...extraRoots.filter(Boolean)];
         if (!isSafeCopyTarget(real, permitted)) return '';
-        return copyInto(real, toDir, cache).catch(() => '');
+        return registerInto(real, shareId, cache).catch(error => { console.warn('[shared] register failed', error.message); return ''; });
     };
 }
-/** 把正文里的附件、工具产物与工作区文件链接复制到 toDir，并统一改写成指向副本的链接 */
-async function relinkFiles(text, relinkOrFromBase, toDir, cache = new Map()) {
-    const relink = typeof relinkOrFromBase === 'function'
-        ? relinkOrFromBase
-        : createPathRelinker({ allowedRoots: [relinkOrFromBase], toDir, cache });
+// 与前端 chat-files.js 一致：正文里会被渲染成图片 / 文件卡片的本机路径
+const LOCAL_PATH_RE = /^(?:file:\/\/)?(?:~\/|\/(?:Volumes|Users|private|tmp|home|var|opt|mnt|srv|data|root|Applications|workspace)\/|[A-Za-z]:[\\/])/;
+const BARE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico', 'txt', 'md', 'csv', 'tsv', 'json', 'log', 'yaml', 'yml', 'xml', 'sql', 'ndjson', 'html', 'htm', 'py', 'js', 'ts', 'sh', 'ps1', 'css', 'jsx', 'tsx', 'vue', 'svelte', 'toml', 'ini', 'cfg', 'conf', 'c', 'h', 'cpp', 'hpp', 'java', 'kt', 'kts', 'swift', 'rb', 'go', 'rs', 'r', 'lua', 'bash', 'zsh', 'pdf', 'xlsx', 'xls', 'xlsm', 'docx', 'doc', 'pptx', 'ppt', 'zip', '7z', 'rar', 'gz', 'tgz', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a'];
+const BARE_PATH_RE = new RegExp(String.raw`(^|[\s(（:：，,、"“'])((?:~\/|\/(?:Volumes|Users|private|tmp|home|var|opt|mnt|srv|data|root|Applications|workspace)\/)[^\s<>"'\`，。；、（）()\[\]{}|]*?\.(?:${BARE_EXT.join('|')}))((?::\d+){0,2})(?=$|[\s，。；、）),.:;!?！？"”'])`, 'gi');
+function looksLocalFile(value) {
+    const clean = String(value || '').trim().replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/(\.[A-Za-z0-9]{1,8}):\d+(?::\d+)?$/, '$1');
+    return LOCAL_PATH_RE.test(clean) && /[^.\\/]\.[A-Za-z0-9]{1,8}$/.test(clean.split(/[\\/]/).pop() || '');
+}
+/** 正文里引用的本机文件（原样字符串）：(<路径>)、/api/agent-files 链接、Markdown 链接 / 图片、反引号路径、裸路径 */
+function fileRefsIn(text) {
+    const source = String(text || '');
+    const refs = new Set();
+    for (const match of source.matchAll(/\(<([^>\n]+)>\)/g)) refs.add(match[1]);
+    for (const match of source.matchAll(/\/api\/agent-files\/(?:raw|view|download|stat)\?[^\s)"'`>]+/g)) {
+        try { const value = new URL(match[0], 'http://localhost').searchParams.get('path'); if (value) refs.add(value); } catch (_error) { /* ignore */ }
+    }
+    for (const match of source.matchAll(/!?\[[^\]]*\]\(([^<)\n]+)\)/g)) {
+        const href = String(match[1] || '').trim().replace(/\s+"[^"]*"$/, '');
+        if (href && !/^(?:https?:|data:|mailto:|\/api\/|#)/i.test(href)) refs.add(href);
+    }
+    for (const match of source.matchAll(/`([^`\n]+)`/g)) if (looksLocalFile(match[1])) refs.add(match[1].trim());
+    const withoutCode = source.replace(/`[^`\n]*`/g, ' ');
+    for (const match of withoutCode.matchAll(BARE_PATH_RE)) refs.add(match[2]);
+    return [...refs];
+}
+/** 正文里的附件、工具产物与工作区文件链接登记到共享；相对路径 / 软链接改写成真实绝对路径，其余保持原文 */
+async function relinkFiles(text, relink) {
     const files = new Map();
-    const record = (copied, tool = 'file') => {
-        if (copied && !files.has(copied)) files.set(copied, { name: path.basename(copied), path: copied, tool });
+    const record = (real, tool = 'file') => {
+        if (real && !files.has(real)) files.set(real, { name: path.basename(real), path: real, tool });
     };
     let result = String(text || '');
     // 1. 尖括号本地路径：(<path>)
     for (const original of [...new Set([...result.matchAll(/\(<([^>\n]+)>\)/g)].map(match => match[1]))]) {
-        const copied = await relink(original);
-        if (copied) {
-            result = result.split(`(<${original}>)`).join(`(<${copied}>)`);
-            record(copied);
+        const real = await relink(original);
+        if (real) {
+            if (real !== original) result = result.split(`(<${original}>)`).join(`(<${real}>)`);
+            record(real);
         }
     }
     // 2. /api/agent-files/(raw|view|download|stat)?path=... 链接
@@ -286,11 +323,13 @@ async function relinkFiles(text, relinkOrFromBase, toDir, cache = new Map()) {
         try {
             const parsed = new URL(fullUrl, 'http://localhost');
             const rawPath = parsed.searchParams.get('path') || '';
-            const copied = await relink(rawPath);
-            if (copied) {
-                parsed.searchParams.set('path', copied);
-                result = result.split(fullUrl).join(`${parsed.pathname}${parsed.search}`);
-                record(copied);
+            const real = await relink(rawPath);
+            if (real) {
+                if (real !== rawPath) {
+                    parsed.searchParams.set('path', real);
+                    result = result.split(fullUrl).join(`${parsed.pathname}${parsed.search}`);
+                }
+                record(real);
             }
         } catch (_error) { /* ignore malformed query */ }
     }
@@ -298,13 +337,25 @@ async function relinkFiles(text, relinkOrFromBase, toDir, cache = new Map()) {
     for (const match of [...result.matchAll(/(!?\[[^\]]*\]\()([^<)\n]+)(\))/g)]) {
         const rawHref = String(match[2] || '').trim().replace(/\s+"[^"]*"$/, '');
         if (!rawHref || /^(?:https?:|data:|mailto:|\/api\/|#)/i.test(rawHref)) continue;
-        const copied = await relink(rawHref);
-        if (copied) {
-            result = result.split(`${match[1]}${match[2]}${match[3]}`).join(`${match[1]}<${copied}>${match[3]}`);
-            record(copied);
+        const real = await relink(rawHref);
+        if (real) {
+            result = result.split(`${match[1]}${match[2]}${match[3]}`).join(`${match[1]}<${real}>${match[3]}`);
+            record(real);
         }
     }
-    return typeof relinkOrFromBase === 'function' ? { content: result, files: [...files.values()] } : result;
+    // 4. 反引号里的本机绝对路径：`/path/to/a.png`（前端渲染成图片 / 文件卡片）
+    for (const code of [...new Set([...result.matchAll(/`([^`\n]+)`/g)].map(match => match[1]))]) {
+        if (!looksLocalFile(code)) continue;
+        const real = await relink(code.trim());
+        if (real) record(real);
+    }
+    // 5. 正文里单独出现的裸路径（不在反引号里）
+    const withoutCode = result.replace(/`[^`\n]*`/g, ' ');
+    for (const match of [...withoutCode.matchAll(BARE_PATH_RE)]) {
+        const real = await relink(match[2]);
+        if (real) record(real);
+    }
+    return { content: result, files: [...files.values()] };
 }
 async function relinkEvents(events, relink, { recordFile } = {}) {
     if (!Array.isArray(events)) return [];
@@ -521,15 +572,13 @@ async function pushMember(share, member) {
         : '';
     const effectiveBaseRoot = senderRoot || sharedOriginRoot;
     const isUnconfined = tenantContext.normalizeTenantId(member.tenant_id) === tenantContext.DEFAULT_TENANT_ID;
-    const sharedDir = path.join(sharedFilesBase(), share.id);
-    const copyCache = new Map();
     const relink = createPathRelinker({
         allowedRoots: [uploadDirFor(member.tenant_id, member.username), ownerDirFor(member.tenant_id, member.username), senderRoot, sharedOriginRoot],
         baseRoot: effectiveBaseRoot,
         allowTilde: isUnconfined,
         allowPlatformOutputs: true,
-        toDir: sharedDir,
-        cache: copyCache
+        shareId: share.id,
+        cache: new Map()
     });
     let count = 0;
     for (const row of rows) {
@@ -543,7 +592,7 @@ async function pushMember(share, member) {
         const recordFile = (copied, tool = 'file') => {
             if (copied && !collected.has(copied)) collected.set(copied, { name: path.basename(copied), path: copied, tool });
         };
-        const contentResult = await relinkFiles(row.content, relink, sharedDir, copyCache);
+        const contentResult = await relinkFiles(row.content, relink);
         for (const file of contentResult.files) recordFile(file.path, file.tool);
         const relinkedEvents = mergeSharedFilesEvent(
             await relinkEvents(events, relink, { recordFile }),
@@ -558,6 +607,7 @@ async function pushMember(share, member) {
     }
     if (count) {
         await run('UPDATE shared_conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [share.id]);
+        await grants().reload();
         try { shareEvents.emit('appended', { shareId: share.id }); } catch { /* 通知失败不影响主流程 */ }
     }
     return count;
@@ -568,10 +618,6 @@ async function pullMember(share, member) {
     if (!rows.length) return 0;
     const repo = chatRepo();
     const session = await repo.getSession(member.local_session_id);
-    const sharedDir = path.join(sharedFilesBase(), share.id);
-    const recipientDir = path.join(uploadDirFor(member.tenant_id, member.username), `shared-${share.id}`);
-    const copyCache = new Map();
-    const relink = createPathRelinker({ allowedRoots: [sharedDir], toDir: recipientDir, cache: copyCache });
     let count = 0;
     let seq = Number(member.pulled_seq) || 0;
     for (const row of rows) {
@@ -579,23 +625,15 @@ async function pullMember(share, member) {
         if (row.author === member.username) continue;
         let events = [];
         try { events = row.events ? JSON.parse(row.events) : []; } catch (_error) { events = []; }
-        const collected = new Map();
-        const recordFile = (copied, tool = 'file') => {
-            if (copied && !collected.has(copied)) collected.set(copied, { name: path.basename(copied), path: copied, tool });
-        };
-        const contentResult = await relinkFiles(row.content, relink, recipientDir, copyCache);
-        for (const file of contentResult.files) recordFile(file.path, file.tool);
-        const relinkedEvents = mergeSharedFilesEvent(
-            await relinkEvents(Array.isArray(events) ? events : [], relink, { recordFile }),
-            [...collected.values()]
-        );
+        // 文件不复制：正文与事件里的路径保持原样，成员按共享登记读取（内网直连时按需从源电脑拉取）
+        const relinkedEvents = (Array.isArray(events) ? events : []).filter(event => event && typeof event === 'object' && event.type !== 'shared_author');
         await repo.addMessage({
             sessionId: member.local_session_id,
             pagePath: session?.page_path || '/',
             pageTitle: session?.page_title || '',
             owner: member.username,
             role: row.role,
-            content: contentResult.content,
+            content: row.content,
             modelName: row.model_name,
             events: [...relinkedEvents, { type: 'shared_author', author: row.author, name: row.author_name || row.author, at: row.created_at }]
         });
@@ -871,6 +909,7 @@ async function respond({ tenantId, username, shareId, action }) {
     await require('./conversation-list-repository').save(username, { source: 'mine', id: sessionId, title: share.title }).catch(() => {});
     await applyApprovedSkillGrants(share.id, { username, tenant_id: tenantId }).catch(() => {});
     await syncLocal({ tenantId, username, sessionId });
+    await grants().reload();
     return { status: 'accepted', sessionId, share: await describe(share, username) };
 }
 
@@ -1059,6 +1098,48 @@ function filesOf(events) {
     }
     return [...found.values()];
 }
+/**
+ * 补登记：改成「按引用授权」之前推送的消息只复制过文件、没有登记；启动时按发送者当时的权限范围补一遍（幂等）。
+ * 以前复制到共享目录的副本也一并登记，旧消息里指向副本的链接照样能看。
+ */
+async function backfillFileRegistry() {
+    await ensureReady();
+    const shares = await all("SELECT * FROM shared_conversations WHERE status = 'active'");
+    let registered = 0;
+    for (const share of shares) {
+        // 内网直连收进来的别人消息：文件在作者那台电脑上，登记成远端文件（能不能取由对方按它的登记判断）
+        for (const row of await all("SELECT author, content, events FROM shared_conversation_messages WHERE share_id = ? AND author LIKE 'lan:%'", [share.id])) {
+            const originPeer = String(row.author).split(':')[1] || '';
+            if (!originPeer) continue;
+            const refs = [...fileRefsIn(row.content), ...filesOf(row.events).map(file => file.path)]
+                .map(ref => String(ref || '').replace(/^<|>$/g, '').replace(/^file:\/\//i, '').replace(/#L\d+(?:-L?\d+)?$/i, '').replace(/(\.[A-Za-z0-9]{1,8}):\d+(?::\d+)?$/, '$1'))
+                .filter(ref => path.isAbsolute(ref) && ref.length <= 4096);
+            for (const ref of new Set(refs)) {
+                const known = await get('SELECT origin_peer FROM shared_conversation_files WHERE share_id = ? AND path = ?', [share.id, ref]);
+                if (!known) { await grants().register(share.id, ref, { originPeer, size: null, mtimeMs: null }); registered += 1; }
+            }
+        }
+        const rows = await all("SELECT author, content, events FROM shared_conversation_messages WHERE share_id = ? AND author NOT LIKE 'lan:%'", [share.id]);
+        if (!rows.length) continue;
+        const tenants = new Map((await all('SELECT username, tenant_id FROM shared_conversation_members WHERE share_id = ?', [share.id])).map(row => [row.username, row.tenant_id]));
+        for (const row of rows) {
+            const tenant = tenants.get(row.author) || share.owner_tenant || tenantContext.DEFAULT_TENANT_ID;
+            const relink = createPathRelinker({
+                allowedRoots: [uploadDirFor(tenant, row.author), ownerDirFor(tenant, row.author), path.join(sharedFilesBase(), share.id),
+                    Number(share.workspace_shared ?? 1) === 1 ? share.origin_root || '' : ''],
+                allowTilde: tenantContext.normalizeTenantId(tenant) === tenantContext.DEFAULT_TENANT_ID,
+                allowPlatformOutputs: true,
+                shareId: share.id,
+                cache: new Map()
+            });
+            const refs = [...fileRefsIn(row.content), ...filesOf(row.events).map(file => file.path)];
+            for (const ref of new Set(refs)) if (await relink(ref)) registered += 1;
+        }
+    }
+    await grants().reload();
+    return registered;
+}
+
 /** 本地对话对应的进行中共享（实时围观用）：未共享、未接受或已停止都返回 null */
 async function liveShareForLocal({ tenantId, username, sessionId }) {
     if (!sessionId || !username) return null;
@@ -1520,7 +1601,7 @@ module.exports = {
     onLocalDeleted, purgeRevokedForUser, isRevokedSession, accounts, listGroups, saveGroup, deleteGroup, recent, authorOf, filesOf, linkFor, sharedFilesBase,
     sessionCapabilities, grantedSkillMemberships, requestSkillShare, respondSkillRequest,
     isShareableWorkspaceRoot, syncOriginWorkspaceRoot, resolveSharedWorkspace, isSharedWorkspaceActive,
-    liveShareForLocal, shareEvents, alignTitleFor, displayNames,
+    liveShareForLocal, shareEvents, alignTitleFor, displayNames, fileRefsIn, backfillFileRegistry,
     _resetCache: () => {
         linkedCache = null;
         for (const timer of pending.values()) clearTimeout(timer);

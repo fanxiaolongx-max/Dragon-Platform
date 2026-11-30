@@ -11,6 +11,8 @@ const guard = require('../models/agent-path-guard');
 const artifacts = require('../models/agent-artifacts');
 const { getTenantId } = require('../models/tenant-context');
 const boundary = require('../models/team-boundary');
+const sharedGrants = require('../models/shared-file-grants');
+const lanFiles = require('../models/lan-share-files');
 
 const router = express.Router();
 const PLATFORM_ROOT = path.resolve(__dirname, '../..');
@@ -57,9 +59,22 @@ function normalizeInput(raw) {
     return path.resolve(value);
 }
 
+/** 内网直连共享里、在别的电脑上的文件：返回 { remote: 登记行, cached, ext, name, size } */
+async function resolveRemote(req, abs) {
+    const entry = await sharedGrants.remoteEntry(`${getTenantId()}::${req.user?.username || ''}`, abs).catch(() => null);
+    if (!entry) return null;
+    const ext = path.extname(abs).toLowerCase();
+    if (!allowedExtension(ext)) throw fileError(415, 'AGENT_FILE_TYPE', `不支持预览或下载 ${ext || '无扩展名'} 文件`);
+    const cached = await lanFiles.cachedFile(entry.share_id, entry.path);
+    return { remote: entry, cached, ext, name: path.basename(abs), size: cached ? cached.size : (entry.size === null ? null : Number(entry.size)) };
+}
+
 /** 解析并校验，返回 { real, stat, ext, name }；越权、敏感、不存在都抛错。 */
 async function resolveFile(req, raw) {
     const abs = normalizeInput(raw);
+    // 别的电脑上的共享文件优先：本机碰巧有同名路径也不能拿本机文件冒充
+    const remote = await resolveRemote(req, abs);
+    if (remote) return remote;
     let real;
     try { real = await fsp.realpath(abs); } catch (_error) { throw fileError(404, 'AGENT_FILE_NOT_FOUND', '文件不存在或已被移动'); }
     const ext = path.extname(real).toLowerCase();
@@ -74,10 +89,15 @@ async function resolveFile(req, raw) {
     try { guard.assertNotSecretFile(real); } catch (error) { throw fileError(403, error.code, error.message); }
     // Agent 的大结果文件和对话附件只给本人：管理员也不能读别人的
     const privateFile = artifacts.isUnderBase(real) || artifacts.isUnderUploads(real);
-    const ownArtifact = privateFile && artifacts.ownsFile(`${getTenantId()}::${req.user?.username || ''}`, real);
-    if (privateFile && !ownArtifact) throw fileError(403, 'AGENT_FILE_FORBIDDEN', '只能查看自己的 Agent 结果文件和附件');
+    const ownerKey = `${getTenantId()}::${req.user?.username || ''}`;
+    const ownArtifact = privateFile && artifacts.ownsFile(ownerKey, real);
+    // 共享对话里别人引用的文件：进行中共享的成员按登记只读（不复制，按需读取原文件）
+    const granted = !ownArtifact && await sharedGrants.canRead(ownerKey, real).catch(() => false);
+    if (privateFile && !ownArtifact && !granted) throw fileError(403, 'AGENT_FILE_FORBIDDEN', '只能查看自己的 Agent 结果文件和附件');
     // 团队账号：只能看本团队空间里的文件和自己的附件/结果文件
-    if (boundary.isConfined(req.user)) {
+    if (granted) {
+        // 已按共享登记放行
+    } else if (boundary.isConfined(req.user)) {
         if (!ownArtifact && !boundary.isAllowedPath(getTenantId(), real)) throw fileError(403, 'AGENT_FILE_FORBIDDEN', '该文件不在你的团队空间内');
     } else if (!ownArtifact && !access.isAgentWorkspaceAllowed(req)) {
         const roots = extraRoots().map(root => { try { return fs.realpathSync(root); } catch (_error) { return null; } }).filter(Boolean);
@@ -92,32 +112,86 @@ function sendError(res, error) {
     res.status(error.statusCode || 500).json({ code: error.code || 'AGENT_FILE_ERROR', error: error.statusCode ? error.message : '读取文件失败' });
 }
 
+function kindOf(ext) {
+    return IMAGE_TYPES[ext] ? 'image' : AUDIO_TYPES[ext] ? 'audio' : 'file';
+}
+function previewableExt(ext) {
+    return Boolean(MEDIA_TYPES[ext]) || TEXT_TYPES.has(ext) || ext === '.pdf';
+}
+
 router.get('/stat', async (req, res) => {
     try {
         const file = await resolveFile(req, req.query.path);
         res.setHeader('Cache-Control', 'no-store');
+        if (file.remote) {
+            const progress = lanFiles.progressOf(file.remote.share_id, file.remote.path);
+            return res.json({
+                name: file.name, size: file.size, kind: kindOf(file.ext), previewable: previewableExt(file.ext),
+                remote: true, cached: Boolean(file.cached), autoFetchBytes: lanFiles.AUTO_FETCH_BYTES,
+                transferring: Boolean(progress), received: progress?.received || 0
+            });
+        }
         res.json({ name: file.name, size: file.stat.size, mtimeMs: file.stat.mtimeMs, kind: IMAGE_TYPES[file.ext] ? 'image' : AUDIO_TYPES[file.ext] ? 'audio' : 'file', previewable: Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf' });
     } catch (error) { sendError(res, error); }
 });
+
+/** 别的电脑上的文件还没缓存：小文件（或用户点了「获取」）边从对方拉取边转给浏览器，同时写入本机缓存 */
+async function streamRemote(req, res, file, type) {
+    let started = false;
+    const begin = total => {
+        if (started || res.headersSent) return;
+        started = true;
+        res.setHeader('Content-Type', type);
+        if (total) res.setHeader('Content-Length', String(total));
+        res.setHeader('X-Lan-Transfer', '1');
+        res.status(200);
+        res.flushHeaders?.();
+    };
+    const cancel = new AbortController();
+    res.on('close', () => { if (!res.writableFinished) cancel.abort(); });
+    const cached = await lanFiles.fetchToCache(file.remote, {
+        signal: cancel.signal,
+        onHeaders: begin,
+        onChunk: chunk => { if (!res.destroyed && !res.writableEnded) res.write(chunk); }
+    });
+    if (started) { if (!res.writableEnded) res.end(); return; }
+    // 别人正在拉同一个文件：等它完成后直接读缓存
+    if (!cached) throw fileError(502, 'AGENT_FILE_REMOTE_FAILED', '文件传输失败，请重试');
+    res.sendFile(cached.path, { headers: { 'Content-Type': type }, dotfiles: 'allow' });
+}
 
 router.get(['/raw', '/view', '/download'], async (req, res) => {
     try {
         const file = await resolveFile(req, req.query.path);
         const isDownloadRoute = req.path.endsWith('/download');
         const download = isDownloadRoute || req.query.download === '1';
-        const inline = !download && (Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf');
+        const inline = !download && previewableExt(file.ext);
         const encoded = encodeURIComponent(file.name);
+        const type = MEDIA_TYPES[file.ext] || (TEXT_TYPES.has(file.ext) ? 'text/plain; charset=utf-8' : file.ext === '.pdf' ? 'application/pdf' : 'application/octet-stream');
+        if (file.remote && !file.cached) {
+            // 大文件不自动拉：页面上显示「获取」与进度，用户点了才传（下载链接本身就是用户主动点的）
+            const wanted = download || req.query.fetch === '1';
+            if (!wanted && (file.size === null || file.size > lanFiles.AUTO_FETCH_BYTES)) {
+                return res.status(409).json({ code: 'AGENT_FILE_REMOTE', error: '文件在共享者的电脑上，点击获取后传输', size: file.size, name: file.name });
+            }
+        }
         res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${encoded}"; filename*=UTF-8''${encoded}`);
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-cache');
         // 同源直接打开时不让文件里的脚本运行（SVG、HTML 等）；PDF 交给浏览器自带查看器
         if (file.ext !== '.pdf') res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self' data:; style-src 'unsafe-inline'");
-        const type = MEDIA_TYPES[file.ext] || (TEXT_TYPES.has(file.ext) ? 'text/plain; charset=utf-8' : file.ext === '.pdf' ? 'application/pdf' : 'application/octet-stream');
         res.setHeader('Content-Type', type);
+        if (file.remote) {
+            if (file.cached) return res.sendFile(file.cached.path, { headers: { 'Content-Type': type }, dotfiles: 'allow' });
+            return await streamRemote(req, res, file, type);
+        }
         res.sendFile(file.real, { headers: { 'Content-Type': type }, dotfiles: file.agentMedia ? 'allow' : 'deny' }, error => {
             if (error && !res.headersSent) sendError(res, fileError(500, 'AGENT_FILE_ERROR', '读取文件失败'));
         });
-    } catch (error) { sendError(res, error); }
+    } catch (error) {
+        if (res.headersSent) { res.destroy(error); return; }
+        sendError(res, error);
+    }
 });
 
 module.exports = router;

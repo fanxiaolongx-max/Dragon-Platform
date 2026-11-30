@@ -25,7 +25,9 @@
             resize: '拖动调整预览宽度（方向键微调）',
             tabPreview: '预览', tabCode: '源码', tabDiff: '对比',
             diffEmpty: '当前文件与基准版本一致，暂无改动差异',
-            diffLoading: '正在读取版本差异…'
+            diffLoading: '正在读取版本差异…',
+            remoteOn: '在共享者电脑上', remoteFetch: '获取', remoteImage: '获取图片', remoteVideo: '获取视频',
+            remoteCancel: '取消', remoteFailed: '传输失败', remoteRetry: '重试', remoteWaiting: '正在连接共享者电脑…'
         },
         en: {
             download: 'Download', open: 'Open', missing: 'Missing or no access', close: 'Close',
@@ -35,7 +37,9 @@
             resize: 'Drag to resize preview (arrow keys to adjust)',
             tabPreview: 'Preview', tabCode: 'Source', tabDiff: 'Diff',
             diffEmpty: 'No changes against baseline.',
-            diffLoading: 'Comparing versions…'
+            diffLoading: 'Comparing versions…',
+            remoteOn: "on the sharer's computer", remoteFetch: 'Fetch', remoteImage: 'Fetch image', remoteVideo: 'Fetch video',
+            remoteCancel: 'Cancel', remoteFailed: 'Transfer failed', remoteRetry: 'Retry', remoteWaiting: "Connecting to the sharer's computer…"
         }
     };
     const t = key => T[lang()][key] || key;
@@ -216,6 +220,104 @@
         if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
         return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
     }
+
+    // —— 内网直连共享：文件在别人电脑上，需要时才经对方桌面版传过来（本机缓存一份），显示传输进度 ——
+    const remoteJobs = new Map(); // filePath → { promise, controller, received, total, startedAt, listeners }
+    function fetchRemote(filePath, onProgress) {
+        let job = remoteJobs.get(filePath);
+        if (!job) {
+            job = { controller: new AbortController(), received: 0, total: 0, startedAt: Date.now(), listeners: new Set() };
+            const current = job;
+            const notify = () => current.listeners.forEach(fn => { try { fn(current); } catch (_error) { /* ignore */ } });
+            job.promise = (async () => {
+                const response = await fetch(`${fileUrl(filePath)}&fetch=1`, { credentials: 'same-origin', cache: 'no-store', headers: authHeaders(), signal: current.controller.signal });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    throw new Error(data.error || t('remoteFailed'));
+                }
+                current.total = Number(response.headers.get('content-length')) || 0;
+                current.startedAt = Date.now();
+                notify();
+                const reader = response.body.getReader();
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    current.received += value.byteLength;
+                    notify();
+                }
+                if (current.total && current.received < current.total) throw new Error(t('remoteFailed'));
+                statCache.delete(filePath);
+            })().finally(() => remoteJobs.delete(filePath));
+            remoteJobs.set(filePath, job);
+        }
+        if (onProgress) { job.listeners.add(onProgress); onProgress(job); }
+        return job;
+    }
+    function remoteProgressText(job) {
+        if (!job.total && !job.received) return t('remoteWaiting');
+        const seconds = Math.max(0.2, (Date.now() - job.startedAt) / 1000);
+        const speed = job.received / seconds;
+        return `${formatSize(job.received)}${job.total ? ` / ${formatSize(job.total)}` : ''} · ${formatSize(speed)}/s`;
+    }
+    /** 在 host 里放一条进度条，传完 resolve；取消或失败 reject（失败时进度条换成错误提示与重试） */
+    function runRemoteFetch(host, filePath, onRetry) {
+        host.querySelector(':scope > .ai-remote-progress')?.remove();
+        const bar = document.createElement('span');
+        bar.className = 'ai-remote-progress';
+        bar.innerHTML = `<span class="ai-remote-track"><i></i></span><span class="ai-remote-text"></span><button type="button" class="ai-remote-cancel">${esc(t('remoteCancel'))}</button>`;
+        host.appendChild(bar);
+        const fill = bar.querySelector('i');
+        const label = bar.querySelector('.ai-remote-text');
+        const job = fetchRemote(filePath, current => {
+            const ratio = current.total ? Math.min(1, current.received / current.total) : 0;
+            fill.style.width = `${(ratio * 100).toFixed(1)}%`;
+            bar.classList.toggle('is-indeterminate', !current.total);
+            label.textContent = remoteProgressText(current);
+        });
+        bar.querySelector('.ai-remote-cancel').addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            job.controller.abort();
+        });
+        return job.promise.then(() => { bar.remove(); }, error => {
+            if (error?.name === 'AbortError') { bar.remove(); throw error; }
+            bar.classList.add('is-failed');
+            fill.style.width = '0';
+            label.textContent = error?.message || t('remoteFailed');
+            const cancel = bar.querySelector('.ai-remote-cancel');
+            const retry = cancel.cloneNode(false);
+            retry.textContent = t('remoteRetry');
+            retry.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); onRetry?.(); });
+            cancel.replaceWith(retry);
+            throw error;
+        });
+    }
+    /** 图片 / 视频还在别人电脑上：换成「获取」占位，传完后 restore() 把原元素放回来 */
+    function showRemoteMedia(wrap, filePath, info, kind, restore) {
+        const name = baseName(filePath);
+        wrap.classList.add('is-remote');
+        wrap.innerHTML = `<span class="ai-remote-media"><span class="ai-remote-media-name">${kind === 'video' ? '🎬' : '🖼'} ${esc(name)}</span><span class="ai-remote-media-meta">${esc([formatSize(info.size), t('remoteOn')].filter(Boolean).join(' · '))}</span><button type="button" class="ai-remote-fetch">${esc(t(kind === 'video' ? 'remoteVideo' : 'remoteImage'))}</button></span>`;
+        const box = wrap.querySelector('.ai-remote-media');
+        const start = () => {
+            const button = box.querySelector('.ai-remote-fetch');
+            if (button) button.hidden = true;
+            runRemoteFetch(box, filePath, start).then(() => {
+                wrap.classList.remove('is-remote');
+                wrap.innerHTML = '';
+                restore();
+            }).catch(error => {
+                if (button && error?.name === 'AbortError') button.hidden = false;
+            });
+        };
+        box.querySelector('.ai-remote-fetch').addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); start(); });
+        if (remoteJobs.has(filePath)) start();
+    }
+    function agentFilePathOf(src) {
+        try {
+            const url = new URL(src, location.href);
+            return url.pathname.startsWith('/api/agent-files/') ? url.searchParams.get('path') || '' : '';
+        } catch (_error) { return ''; }
+    }
     // 按回复归组，不跨消息合并；流式回复新增/撤回文件时也能恢复单文件卡片。
     const FILE_MESSAGE_SCOPE = '.dc-msg, .ai-msg, .wl-detail, .dc-btw-a';
     function compactFileReferences(root) {
@@ -252,7 +354,10 @@
                     if (meta) meta.textContent = info.error;
                     return;
                 }
-                if (meta) meta.textContent = [meta.textContent, formatSize(info.size)].filter(Boolean).join(' · ');
+                const remote = info.remote && !info.cached;
+                chip.classList.toggle('is-remote', Boolean(remote));
+                if (remote) chip.dataset.remote = '1';
+                if (meta) meta.textContent = [meta.textContent, formatSize(info.size), remote ? t('remoteOn') : ''].filter(Boolean).join(' · ');
             });
         });
     }
@@ -686,7 +791,20 @@
         const link = event.target.closest?.('.ai-file-chip-name');
         if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
             event.preventDefault();
-            openPreview(link.closest('[data-ai-file]').dataset.aiFile, link);
+            const chip = link.closest('[data-ai-file]');
+            if (chip.dataset.remote === '1') {
+                // 在别人电脑上：先传过来（卡片里显示进度），传完再打开预览
+                if (chip.querySelector('.ai-remote-progress:not(.is-failed)')) return;
+                runRemoteFetch(chip, chip.dataset.aiFile, () => link.click()).then(() => {
+                    delete chip.dataset.remote;
+                    chip.classList.remove('is-remote');
+                    const meta = chip.querySelector('.ai-file-chip-meta');
+                    if (meta) meta.textContent = meta.textContent.split(' · ').filter(part => part !== t('remoteOn')).join(' · ');
+                    openPreview(chip.dataset.aiFile, link);
+                }).catch(() => {});
+                return;
+            }
+            openPreview(chip.dataset.aiFile, link);
             return;
         }
         const img = event.target.closest?.('img[data-ai-zoom]');
@@ -695,11 +813,51 @@
         (viewer ||= buildViewer()).open(img);
     });
     // 图片加载失败（文件不存在或无权限）时换成提示，避免碎图
+    // 内网直连共享的文件在别人电脑上时（大文件、对方离线），换成「获取」占位与进度条
     document.addEventListener('error', event => {
-        const img = event.target;
+        const target = event.target;
+        if (target instanceof HTMLVideoElement) {
+            const wrap = target.closest('.ai-md-video');
+            const filePath = wrap?.dataset.aiFile || agentFilePathOf(target.currentSrc || target.src);
+            if (!wrap || !filePath || wrap.dataset.remoteChecked) return;
+            wrap.dataset.remoteChecked = '1';
+            statCache.delete(filePath);
+            stat(filePath).then(info => {
+                if (!info.remote || info.cached) return;
+                const holder = document.createElement('span');
+                holder.className = 'ai-md-video-remote';
+                target.style.display = 'none';
+                target.removeAttribute('src');
+                target.load();
+                wrap.prepend(holder);
+                showRemoteMedia(holder, filePath, info, 'video', () => {
+                    holder.remove();
+                    delete wrap.dataset.remoteChecked;
+                    target.src = `${fileUrl(filePath)}&v=${Date.now()}`;
+                    target.style.display = '';
+                });
+            });
+            return;
+        }
+        const img = target;
         if (!(img instanceof HTMLImageElement) || !img.matches('img[data-ai-zoom]')) return;
         const wrap = img.closest('.ai-md-image');
-        if (wrap) { wrap.classList.add('is-missing'); wrap.textContent = `🖼 ${img.dataset.name || img.alt || ''} · ${t('missing')}`; }
+        if (!wrap) return;
+        const filePath = agentFilePathOf(img.src);
+        const missing = message => { wrap.classList.add('is-missing'); wrap.textContent = `🖼 ${img.dataset.name || img.alt || ''} · ${message || t('missing')}`; };
+        if (!filePath) { missing(); return; }
+        statCache.delete(filePath);
+        stat(filePath).then(info => {
+            if (info.remote && !info.cached) {
+                const original = img.cloneNode(false);
+                showRemoteMedia(wrap, filePath, info, 'image', () => {
+                    original.src = `${fileUrl(filePath)}&v=${Date.now()}`;
+                    wrap.appendChild(original);
+                });
+                return;
+            }
+            missing(info.error);
+        });
     }, true);
 
     new MutationObserver(records => {
@@ -739,6 +897,25 @@
         .ai-file-chip a.ai-file-chip-download { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 600; text-decoration: none; color: #e2e8f0; background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.22); }
         .ai-file-chip a.ai-file-chip-download:hover { background: rgba(148, 163, 184, 0.24); color: #fff; }
         .ai-file-chip.is-missing { opacity: .6; border-style: dashed; }
+        .ai-file-chip.is-remote { border-style: dashed; flex-wrap: wrap; }
+        .ai-remote-progress { display: flex; flex-basis: 100%; align-items: center; gap: 8px; margin-top: 4px; font-size: 11.5px; color: #94a3b8; }
+        .ai-remote-track { position: relative; flex: 1 1 120px; min-width: 80px; height: 5px; border-radius: 99px; background: rgba(148, 163, 184, .22); overflow: hidden; }
+        .ai-remote-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: #38bdf8; transition: width .2s ease; }
+        .ai-remote-progress.is-indeterminate .ai-remote-track i { width: 30% !important; animation: ai-remote-slide 1.1s ease-in-out infinite; }
+        @keyframes ai-remote-slide { from { left: -30%; } to { left: 100%; } }
+        .ai-remote-progress.is-failed { color: #f87171; }
+        .ai-remote-progress.is-failed .ai-remote-track { display: none; }
+        .ai-remote-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+        .ai-remote-cancel, .ai-remote-fetch { flex: none; padding: 3px 10px; border-radius: 7px; border: 1px solid rgba(148, 163, 184, .3); background: rgba(148, 163, 184, .14); color: inherit; font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; }
+        .ai-remote-fetch { color: #e2e8f0; font-size: 12.5px; padding: 5px 12px; }
+        .ai-remote-cancel:hover, .ai-remote-fetch:hover { background: rgba(148, 163, 184, .26); }
+        .ai-remote-media { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; width: min(100%, 420px); padding: 12px 14px; border-radius: 12px; border: 1px dashed rgba(148, 163, 184, .45); background: rgba(15, 23, 42, .35); box-sizing: border-box; font-size: 13px; }
+        .ai-remote-media-name { font-weight: 600; overflow-wrap: anywhere; }
+        .ai-remote-media-meta { flex: 1 1 auto; opacity: .7; font-size: 12px; }
+        .ai-md-video-remote { display: block; margin-bottom: 6px; }
+        html.platform-home:not([data-theme="dark"]) .ai-remote-media { background: rgba(148, 163, 184, .08); }
+        html.platform-home:not([data-theme="dark"]) .ai-remote-fetch { color: #1e293b; }
+        html.platform-home:not([data-theme="dark"]) .ai-remote-track i { background: #2563eb; }
         .ai-file-chip.is-missing a.ai-file-chip-download { pointer-events: none; opacity: .5; }
         html .ai-file-chip.ai-file-chip--compact,
         html.platform-home:not([data-theme="dark"]) .ai-file-chip.ai-file-chip--compact {

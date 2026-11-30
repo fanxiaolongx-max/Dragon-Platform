@@ -87,7 +87,7 @@ test('a conversation shared across team accounts syncs context both ways without
     assert.ok(recent.body.users.some(item => item.username === 'bob'));
     assert.equal(recent.body.groups[0].name, '北美组');
 
-    // Bob 收到邀请并接受：自己团队里出现一份完整的本地副本，附件复制进 Bob 自己的附件目录
+    // Bob 收到邀请并接受：自己团队里出现一份完整的本地副本；附件不复制，Bob 按共享登记只读 Alice 的原文件
     const inbox = await call('bob', 'GET', '/inbox');
     assert.equal(inbox.body.items.length, 1);
     assert.equal(inbox.body.items[0].title, '规格评审');
@@ -98,10 +98,12 @@ test('a conversation shared across team accounts syncs context both ways without
     const bobMessages = await runWithTenant('bob', () => chat.listMessages(bobSession, { owner: 'bob' }));
     assert.equal(bobMessages.length, 2);
     assert.equal(bobMessages[0].events.find(event => event.type === 'shared_author').author, 'alice');
-    const copied = /\(<([^>]+)>\)/.exec(bobMessages[0].content)[1];
-    assert.ok(artifacts.ownsFile('bob::bob', copied), 'attachment must live in Bob\'s own upload dir');
-    assert.equal(fs.readFileSync(copied, 'utf8'), '# secret spec');
-    assert.ok(!bobMessages[0].content.includes(aliceUpload.path));
+    const referenced = /\(<([^>]+)>\)/.exec(bobMessages[0].content)[1];
+    assert.equal(referenced, fs.realpathSync(aliceUpload.path), 'the message keeps pointing at Alice\'s original file');
+    assert.ok(artifacts.ownsFile('bob::bob', referenced), 'a share member may read the registered file');
+    assert.ok(!artifacts.ownsFile('carol::carol', referenced), 'someone who has not joined may not');
+    assert.equal(fs.readFileSync(referenced, 'utf8'), '# secret spec');
+    assert.ok(!fs.existsSync(path.join(artifacts.uploadDir('bob::bob'), `shared-${inbox.body.items[0].shareId}`)), 'nothing is copied into Bob\'s uploads');
     // Alice 的团队库里没有 Bob 的会话；Bob 的库里也没有 Alice 的原会话
     assert.equal(await runWithTenant('alice', () => chat.getSession(bobSession)), undefined);
     assert.equal(await runWithTenant('bob', () => chat.getSession(aliceSession)), undefined);
@@ -227,6 +229,7 @@ test('a conversation shared across team accounts syncs context both ways without
     // Bob 删除本地副本 = 退出共享；Alice 停止共享后不再出现在双方「共享对话」列表中
     // 退出时仍连着的实时围观连接收到 revoked 并被断开
     await call('bob', 'POST', `/session/${bobSession}/leave`);
+    assert.ok(!artifacts.ownsFile('bob::bob', referenced), 'leaving the share revokes file access at once');
     assert.ok(await bobLive.until(event => event.type === 'revoked'), 'live viewer is told it was revoked');
     assert.equal((await bobLive.reader.read()).done, true, 'and the live connection is closed');
     assert.equal((await call('bob', 'GET', '/mine')).body.items.length, 0);
@@ -328,13 +331,14 @@ test('shared workspace deliverables, tool artifacts, images and buildEffectiveMe
     // .env secret must NEVER be relinked or copied
     assert.ok(!bobMsgs[0].content.includes('SECRET=topsecret'));
     const notesLink = /\(<([^>]+)>\)/.exec(bobMsgs[0].content);
-    assert.ok(notesLink, 'relative markdown workspace link is relinked to recipient copy');
+    assert.ok(notesLink, 'relative markdown workspace link is rewritten to the absolute original');
+    assert.equal(notesLink[1], fs.realpathSync(path.join(aliceWs, 'notes.md')));
     assert.ok(artifacts.ownsFile('bob2::bob2', notesLink[1]));
     assert.equal(fs.readFileSync(notesLink[1], 'utf8'), '# Release Notes');
 
     const writeStart = bobMsgs[1].events.find(e => e.type === 'tool_start' && e.tool === 'write_file');
     assert.equal(writeStart.args.path, 'monthly_report_202605.html', 'keeps readable display path');
-    assert.ok(writeStart.sharedPath && artifacts.ownsFile('bob2::bob2', writeStart.sharedPath), 'copies generated HTML for recipient');
+    assert.ok(writeStart.sharedPath && artifacts.ownsFile('bob2::bob2', writeStart.sharedPath), 'registers generated HTML for recipient');
     assert.ok(fs.readFileSync(writeStart.sharedPath, 'utf8').includes('Old BG'));
 
     const artRes = bobMsgs[1].events.find(e => e.type === 'tool_result' && e.tool === 'read_database_table');
@@ -347,9 +351,13 @@ test('shared workspace deliverables, tool artifacts, images and buildEffectiveMe
     assert.match((await wsView.json()).content, /Old BG/);
     const rawArt = await fetch(`${base}/agent-files/raw?path=${encodeURIComponent(artRes.artifact.path)}`, { headers: { Authorization: 'Bearer tok-bob2' } });
     assert.equal(rawArt.status, 200);
-    // Alice's original artifact remains forbidden to Bob
-    const origForbidden = await fetch(`${base}/agent-files/raw?path=${encodeURIComponent(artifact.artifact.path)}`, { headers: { Authorization: 'Bearer tok-bob2' } });
+    // Alice's artifacts that were never referenced in the share remain forbidden to Bob
+    const unshared = await artifacts.spill({ owner: 'alice2::alice2', sessionId: 'sess-alice2', callId: 'call_private', toolName: 'read_database_table', content: 'private\n'.repeat(3000) });
+    const origForbidden = await fetch(`${base}/agent-files/raw?path=${encodeURIComponent(unshared.artifact.path)}`, { headers: { Authorization: 'Bearer tok-bob2' } });
     assert.equal(origForbidden.status, 403);
+    // The .env secret in the workspace is never registered, so Bob still cannot read it
+    const envForbidden = await fetch(`${base}/agent-files/raw?path=${encodeURIComponent(path.join(aliceWs, '.env'))}`, { headers: { Authorization: 'Bearer tok-bob2' } });
+    assert.notEqual(envForbidden.status, 200);
 
     // Context passed to LLM attributes both user & model turns with participant username+name, sanitizes tool footer, and surfaces synced file paths
     const effective = await runWithTenant('bob2', () => aiRouter.buildEffectiveMessages({
@@ -364,6 +372,27 @@ test('shared workspace deliverables, tool artifacts, images and buildEffectiveMe
     assert.doesNotMatch(effective[1].content, /（本轮调用工具/);
     assert.match(effective[1].content, /monthly_report_202605\.html ->/);
     assert.equal(effective[2].content, '这个html帮我继续优化 背景不好看');
+
+    // 生图结果写在反引号 / 裸路径里（AI 常这样回复）：成员也能通过文件接口打开原图
+    const generated = path.join(artifacts.ownerDir('alice2::alice2'), 'generated-media', '20261130_112047-cat-image.jpg');
+    fs.mkdirSync(path.dirname(generated), { recursive: true });
+    fs.writeFileSync(generated, Buffer.from('JPEGDATA'));
+    const bareDoc = path.join(aliceWs, 'summary.pdf');
+    fs.writeFileSync(bareDoc, Buffer.from('%PDF-1.4'));
+    await runWithTenant('alice2', () => chat.addMessage({
+        sessionId: aliceSession, owner: 'alice2', pagePath: '/', role: 'model',
+        content: `图片已生成：\n\`${generated}\`\n\n报告在 ${bareDoc} 里。`
+    }));
+    await apiJson('alice2', 'POST', `/shared-conversations/session/${aliceSession}/sync`);
+    await apiJson('bob2', 'POST', `/shared-conversations/session/${bobSession}/sync`);
+    const latest = (await runWithTenant('bob2', () => chat.listMessages(bobSession, { owner: 'bob2' }))).at(-1);
+    assert.ok(latest.content.includes(generated), 'backtick path stays as written');
+    for (const target of [generated, bareDoc]) {
+        const res = await fetch(`${base}/agent-files/raw?path=${encodeURIComponent(target)}`, { headers: { Authorization: 'Bearer tok-bob2' } });
+        assert.equal(res.status, 200, `member can open ${path.basename(target)}`);
+    }
+    const stat = await apiJson('bob2', 'GET', `/agent-files/stat?path=${encodeURIComponent(generated)}`);
+    assert.equal(stat.body.size, 8);
 });
 
 test('shared conversation missing skills/tools awareness, owner approval grant, conflicts, and public promotion cleanup', async t => {
