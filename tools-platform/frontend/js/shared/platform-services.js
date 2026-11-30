@@ -627,10 +627,10 @@ window.loadPlatformDiagnostics = async function () {
             <section class="service-status-card platform-diag-probe">
                 <div class="service-status-card-head"><strong>${serviceStatusBi('出站探针', 'Outbound probe')}</strong><small>${serviceStatusBi('从平台服务器访问一个地址，查看域名解析、连接与状态码', 'Reach a URL from the platform server: DNS, connection and status code')}</small></div>
                 <form onsubmit="event.preventDefault(); runPlatformProbe(this.elements.url.value)">
-                    <input name="url" type="url" required placeholder="https://" style="width:100%;box-sizing:border-box;margin:8px 0;padding:8px 10px;border:1px solid var(--border-color,#d0d7de);border-radius:8px">
+                    <input name="url" type="url" required placeholder="https://">
                     <button type="submit" class="service-status-refresh">${serviceStatusBi('探测', 'Probe')}</button>
                 </form>
-                <pre id="platformProbeResult" class="platform-diag-summary" style="white-space:pre-wrap;margin:8px 0 0"></pre>
+                <pre id="platformProbeResult" class="platform-diag-summary"></pre>
             </section>`;
     } catch (error) {
         content.innerHTML = `<div class="service-status-error"><strong>${serviceStatusBi('自检失败', 'Self-check failed')}</strong><p>${navEscape(error.message)}</p></div>`;
