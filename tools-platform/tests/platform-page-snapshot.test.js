@@ -29,7 +29,9 @@ test('platform demos capture latest tenant data, scripts and saved documents in 
     const sql = (query, params = []) => new Promise((resolve, reject) => reportDb.serialize(() => reportDb.run(query, params, error => error ? reject(error) : resolve())));
     await sql('INSERT INTO ReportSnapshots(snapshot_id,month,created_at,standard_total_score,raw_data_json) VALUES (?,?,?,?,?)', ['latest-import', 10, '2026-10-01 10:00:00', 87.5, JSON.stringify((await sla.getLatestSnapshot()))]);
     await require('../backend/models/topic-snapshots-repository').saveSnapshot({ schema: 'uivf12-topic-snapshot', version: 1, platform: 'netcare', capturedAt: '2026-10-01T10:00:00Z', exportedAt: '2026-10-01T10:00:00Z', data: { certificate: [{ need_reduce_cnt: 10, reduced_cnt: 6 }], eosProduct: [], eosVersion: [], change: { rows: [] }, interception: { rows: [] }, sr: { summary: [], monthly: [] } } });
-    await require('../backend/models/ai-report-repository').save({ name: 'Demo monthly report', reportMonth: '2026-10', chapters: [] });
+    const reports = require('../backend/models/ai-report-repository');
+    const publishedReport = await reports.save({ name: 'Demo monthly report', reportMonth: '2026-10', chapters: [] });
+    await reports.setDefault(publishedReport.id);
     await require('../backend/models/slide-design-repository').createProject({ name: 'Saved demo slides', deckHtml: '<h1>演示胶片 / Demo slides</h1>' });
     const dir = process.env.PLATFORM_DEMO_FIXTURE_DIR;
     if (dir) fs.mkdirSync(dir, { recursive: true });
