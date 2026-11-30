@@ -207,8 +207,16 @@ async function defaultIdentityProbe({ refresh }) {
     if (!install?.available) return { cli: false };
     const auth = await runner.authStatus({ refresh });
     if (auth?.loggedIn !== true || !auth.uid) return { cli: true, loggedIn: false };
-    const found = await runner.run(['search', 'person', '--text', auth.uid], { timeoutMs: 30000 }).catch(() => null);
-    return { cli: true, loggedIn: true, uid: auth.uid, person: found?.ok ? pickPerson(found.json, auth.uid) : null };
+    // 通讯录按工号搜：登录账号（dwx1545337）搜不到时依次试去掉首字母（wx1545337）和纯数字（1545337）
+    const uid = String(auth.uid);
+    const candidates = [...new Set([uid, uid.replace(/^[a-z](?=[a-z]{1,2}\d)/i, ''), uid.replace(/^\D+/, '')])].filter(text => text.length >= 4);
+    let person = null;
+    for (const text of candidates) {
+        const found = await runner.run(['search', 'person', '--text', text], { timeoutMs: 30000 }).catch(() => null);
+        person = found?.ok ? pickPerson(found.json, uid) || pickPerson(found.json, text) : null;
+        if (person) break;
+    }
+    return { cli: true, loggedIn: true, uid, person };
 }
 let identityProbe = defaultIdentityProbe;
 async function savedIdentity() {

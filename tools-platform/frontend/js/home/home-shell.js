@@ -833,7 +833,7 @@
     function welinkIdentity() {
         try {
             const saved = JSON.parse(localStorage.getItem(IDENTITY_KEY) || 'null');
-            return saved && saved.user === (localStorage.getItem('tools_user') || '') && saved.name ? saved : null;
+            return saved && saved.user === (localStorage.getItem('tools_user') || '') && (saved.name || saved.employeeNumber) ? saved : null;
         } catch { return null; }
     }
     let identityLoading = null;
@@ -847,7 +847,8 @@
             .then(data => {
                 if (!data || user !== (localStorage.getItem('tools_user') || '')) return null;
                 const before = localStorage.getItem(IDENTITY_KEY);
-                const next = data.identity?.name ? JSON.stringify({ user, name: data.identity.name, employeeNumber: data.identity.employeeNumber || '' }) : null;
+                // 没查到姓名时只有工号：照样替换 admin
+                const next = data.identity?.name || data.identity?.employeeNumber ? JSON.stringify({ user, name: data.identity.name || '', employeeNumber: data.identity.employeeNumber || data.identity.uid || '' }) : null;
                 try { next ? localStorage.setItem(IDENTITY_KEY, next) : localStorage.removeItem(IDENTITY_KEY); } catch { /* 存不下不影响显示 */ }
                 if (before !== next) { renderUser(); if (openPop?.pop === userPop) renderUserMenu(); }
                 return data.identity;
@@ -856,17 +857,17 @@
             .finally(() => { identityLoading = null; });
         return identityLoading;
     }
-    const identityHtml = (name, id) => (id ? `${esc(id.name)}<span class="v2-user-empno">${esc(id.employeeNumber)}</span>` : esc(name));
+    const identityHtml = (name, id) => (!id ? esc(name) : id.name ? `${esc(id.name)}<span class="v2-user-empno">${esc(id.employeeNumber)}</span>` : esc(id.employeeNumber));
     function renderUser() {
         const name = localStorage.getItem('tools_user') || '';
         const tier = userRoleTier();
         applyUserTierClasses($('v2UserBtn'), tier);
         const identity = welinkIdentity();
-        $('v2UserName').textContent = identity ? identity.name : name; // 底部卡片窄：姓名放粗体，工号放到下面一行
-        $('v2UserName').title = identity ? `${identity.name} ${identity.employeeNumber} · ${name}` : name;
+        $('v2UserName').textContent = identity ? identity.name || identity.employeeNumber : name; // 底部卡片窄：姓名放粗体，工号放到下面一行
+        $('v2UserName').title = identity ? `${[identity.name, identity.employeeNumber].filter(Boolean).join(' ')} · ${name}` : name;
         if (!$('v2Avatar').firstChild) renderAccountLogo($('v2Avatar'), name);
         // 有工号时下面一行显示工号（服务在线由绿点表示）；服务异常时仍显示状态文字
-        $('v2UserMeta').textContent = identity?.employeeNumber && !serviceDown() ? identity.employeeNumber : serviceText();
+        $('v2UserMeta').textContent = identity?.name && identity.employeeNumber && !serviceDown() ? identity.employeeNumber : serviceText();
         $('v2StatusDot').classList.toggle('is-down', serviceDown());
         const crest = $('v2AvatarCrest');
         if (crest) {
@@ -917,7 +918,7 @@
         const dark = root.getAttribute('data-theme') === 'dark';
         const mac = /Mac/i.test(navigator.platform || '');
         userPop.innerHTML = `
-            <div class="v2-account-card v2-account-head${tierClass}"><span class="v2-avatar-wrap"><span class="v2-avatar v2-avatar-lg"></span>${headCrest}</span><div class="v2-account-identity"><strong title="${esc(welinkIdentity() ? `${welinkIdentity().name} ${welinkIdentity().employeeNumber} · ${name}` : name)}">${identityHtml(name, welinkIdentity())}</strong>${headBadge}</div></div>
+            <div class="v2-account-card v2-account-head${tierClass}"><span class="v2-avatar-wrap"><span class="v2-avatar v2-avatar-lg"></span>${headCrest}</span><div class="v2-account-identity"><strong title="${esc(welinkIdentity() ? `${[welinkIdentity().name, welinkIdentity().employeeNumber].filter(Boolean).join(' ')} · ${name}` : name)}">${identityHtml(name, welinkIdentity())}</strong>${headBadge}</div></div>
             <div class="v2-account-card v2-account-stats">
                 <div><small>${esc(t('version'))}</small><strong>${esc(versionText() || '—')}</strong></div>
                 <div><small>${esc(t('service'))}</small><button type="button" class="v2-account-service" data-v2-do="serviceStatus" title="${esc(t('serviceStatus'))}" aria-label="${esc(t('serviceStatus'))}"><span class="v2-status-dot${serviceDown() ? ' is-down' : ''}"></span>${esc(serviceText())}</button></div>

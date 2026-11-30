@@ -1516,6 +1516,13 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         if (words.length > 1 && /^[a-z]/i.test(words[0]) && /^[a-z]/i.test(words[1])) return (words[0][0] + words[1][0]).toUpperCase();
         return chars.slice(0, 2).join('').toUpperCase();
     }
+    /** 本机扫码登录过 WeLink（桌面版账号区记下的）：自己的头像按姓名或工号显示，不显示 admin */
+    function myWelinkName() {
+        try {
+            const saved = JSON.parse(localStorage.getItem('tools_welink_identity') || 'null');
+            return saved && saved.user === me() ? saved.name || saved.employeeNumber || '' : '';
+        } catch { return ''; }
+    }
     function applyPresence(sessionId, event) {
         presence.sessionId = sessionId;
         presence.viewers = Array.isArray(event.viewers) ? event.viewers : [];
@@ -1533,7 +1540,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         let host = title.querySelector(':scope > .shc-presence');
         const sid = currentSession();
         const mine = me();
-        const list = sid && presence.sessionId === sid && isShared(sid) ? presence.viewers.map(viewer => ({ ...viewer })) : [];
+        const list = sid && presence.sessionId === sid && isShared(sid) ? presence.viewers.map(viewer => ({ ...viewer, name: same(viewer.username, mine) && myWelinkName() ? myWelinkName() : viewer.name })) : [];
         if (list.length && presence.askingBy && !list.some(viewer => viewer.username === presence.askingBy)) list.push({ username: presence.askingBy, name: presence.askingName || presence.askingBy, away: true });
         const others = list.filter(viewer => !same(viewer.username, mine));
         if (!others.length) {
