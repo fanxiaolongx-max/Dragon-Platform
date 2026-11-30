@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "6a4df68c0a6161d13f0b685bf24f266e7230cdcab661d1c49fd270d4ef048a78",
-      "updatedAt": "2026-11-29T23:11:55.553Z"
+      "fingerprint": "f173d34fa29890203f4ffd23fca45a96d36690b527ff696eb5bf99037aa3c01f",
+      "updatedAt": "2026-11-30T09:11:55.839Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "b1450c7636e098ed46feea445c8cba751e418b4f51edd60447ba107c933ddeee",
-      "updatedAt": "2026-11-29T23:11:56.414Z"
+      "fingerprint": "3191fba7da5ff03e5859e5ab4186f348bf1d6ca0e3855d36d39a4a6ae4947b26",
+      "updatedAt": "2026-11-30T09:11:56.695Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "a6cb7d9d56c4bc734c2700177b9c65e7ea2f0ab9ce38814fd5f86d82f446cd8c",
-      "updatedAt": "2026-11-29T23:11:56.729Z"
+      "fingerprint": "69a9997040fed08a2aed5829b6967332a9e5fd332888abf2a15ea65e814f0351",
+      "updatedAt": "2026-11-30T09:11:56.921Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "d6f6d5b2cec5710e209bbbef325684c623431678b71096caced8547d52d8b4d4",
-      "updatedAt": "2026-11-29T23:11:56.888Z"
+      "fingerprint": "8893b9ac951a3f90b30fb377280ce0125ecaac91511ffe41912a74d974ca1547",
+      "updatedAt": "2026-11-30T09:11:57.061Z"
     },
     {
       "slug": "monthly",
@@ -466,8 +466,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./monthly/index.html",
       "encrypted": false,
-      "fingerprint": "58ed4fc850d1d175cba808c540aeb2fc6324d1ae4243485329820d16a8393f03",
-      "updatedAt": "2026-11-29T23:11:57.655Z"
+      "fingerprint": "e391dd7de914ee2995ee38dcf27aa60ff3c7e83ddb21938c393285df948f7fba",
+      "updatedAt": "2026-11-30T09:11:57.870Z"
     },
     {
       "slug": "topic-analysis",
