@@ -224,6 +224,10 @@ test('on the intranet desktop the login page signs the owner in with a WeLink sc
     assert.equal(me.username, done.username);
     assert.equal((await (await fetch(`${base}/welink/status`)).json()).firstTime, false, 'the owner is remembered');
 
+    // 同一个人的工号这次不带首字母：仍是本机主人
+    uid = '00000001';
+    assert.ok((await scan()).find(event => event.type === 'done')?.token, 'the same employee ID without its letter prefix signs in');
+
     // 换了别人的 WeLink 扫码：拒绝
     uid = 'T00000002';
     const other = await scan();

@@ -8,6 +8,7 @@ const authSecurityMonitor = require('../models/auth-security-monitor');
 const authSecuritySettingsRepo = require('../models/auth-security-settings-repository');
 const tenantsRepo = require('../models/tenants-repository');
 const auditLog = require('../models/platform-audit-repository');
+const { sameUser } = require('../models/employee-id');
 const { ensureUserSpaceDirs, runWithTenant, DEFAULT_TENANT_ID } = require('../models/tenant-context');
 
 // 登录安全（失败计数、锁定、告警、安全策略）是全平台一份，固定存放在超级管理员空间：
@@ -166,8 +167,8 @@ router.post('/welink/login', async (req, res) => {
         await runner.login({ signal: controller.signal, onEvent: event => write({ type: 'event', event }) });
         const auth = await runner.authStatus({ refresh: true });
         if (auth?.loggedIn !== true || !auth.uid) throw Object.assign(new Error('没有拿到 WeLink 登录身份，请重试'), { code: 'WELINK_LOGIN_NO_UID' });
-        const key = value => String(value || '').trim().toLowerCase();
-        if (state.saved?.uid && key(state.saved.uid) !== key(auth.uid)) {
+        // 同一个人的工号可能带或不带首字母（z00569258 / 00569258），按规范形式比较
+        if (state.saved?.uid && !sameUser(state.saved.uid, auth.uid)) {
             auditLog.record(req, { actor: String(auth.uid).slice(0, 80), action: 'login_failed', detail: 'WeLink 扫码身份与本机主人不一致' });
             throw Object.assign(new Error('这台电脑已绑定其他人的 WeLink，请用账号密码登录'), { code: 'WELINK_LOGIN_OWNER_MISMATCH' });
         }

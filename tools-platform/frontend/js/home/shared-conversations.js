@@ -15,7 +15,9 @@
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const toast = message => (window.showToast ? window.showToast(message) : console.info(message));
     const me = () => { try { return localStorage.getItem('tools_user') || ''; } catch { return ''; } };
-    const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+    // 工号规范形式与后端 employee-id.js 一致：z00569258 与 00569258、dwx1545337 与 wx1545337 视为同一人
+    const userKey = u => { const v = String(u || '').trim().toLowerCase(); const m = /^[a-z]?(wx\d{4,}|\d{4,})$/.exec(v); return m ? m[1] : v; };
+    const same = (a, b) => userKey(a) === userKey(b);
     const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     // 应用挂在网关子路径下时（数字人基座版 window.DH_BASE）：共享链接带上子路径；桌面版为空
     const appBase = () => String(window.DH_BASE || '').replace(/\/+$/, '');
