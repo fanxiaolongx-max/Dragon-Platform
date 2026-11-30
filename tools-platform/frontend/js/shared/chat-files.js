@@ -174,12 +174,19 @@
      * 行内渲染前处理：文件引用指令、图片、本机文件链接、反引号路径、裸路径 → 先换成占位符（keep 返回占位符）。
      * 返回处理后的原文；剩下的文字照常转义。
      */
-    function transformInline(source, keep) {
+    function transformInline(source, keep, previewedFiles) {
         let text = String(source || '');
+        const previewLink = (rawPath, label) => {
+            const filePath = cleanPath(unwrap(rawPath));
+            if (!previewedFiles?.has(filePath)) return '';
+            const name = baseName(filePath);
+            return `<a class="ai-md-link" href="${esc(fileUrl(filePath, true))}" download="${esc(name)}">${esc(label || name)}</a>`;
+        };
+        const fileReference = (filePath, label) => previewLink(filePath, label) || chipHtml(filePath, label);
         // Codex 桌面版的文件引用：:codex-file-citation{path="..." artifact_kind="workbook"}
         text = text.replace(/:{1,3}[\w-]*file-citation\{([^{}\n]*)\}/g, (match, body) => {
             const attrs = parseAttrs(body);
-            return attrs.path ? keep(chipHtml(attrs.path, attrs.title || attrs.label || '')) : match;
+            return attrs.path ? keep(fileReference(attrs.path, attrs.title || attrs.label || '')) : match;
         });
         // 安全保留行内音频播放器 <audio controls ... src="..."></audio>
         text = text.replace(/<audio\b([^>]*)\bsrc="([^">]+)"([^>]*)>(?:\s*<\/audio>)?/gi, (_match, _before, src, _after) => {
@@ -189,13 +196,13 @@
             return keep(`<audio class="ai-audio-player" controls preload="none" src="${esc(safeSrc)}"></audio>`);
         });
         // 反引号先整体占位：路径变卡片，其余保持代码样式，免得里面的 [..](..) 被当成链接
-        text = text.replace(/`([^`\n]+)`/g, (_match, code) => keep(isLocalFile(code.trim()) ? chipHtml(code.trim()) : `<code>${esc(code)}</code>`));
+        text = text.replace(/`([^`\n]+)`/g, (_match, code) => keep(isLocalFile(code.trim()) ? fileReference(code.trim()) : `<code>${esc(code)}</code>`));
         text = text.replace(/!\[([^\]\n]*)\]\((<[^>\n]+>|[^\s)]+)(?:\s+"[^"\n]*")?\)/g, (match, alt, src) => {
-            const html = imageSourceHtml(src, alt);
+            const html = previewLink(src, alt) || imageSourceHtml(src, alt);
             return html ? keep(html) : match;
         });
-        text = text.replace(/\[([^\]\n]+)\]\((<[^>\n]+>|[^\s)]+)\)/g, (match, label, href) => isLocalFile(href) ? keep(chipHtml(unwrap(href), label)) : match);
-        text = text.replace(BARE_PATH_RE, (_match, lead, filePath, line) => `${lead}${keep(chipHtml(filePath + line))}`);
+        text = text.replace(/\[([^\]\n]+)\]\((<[^>\n]+>|[^\s)]+)\)/g, (match, label, href) => isLocalFile(href) ? keep(fileReference(href, label)) : match);
+        text = text.replace(BARE_PATH_RE, (_match, lead, filePath, line) => `${lead}${keep(fileReference(filePath + line))}`);
         return text;
     }
 

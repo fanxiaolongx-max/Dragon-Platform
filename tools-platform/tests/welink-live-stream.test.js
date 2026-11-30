@@ -232,7 +232,7 @@ test('bridge.runTurn streams thinking, sanitized tool status and deltas via SSE 
 test('assistant markdown normalizes keycap emojis and renders horizontal rules', () => {
     const source = fs.readFileSync(path.join(__dirname, '../frontend/js/shared/ai-assistant.js'), 'utf8');
     const escape = source.match(/function escapeHtml\(text\) \{[\s\S]*?\n {4}\}/)[0];
-    const render = source.match(/function renderMarkdownLike\(text\) \{[\s\S]*?\n {8}return blocks\.join\(''\);\n {4}\}/)[0];
+    const render = source.match(/function renderMarkdownLike\(text[^\n]*\) \{[\s\S]*?\n {8}return blocks\.join\(''\);\n {4}\}/)[0];
     const renderMarkdown = new Function(`${escape}\n${render}\nreturn renderMarkdownLike;`)();
 
     const html = renderMarkdown('汇总如下：\n\n---\n\n**1\u20E3 TE+AI 峰会演讲**\n\n`1\u20E3`\n\n**2️⃣ 下一步计划**');

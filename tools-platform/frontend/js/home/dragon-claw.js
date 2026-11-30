@@ -229,9 +229,9 @@
         });
     }
 
-    function renderMarkdown(text) {
+    function renderMarkdown(text, message) {
         const api = window.ToolsAIAssistant;
-        if (api?.renderMarkdown) return api.renderMarkdown(text);
+        if (api?.renderMarkdown) return api.renderMarkdown(text, { previewedFiles: message?.dcGeneratedMedia });
         return `<p>${escapeHtml(text).replace(/\n/g, '<br>')}</p>`;
     }
 
@@ -1192,7 +1192,7 @@
             }
             const step = pending > 800 ? 120 : pending > 240 ? 42 : pending > 60 ? 14 : Math.max(1, Math.ceil(pending / 4));
             visible = received.slice(0, visible.length + step);
-            body.innerHTML = renderMarkdown(visible) || '&nbsp;';
+            body.innerHTML = renderMarkdown(visible, message) || '&nbsp;';
             scrollThread();
             timer = setTimeout(paint, 26);
         };
@@ -1201,7 +1201,7 @@
                 if (timer) { clearTimeout(timer); timer = null; }
                 received = String(initialText || '');
                 visible = received;
-                body.innerHTML = renderMarkdown(visible);
+                body.innerHTML = renderMarkdown(visible, message);
             },
             append(delta) {
                 activity?.streaming();
@@ -1218,7 +1218,7 @@
                 timer = null;
                 received = String(finalText ?? received);
                 visible = received;
-                body.innerHTML = renderMarkdown(received);
+                body.innerHTML = renderMarkdown(received, message);
                 message.classList.remove('is-streaming');
                 resolveIdle?.();
                 return received;
@@ -2543,7 +2543,7 @@
                 }
             } else {
                 if (!started) state.messages.pop();
-                reply.querySelector('.dc-msg-body').innerHTML = renderMarkdown(`${partial ? `${partial}\n\n` : ''}> ⚠️ ${error?.message || error}`);
+                reply.querySelector('.dc-msg-body').innerHTML = renderMarkdown(`${partial ? `${partial}\n\n` : ''}> ⚠️ ${error?.message || error}`, reply);
                 // 选用的 Skill 需要工作目录：直接给出选择入口，选好后可用用户消息的「重新发送」
                 if (error?.code === 'SKILL_WORKSPACE_REQUIRED' && workspace()?.openPicker) {
                     reply.querySelector('.dc-msg-main').insertAdjacentHTML('beforeend', `<div class="dc-actions"><button type="button" class="dc-action dc-action--primary" data-dc-pick-dir>📂 ${escapeHtml(tx('skillPickDir'))}</button></div>`);
@@ -2732,11 +2732,11 @@
         if (Number.isFinite(time)) message.dataset.dcTime = String(time); // 网页快照按时间截取最近的记录
         if (item.id) message.dataset.msgId = String(item.id);
         if (role === 'model') {
-            message.querySelector('.dc-msg-body').innerHTML = renderMarkdown(text);
             const provider=(Array.isArray(events)?events:[]).find(event=>event.type==='desktop-discussion')?.provider||({'Codex Desktop':'codex','Claude Code Desktop':'claudecode','Antigravity Desktop':'antigravity','WorkBuddy Desktop':'workbuddy'})[item.model_name];
             window.HomeAgentDiscussion?.decorateMessage?.(message,provider);
             // 工具调用、审批、命令输出：按入库记录重放
             if (Array.isArray(events) && events.length) workspace()?.replayEvents?.(message, events);
+            message.querySelector('.dc-msg-body').innerHTML = renderMarkdown(text, message);
             const skillIds = (Array.isArray(events) ? events : []).find(event => event?.type === 'skills')?.skills;
             if (skillIds?.length) window.DragonClawSkills?.badge?.(message, skillIds);
             const rounds = (Array.isArray(events) ? events : []).filter(event => event?.type === 'model_round' && event.round).map(event => event.round);

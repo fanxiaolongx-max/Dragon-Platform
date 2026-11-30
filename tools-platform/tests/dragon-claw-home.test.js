@@ -9,7 +9,7 @@ const read = relPath => fs.readFileSync(path.join(root, relPath), 'utf8');
 function loadMarkdownRenderer() {
     const source = read('frontend/js/shared/ai-assistant.js');
     const escape = source.match(/function escapeHtml\(text\) \{[\s\S]*?\n {4}\}/)[0];
-    const render = source.match(/function renderMarkdownLike\(text\) \{[\s\S]*?\n {8}return blocks\.join\(''\);\n {4}\}/)[0];
+    const render = source.match(/function renderMarkdownLike\(text[^\n]*\) \{[\s\S]*?\n {8}return blocks\.join\(''\);\n {4}\}/)[0];
     return new Function(`${escape}\n${render}\nreturn renderMarkdownLike;`)();
 }
 

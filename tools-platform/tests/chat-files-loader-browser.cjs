@@ -11,7 +11,29 @@ app.setPath('userData', path.join(temp, 'profile'));
 app.disableHardwareAcceleration();
 let win, server;
 const requests = [];
+const generatedMediaEvents = [
+    { type: 'tool_start', tool: 'generate_image', callId: 'image', args: {} },
+    { type: 'tool_result', tool: 'generate_image', callId: 'image', ok: true, images: ['/tmp/cat.png'] },
+    { type: 'tool_start', tool: 'generate_video', callId: 'video', args: {} },
+    { type: 'tool_result', tool: 'generate_video', callId: 'video', ok: true, images: ['/tmp/clip.mp4'] }
+];
+const mediaReply = ['![Cat](/tmp/cat.png)', '[Clip](/tmp/clip.mp4)', '`/tmp/clip.mp4`',
+    '/tmp/clip.mp4', ':codex-file-citation{path="/tmp/cat.png"}', '![Other cat](/tmp/other/cat.png)'].join('\n\n');
 const evaluate = source => win.webContents.executeJavaScript(source, true);
+async function assertMediaPreviews(selector) {
+    assert.deepEqual(await evaluate(`(() => {
+        const message = document.querySelector(${JSON.stringify(selector)});
+        return {
+            toolImages: message.querySelectorAll('.dc-tool-images img').length,
+            videos: message.querySelectorAll('video').length,
+            bodyImages: [...message.querySelectorAll('.dc-msg-body img')].map(img => img.alt),
+            links: [...message.querySelectorAll('.dc-msg-body a[download]')].map(link => link.textContent)
+        };
+    })()`), {
+        toolImages: 1, videos: 1, bodyImages: ['Other cat'],
+        links: ['Cat', 'Clip', 'clip.mp4', 'clip.mp4', 'cat.png']
+    });
+}
 async function until(source) {
     for (let i = 0; i < 150; i++) {
         if (await evaluate(source)) return;
@@ -39,6 +61,21 @@ app.whenReady().then(async () => {
         next();
     });
     web.get('/api/agent-files/stat', (_, res) => res.json({ size: 100 }));
+    web.get('/api/agent-files/raw', (req, res) => {
+        if (String(req.query.path).endsWith('.png')) return res.sendFile(path.join(frontend, 'assets/icon.png'));
+        res.sendStatus(404);
+    });
+    web.post('/api/ai/chat', (_, res) => res.type('application/x-ndjson').send([
+        ...generatedMediaEvents,
+        { type: 'delta', delta: mediaReply },
+        { type: 'done', reply: mediaReply, sessionId: 'streamed-media' }
+    ].map(event => JSON.stringify(event)).join('\n')));
+    web.get('/api/ai/sessions/generated-media/messages', (_, res) => res.json({
+        items: [
+            { id: 'generated-media', role: 'model', content: mediaReply, events: generatedMediaEvents, created_at: '2026-11-30T12:00:00Z' },
+            { id: 'no-tool-preview', role: 'model', content: '/tmp/clip.mp4', created_at: '2026-11-30T12:00:01Z' }
+        ]
+    }));
     web.get(['/api/custom-tools', '/api/friend-links', '/api/recent-nav', '/api/upload/history'], (_, res) => res.json([]));
     web.use('/api', (_, res) => res.json({ items: [], models: [], profiles: [] }));
     web.use(express.static(frontend));
@@ -59,6 +96,13 @@ app.whenReady().then(async () => {
     await until('loadedReply.querySelectorAll(".ai-file-chip--compact").length===3');
     assert.equal(await evaluate('[...loadedReply.querySelectorAll(".ai-file-chip-icon")].every(icon=>getComputedStyle(icon).display==="none")'), true);
     assert.deepEqual(await evaluate('[...loadedReply.querySelectorAll(".ai-file-chip-name")].map(link=>link.textContent)'), ['conversation-list.js', 'conversation-list.js', 'desktop-agents.test.js']);
-    console.log('PASS: actual home loader bypasses stale CDN address, preserves dependency order, avoids duplicate loads and renders compact filenames');
+    await evaluate("DragonClaw.openChat('generated-media')");
+    await until(`!!document.querySelector('[data-msg-id="no-tool-preview"]')`);
+    await assertMediaPreviews('[data-msg-id="generated-media"]');
+    assert.equal(await evaluate(`document.querySelectorAll('[data-msg-id="no-tool-preview"] .dc-msg-body video').length`), 1);
+    await evaluate("DragonClaw.newChat(); DragonClaw.composePrompt('生成图片和视频', { send: true })");
+    await until(`DragonClaw.currentSessionId() === 'streamed-media' && !DragonClaw.getRunStatus().generating`);
+    await assertMediaPreviews('.dc-msg--ai');
+    console.log('PASS: home loader, compact filenames and single generated media previews in streamed and restored conversations');
     win.destroy(); server.close(); app.exit(0);
 }).catch(error => { console.error(error); win?.destroy(); server?.close(); app.exit(1); });

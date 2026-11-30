@@ -53,10 +53,10 @@ app.whenReady().then(async () => {
             { type:'tool_start', tool:'generate_image', callId:'image', args:{} },
             { type:'tool_result', tool:'generate_image', callId:'image', ok:true, images:['/tmp/cat.png','/tmp/cat.png'] }
         ]);
-        window.generatedGallery = msg.querySelector('details .dc-tool-images'); void 0;
+        window.generatedGallery = msg.querySelector('.dc-tool-images'); void 0;
     `);
     assert.equal(await evaluate("generatedGallery.querySelectorAll('img').length"), 1);
-    assert.equal(await evaluate("generatedGallery.closest('details').open"), false);
+    assert.equal(await evaluate("generatedGallery.getBoundingClientRect().height > 0"), true);
     await until(`multiFiles.querySelectorAll('.ai-file-chip--compact').length===2`);
     assert.equal(await evaluate(`multiFiles.querySelector('.ai-file-chip-name').textContent`), 'a.md', 'compact references show filenames instead of CODE labels');
     assert.equal(await evaluate(`getComputedStyle(multiFiles.querySelector('.ai-file-chip')).display`), 'inline', 'files separated by prose remain inline');

@@ -1815,20 +1815,20 @@
             row.querySelector('.dc-tool-state').innerHTML = `${event.ok ? '✓' : '✗'} <span>${escapeHtml(displaySummary)}</span>${event.durationMs > 1500 ? ` <small>${(event.durationMs / 1000).toFixed(1)}s</small>` : ''}`;
             // 命令输出：折叠在工具行下方，需要时展开查看
             if (event.output) row.insertAdjacentHTML('afterend', `<details class="dc-tool-output"><summary>${escapeHtml(tx('toolOutput'))}</summary><pre>${escapeHtml(event.output)}</pre></details>`);
-            // 网页截图、看过的图片：工具行下方显示缩略图，点击放大（与对话里的图片同一套预览）
+            // 工具行下方直接显示产物，即使后续回复中断也可以查看。
             if (Array.isArray(event.images) && event.images.length && window.ChatFiles) {
                 const cf = window.ChatFiles;
                 const files = [...new Set(event.images)];
                 const thumbnails = files.map(file => {
                     const name = String(file).split(/[\\/]/).pop();
-                    // 生成的视频直接给播放器：即使后面的回复失败，视频也已经能看
                     if (/\.(mp4|webm|mov)$/i.test(name)) return cf.chipHtml(file, name);
                     return cf.imageHtml(cf.fileUrl(file), name, cf.fileUrl(file, true), name);
                 }).join('');
-                const gallery = `<div class="dc-tool-images">${thumbnails}</div>`;
-                row.insertAdjacentHTML('afterend', row.dataset.tool === 'generate_image'
-                    ? `<details class="dc-tool-output"><summary>${escapeHtml(toolLabel('generate_image'))} · ${files.length}</summary>${gallery}</details>`
-                    : gallery);
+                row.insertAdjacentHTML('afterend', `<div class="dc-tool-images">${thumbnails}</div>`);
+                if (event.ok && (row.dataset.tool === 'generate_image' || row.dataset.tool === 'generate_video')) {
+                    const previews = messageEl.dcGeneratedMedia ||= new Set();
+                    for (const file of files) previews.add(cf.cleanPath(file));
+                }
             }
             // 大结果已完整存成文件：挂文件卡片，可打开或下载
             if (event.artifact?.path && window.ChatFiles) row.insertAdjacentHTML('afterend', `<div class="dc-tool-artifact">${window.ChatFiles.chipHtml(event.artifact.path, tx('toolArtifact', { lines: event.artifact.lines || '' }))}</div>`);
