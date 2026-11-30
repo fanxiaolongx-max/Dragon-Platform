@@ -41,6 +41,39 @@
         if(!response.ok){let message='MSG export failed';try{message=(await response.json()).message||message;}catch(_){}throw new Error(message);}
         download(safeName(doc.name)+'-'+doc.reportMonth+'.msg',await response.blob());
     }
+    async function skill(current,options){
+        await AiReportInteractive.flush();
+        const doc=structuredClone(current);
+        const zip=new JSZip();
+        const root=zip.folder('operations-monthly-report');
+        const preview=await standalone(doc,{...options,interactive:true});
+        root.file('assets/report.html',preview);
+        const logo=new DOMParser().parseFromString(preview,'text/html').querySelector('img.air-logo')?.getAttribute('src');
+        if(logo?.startsWith('data:image/')){
+            const match=logo.match(/^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,(.*)$/s);
+            if(match){
+                const extension=match[1]==='svg+xml'?'svg':match[1];
+                doc.template.logo='assets/logo.'+extension;
+                root.file(doc.template.logo,match[2],{base64:true});
+            }
+        }
+        root.file('references/report.json',JSON.stringify(doc,null,2));
+        root.file('references/render-kit.js',await scriptText('/js/ai-report/render-kit.js'));
+        root.file('SKILL.md',`---
+name: operations-monthly-report
+description: 根据月报提示词、指标结果和版式生成或修改网络保障与交付运维月报。适用于复现示例、替换月份和运营商数据、制作含图表的独立 HTML 月报。
+---
+
+# 生成交付与运维月报
+
+1. 打开 assets/report.html 查看本次导出时的完整效果。读取 references/report.json，保留 reportMonth、章节与格子顺序、双语标题、版面比例和主题。直接复现本期时可复制 HTML，然后离线打开核对。
+2. 读取 style.prompt、style.themePrompt、template.fields 和 template.images。按当前字段提示词填写封面、报告目标和页脚。各对象的 chat 保存编辑过程，以当前生效的提示词为准。
+3. 逐章读取 cells。prompt 描述指标与展示要求，recipePrompt 对应已编译规则，abbreviation 指定简称。recipe.sources 标明指标或表格的匹配条件、工作表与月份偏移。先核对用户提供的数据月份、列名和单位。
+4. 复现本期时从各格 output.result、widgets、html、narrative 取已计算数据与图表。更换月份时，按 recipe.compute 的口径重算，再依据 recipe.render 与 references/render-kit.js 排版。原始业务库独立于本包。缺少新月份输入时标注缺数，保留空值与真实零的区别。
+5. 按 recipe.narrative.prompt 写每格总结，最后汇总异常与未达标项，更新导航锚点和报告月份。核对目标方向、运营商简称、图表与表格数值一致。交付可独立打开的 HTML，并保留修改后的结构化数据供下次更新。
+`);
+        download(safeName(doc.name)+'-'+doc.reportMonth+'-SKILL.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}));
+    }
     function print(){document.body.classList.add('air-printing');const done=()=>{document.body.classList.remove('air-printing');removeEventListener('afterprint',done);};addEventListener('afterprint',done);window.print();setTimeout(done,1500);}
-    window.AiReportExport={standalone,html,msg,print};
+    window.AiReportExport={standalone,html,msg,skill,print};
 })();

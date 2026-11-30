@@ -3,6 +3,8 @@ const { run, get, all } = require('./app-db');
 const { getTenantId } = require('./tenant-context');
 const model = require('../../frontend/js/ai-report/report-model');
 
+const example = require('../defaults/ai-report-example.json');
+
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 const readyByTenant = new Map();
 
@@ -23,6 +25,14 @@ function ready() {
                 payload_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT,
                 is_default INTEGER NOT NULL DEFAULT 0)`);
             await addColumnIfMissing('ai_report_documents', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
+            // Keep one editable copy per tenant. Remember installation even if the user deletes it.
+            await run('CREATE TABLE IF NOT EXISTS ai_report_example_installs (id TEXT PRIMARY KEY)');
+            await run(`INSERT OR IGNORE INTO ai_report_documents
+                (id, name, report_month, payload_json, created_at, updated_at, updated_by, is_default)
+                SELECT ?, ?, ?, ?, ?, ?, '', NOT EXISTS (SELECT 1 FROM ai_report_documents WHERE is_default != 0)
+                WHERE NOT EXISTS (SELECT 1 FROM ai_report_example_installs WHERE id = ?)`,
+                [example.id, example.name, example.reportMonth, JSON.stringify(example), example.updatedAt, example.updatedAt, example.id]);
+            await run('INSERT OR IGNORE INTO ai_report_example_installs (id) VALUES (?)', [example.id]);
         })().catch(error => { readyByTenant.delete(tenant); throw error; }));
     }
     return readyByTenant.get(tenant);

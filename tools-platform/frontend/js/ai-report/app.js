@@ -117,6 +117,7 @@
     }
     const isCurrentDefault=()=>Boolean(state.doc?.id&&(state.doc.isDefault||state.reports.find(item=>item.id===state.doc.id)?.isDefault));
     function toolbar(){
+        $('[data-air=export-skill]').textContent=t('导出月报 SKILL','Export report SKILL');
         $('#airLegacyReport').textContent=t('旧月报','Classic report');
         $('#airReportList').innerHTML=state.reports.map(item=>{
             const isCurrent=item.id===state.doc?.id;
@@ -1225,7 +1226,7 @@
         await focusEditor?.close({animate:false});
         await new Promise(requestAnimationFrame);
         const options={lang:state.lang,t};
-        try{if(kind==='html')await AiReportExport.html(state.doc,options);else if(kind==='msg')await AiReportExport.msg(state.doc,options);else{state.preview=true;state.printing=true;render();AiReportExport.print();state.printing=false;render();}}
+        try{if(kind==='skill')await AiReportExport.skill(state.doc,options);else if(kind==='html')await AiReportExport.html(state.doc,options);else if(kind==='msg')await AiReportExport.msg(state.doc,options);else{state.preview=true;state.printing=true;render();AiReportExport.print();state.printing=false;render();}}
         catch(error){status(t('导出失败：','Export failed: ')+error.message);}
     }
 

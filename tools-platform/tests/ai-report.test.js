@@ -76,7 +76,7 @@ test('reports save normalized, list, read and delete', async () => {
     await assert.rejects(reports.save({ chapters: [] }), /month/);
     const saved = await reports.save({ name: '测试', reportMonth: '2026-10', chapters: [{ title: '一', cells: [{ prompt: 'p', recipe: recipe() }] }] }, 'tester');
     assert.match(saved.id, /^report-/);
-    assert.equal((await reports.list())[0].updatedBy, 'tester');
+    assert.equal((await reports.list()).find(item => item.id === saved.id).updatedBy, 'tester');
     const read = await reports.read(saved.id);
     assert.equal(read.chapters[0].cells[0].recipe.sources[0].kind, 'sheet');
     await reports.remove(saved.id);
@@ -384,6 +384,12 @@ test('default report persists across updates, prioritizes list order, and expose
     const second = await reports.save({ name: '边界与八向缩放验收 2026-11-05', reportMonth: '2026-10', chapters: [{ title: '二', cells: [] }] }, 'tester');
 
     let items = await reports.list();
+    const example = await reports.read(items[0].id);
+    assert.equal(example.id, 'network-security-monthly-example');
+    assert.equal(example.isDefault, true);
+    assert.ok(example.chapters.some(chapter => chapter.cells.some(cell => cell.prompt && cell.output?.widgets?.length)));
+    await reports.setDefault(example.id, { isDefault: false });
+    items = await reports.list();
     assert.equal(items[0].id, second.id, 'without default, newest updated report lists first');
     assert.equal(items.every(item => item.isDefault === false), true);
 
