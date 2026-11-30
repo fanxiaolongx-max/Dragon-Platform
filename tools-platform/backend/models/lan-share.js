@@ -276,7 +276,9 @@ function publicMember(row, hostPeerId) {
 }
 async function stateOf(lan) {
     const members = await listMembers(lan.share_id);
+    const commentSig = await comments().signature(lan.share_id).catch(() => '');
     return {
+        commentSig,
         shareId: lan.share_id, title: lan.title, status: lan.status, term: Number(lan.term) || 1,
         hostPeerId: lan.host_peer_id, hostUrl: lan.host_url, originPeerId: lan.origin_peer_id, token: lan.token,
         members: members.map(row => publicMember(row, lan.host_peer_id))
@@ -547,6 +549,29 @@ async function forward(lan, { all: everything = false } = {}) {
         if (rows.length < 100) break;
     }
 }
+// ── 评论：成员把本机新评论交给主持，主持收录后通知所有成员按签名对账 ──
+const comments = () => require('./shared-comments');
+async function commentsOut(shareId, rows) {
+    const self = await selfPeerId();
+    return rows.map(row => ({ ...row, author: String(row.author).startsWith('lan:') ? row.author : `lan:${self}:${row.author}` }));
+}
+async function commentsIn(shareId, rows) {
+    const self = await selfPeerId();
+    const prefix = `lan:${self}:`;
+    return comments().upsertRows(shareId, (Array.isArray(rows) ? rows : []).map(row => ({ ...row, author: String(row?.author || '').startsWith(prefix) ? String(row.author).slice(prefix.length) : row?.author })));
+}
+/** 成员端：先交出本机还没交给主持的评论，再按签名把主持的全部评论对齐过来 */
+async function syncComments(lan, hostSig = null) {
+    const pending = await comments().exportRows(lan.share_id, { pendingOnly: true });
+    if (pending.length) {
+        await call(lan.host_url, lan.share_id, '/comments', { method: 'POST', body: { rows: await commentsOut(lan.share_id, pending) }, lan });
+        await comments().markSynced(lan.share_id, pending.map(row => row.id));
+    }
+    if (hostSig !== null && !pending.length && hostSig === await comments().signature(lan.share_id)) return;
+    const data = await call(lan.host_url, lan.share_id, '/comments', { lan, timeout: REQUEST_TIMEOUT_MS * 3 });
+    await commentsIn(lan.share_id, data.rows);
+}
+
 /** 成员端：从主持拉取新消息 */
 async function pull(lan) {
     let after = Number(lan.pulled_host_seq) || 0;
@@ -700,6 +725,7 @@ async function peerTick(lan) {
         if (node.forwardAll) { await forward(lan, { all: true }); node.forwardAll = false; lan = await getLan(lan.share_id); }
         await queueTask(lan.share_id, async () => forward(await getLan(lan.share_id)));
         await pull(await getLan(lan.share_id));
+        await syncComments(await getLan(lan.share_id), state?.commentSig ?? null).catch(() => {});
         if (node.reclaim && lan.origin_peer_id === self) await becomeHost(lan.share_id, (Number((await getLan(lan.share_id)).term) || 1) + 1);
     } catch (error) {
         if (error.code === 'LAN_NOT_HOST' && error.body?.state?.hostUrl) { await adoptHost(lan.share_id, error.body.state); return; }
@@ -803,6 +829,9 @@ async function handleLiveEvent(shareId, event) {
         break;
     case 'log':
         await pull(await getLan(shareId));
+        break;
+    case 'comments':
+        await syncComments(await getLan(shareId));
         break;
     case 'stream':
         if (peerOfAuthor(event.event?.by) !== self) sharedLive.ingestRemote(shareId, event.event);
@@ -990,6 +1019,19 @@ shared.shareEvents.on('appended', ({ shareId, lan: fromLan }) => {
     }
 });
 
+// 评论有变化：主持通知成员对账；成员把本机新评论交给主持
+shared.shareEvents.on('commented', ({ shareId }) => {
+    const node = nodes.get(shareId);
+    if (!node) return;
+    if (node.role === 'host') broadcast(shareId, { type: 'comments' });
+    else if (node.role === 'peer') {
+        queueTask(shareId, async () => {
+            const lan = await getLan(shareId);
+            if (lan && lan.status === 'active' && lan.role === 'peer') await syncComments(lan, '');
+        });
+    }
+});
+
 // 本机共享关系变化：发起者停止共享 → 通知全部成员；本机账号退出 → 告诉主持；主持移除远端成员 → 通知对方并轮换令牌
 shared.shareEvents.on('revoked', ({ shareId, username }) => {
     if (suppressRevoked) return;
@@ -1104,6 +1146,20 @@ async function peerHeartbeat(shareId, req) {
         await broadcastState(lan);
     }
     return stateOf(await getLan(shareId));
+}
+
+async function peerComments(shareId, req) {
+    const { lan } = await authPeer(shareId, req);
+    if (lan.role !== 'host') throw notHost(lan);
+    return { rows: await commentsOut(shareId, await comments().exportRows(shareId)) };
+}
+/** 成员交来的评论：只收它自己电脑上的作者写的；发起者的电脑还可以删别人的评论 */
+async function peerCommentsPost(shareId, req) {
+    const { lan, member } = await authPeer(shareId, req);
+    if (lan.role !== 'host') throw notHost(lan);
+    const own = `lan:${member.peer_id}:`;
+    const rows = (Array.isArray(req.body?.rows) ? req.body.rows : []).filter(row => String(row?.author || '').startsWith(own) || (row?.deleted && member.peer_id === lan.origin_peer_id));
+    return { accepted: await commentsIn(shareId, rows) };
 }
 
 async function peerLog(shareId, req) {
@@ -1244,6 +1300,7 @@ function stopAll() { for (const shareId of [...nodes.keys()]) stopNode(shareId);
 
 module.exports = {
     availability, enabled, requestAllowed, selfUrl, lanAddresses, isPrivateIPv4, displayName, welinkIdentity, identityLabel, nodeName, pickPerson,
+    peerComments, peerCommentsPost,
     _setIdentityProbe: probe => { identityProbe = probe || defaultIdentityProbe; identity.value = null; identity.at = 0; },
     sessionInfo, ensureHostLink, join, start, stopAll, parseLink,
     peerJoin, peerHeartbeat, peerLog, peerAppend, peerStream, peerLive, peerState, peerHostChanged, peerLeave, peerClosed, peerRemoved, peerPreview,

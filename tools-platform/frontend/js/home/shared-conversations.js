@@ -75,6 +75,61 @@
 .shc-ico svg,.shc-dialog svg,.shc-banner svg,.shc-inbox svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .shc-avatar{--shc-h:210;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;font:600 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.02em;color:hsl(var(--shc-h) 55% 32%);background:hsl(var(--shc-h) 70% 90%);box-shadow:inset 0 0 0 1px hsl(var(--shc-h) 40% 50% / .18)}
 .shc-avatar.is-sm{width:20px;height:20px;font-size:9.5px}
+.shc-c-btn{position:relative}
+.shc-c-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+.shc-c-btn.has-count::after{content:attr(data-count);position:absolute;top:-3px;right:-4px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;background:var(--v2-accent,#10a37f);color:#fff;font:600 9.5px/14px system-ui,sans-serif;text-align:center}
+.dc-msg-tools:has(.shc-c-btn.has-count){opacity:1}
+mark.shc-c-hl{background:linear-gradient(var(--c-bg),var(--c-bg));color:inherit;border-radius:3px;padding:0 1px;box-shadow:inset 0 -2px 0 var(--c-line);cursor:pointer;transition:background-color .2s ease,box-shadow .2s ease}
+mark.shc-c-hl:hover{box-shadow:inset 0 -2px 0 var(--c-line),0 0 0 2px var(--c-bg)}
+mark.shc-c-hl.is-multi{box-shadow:inset 0 -2px 0 var(--c-line),inset 0 -4px 0 color-mix(in srgb,var(--c-line) 45%,transparent)}
+mark.shc-c-hl.is-new{animation:shcHlIn .9s cubic-bezier(.2,.8,.2,1)}
+mark.shc-c-hl.is-flash{animation:shcHlFlash 1.4s ease}
+@keyframes shcHlIn{from{background-size:0 100%;background-repeat:no-repeat}to{background-size:100% 100%}}
+@keyframes shcHlFlash{0%,100%{box-shadow:inset 0 -2px 0 var(--c-line)}30%{box-shadow:inset 0 -2px 0 var(--c-line),0 0 0 5px var(--c-bg)}}
+.shc-c-bar,.shc-c-card{position:fixed;z-index:2700;background:var(--v2-surface,#fff);color:var(--v2-ink,#1f2328);border:1px solid var(--v2-line,rgba(15,17,21,.1));border-radius:14px;box-shadow:0 18px 48px -16px rgba(15,17,21,.28),0 2px 8px rgba(15,17,21,.06);opacity:0;pointer-events:none;transform:translateY(6px) scale(.97);transform-origin:50% 100%;transition:opacity .18s ease,transform .26s cubic-bezier(.2,.9,.25,1.15)}
+.shc-c-bar.is-below,.shc-c-card.is-below{transform:translateY(-6px) scale(.97);transform-origin:50% 0}
+.shc-c-bar.show,.shc-c-card.show{opacity:1;pointer-events:auto;transform:none}
+.shc-c-bar{padding:10px 10px 10px 12px}
+.shc-c-bar-quote{font-size:12px;line-height:1.45;color:var(--v2-ink3,#8a9099);border-left:2px solid var(--v2-accent,#10a37f);padding-left:8px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shc-c-bar-row,.shc-c-compose{display:flex;align-items:flex-end;gap:8px}
+.shc-c-bar-row .shc-avatar{margin-bottom:6px}
+.shc-c-bar textarea,.shc-c-compose textarea{flex:1;min-width:0;resize:none;border:1px solid var(--v2-line,#e5e7eb);border-radius:10px;padding:7px 10px;font:13px/1.5 inherit;font-family:inherit;color:inherit;background:var(--v2-bg,#fafafa);outline:none;max-height:160px;transition:border-color .15s ease,box-shadow .15s ease}
+.shc-c-bar textarea:focus,.shc-c-compose textarea:focus{border-color:var(--v2-accent,#10a37f);box-shadow:0 0 0 3px color-mix(in srgb,var(--v2-accent,#10a37f) 16%,transparent)}
+.shc-c-send{flex:none;width:32px;height:32px;border:0;border-radius:10px;display:grid;place-items:center;background:var(--v2-accent,#10a37f);color:#fff;cursor:pointer;transition:transform .15s ease,opacity .15s ease}
+.shc-c-send:hover{transform:translateY(-1px)}
+.shc-c-send:active{transform:scale(.94)}
+.shc-c-send svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.is-busy .shc-c-send{opacity:.55;pointer-events:none}
+.shc-c-card{padding:6px;max-height:min(360px,60vh);overflow:auto}
+.shc-c-card .shc-c-item{padding:8px}
+.shc-c-card .shc-c-text{max-height:none;-webkit-line-clamp:unset;display:block}
+.shc-c-card .shc-c-more{display:none!important}
+.shc-c-list{margin:10px 0 2px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:14px;background:color-mix(in srgb,var(--v2-ink,#1f2328) 3%,transparent);animation:shcListIn .32s cubic-bezier(.2,.8,.2,1);max-width:640px}
+.dc-msg--user .shc-c-list{margin-left:auto;width:min(100%,520px)}
+.shc-c-list.is-leaving{animation:shcListOut .22s ease forwards}
+@keyframes shcListIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes shcListOut{to{opacity:0;transform:translateY(-4px)}}
+.shc-c-item{display:flex;gap:9px;align-items:flex-start;padding:7px 8px;border-radius:10px;text-align:left;transition:background-color .18s ease}
+.shc-c-item:hover{background:var(--c-soft)}
+.shc-c-item.is-new{animation:shcItemIn .42s cubic-bezier(.2,.8,.2,1)}
+@keyframes shcItemIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.shc-c-item .shc-avatar{margin-top:1px;box-shadow:0 0 0 2px var(--v2-surface,#fff),0 0 0 3.5px var(--c-dot)}
+.shc-c-main{flex:1;min-width:0}
+.shc-c-head{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--v2-ink3,#8a9099)}
+.shc-c-head b{font-weight:600;color:var(--v2-ink,#1f2328);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shc-c-del{margin-left:auto;border:0;background:none;color:var(--v2-ink3,#8a9099);font-size:15px;line-height:1;cursor:pointer;opacity:0;transition:opacity .15s ease;padding:0 2px}
+.shc-c-item:hover .shc-c-del{opacity:1}
+.shc-c-quote{display:block;max-width:100%;margin:3px 0 2px;padding:1px 0 1px 8px;border:0;border-left:2px solid var(--c-dot);background:none;font:12px/1.45 inherit;font-family:inherit;color:var(--v2-ink3,#8a9099);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.shc-c-quote:hover{color:var(--v2-ink2,#4b5563)}
+.shc-c-text{font-size:13.5px;line-height:1.55;color:var(--v2-ink2,#3b4048);white-space:pre-wrap;word-break:break-word;overflow:hidden;max-height:4.65em;transition:max-height .32s cubic-bezier(.2,.8,.2,1)}
+.shc-c-more{display:none;font-size:12px;color:var(--v2-accent,#10a37f);margin-top:2px;cursor:pointer}
+.shc-c-item.is-long{cursor:pointer}
+.shc-c-item.is-long:not(.is-open) .shc-c-more{display:inline-block}
+.shc-c-item.is-long:not(.is-open) .shc-c-text{-webkit-mask-image:linear-gradient(#000 60%,transparent)}
+.shc-c-compose{padding:6px 4px 2px;animation:shcListIn .28s cubic-bezier(.2,.8,.2,1)}
+html[data-theme="dark"] .shc-c-bar,html[data-theme="dark"] .shc-c-card{background:var(--v2-surface,#1f2126);border-color:rgba(255,255,255,.08);box-shadow:0 18px 48px -16px rgba(0,0,0,.6)}
+html[data-theme="dark"] .shc-c-list{background:rgba(255,255,255,.035)}
+@media (prefers-reduced-motion:reduce){.shc-c-bar,.shc-c-card,.shc-c-list,.shc-c-item,mark.shc-c-hl,.shc-c-text{animation:none!important;transition:none!important}}
 .shc-avatar.is-lg{width:34px;height:34px;font-size:13px}
 html[data-theme="dark"] .shc-avatar{color:hsl(var(--shc-h) 70% 82%);background:hsl(var(--shc-h) 35% 26%)}
 .shc-overlay{position:fixed;inset:0;z-index:2600;display:grid;place-items:center;padding:16px;background:rgba(15,17,21,.28);backdrop-filter:blur(2px);opacity:0;transition:opacity .2s ease}
@@ -823,6 +878,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                     if (event.type === 'ping') continue;
                     liveRetryDelay = 0;
                     if (event.type === 'revoked') { revoked = true; continue; }
+                    if (event.type === 'comments') { refreshComments(true); continue; }
                     try { window.DragonClaw?.handleSharedLiveEvent?.(event); } catch {}
                 }
                 if (done) break;
@@ -866,6 +922,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             else disconnectLive();
         }
         if (!sessionId || !isShared(sessionId) || state.syncing || (document.hidden && !force)) return;
+        refreshComments(); // /live 没连上时的兜底，内部 15 秒节流
         state.syncing = true;
         try {
             const askedAt = Date.now();
@@ -1421,9 +1478,454 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         setTimeout(() => d.overlay.remove(), immediate || reduced() ? 0 : 200);
     }
 
+    // ── 评论：选中消息里的文字或点消息下方的评论按钮发表评论，所有共享成员可见 ──
+    // 评论挂在「消息指纹」上（各成员本地副本的消息 id 不同）：角色 + 正文去掉文件链接目标、绝对路径与空白后的 FNV-1a 哈希，
+    // 同一对话里相同指纹按出现顺序编号。后端 shared-comments.js（基座版 comment-service.js）用同一算法，三处一起改。
+    const cmt = { sessionId: '', comments: [], anchorById: new Map(), anchors: [], fetchedAt: 0, loading: null, pending: null, bar: null, card: null, cardTimer: 0, expanded: null, open: new Set(), seen: new Set() };
+    const commentIcon = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 3.2h9.6a1 1 0 0 1 1 1v5.9a1 1 0 0 1-1 1H8.4L5.3 13.4v-2.3H3.2a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1Z"/><path d="M5.2 6.3h5.6M5.2 8.3h3.4"/></svg>';
+    function normalizeForAnchor(text) {
+        return String(text || '')
+            .replace(/\]\(<[^>]*>\)/g, ']').replace(/\]\([^)]*\)/g, ']')
+            .replace(/(?:[A-Za-z]:\\|\/)[^\s)>\]"'`]+/g, '')
+            .replace(/\s+/g, '')
+            .slice(0, 4000);
+    }
+    function fingerprint(role, text) {
+        const value = normalizeForAnchor(text);
+        let hash = 0x811c9dc5;
+        for (let i = 0; i < value.length; i += 1) { hash ^= value.charCodeAt(i); hash = Math.imul(hash, 0x01000193) >>> 0; }
+        return `${role === 'model' ? 'm' : 'u'}${hash.toString(36)}`;
+    }
+    const cmtThread = () => { const thread = document.getElementById('dcThread'); return thread?.classList.contains('is-shared-thread') ? thread : null; };
+    const cmtActive = () => Boolean(currentSession() && isShared(currentSession()) && cmtThread());
+    const msgText = message => message.querySelector(':scope > .dc-msg-main > .dc-msg-tools [data-dc-copy], .dc-msg-tools [data-dc-copy]')?.dataset.dcCopy ?? null;
+    const msgRole = message => message.classList.contains('dc-msg--ai') ? 'model' : 'user';
+    function anchorOf(message) {
+        const id = message.dataset.msgId;
+        if (id && cmt.anchorById.has(id)) return cmt.anchorById.get(id);
+        const text = msgText(message);
+        if (text === null) return '';
+        const fp = `${fingerprint(msgRole(message), text)}.`;
+        let found = '';
+        for (const item of cmt.anchors) if (item.anchor.startsWith(fp)) found = item.anchor; // 刚生成、还没带 id 的消息：取最近一次出现
+        return found;
+    }
+    const authorColor = (author, alpha) => `hsl(${hue(author)} 72% 52% / ${alpha})`;
+    function cmtTime(ms) {
+        const diff = Date.now() - ms;
+        if (diff < 60000) return L('刚刚', 'just now');
+        if (diff < 3600000) return L(`${Math.floor(diff / 60000)} 分钟前`, `${Math.floor(diff / 60000)} min ago`);
+        const date = new Date(ms);
+        const pad = n => String(n).padStart(2, '0');
+        const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        return new Date().toDateString() === date.toDateString() ? hm : `${date.getMonth() + 1}-${date.getDate()} ${hm}`;
+    }
+
+    async function refreshComments(force = false) {
+        const sessionId = currentSession();
+        if (!sessionId || !isShared(sessionId)) { if (cmt.sessionId) resetComments(); return; }
+        if (sessionId !== cmt.sessionId) { resetComments(); cmt.sessionId = sessionId; }
+        if (cmt.loading) return cmt.loading;
+        if (!force && Date.now() - cmt.fetchedAt < 15000) return applyComments();
+        cmt.loading = api('GET', `/session/${encodeURIComponent(sessionId)}/comments`).then(data => {
+            if (cmt.sessionId !== sessionId) return;
+            cmt.comments = Array.isArray(data.comments) ? data.comments : [];
+            cmt.anchors = Array.isArray(data.anchors) ? data.anchors : [];
+            cmt.anchorById = new Map(cmt.anchors.map(item => [String(item.id), item.anchor]));
+            cmt.fetchedAt = Date.now();
+            applyComments();
+        }).catch(() => {}).finally(() => { cmt.loading = null; });
+        return cmt.loading;
+    }
+    function resetComments() {
+        cmt.sessionId = ''; cmt.comments = []; cmt.anchors = []; cmt.anchorById = new Map(); cmt.fetchedAt = 0; cmt.open.clear(); cmt.seen.clear();
+        hideCommentBar(true); hideCommentCard(true);
+        document.querySelectorAll('.shc-c-list,.shc-c-btn').forEach(node => node.remove());
+        document.querySelectorAll('mark.shc-c-hl').forEach(unwrapMark);
+    }
+
+    // ── 把评论画到消息上：底色标记 + 消息下方的评论列表 + 复制旁的评论按钮 ──
+    function applyComments() {
+        const thread = cmtThread();
+        if (!thread || !cmtActive()) return;
+        ensureStyle();
+        const byAnchor = new Map();
+        for (const item of cmt.comments) { if (!byAnchor.has(item.anchor)) byAnchor.set(item.anchor, []); byAnchor.get(item.anchor).push(item); }
+        for (const message of thread.querySelectorAll('.dc-msg')) {
+            const tools = message.querySelector('.dc-msg-tools');
+            if (!tools || message.classList.contains('is-writing')) continue;
+            if (!tools.querySelector('[data-shc-cmt]')) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'dc-msg-tool dc-msg-icon shc-c-btn';
+                button.dataset.shcCmt = '';
+                button.title = button.ariaLabel = L('评论', 'Comment');
+                button.innerHTML = commentIcon;
+                const copy = tools.querySelector('[data-dc-copy]');
+                copy ? copy.after(button) : tools.prepend(button);
+            }
+            const anchor = anchorOf(message);
+            const items = anchor ? byAnchor.get(anchor) || [] : [];
+            const button = tools.querySelector('[data-shc-cmt]');
+            button.dataset.count = items.length || '';
+            button.classList.toggle('has-count', items.length > 0);
+            paintHighlights(message, items.filter(item => item.quote));
+            renderCommentList(message, anchor, items);
+        }
+        for (const item of cmt.comments) cmt.seen.add(item.id);
+    }
+    function unwrapMark(mark) {
+        const parent = mark.parentNode;
+        if (!parent) return;
+        while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+        parent.removeChild(mark);
+        parent.normalize();
+    }
+    /** 在正文里找回被评论的那段文字：多处相同时用前后文与原位置挑最像的一处 */
+    function locateQuote(text, item) {
+        const quote = item.quote;
+        if (!quote) return -1;
+        const hits = [];
+        for (let at = text.indexOf(quote); at !== -1 && hits.length < 50; at = text.indexOf(quote, at + 1)) hits.push(at);
+        if (!hits.length) return -1;
+        const score = at => {
+            let s = 0;
+            const before = text.slice(Math.max(0, at - item.prefix.length), at);
+            const after = text.slice(at + quote.length, at + quote.length + item.suffix.length);
+            for (let i = 1; i <= Math.min(before.length, item.prefix.length); i += 1) { if (before[before.length - i] !== item.prefix[item.prefix.length - i]) break; s += 1; }
+            for (let i = 0; i < Math.min(after.length, item.suffix.length); i += 1) { if (after[i] !== item.suffix[i]) break; s += 1; }
+            return s * 1000 - (item.start >= 0 ? Math.abs(at - item.start) : 0);
+        };
+        return hits.reduce((best, at) => (score(at) > score(best) ? at : best), hits[0]);
+    }
+    function paintHighlights(message, items) {
+        const body = message.querySelector('.dc-msg-body');
+        if (!body) return;
+        const sig = items.map(item => item.id).join(',');
+        if (body.dataset.shcHl === sig && (!sig || body.querySelector('mark.shc-c-hl'))) return;
+        body.querySelectorAll('mark.shc-c-hl').forEach(unwrapMark);
+        body.dataset.shcHl = sig;
+        if (!items.length) return;
+        // 每段文字的起止位置 → 区间合并：同一段被多人评论时叠在一个标记里
+        const text = body.textContent;
+        const spans = [];
+        for (const item of items) {
+            const at = locateQuote(text, item);
+            if (at >= 0) spans.push({ from: at, to: at + item.quote.length, items: [item] });
+        }
+        spans.sort((a, b) => a.from - b.from);
+        const merged = [];
+        for (const span of spans) {
+            const last = merged[merged.length - 1];
+            if (last && span.from < last.to) { last.to = Math.max(last.to, span.to); last.items.push(...span.items); } else merged.push({ ...span, items: [...span.items] });
+        }
+        for (const span of merged.reverse()) wrapRange(body, span);
+    }
+    function wrapRange(body, span) {
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        const parts = [];
+        let pos = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const end = pos + node.nodeValue.length;
+            if (end > span.from && pos < span.to) parts.push({ node, from: Math.max(0, span.from - pos), to: Math.min(node.nodeValue.length, span.to - pos) });
+            pos = end;
+            if (pos >= span.to) break;
+        }
+        const first = span.items[0];
+        const isNew = span.items.some(item => !cmt.seen.has(item.id));
+        for (const part of parts) {
+            if (!part.node.nodeValue.slice(part.from, part.to).trim() || part.node.parentElement?.closest('pre,code,svg,.katex')) continue;
+            const range = document.createRange();
+            range.setStart(part.node, part.from);
+            range.setEnd(part.node, part.to);
+            const mark = document.createElement('mark');
+            mark.className = `shc-c-hl${isNew ? ' is-new' : ''}${span.items.length > 1 ? ' is-multi' : ''}`;
+            mark.dataset.ids = span.items.map(item => item.id).join(',');
+            mark.style.setProperty('--c-bg', authorColor(first.author, .2));
+            mark.style.setProperty('--c-line', authorColor(first.author, .75));
+            try { range.surroundContents(mark); } catch { /* 跨元素的片段：跳过这一小段 */ }
+        }
+    }
+
+    // ── 消息下方的评论列表 ──
+    function renderCommentList(message, anchor, items) {
+        const main = message.querySelector('.dc-msg-main');
+        let list = main.querySelector(':scope > .shc-c-list');
+        const composing = anchor && cmt.open.has(anchor);
+        if (!items.length && !composing) {
+            if (list && !list.classList.contains('is-leaving')) {
+                list.classList.add('is-leaving');
+                setTimeout(() => list.remove(), reduced() ? 0 : 220);
+            }
+            return;
+        }
+        const sig = `${items.map(item => item.id).join(',')}|${composing ? 1 : 0}|${en() ? 'en' : 'zh'}`;
+        if (list && list.dataset.sig === sig) return;
+        const draft = list?.querySelector('textarea')?.value || '';
+        if (!list) { list = document.createElement('div'); list.className = 'shc-c-list'; main.append(list); }
+        list.classList.remove('is-leaving');
+        list.dataset.sig = sig;
+        list.dataset.anchor = anchor;
+        list.innerHTML = `${items.map(item => commentHtml(item, !cmt.seen.has(item.id))).join('')}${composing ? `<form class="shc-c-compose" data-shc-cmt-form>
+            <textarea rows="1" maxlength="2000" placeholder="${esc(L('写下评论，Enter 发送，Shift+Enter 换行', 'Write a comment. Enter to send, Shift+Enter for a new line'))}"></textarea>
+            <button type="submit" class="shc-c-send" aria-label="${esc(L('发送评论', 'Send comment'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9.5M8.5 4.2 12.3 8l-3.8 3.8"/></svg></button></form>` : ''}`;
+        const area = list.querySelector('textarea');
+        if (area) { area.value = draft; autoGrow(area); }
+        requestAnimationFrame(() => list.querySelectorAll('.shc-c-item .shc-c-text').forEach(node => node.closest('.shc-c-item').classList.toggle('is-long', node.scrollHeight > node.clientHeight + 2)));
+    }
+    function commentHtml(item, isNew) {
+        return `<div class="shc-c-item${isNew ? ' is-new' : ''}" data-shc-cmt-id="${esc(item.id)}" style="--c-dot:${authorColor(item.author, 1)};--c-soft:${authorColor(item.author, .1)}">
+            ${avatar(item.author, item.name, 'sm')}
+            <div class="shc-c-main"><div class="shc-c-head"><b>${esc(item.name)}</b><span>${esc(cmtTime(item.createdAt))}</span>${item.canDelete ? `<button type="button" class="shc-c-del" data-shc-cmt-del="${esc(item.id)}" aria-label="${esc(L('删除评论', 'Delete comment'))}" title="${esc(L('删除', 'Delete'))}">×</button>` : ''}</div>
+            ${item.quote ? `<button type="button" class="shc-c-quote" data-shc-cmt-jump="${esc(item.id)}" title="${esc(L('定位到原文', 'Show in message'))}">${esc(item.quote.replace(/\s+/g, ' ').slice(0, 120))}</button>` : ''}
+            <div class="shc-c-text">${esc(item.body)}</div><span class="shc-c-more">${esc(L('展开', 'More'))}</span></div></div>`;
+    }
+    function autoGrow(area) { area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 160)}px`; }
+    function collapseExpanded() {
+        const node = cmt.expanded;
+        cmt.expanded = null;
+        if (!node) return;
+        const text = node.querySelector('.shc-c-text');
+        text.style.maxHeight = `${text.scrollHeight}px`;
+        requestAnimationFrame(() => { node.classList.remove('is-open'); text.style.maxHeight = ''; });
+    }
+    function expandItem(node) {
+        if (cmt.expanded === node) return collapseExpanded();
+        collapseExpanded();
+        const text = node.querySelector('.shc-c-text');
+        node.classList.add('is-open');
+        text.style.maxHeight = `${text.scrollHeight}px`;
+        cmt.expanded = node;
+    }
+
+    async function postComment(payload) {
+        const sessionId = currentSession();
+        const result = await api('POST', `/session/${encodeURIComponent(sessionId)}/comments`, payload);
+        if (result?.comment && cmt.sessionId === sessionId && !cmt.comments.some(item => item.id === result.comment.id)) cmt.comments.push(result.comment);
+        applyComments();
+        refreshComments(true);
+        return result?.comment;
+    }
+    async function ensureAnchor(message) {
+        let anchor = anchorOf(message);
+        if (!anchor) { await refreshComments(true); anchor = anchorOf(message); }
+        if (!anchor) toast(L('这条消息还在保存，稍后再评论', 'This message is still being saved. Try again in a moment.'));
+        return anchor;
+    }
+
+    // ── 选中文字 → 悬浮评论栏 ──
+    function selectionTarget() {
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
+        const range = selection.getRangeAt(0);
+        const quote = range.toString();
+        if (!quote.trim() || quote.length > 1000) return null;
+        const startEl = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+        const endEl = range.endContainer.nodeType === 1 ? range.endContainer : range.endContainer.parentElement;
+        const body = startEl?.closest('.dc-msg-body');
+        if (!body || body !== endEl?.closest('.dc-msg-body')) return null;
+        const message = body.closest('.dc-msg');
+        if (!message || !message.closest('.is-shared-thread') || message.classList.contains('is-writing') || !message.querySelector('.dc-msg-tools')) return null;
+        const before = document.createRange();
+        before.setStart(body, 0);
+        before.setEnd(range.startContainer, range.startOffset);
+        const start = before.toString().length;
+        const text = body.textContent;
+        return { message, range: range.cloneRange(), quote, start, prefix: text.slice(Math.max(0, start - 32), start), suffix: text.slice(start + quote.length, start + quote.length + 32) };
+    }
+    function showCommentBar(target) {
+        hideCommentCard(true);
+        let bar = cmt.bar;
+        if (!bar) {
+            bar = cmt.bar = document.createElement('form');
+            bar.className = 'shc-c-bar';
+            bar.innerHTML = `<div class="shc-c-bar-quote"></div><div class="shc-c-bar-row">${avatar(me(), me(), 'sm')}<textarea rows="1" maxlength="2000"></textarea><button type="submit" class="shc-c-send" aria-label="${esc(L('发送评论', 'Send comment'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9.5M8.5 4.2 12.3 8l-3.8 3.8"/></svg></button></div>`;
+            document.body.append(bar);
+            const area = bar.querySelector('textarea');
+            area.addEventListener('input', () => autoGrow(area));
+            area.addEventListener('keydown', event => {
+                if (event.key === 'Escape') { event.preventDefault(); hideCommentBar(); }
+                else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); bar.requestSubmit(); }
+            });
+            bar.addEventListener('submit', async event => {
+                event.preventDefault();
+                const pending = cmt.pending;
+                const body = area.value.trim();
+                if (!pending || !body || bar.classList.contains('is-busy')) return;
+                bar.classList.add('is-busy');
+                try {
+                    const anchor = await ensureAnchor(pending.message);
+                    if (!anchor) return;
+                    await postComment({ anchor, quote: pending.quote, prefix: pending.prefix, suffix: pending.suffix, start: pending.start, body });
+                    area.value = '';
+                    hideCommentBar();
+                    window.getSelection()?.removeAllRanges();
+                } catch (error) { toast(error.message); } finally { bar.classList.remove('is-busy'); }
+            });
+        }
+        cmt.pending = target;
+        bar.querySelector('.shc-c-bar-quote').textContent = target.quote.replace(/\s+/g, ' ').slice(0, 140);
+        bar.querySelector('textarea').placeholder = L('评论选中的内容…', 'Comment on the selection…');
+        const rect = target.range.getBoundingClientRect();
+        const width = Math.min(360, window.innerWidth - 24);
+        const left = Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + rect.width / 2 - width / 2));
+        const below = rect.top < 150;
+        bar.style.width = `${width}px`;
+        bar.style.left = `${left}px`;
+        bar.style.top = below ? `${rect.bottom + 10}px` : '';
+        bar.style.bottom = below ? '' : `${window.innerHeight - rect.top + 10}px`;
+        bar.classList.toggle('is-below', below);
+        if (!bar.classList.contains('show')) requestAnimationFrame(() => bar.classList.add('show'));
+    }
+    function hideCommentBar(immediate = false) {
+        cmt.pending = null;
+        const bar = cmt.bar;
+        if (!bar) return;
+        bar.classList.remove('show');
+        if (immediate) bar.querySelector('textarea').value = '';
+    }
+
+    // ── 悬停底色：显示这段文字上的评论 ──
+    function showCommentCard(mark) {
+        const ids = String(mark.dataset.ids || '').split(',');
+        const items = cmt.comments.filter(item => ids.includes(item.id));
+        if (!items.length) return;
+        let card = cmt.card;
+        if (!card) {
+            card = cmt.card = document.createElement('div');
+            card.className = 'shc-c-card';
+            document.body.append(card);
+            card.addEventListener('mouseenter', () => clearTimeout(cmt.cardTimer));
+            card.addEventListener('mouseleave', () => hideCommentCard());
+        }
+        clearTimeout(cmt.cardTimer);
+        card.innerHTML = items.map(item => commentHtml(item, false)).join('');
+        card.dataset.ids = ids.join(',');
+        const rect = mark.getBoundingClientRect();
+        const width = Math.min(320, window.innerWidth - 24);
+        card.style.width = `${width}px`;
+        card.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.left))}px`;
+        const below = rect.top < 200;
+        card.style.top = below ? `${rect.bottom + 8}px` : '';
+        card.style.bottom = below ? '' : `${window.innerHeight - rect.top + 8}px`;
+        card.classList.toggle('is-below', below);
+        requestAnimationFrame(() => card.classList.add('show'));
+    }
+    function hideCommentCard(immediate = false) {
+        clearTimeout(cmt.cardTimer);
+        const hide = () => cmt.card?.classList.remove('show');
+        if (immediate) hide(); else cmt.cardTimer = setTimeout(hide, 180);
+    }
+
+    async function deleteComment(id) {
+        const ok = window.AppDialog?.confirm ? await window.AppDialog.confirm(L('删除这条评论？所有成员都将看不到它。', 'Delete this comment for everyone?'), { title: L('删除评论', 'Delete comment'), confirmText: L('删除', 'Delete'), tone: 'danger' }) : true;
+        if (!ok) return;
+        try {
+            await api('DELETE', `/session/${encodeURIComponent(currentSession())}/comments/${encodeURIComponent(id)}`);
+            cmt.comments = cmt.comments.filter(item => item.id !== id);
+            hideCommentCard(true);
+            applyComments();
+        } catch (error) { toast(error.message); }
+    }
+    function jumpToQuote(id) {
+        const mark = [...document.querySelectorAll('mark.shc-c-hl')].find(node => node.dataset.ids.split(',').includes(id));
+        if (!mark) return toast(L('原文已变化，找不到这段文字', 'The quoted text is no longer in this message'));
+        mark.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
+        mark.classList.remove('is-flash');
+        void mark.offsetWidth;
+        mark.classList.add('is-flash');
+    }
+
+    function initComments() {
+        let selTimer = 0;
+        const checkSelection = () => {
+            clearTimeout(selTimer);
+            selTimer = setTimeout(() => {
+                if (!cmtActive()) return;
+                if (cmt.bar?.contains(document.activeElement)) return;
+                const target = selectionTarget();
+                if (target) showCommentBar(target); else if (!cmt.bar?.querySelector('textarea').value) hideCommentBar();
+            }, 180);
+        };
+        document.addEventListener('mouseup', event => { if (!cmt.bar?.contains(event.target)) checkSelection(); });
+        document.addEventListener('keyup', event => { if (event.shiftKey || event.key === 'Shift') checkSelection(); });
+        document.addEventListener('selectionchange', () => { if (matchMedia('(pointer: coarse)').matches) checkSelection(); });
+        document.addEventListener('pointerdown', event => {
+            if (cmt.bar?.classList.contains('show') && !cmt.bar.contains(event.target) && !event.target.closest?.('.dc-msg-body')) hideCommentBar();
+            if (cmt.expanded && !cmt.expanded.contains(event.target)) collapseExpanded();
+            if (cmt.card?.classList.contains('show') && !cmt.card.contains(event.target)) hideCommentCard(true);
+        }, true);
+        // 滑走：展开的评论离开视口就收起；悬浮卡片和评论栏跟不上滚动，直接收起
+        document.addEventListener('scroll', event => {
+            if (cmt.card?.classList.contains('show') && !cmt.card.contains(event.target)) hideCommentCard(true);
+            if (cmt.expanded) {
+                const rect = cmt.expanded.getBoundingClientRect();
+                if (rect.bottom < 0 || rect.top > window.innerHeight || Math.abs(rect.top - (cmt.expandedTop ?? rect.top)) > 120) collapseExpanded();
+            }
+            if (cmt.pending && !cmt.bar?.querySelector('textarea').value) hideCommentBar();
+        }, true);
+        document.addEventListener('mouseover', event => {
+            const mark = event.target.closest?.('mark.shc-c-hl');
+            if (mark) { if (cmt.card?.dataset.ids !== mark.dataset.ids || !cmt.card.classList.contains('show')) showCommentCard(mark); else clearTimeout(cmt.cardTimer); }
+        });
+        document.addEventListener('mouseout', event => { if (event.target.closest?.('mark.shc-c-hl') && !event.relatedTarget?.closest?.('mark.shc-c-hl, .shc-c-card')) hideCommentCard(); });
+        document.addEventListener('click', async event => {
+            const target = event.target;
+            if (!target.closest) return;
+            const del = target.closest('[data-shc-cmt-del]');
+            if (del) { event.preventDefault(); return deleteComment(del.dataset.shcCmtDel); }
+            const jump = target.closest('[data-shc-cmt-jump]');
+            if (jump) { event.preventDefault(); hideCommentCard(true); return jumpToQuote(jump.dataset.shcCmtJump); }
+            const button = target.closest('[data-shc-cmt]');
+            if (button) {
+                const message = button.closest('.dc-msg');
+                const anchor = await ensureAnchor(message);
+                if (!anchor) return;
+                if (cmt.open.has(anchor)) cmt.open.delete(anchor); else cmt.open.add(anchor);
+                applyComments();
+                const area = message.querySelector('.shc-c-list textarea');
+                if (area) area.focus({ preventScroll: false });
+                return;
+            }
+            const item = target.closest('.shc-c-list .shc-c-item.is-long, .shc-c-list .shc-c-item.is-open');
+            if (item && !target.closest('button')) { expandItem(item); cmt.expandedTop = item.getBoundingClientRect().top; }
+        });
+        document.addEventListener('input', event => { if (event.target.matches?.('.shc-c-compose textarea')) autoGrow(event.target); });
+        document.addEventListener('keydown', event => {
+            const area = event.target.closest?.('.shc-c-compose textarea');
+            if (!area) return;
+            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); area.form.requestSubmit(); }
+            else if (event.key === 'Escape') { const anchor = area.closest('.shc-c-list').dataset.anchor; cmt.open.delete(anchor); area.value = ''; applyComments(); }
+        });
+        document.addEventListener('submit', async event => {
+            const form = event.target.closest?.('[data-shc-cmt-form]');
+            if (!form) return;
+            event.preventDefault();
+            const area = form.querySelector('textarea');
+            const body = area.value.trim();
+            const anchor = form.closest('.shc-c-list')?.dataset.anchor;
+            if (!body || !anchor || form.classList.contains('is-busy')) return;
+            form.classList.add('is-busy');
+            try { await postComment({ anchor, body }); area.value = ''; cmt.open.delete(anchor); applyComments(); }
+            catch (error) { toast(error.message); } finally { form.classList.remove('is-busy'); }
+        });
+        // 消息渲染完（工具栏出现）或换了对话：补上评论按钮与标记
+        let applyTimer = 0;
+        const schedule = () => { clearTimeout(applyTimer); applyTimer = setTimeout(() => { if (cmtActive()) refreshComments(); else if (cmt.sessionId) resetComments(); }, 120); };
+        new MutationObserver(records => {
+            for (const record of records) {
+                for (const node of record.addedNodes) {
+                    if (node.nodeType === 1 && (node.classList.contains('dc-msg') || node.classList.contains('dc-msg-tools') || node.querySelector?.('.dc-msg-tools'))) return schedule();
+                }
+                if (record.type === 'attributes' && record.target.id === 'dcThread') return schedule();
+            }
+        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    }
+
     // ── 启动 ──
     function init() {
         ensureStyle();
+        initComments();
         refreshInbox().then(() => { if (state.available) { refreshMine(); consumePendingLink(); refreshLanStatus().then(consumePendingLanLink); } });
         const loop = () => {
             clearTimeout(state.timers.loop);

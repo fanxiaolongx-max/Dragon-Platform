@@ -1520,7 +1520,7 @@ module.exports = {
     onLocalDeleted, purgeRevokedForUser, isRevokedSession, accounts, listGroups, saveGroup, deleteGroup, recent, authorOf, filesOf, linkFor, sharedFilesBase,
     sessionCapabilities, grantedSkillMemberships, requestSkillShare, respondSkillRequest,
     isShareableWorkspaceRoot, syncOriginWorkspaceRoot, resolveSharedWorkspace, isSharedWorkspaceActive,
-    liveShareForLocal, shareEvents, alignTitleFor,
+    liveShareForLocal, shareEvents, alignTitleFor, displayNames,
     _resetCache: () => {
         linkedCache = null;
         for (const timer of pending.values()) clearTimeout(timer);

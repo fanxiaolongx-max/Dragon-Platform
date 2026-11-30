@@ -63,6 +63,11 @@ router.post('/session/:sessionId/sync', handle(async (req, res) => {
     res.json({ result });
 }));
 // 实时围观：同一共享里其他成员正在进行的一轮回答（NDJSON 长连接：catchup / idle 起头，之后实时推送）
+// 评论：整条消息评论或选中文字评论，所有成员可见
+const comments = () => require('../models/shared-comments');
+router.get('/session/:sessionId/comments', handle(async (req, res) => res.json(await comments().list({ ...ctx(req), sessionId: req.params.sessionId }))));
+router.post('/session/:sessionId/comments', handle(async (req, res) => res.json({ comment: await comments().add({ ...ctx(req), sessionId: req.params.sessionId, anchor: req.body?.anchor, quote: req.body?.quote, prefix: req.body?.prefix, suffix: req.body?.suffix, start: req.body?.start, body: req.body?.body }) })));
+router.delete('/session/:sessionId/comments/:id', handle(async (req, res) => res.json(await comments().remove({ ...ctx(req), sessionId: req.params.sessionId, id: req.params.id }))));
 router.get('/session/:sessionId/live', handle(async (req, res) => sharedLive.attach(req, res, ctx(req))));
 router.post('/session/:sessionId/leave', handle(async (req, res) => res.json(await shared.leave({ ...ctx(req), sessionId: req.params.sessionId }))));
 router.post('/session/:sessionId/remove', handle(async (req, res) => res.json({ share: await shared.removeMember({ ...ctx(req), sessionId: req.params.sessionId, target: String(req.body?.username || '') }) })));

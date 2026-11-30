@@ -182,6 +182,8 @@ function clearRemote(shareId, prefix = 'lan:') {
 chatLiveRuns.lifecycle.on('session', run => { track(run).catch(error => console.warn('[shared-live] track failed:', error?.message || error)); });
 
 // 成员被移除 / 退出 / 共享停止：断开对应的围观连接
+// 评论有变化：通知正在看这个共享对话的所有成员刷新（包括评论人自己的其他页面）
+shared.shareEvents.on('commented', ({ shareId }) => hub.emit(channel(shareId), { type: 'comments', by: '' }));
 shared.shareEvents.on('revoked', ({ shareId, username }) => hub.emit(`kick:${shareId}`, username || ''));
 
 /** GET /session/:sessionId/live */

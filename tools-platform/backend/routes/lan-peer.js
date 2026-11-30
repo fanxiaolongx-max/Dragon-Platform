@@ -27,6 +27,8 @@ const handle = fn => async (req, res) => {
 api.post('/:shareId/join', handle((id, req) => lanShare.peerJoin(id, req.body || {})));
 api.post('/:shareId/heartbeat', handle((id, req) => lanShare.peerHeartbeat(id, req)));
 api.get('/:shareId/log', handle((id, req) => lanShare.peerLog(id, req)));
+api.get('/:shareId/comments', handle((id, req) => lanShare.peerComments(id, req)));
+api.post('/:shareId/comments', handle((id, req) => lanShare.peerCommentsPost(id, req)));
 api.post('/:shareId/append', handle((id, req) => lanShare.peerAppend(id, req)));
 api.post('/:shareId/stream', handle((id, req) => lanShare.peerStream(id, req)));
 api.get('/:shareId/live', handle(async (id, req, res) => { await lanShare.peerLive(id, req, res); }));

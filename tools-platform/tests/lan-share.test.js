@@ -121,6 +121,17 @@ test('a remote desktop joins with the link token, syncs both ways through the ho
     const again = await call('GET', `/api/lan-peer/${shareId}/log?after=${log.body.last}`, undefined, peerHeaders);
     assert.equal(again.body.rows[0].origin, `${remote.peerId}:7`);
 
+    // 评论：远端交来它自己电脑上作者写的评论，主持收录并带显示名；冒充别的电脑的不收；导出时作者保留 lan: 前缀
+    const anchor = (await call('GET', `/api/shared-conversations/session/${sessionId}/comments`)).body.anchors[0].anchor;
+    const remoteComment = { id: 'cmt_remote01', anchor, quote: '内网', prefix: '', suffix: '问题一', start: 0, author: `lan:${remote.peerId}:bob`, authorName: '鲍勃', body: '远端评论', createdAt: 1, updatedAt: 1, deleted: 0 };
+    const handed = await call('POST', `/api/lan-peer/${shareId}/comments`, { rows: [remoteComment, { ...remoteComment, id: 'cmt_forged01', author: 'lan:pc_other:x' }] }, peerHeaders);
+    assert.equal(handed.body.accepted, 1);
+    const listed = await call('GET', `/api/shared-conversations/session/${sessionId}/comments`);
+    assert.deepEqual(listed.body.comments.map(item => [item.body, item.name, item.quote]), [['远端评论', '鲍勃', '内网']]);
+    const exported = await call('GET', `/api/lan-peer/${shareId}/comments`, undefined, peerHeaders);
+    assert.equal(exported.body.rows[0].author, `lan:${remote.peerId}:bob`);
+    assert.match((await call('POST', `/api/lan-peer/${shareId}/heartbeat`, { url: remote.url }, peerHeaders)).body.commentSig, /^1:/);
+
     // 成员条：远端成员显示名字
     const detail = await call('GET', `/api/shared-conversations/session/${sessionId}`);
     assert.ok(detail.body.share.members.some(member => member.username === `lan:${remote.peerId}` && member.name === '鲍勃'));
