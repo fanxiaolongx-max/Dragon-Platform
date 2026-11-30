@@ -126,7 +126,8 @@ mark.shc-c-hl.is-flash{animation:shcHlFlash 1.4s ease}
 .is-busy .shc-c-send{opacity:.55;pointer-events:none}
 .shc-c-card{padding:6px;max-height:min(360px,60vh);overflow:auto}
 .shc-c-card .shc-c-item{padding:8px}
-.shc-c-list{margin:8px 0 2px;max-width:420px;animation:shcListIn .25s cubic-bezier(.2,.8,.2,1)}
+.shc-c-list{margin:8px 0 2px;max-width:720px;animation:shcListIn .25s cubic-bezier(.2,.8,.2,1)}
+.shc-c-list > :is(.shc-c-expanded,.shc-c-compose){max-width:420px}
 .dc-msg--user:has(> .shc-c-list){flex-wrap:wrap;row-gap:0}
 .dc-msg--user > .shc-c-list{flex:0 0 100%;min-width:0;max-width:100%}
 .dc-msg--user > .shc-c-list > *{box-sizing:border-box;max-width:360px;margin-left:auto}

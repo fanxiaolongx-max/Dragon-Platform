@@ -29,7 +29,10 @@ app.whenReady().then(async () => {
         { id: 'u3', anchor: 'user.1', author: 'alex', name: 'Alex', body: '较长的评论在胶囊内只显示一行摘要并且限制自身宽度' },
         { id: 'u4', anchor: 'user.1', author: 'jo', name: 'Jo', body: '另一条较长的评论在横向空间到上限时需要另起一行' },
         { id: 'm1', anchor: 'model.1', author: 'alex', name: 'Alex', body, quote: '这一段', prefix: '看', suffix: '内容', start: 1 },
-        { id: 'm2', anchor: 'model.1', author: 'jo', name: 'Jo', body: '消息评论' }
+        { id: 'm2', anchor: 'model.1', author: 'jo', name: 'Jo', body: '消息评论' },
+        { id: 'm3', anchor: 'model.1', author: 'alex', name: 'Alex', body: '了解了' },
+        { id: 'm4', anchor: 'model.1', author: 'jo', name: 'Jo', body: '没问题' },
+        { id: 'm5', anchor: 'model.1', author: 'alex', name: 'Alex', body: '确认过了' }
     ].map(comment => ({ ...comment, createdAt: Date.now() }));
     const anchors = [{ id: 'user', anchor: 'user.1' }, { id: 'model', anchor: 'model.1' }];
     const web = express();
@@ -62,12 +65,17 @@ app.whenReady().then(async () => {
     server = await new Promise(resolve => { const listening = web.listen(0, '127.0.0.1', () => resolve(listening)); });
     win = new BrowserWindow({ show: false, width: 1100, height: 850 });
     await win.loadURL('http://127.0.0.1:' + server.address().port);
-    await until("document.querySelectorAll('.shc-c-chip').length === 6");
+    await until("document.querySelectorAll('.shc-c-chip').length === 9");
     assert.equal(await run(`['user','model'].every(id => {
         const message = document.querySelector('[data-msg-id="' + id + '"]');
         const [first, second] = [...message.querySelectorAll('.shc-c-chip')].map(chip => chip.getBoundingClientRect());
         return first.top === second.top && second.left > first.left;
     })`), true, 'comments fit horizontally under short user messages and quoted answers');
+    const desktopChips = await run(`[...document.querySelectorAll('.dc-msg--ai .shc-c-chip')].map(chip => ({
+        top: chip.offsetTop, width: chip.offsetWidth, rowWidth: chip.parentElement.clientWidth
+    }))`);
+    assert.equal(desktopChips.length, 5);
+    assert.ok(desktopChips.every(chip => chip.top === desktopChips[0].top), `five compact comments fit on one desktop answer row: ${JSON.stringify(desktopChips)}`);
     assert.equal(await run(`(() => {
         const row = document.querySelector('.dc-msg--user .shc-c-chips');
         const chips = [...row.children].map(chip => chip.getBoundingClientRect());
@@ -112,6 +120,10 @@ app.whenReady().then(async () => {
     await run("document.documentElement.dataset.theme = 'light'");
     assert.equal(await run("document.documentElement.scrollWidth <= innerWidth"), true);
     assert.equal(await run("[...document.querySelectorAll('.shc-c-chips')].every(row => row.scrollWidth <= row.clientWidth + 1)"), true);
+    assert.equal(await run(`(() => {
+        const chips = [...document.querySelectorAll('.dc-msg--ai .shc-c-chip')];
+        return chips.at(-1).getBoundingClientRect().top > chips[0].getBoundingClientRect().top;
+    })()`), true, 'answer chips wrap on narrow screens');
     console.log('PASS: horizontal message and quote capsules, expand and dismiss, quote navigation, posting, deletion and narrow layout');
     win.destroy();
     server.close();
