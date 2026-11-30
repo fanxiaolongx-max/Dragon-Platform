@@ -1149,6 +1149,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         if (scan.phase !== 'done') { renderLan(d); return; }
         renderLan(d);
         await api('GET', '/identity?refresh=1', undefined, LAN_API).catch(() => null);
+        window.dispatchEvent(new CustomEvent('tools:welink-identity'));
         if (state.dialog !== d || d.lanScan !== scan) return;
         d.lanScan = null;
         createLanLink(d);

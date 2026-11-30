@@ -27,6 +27,12 @@ router.get('/identity', handle(async (req, res) => {
     const canScan = isSuperAdmin(req.user) && require('../models/channels/welink-cli-runner').tenantAllowed(getTenantId());
     res.json({ available: true, ...id, label: lanShare.identityLabel(id), displayName: await lanShare.nodeName(me(req)), canScan, recommendScan: Boolean(id.cli && !id.everLoggedIn && canScan) });
 }));
+// 本机扫码登录过的 WeLink 身份（左下角账号区显示姓名和工号）：桌面版、默认团队的超级管理员才有——那就是这台电脑的主人
+router.get('/me', handle(async (req, res) => {
+    if (!lanShare.enabled() || !isSuperAdmin(req.user) || !require('../models/channels/welink-cli-runner').tenantAllowed(getTenantId())) return res.json({ identity: null });
+    const id = await lanShare.welinkIdentity({ refresh: req.query.refresh === '1' });
+    res.json({ identity: id.uid ? { uid: id.uid, name: id.name, employeeNumber: id.employeeNumber || id.uid, label: lanShare.identityLabel(id) } : null });
+}));
 router.get('/status', handle(async (req, res) => res.json(await lanShare.availability({ refresh: req.query.refresh === '1' }))));
 router.get('/session/:sessionId', handle(async (req, res) => res.json(await lanShare.sessionInfo({ ...ctx(req), sessionId: req.params.sessionId, refresh: req.query.refresh === '1' }))));
 router.post('/session/:sessionId/link', handle(async (req, res) => res.json({ lan: await lanShare.ensureHostLink({ ...ctx(req), sessionId: req.params.sessionId, title: req.body?.title }) })));
