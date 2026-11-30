@@ -352,10 +352,14 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
         const ascendMediaTest = !trial && isAscendMediaTest(settings);
         const imageTest = trial ? settings.category === 'image' : isImageConnectionTest(settings);
         const videoTest = trial && settings.category === 'video';
+        // Gemini 视频模型不支持 generateContent，普通「测试连接」只查模型信息，不生成（避免扣费）
+        const geminiVideoProbe = !trial && settings.category === 'video' && aiProviderClient.normalizeProvider(settings.provider) === 'gemini';
         try {
             const client = aiProviderClient.createClient(settings);
             if (ascendMediaTest) {
                 result = await client.probeAscendMedia({ signal: controller.signal });
+            } else if (geminiVideoProbe) {
+                result = await client.probeGeminiModel({ signal: controller.signal });
             } else if (videoTest) {
                 result = await client.generateVideo({ prompt: 'A blue circle moving across a white background', signal: controller.signal });
             } else if (imageTest) {
@@ -397,7 +401,7 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
         }
         res.json({
             success: true,
-            ...(ascendMediaTest ? { probeOnly: true } : {}),
+            ...(ascendMediaTest || geminiVideoProbe ? { probeOnly: true } : {}),
             provider: settings.provider,
             authMode: settings.authMode,
             customAuthHeader: settings.customAuthHeader || '',

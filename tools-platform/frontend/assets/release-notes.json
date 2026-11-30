@@ -2,11 +2,19 @@
   "zh": [
     "共享对话里的图片、视频和文件，成员现在都能打开。以前 AI 用反引号或单独一行写出的路径（比如生图结果），成员那边会显示「文件不存在或无权限」。",
     "共享对话不再给每个成员复制一份文件：只登记对话引用了哪些文件，成员打开时直接读原文件。退出或停止共享后，权限立即收回。旧的共享对话启动时会自动补登记。",
-    "桌面版内网直连共享支持按需传输文件：图片和小文件打开时自动从共享者电脑拉取；大文件点击后才传，卡片上显示进度、速度，可以取消。传过的文件本机缓存，对方离线时会明确提示。"
+    "桌面版内网直连共享支持按需传输文件：图片和小文件打开时自动从共享者电脑拉取；大文件点击后才传，卡片上显示进度、速度，可以取消。传过的文件本机缓存，对方离线时会明确提示。",
+    "AI 助手可在外网快速接入 NVIDIA 免费对话模型。团队没有可用模型时，设置页会提示如何接入或向管理员申请公共模型。",
+    "视频模型支持 Gemini Omni，可生成视频或用首帧参考图生成视频。生成结果直接在对话工具卡片中播放和下载，普通连接测试只查询模型信息。",
+    "AI 对话会提示服务商的花费上限、配额、限流和 API Key 权限问题，并给出相应的处理指引。",
+    "更新 TaiSha 工具指南，补充多台 TOR 交换机配置、链路聚合及仿真验收说明。"
   ],
   "en": [
     "Images, videos and files in shared conversations now open for every member. Paths the AI wrote in backticks or on their own line (such as generated images) used to show \"Missing or no access\" for members.",
     "Shared conversations no longer copy files to each member. The share records which files it references, and members read the original. Access ends as soon as someone leaves or sharing stops. Older shares are registered automatically at startup.",
-    "Desktop LAN sharing now transfers files on demand: images and small files are fetched from the sharer when opened, large files only after a click, with progress, speed and cancel on the card. Fetched files are cached locally, and an offline sharer is reported clearly."
+    "Desktop LAN sharing now transfers files on demand: images and small files are fetched from the sharer when opened, large files only after a click, with progress, speed and cancel on the card. Fetched files are cached locally, and an offline sharer is reported clearly.",
+    "AI Assistant settings offer quick setup for NVIDIA free chat models outside the intranet. Teams without an available model see how to connect one or request a shared model from an admin.",
+    "Gemini Omni video profiles support text prompts and first-frame references. Play or download generated videos from the chat tool card. The standard connection test checks model metadata only.",
+    "AI chat explains provider spending caps, quota limits, rate limits, and API key permission errors, with guidance for each case.",
+    "The TaiSha guide now covers multi-TOR switch configuration, link aggregation, and simulation acceptance tests."
   ]
 }

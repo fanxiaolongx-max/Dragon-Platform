@@ -63,7 +63,7 @@ test('chat route records tool events and saves stopped or failed turns', () => {
     assert.match(route, /const RECORDED_EVENT_TYPES = new Set\(\['tool_start', 'tool_result', 'approval', 'approval_result', 'plan', 'question', 'followup'(?:, 'subagent')?(?:, 'model_round')?\]\)/);
     assert.match(route, /await aiChatRepo\.upsertAgentTurn\([\s\S]*?events: recordedEvents/);
     assert.match(route, /await saveInterruptedTurn\('（已停止生成）'\);/);
-    assert.match(route, /await saveInterruptedTurn\(`⚠️ 本轮出错：/);
+    assert.match(route, /await saveInterruptedTurn\(friendly \|\| `⚠️ 本轮出错：/);
     assert.match(route, /if \(req\.query\.mine === '1'\) \{\n\s+const items = await aiChatRepo\.listOwnedSessions\(\{\n\s+owner: req\.user\?\.username/);
 });
 

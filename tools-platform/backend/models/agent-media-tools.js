@@ -190,7 +190,7 @@ async function forTurn({ signal } = {}) {
         },
         async generateVideo(args = {}, { owner = '', resolveImage, signal: callSignal, write } = {}) {
             if (!canVideo) {
-                return { content: '当前尚未配置可用的「光影 · 视频模型」：请在「全局设置 › AI 助手」配置视频模型或一键接入 01 平台。', summary: '未配置视频模型', isError: true };
+                return { content: '当前尚未配置可用的「光影 · 视频模型」：请在「全局设置 › AI 助手」配置视频模型（Gemini gemini-omni-1.1-flash，或内网一键接入 01 平台）。', summary: '未配置视频模型', isError: true };
             }
             const promptText = String(args.prompt || '').trim();
             if (!promptText) {
@@ -236,9 +236,10 @@ async function forTurn({ signal } = {}) {
             }
             const lines = saved.map((item, idx) => `${saved.length > 1 ? `${idx + 1}. ` : ''}${item.file}（${formatSize(item.size)}）`);
             return {
-                content: `已使用视频模型 ${videoSettings.model} 生成 ${seconds} 秒视频（${size}）：\n${lines.join('\n')}\n\n请在回复中直接写出上述完整文件路径，用户即可在对话中直接播放和下载视频。`,
+                content: `已使用视频模型 ${videoSettings.model} 生成 ${seconds} 秒视频（${size}）：\n${lines.join('\n')}\n\n视频已直接显示在对话里（工具行下方可播放和下载），回复里简要说明即可，不必再贴文件路径。`,
                 summary: `已生成 ${seconds}s 视频（${videoSettings.model}）`,
-                artifactPath: saved[0].file
+                artifactPath: saved[0].file,
+                previewPaths: saved.map(item => item.file)
             };
         }
     };

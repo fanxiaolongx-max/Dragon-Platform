@@ -66,9 +66,56 @@ function sleep(ms) {
 
 function isTransientAiError(error) {
     if (error && error.partialOutput) return false;
+    if (describeAiQuotaError(error)) return false; // 花费上限 / 配额 / Key 问题重试也没用
     const status = error && (error.status || error.statusCode);
     const msg = String(error && error.message || '');
     return status === 503 || /Service Unavailable|high demand|temporar/i.test(msg);
+}
+
+function aiProviderLabel(error) {
+    const endpoint = String(error?.endpoint || '');
+    if (/generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com/i.test(endpoint)) return 'Google Gemini';
+    if (/integrate\.api\.nvidia\.com/i.test(endpoint)) return 'NVIDIA';
+    if (/api\.openai\.com/i.test(endpoint)) return 'OpenAI';
+    if (/api\.anthropic\.com/i.test(endpoint)) return 'Anthropic';
+    if (/models\.ascend\.huawei\.com/i.test(endpoint)) return '01 平台';
+    try { return new URL(endpoint).host || '模型服务'; } catch (_err) { return '模型服务'; }
+}
+
+// 把上游的限额、鉴权类错误翻译成能照着处理的中文提示；识别不了返回空串
+function describeAiQuotaError(error) {
+    if (!error) return '';
+    // 只翻译模型服务商返回的错误；平台自己的 403/404 等照原样处理
+    if (!error.upstreamStatus && !/AI provider request failed/i.test(String(error.message || ''))) return '';
+    const status = Number(error.upstreamStatus || error.status || error.statusCode) || 0;
+    const text = `${error.providerMessage || ''} ${error.providerCode || ''} ${error.message || ''} ${error.rawBody || ''}`;
+    const who = aiProviderLabel(error);
+    if (/spend(?:ing)? cap|spending limit|billing (?:limit|cap)/i.test(text)) {
+        return `${who} 项目已达到本月花费上限，被临时限流（HTTP ${status || 429}）。请到 ${who === 'Google Gemini' ? 'Google AI Studio / Cloud 控制台' : '服务商控制台'}调高项目花费上限，或在「全局设置 › AI 助手」切换到其他对话模型后再试。`;
+    }
+    if (/insufficient[_ ](?:balance|quota|funds)|余额不足|欠费|billing (?:not|hasn)|payment required/i.test(text) || status === 402) {
+        return `${who} 账户余额或额度不足（HTTP ${status || 402}）。请充值 / 开通计费，或在「全局设置 › AI 助手」切换到其他模型。`;
+    }
+    if (status === 429 && /quota|RESOURCE_EXHAUSTED|exceeded/i.test(text)) {
+        return `${who} 的调用配额已用完（HTTP 429）。可以稍后再试、在服务商控制台提高配额，或在「全局设置 › AI 助手」切换到其他模型。`;
+    }
+    if (status === 401 || /API key not valid|invalid[_ ]api[_ ]key|UNAUTHENTICATED/i.test(text)) {
+        return `${who} 拒绝了 API Key（HTTP ${status || 401}）：Key 无效或已过期。请在「全局设置 › AI 助手」重新填写 Key。`;
+    }
+    if (status === 403 || /PERMISSION_DENIED/i.test(text)) {
+        return `${who} 拒绝访问（HTTP 403）：这个 Key 没有该模型的权限。请检查服务商控制台里的模型权限，或换一个模型。`;
+    }
+    if (status === 429) {
+        return `${who} 请求太频繁，被限流（HTTP 429）。请稍等一会儿再试，或在「全局设置 › AI 助手」切换到其他模型。`;
+    }
+    return '';
+}
+
+function friendlyAiChatError(error) {
+    const known = describeAiQuotaError(error);
+    if (known) return `⚠️ ${known}`;
+    if (isTransientAiError(error)) return 'AI 服务当前繁忙，已自动重试但仍未成功。请稍后再试，或在全局设置中临时切换其他可用模型。';
+    return '';
 }
 
 async function runAiWithRetry(fn, maxAttempts = 3) {
@@ -1977,23 +2024,20 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             return;
         }
         console.error('[AI] Chat error:', redactText(error.stack || error.message, { secrets: sensitiveValues }));
-        await saveInterruptedTurn(`⚠️ 本轮出错：${String(error?.message || error).slice(0, 300)}`);
+        const friendly = friendlyAiChatError(error);
+        await saveInterruptedTurn(friendly || `⚠️ 本轮出错：${String(error?.message || error).slice(0, 300)}`);
         if (streamStarted) {
             if (!res.destroyed && !res.writableEnded) {
                 writeStreamEvent({
                     type: 'error',
-                    error: isTransientAiError(error)
-                        ? 'AI 服务当前繁忙，已自动重试但仍未成功。请稍后再试，或在全局设置中临时切换其他可用模型。'
-                        : 'AI 思考时出现异常: ' + error.message
+                    error: friendly || ('AI 思考时出现异常: ' + error.message)
                 });
                 res.end();
             }
             return;
         }
-        if (isTransientAiError(error)) {
-            return res.status(503).json({
-                error: 'AI 服务当前繁忙，已自动重试但仍未成功。请稍后再试，或在全局设置中临时切换其他可用模型。'
-            });
+        if (friendly) {
+            return res.status(isTransientAiError(error) ? 503 : (Number(error?.upstreamStatus) || 502)).json({ error: friendly });
         }
         res.status(error.statusCode || 500).json({ code: error.code, error: 'AI 思考时出现异常: ' + redactText(error.message, { secrets: sensitiveValues }) });
     } finally {

@@ -7136,6 +7136,14 @@ html[data-theme="dark"] .builtin-sync-error-card p { color: #fca5a5; }
     color: var(--nsw-ink3);
 }
 
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-ai-tab-empty {
+    background: var(--nsw-side);
+    border-color: rgba(129, 140, 248, 0.32);
+    color: var(--nsw-ink2);
+}
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-ai-tab-empty strong {
+    color: var(--nsw-ink);
+}
 :is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-ai-quick-collapsed-bar,
 :is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-ai-quick-card {
     background: var(--nsw-side);

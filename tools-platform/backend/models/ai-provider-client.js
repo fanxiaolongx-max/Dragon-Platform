@@ -1568,12 +1568,92 @@ class AiProviderClient {
     // Video generation with Ascend 01 Platform (/v1/videos) async task protocol.
     // Returns { videos: [{ mimeType, buffer, sizeBytes }], text, usage, finishReason, endpoint, taskId }.
     async generateVideo({ prompt, seconds = 5, size = '720p-16:9', seed, negativePrompt = '', firstFrame = null, lastFrame = null, referenceImages = [], referenceAudios = [], signal, pollIntervalMs = 3000, timeoutMs = 300000 } = {}) {
+        if (this.provider === 'gemini') {
+            return this.generateGeminiVideo({ prompt, seconds, size, firstFrame, signal, timeoutMs });
+        }
         if (!this.isAscendMediaHost) {
-            const error = new Error(`视频模型目前支持 01 平台（models.ascend.huawei.com）的 /v1/videos 异步任务协议；当前地址是 ${this.baseUrl}`);
+            const error = new Error(`视频模型目前支持 Gemini（gemini-omni 系列）和 01 平台（models.ascend.huawei.com）的 /v1/videos 异步任务协议；当前地址是 ${this.baseUrl}`);
             error.status = 400;
             throw error;
         }
         return this.generateAscendVideo({ prompt, seconds, size, seed, negativePrompt, firstFrame, lastFrame, referenceImages, referenceAudios, signal, pollIntervalMs, timeoutMs });
+    }
+
+    // Gemini 视频（gemini-omni-*-flash）：POST {base}/interactions 同步返回，视频以 base64 放在
+    // steps[type=model_output].content[type=video].data。size 沿用 01 的 "720p-16:9" 写法。
+    async generateGeminiVideo({ prompt, seconds = 5, size = '720p-16:9', firstFrame = null, signal } = {}) {
+        const url = `${this.baseUrl}/interactions`;
+        const safeEndpoint = sanitizeEndpointUrl(url, [this.apiKey]);
+        const sizeText = String(size || '').toLowerCase();
+        const resolution = (/(360p|720p|1080p|4k)/.exec(sizeText) || [])[1] || '720p';
+        const aspectRatio = /9:16/.test(sizeText) ? '9:16' : '16:9';
+        const duration = `${Math.min(Math.max(Math.round(Number(seconds) || 5), 3), 10)}s`;
+        let input = String(prompt || '');
+        if (firstFrame && firstFrame.data && /^image\//.test(String(firstFrame.mimeType || ''))) {
+            input = [
+                { type: 'image', mime_type: firstFrame.mimeType, data: firstFrame.data },
+                { type: 'text', text: String(prompt || '') }
+            ];
+        }
+        const res = await this.fetchUpstream(url, {
+            method: 'POST',
+            headers: this.applyExtraHeaders(this.buildAuthHeaders({ 'Content-Type': 'application/json' })),
+            body: JSON.stringify(this.applyExtraBody({
+                model: this.model,
+                input,
+                store: false,
+                response_format: { type: 'video', duration, aspect_ratio: aspectRatio, resolution }
+            })),
+            signal
+        });
+        if (!res.ok) await parseErrorResponse(res, { endpoint: safeEndpoint });
+        const data = await readProviderJson(res, { endpoint: safeEndpoint });
+        const videos = [];
+        const pushVideo = item => {
+            if (!item || !item.data) return;
+            const buffer = Buffer.from(String(item.data), 'base64');
+            if (!buffer.length) return;
+            const mime = String(item.mime_type || item.mimeType || 'video/mp4');
+            videos.push({ mimeType: mime.startsWith('video/') ? mime : 'video/mp4', buffer, sizeBytes: buffer.length });
+        };
+        for (const step of Array.isArray(data?.steps) ? data.steps : []) {
+            if (step?.type !== 'model_output') continue;
+            for (const item of Array.isArray(step.content) ? step.content : []) {
+                if (item?.type === 'video') pushVideo(item);
+            }
+        }
+        if (!videos.length) pushVideo(data?.output_video);
+        if (!videos.length) {
+            const err = new Error(`Gemini 视频接口已响应（状态 ${data?.status || 'unknown'}），但没有返回视频`);
+            err.status = 502;
+            err.statusCode = 502;
+            err.endpoint = safeEndpoint;
+            err.rawBody = JSON.stringify({ status: data?.status, steps: (data?.steps || []).map(st => ({ type: st?.type, content: (st?.content || []).map(c => ({ type: c?.type, text: c?.text })) })) }).slice(0, 4000);
+            throw err;
+        }
+        const usage = data?.usage || data?.usage_metadata || {};
+        return {
+            videos,
+            text: '',
+            usage: { promptTokens: usage.total_input_tokens || usage.input_tokens || 0, outputTokens: usage.total_output_tokens || usage.output_tokens || 0, totalTokens: usage.total_tokens || 0 },
+            finishReason: 'stop',
+            endpoint: safeEndpoint
+        };
+    }
+
+    // 不花钱的连通性检查：GET {base}/models/{model}，能验证 Key 有效且账号能看到这个模型。
+    async probeGeminiModel({ signal } = {}) {
+        const url = `${this.baseUrl}/models/${encodeURIComponent(this.model)}`;
+        const safeEndpoint = sanitizeEndpointUrl(url, [this.apiKey]);
+        const res = await this.fetchUpstream(url, { method: 'GET', headers: this.applyExtraHeaders(this.buildAuthHeaders()), signal });
+        if (!res.ok) await parseErrorResponse(res, { endpoint: safeEndpoint });
+        const data = await readProviderJson(res, { endpoint: safeEndpoint });
+        return {
+            text: `Key 有效，模型可用：${data?.displayName || data?.name || this.model}（未实际生成视频）`,
+            usage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
+            finishReason: 'stop',
+            endpoint: safeEndpoint
+        };
     }
 
     async generateAscendVideo({ prompt, seconds = 5, size = '720p-16:9', seed, negativePrompt = '', firstFrame = null, lastFrame = null, referenceImages = [], referenceAudios = [], signal, pollIntervalMs = 3000, timeoutMs = 300000 } = {}) {

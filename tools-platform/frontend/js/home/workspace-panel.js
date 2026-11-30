@@ -1821,6 +1821,8 @@
                 const files = [...new Set(event.images)];
                 const thumbnails = files.map(file => {
                     const name = String(file).split(/[\\/]/).pop();
+                    // 生成的视频直接给播放器：即使后面的回复失败，视频也已经能看
+                    if (/\.(mp4|webm|mov)$/i.test(name)) return cf.chipHtml(file, name);
                     return cf.imageHtml(cf.fileUrl(file), name, cf.fileUrl(file, true), name);
                 }).join('');
                 const gallery = `<div class="dc-tool-images">${thumbnails}</div>`;
