@@ -757,7 +757,7 @@ async function peerTick(lan) {
 
 async function tick(shareId) {
     const node = nodeOf(shareId);
-    if (node.busy) return;
+    if (node.busy) { node.again = true; return; } // 正在心跳：结束后立刻再来一次（比如刚有人打开对话，要尽快上报）
     node.busy = true;
     try {
         const lan = await getLan(shareId);
@@ -770,6 +770,7 @@ async function tick(shareId) {
         if (process.env.LAN_SHARE_DEBUG) console.warn('[lan-share] tick failed:', error.message);
     } finally {
         node.busy = false;
+        if (node.again) { node.again = false; setTimeout(() => tick(shareId).catch(() => {}), 0); }
         if (nodes.has(shareId)) schedule(shareId);
     }
 }
