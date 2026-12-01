@@ -1,12 +1,10 @@
 {
   "zh": [
-    "共享对话卡顿优化：实时通道在线时，兜底同步从每 4 秒放宽到每 25 秒，有新消息进入或一轮回答结束时立即对齐；后台推送只读取尚未同步的消息，长对话不再每次都把整段历史读出来解析。",
-    "打开带大量文件卡片的历史对话时，文件行数和大小改为滚动到附近才读取，并限制同时读取的数量；没有可用工作目录时不再发出注定失败的请求，文件状态查询也改为排队进行。",
-    "共享对话列表解析共享工作区目录时短时间内复用结果，减少桌面端主进程上的同步磁盘检查。"
+    "内网桌面端内置 3 个开箱即用文字模型（默认启用 dfa_self_deepseek_v4.1_flash_1017，附带 dfa_Qwen-V3_6-27B 与 dfa_self_deepseek_v4_flash）：新安装或尚未配置文字模型时直接可用，无需手工填写网关与密钥。",
+    "已有可用模型时，内置模型会保留为不可修改或删除的兜底模型；即使未开启自动切换，主模型异常时也会自动切换到内置模型兜底，保证对话不中断。"
   ],
   "en": [
-    "Shared chats feel lighter: while the live channel is connected, the fallback sync runs every 25 seconds instead of every 4, and new messages or a finished answer trigger an immediate refresh. Background pushes read only messages that have not been synced, so long chats are no longer re-read in full each time.",
-    "When you open a chat with many file cards, line counts and sizes load only as cards scroll into view, a few at a time. Cards without a usable working folder no longer send requests that are bound to fail, and file status checks are queued.",
-    "The shared chat list reuses the shared workspace folder check for a short time, reducing synchronous disk checks on the desktop app's main process."
+    "Added three built-in intranet desktop text models ready out of the box (defaulting to dfa_self_deepseek_v4.1_flash_1017, alongside dfa_Qwen-V3_6-27B and dfa_self_deepseek_v4_flash), so new installations or setups without a configured chat model work immediately.",
+    "For users with existing configured models, the built-in gateway models remain a non-deletable, read-only fallback that automatically takes over if the primary model fails."
   ]
 }
