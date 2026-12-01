@@ -77,6 +77,7 @@
 .shc-ico svg,.shc-dialog svg,.shc-banner svg,.shc-inbox svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .shc-avatar{--shc-h:210;display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;font:600 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.02em;color:hsl(var(--shc-h) 55% 32%);background:hsl(var(--shc-h) 70% 90%);box-shadow:inset 0 0 0 1px hsl(var(--shc-h) 40% 50% / .18)}
 .shc-avatar.is-sm{width:20px;height:20px;font-size:9.5px}
+.shc-sync{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:8px;padding:3px 9px 3px 8px;border-radius:999px;background:var(--v2-accent-soft,rgba(16,163,127,.1));color:var(--v2-accent,#10a37f);font-size:11px;font-weight:500;white-space:nowrap;animation:shcListIn .28s cubic-bezier(.2,.8,.2,1);transition:opacity .3s ease,transform .3s ease}.shc-sync.is-leaving{opacity:0;transform:translateY(-3px)}.shc-sync-bar{position:relative;width:34px;height:3px;border-radius:3px;background:color-mix(in srgb,currentColor 18%,transparent);overflow:hidden}.shc-sync-bar i{position:absolute;inset:0 auto 0 0;width:0;border-radius:inherit;background:currentColor;transition:width .45s cubic-bezier(.2,.8,.2,1)}.shc-sync:not(.is-done) .shc-sync-bar i::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);animation:shcSyncSweep 1.2s linear infinite}@keyframes shcSyncSweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .shc-presence{display:inline-flex;align-items:center;flex:none;position:relative;margin-left:2px;padding:6px 6px 6px 8px;animation:shcListIn .28s cubic-bezier(.2,.8,.2,1)}
 .shc-presence.is-leaving{animation:shcListOut .2s ease forwards}
 .shc-pv{--shc-h:210;position:relative;display:inline-grid;place-items:center;flex:none;width:24px;height:24px;margin-left:-4px;border-radius:50%;font:600 10px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.03em;color:hsl(var(--shc-h) 55% 30%);background:hsl(var(--shc-h) 70% 89%);box-shadow:0 0 0 2px var(--v2-surface,#fff);transition:margin .22s cubic-bezier(.2,.8,.2,1),transform .22s cubic-bezier(.2,.8,.2,1)}
@@ -913,12 +914,16 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                     if (!raw) continue;
                     let event;
                     try { event = JSON.parse(raw); } catch { continue; }
+                    liveAliveAt = Date.now();
                     if (event.type === 'ping') continue;
                     liveRetryDelay = 0;
+                    if (event.type === 'appended') { syncSoon(); continue; }
                     if (event.type === 'revoked') { revoked = true; continue; }
                     if (event.type === 'comments') { refreshComments(true); continue; }
                     if (event.type === 'presence') { applyPresence(sessionId, event); continue; }
+                    if (event.type === 'sync') { showSyncProgress(sessionId, event); continue; }
                     try { window.DragonClaw?.handleSharedLiveEvent?.(event); } catch {}
+                    if (event.type === 'turn_ended' || event.type === 'stream_finish') syncSoon();
                 }
                 if (done) break;
             }
@@ -953,6 +958,15 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         liveSessionId = '';
     }
 
+    // /live 最近还在收事件（含 15 秒一次的 ping）：实时通道健康，兜底轮询可以放慢
+    let liveAliveAt = 0;
+    const liveHealthy = sessionId => Boolean(liveAbort) && liveSessionId === sessionId && Date.now() - liveAliveAt < 40000;
+    let syncSoonTimer = null;
+    function syncSoon() {
+        clearTimeout(syncSoonTimer);
+        syncSoonTimer = setTimeout(() => syncActive(true), 300);
+    }
+
     let lastSession = '';
     async function syncActive(force = false) {
         const sessionId = currentSession();
@@ -963,6 +977,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             else disconnectLive();
         }
         renderPresence(); // 顶栏被重绘或换了对话：补上 / 收起在线头像
+        if (state.syncing && force) state.syncAgain = true; // 正在同步时来了新通知：这一轮结束后再对齐一次
         if (!sessionId || !isShared(sessionId) || state.syncing || (document.hidden && !force)) return;
         refreshComments(); // /live 没连上时的兜底，内部 15 秒节流
         state.syncing = true;
@@ -992,7 +1007,10 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                 loadSessionDetails(sessionId);
             }
             if (!liveAbort && isShared(sessionId)) connectLive(sessionId);
-        } catch { /* 下次再试 */ } finally { state.syncing = false; }
+        } catch { /* 下次再试 */ } finally {
+            state.syncing = false;
+            if (state.syncAgain) { state.syncAgain = false; syncSoon(); }
+        }
     }
 
     // ── 共享面板 ──
@@ -1546,6 +1564,37 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         presence.askingName = String(event.askingName || '');
         renderPresence();
     }
+    // ── 内网共享补拉较早消息时的进度：标题旁一枚细胶囊，拉完淡出；过程中把新到的消息接到对话里 ──
+    let syncPill = { sessionId: '', timer: null, appendAt: 0 };
+    function showSyncProgress(sessionId, event) {
+        if (currentSession() !== sessionId) return;
+        const title = document.querySelector('.dc-chat-head .dc-chat-title');
+        if (!title) return;
+        let pill = title.querySelector(':scope > .shc-sync');
+        const total = Math.max(1, Number(event.total) || 0);
+        const pct = Math.min(100, Math.round(((Number(event.done) || 0) / total) * 100));
+        if (!pill && !event.finished) {
+            pill = document.createElement('span');
+            pill.className = 'shc-sync';
+            pill.setAttribute('role', 'status');
+            pill.innerHTML = '<span class="shc-sync-bar"><i></i></span><span class="shc-sync-text"></span>';
+            title.appendChild(pill);
+        }
+        syncPill.sessionId = sessionId;
+        clearTimeout(syncPill.timer);
+        if (pill) {
+            pill.querySelector('i').style.width = `${event.finished ? 100 : pct}%`;
+            pill.querySelector('.shc-sync-text').textContent = event.finished ? L('同步完成', 'Synced') : L(`正在同步消息 ${pct}%`, `Syncing messages ${pct}%`);
+            pill.classList.toggle('is-done', Boolean(event.finished));
+            if (event.finished) syncPill.timer = setTimeout(() => { pill.classList.add('is-leaving'); setTimeout(() => pill.remove(), 300); }, 1200);
+        }
+        // 边同步边上屏：最多每 1.5 秒对齐一次落库消息
+        if (event.finished || Date.now() - syncPill.appendAt > 1500) {
+            syncPill.appendAt = Date.now();
+            syncActive(true);
+        }
+    }
+
     function clearPresence() {
         presence.sessionId = ''; presence.viewers = []; presence.askingBy = ''; presence.askingName = '';
         renderPresence();
@@ -2110,7 +2159,8 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         refreshInbox().then(() => { if (state.available) { refreshMine(); consumePendingLink(); refreshLanStatus().then(consumePendingLanLink); } });
         const loop = () => {
             clearTimeout(state.timers.loop);
-            state.timers.loop = setTimeout(async () => { await syncActive(); loop(); }, isShared(currentSession()) ? 4000 : 8000);
+            const sid = currentSession();
+            state.timers.loop = setTimeout(async () => { await syncActive(); loop(); }, !isShared(sid) ? 8000 : liveHealthy(sid) ? 25000 : 4000);
         };
         loop();
         clearInterval(state.timers.slow);

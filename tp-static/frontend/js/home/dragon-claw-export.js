@@ -137,6 +137,8 @@
             '.dc-plan-actions', '.dc-skill-draft', '.dc-cmd-link', '.desktop-agent-thinking', '.desktop-agent-history-load', '[data-desktop-back]', 'script'
         ].join(',')).forEach(node => node.remove());
         root.querySelectorAll('.is-collapsed, .is-streaming').forEach(node => node.classList.remove('is-collapsed', 'is-streaming'));
+        root.querySelectorAll('.dc-tool-fold.is-multi').forEach(node => node.classList.add('is-open')); // 导出时工具步骤全部展开
+        root.style?.setProperty('--dc-cv', 'visible'); // 导出要完整绘制，不跳过离屏消息
         root.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
         root.querySelectorAll('[aria-controls]').forEach(node => node.removeAttribute('aria-controls'));
         root.querySelectorAll('button').forEach(button => { button.disabled = true; button.tabIndex = -1; });

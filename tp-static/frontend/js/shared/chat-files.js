@@ -208,10 +208,26 @@
 
     // —— 文件卡片补充大小、标记失效 ——
     const statCache = new Map();
+    // 打开一段长对话时可能有几十张文件卡片：同时最多查 4 个，其余排队，不一下子打满本机后端
+    const STAT_CONCURRENCY = 4;
+    let statActive = 0;
+    const statWaiting = [];
+    function limited(task) {
+        return new Promise((resolve, reject) => {
+            const start = () => {
+                statActive += 1;
+                task().then(resolve, reject).finally(() => {
+                    statActive -= 1;
+                    statWaiting.shift()?.();
+                });
+            };
+            if (statActive < STAT_CONCURRENCY) start(); else statWaiting.push(start);
+        });
+    }
     function stat(filePath) {
         const hit = statCache.get(filePath);
         if (hit && Date.now() - hit.at < 60000) return hit.promise;
-        const promise = fetch(`/api/agent-files/stat?path=${encodeURIComponent(filePath)}`, { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() })
+        const promise = limited(() => fetch(`/api/agent-files/stat?path=${encodeURIComponent(filePath)}`, { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() }))
             .then(response => response.ok ? response.json() : response.json().catch(() => ({})).then(data => ({ error: data.error || t('missing') })))
             .catch(() => ({ error: t('missing') }));
         statCache.set(filePath, { at: Date.now(), promise });

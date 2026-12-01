@@ -301,6 +301,7 @@ window.moveOverflowNavItem = function (id, delta) {
 };
 
 function sourceLabelForAiSettings(source) {
+    if (source === 'builtin') return navLocaleText('内网桌面端内置兜底', 'Intranet desktop built-in');
     if (source === 'stored') return navT('nav.ai.srcStored');
     if (source === 'env') return navT('nav.ai.srcEnv');
     return navT('nav.ai.srcNone');
@@ -1301,7 +1302,7 @@ async function renderAiSettings(content) {
                         const countStr = profileModels.length > 1 ? ` · ${profileModels.length}个模型` : ` · ${profile.model}`;
                         return `
                         <button type="button" class="nav-ai-profile-card ${profile.id === settings.id ? 'selected' : ''} ${profile.isActive ? 'active' : ''}" onclick="selectAiProfile('${navEscape(profile.id)}')">
-                            <span class="nav-ai-profile-card-top"><b>${navEscape(profile.name)}</b>${profile.isActive ? `<em>${navEscape(navT('nav.ai.profileActive'))}</em>` : ''}${profile.shared ? `<em title="${navEscape(profile.locked ? navLocaleText('超级管理员提供的公共模型，只读', 'Public model from the super admin (read-only)') : navLocaleText('已分配给所有团队', 'Shared with all teams'))}">${navEscape(profile.locked ? navLocaleText('公共', 'Public') : navLocaleText('已共享', 'Shared'))}</em>` : ''}</span>
+                            <span class="nav-ai-profile-card-top"><b>${navEscape(profile.name)}</b>${profile.isActive ? `<em>${navEscape(navT('nav.ai.profileActive'))}</em>` : ''}${profile.builtin ? `<em title="${navEscape(navLocaleText('内网桌面端内置兜底模型，不可修改或删除', 'Built-in intranet desktop fallback model (read-only)'))}">${navEscape(navLocaleText('内置兜底', 'Built-in'))}</em>` : (profile.shared ? `<em title="${navEscape(profile.locked ? navLocaleText('超级管理员提供的公共模型，只读', 'Public model from the super admin (read-only)') : navLocaleText('已分配给所有团队', 'Shared with all teams'))}">${navEscape(profile.locked ? navLocaleText('公共', 'Public') : navLocaleText('已共享', 'Shared'))}</em>` : '')}</span>
                             <span>${navEscape(profile.provider)}${navEscape(countStr)}${profile.authMode && profile.authMode !== 'bearer' ? ` · ${navEscape(profile.authMode)}` : (profile.provider === 'anthropic' || /claude/i.test(profile.model) ? ` · ${profile.anthropicAuthType === 'ANTHROPIC_API_KEY' ? 'x-api-key' : 'bearer'}` : '')}</span>
                             <div class="nav-ai-card-models">${profileModels.map(m => `<span class="nav-ai-model-tag${m === profile.model ? ' is-primary' : ''}">${navEscape(m)}</span>`).join('')}</div>
                             <small class="${profile.keyLooksValid ? 'ready' : ''}">${profile.authMode === 'none' && !profile.maskedApiKey ? navEscape(navT('nav.ai.authNoneBadge')) : (profile.keyLooksValid ? navT('nav.ai.tokenReady') : navT('nav.ai.tokenNotReady'))}</small>
@@ -1323,11 +1324,13 @@ async function renderAiSettings(content) {
                         ${lockedProfile ? '' : `<button type="button" class="nav-settings-add danger" onclick="deleteAiProfile()" ${!isMedia && profiles.length <= 1 ? 'disabled' : ''}>${navEscape(navT('nav.ai.profileDelete'))}</button>`}
                     </div>
                 </div>
-                ${canShare ? `<label class="nav-settings-check" style="margin-top:8px;display:flex;align-items:center;gap:8px">
+                ${canShare && !lockedProfile ? `<label class="nav-settings-check" style="margin-top:8px;display:flex;align-items:center;gap:8px">
                     <input id="navAiShared" type="checkbox" ${settings.shared ? 'checked' : ''} onchange="scheduleAiSettingsSave()">
                     <span><b>${navEscape(navLocaleText('分配给所有团队', 'Share with all teams'))}</b><small style="display:block;color:var(--v2-ink3, #64748b)">${navEscape(navLocaleText('勾选后每个团队都能看到并使用这个模型，但不能修改、删除，也看不到 API Key；团队没有自己的模型时默认用它。', 'Every team can see and use this model but cannot edit or delete it or see its API key; teams without their own model use it by default.'))}</small></span>
                 </label>` : ''}
-                ${lockedProfile ? `<div class="nav-settings-help" style="margin-top:8px">${navEscape(navLocaleText('这是超级管理员提供的公共模型：可以选用、测试连通性，但不能修改或删除。需要别的模型可以点「新建」添加团队自己的配置。', 'This public model is provided by the super admin: you can use and test it but not edit or delete it. Click New to add your team’s own model.'))}</div>` : ''}
+                ${lockedProfile ? `<div class="nav-settings-help" style="margin-top:8px">${navEscape(settings.builtin
+                    ? navLocaleText('这是内网桌面端强制内置的兜底模型（不可修改或删除）：未配置其他文字模型时自动作为默认模型；已有可用模型时自动作为兜底备用。点击「新建」或「复制」可添加自己的配置。', 'Built-in intranet desktop fallback (cannot be edited or deleted): automatically used as default when no other text model is configured, and as fallback when you have your own models.')
+                    : navLocaleText('这是超级管理员提供的公共模型：可以选用、测试连通性，但不能修改或删除。需要别的模型可以点「新建」添加团队自己的配置。', 'This public model is provided by the super admin: you can use and test it but not edit or delete it. Click New to add your team’s own model.'))}</div>` : ''}
             </section>
             ${isMedia ? '' : `<p class="nav-settings-help">${navEscape(navT('nav.ai.modelIdentityHelp'))}</p>`}
             <div class="nav-ai-status">
