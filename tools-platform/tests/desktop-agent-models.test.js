@@ -17,8 +17,11 @@ test('Codex and WorkBuddy catalogs use native visible models and the CLI member 
 });
 
 
-test('native catalogs refresh on the first open of a new calendar day, not every page open',async()=>{
+test('native catalogs refresh on the first open of a new calendar day, not every page open',async t=>{
  const file=path.join(process.env.CODEX_HOME,'models_cache.json');
+ models.memo.delete('codex');
+ t.after(()=>models.memo.delete('codex'));
+ fs.mkdirSync(path.dirname(file),{recursive:true});
  fs.writeFileSync(file,JSON.stringify({models:[{slug:'day-one',display_name:'Day one',visibility:'list'}]}));
  assert.equal((await models.list('codex',{day:'2026-12-01'}))[0].id,'day-one');
  fs.writeFileSync(file,JSON.stringify({models:[{slug:'day-two',display_name:'Day two',visibility:'list'}]}));
