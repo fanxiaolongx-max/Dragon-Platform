@@ -7,12 +7,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.LruCache
 import android.widget.Toast
+import android.widget.MediaController
+import android.widget.VideoView
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -76,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
 import com.example.newapp.shared.model.ChatAttachment
@@ -624,6 +628,7 @@ fun ChatAttachmentGallery(
     token: String,
     baseUrl: String,
     palette: DragonClawPalette,
+    language: String,
     onOpenLightbox: (List<LightboxImageItem>, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -634,7 +639,7 @@ fun ChatAttachmentGallery(
             if (src.isBlank()) null else LightboxImageItem(urlString = src, title = att.displayName)
         }
     }
-    val files = remember(attachments) { attachments.filterNot { it.isImage } }
+    val files = remember(attachments) { attachments.filterNot { it.isImage || it.isVideo } }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
         if (images.size == 1) {
@@ -655,6 +660,11 @@ fun ChatAttachmentGallery(
                 palette = palette,
                 onOpenLightbox = onOpenLightbox
             )
+        }
+
+        attachments.filter { it.isVideo }.forEach { video ->
+            val url = DragonClawHelpers.resolveAttachmentUrl(baseUrl, video)
+            key(url) { ChatVideoCard(video.displayName, url, token, baseUrl, palette, language) }
         }
 
         if (files.isNotEmpty()) {
@@ -682,6 +692,74 @@ fun ChatAttachmentGallery(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatVideoCard(
+    name: String,
+    url: String,
+    token: String,
+    baseUrl: String,
+    palette: DragonClawPalette,
+    language: String
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var file by remember { mutableStateOf<File?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(16.dp), color = palette.elevatedSurface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val local = file
+            if (local != null) {
+                AndroidView(
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                    factory = { ctx ->
+                        VideoView(ctx).apply {
+                            setMediaController(MediaController(ctx).also { it.setAnchorView(this) })
+                            setOnPreparedListener { start() }
+                            setOnErrorListener { _, _, _ -> failed = true; file = null; true }
+                            setVideoURI(Uri.fromFile(local))
+                        }
+                    },
+                    onRelease = { it.stopPlayback() }
+                )
+            } else {
+                androidx.compose.material3.TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !loading,
+                    onClick = {
+                        loading = true
+                        failed = false
+                        scope.launch {
+                            val result = AndroidPlatformAssetDownloader.fetchCachedFile(context, url, token, baseUrl)
+                            file = result.getOrNull()
+                            failed = result.isFailure
+                            loading = false
+                        }
+                    }
+                ) {
+                    if (loading) CircularProgressIndicator(Modifier.size(18.dp))
+                    else {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Text(if (failed) tr(language, "重试加载视频", "Retry loading video") else tr(language, "播放视频", "Play video"))
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, modifier = Modifier.weight(1f), color = palette.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                androidx.compose.material3.IconButton(onClick = {
+                    scope.launch {
+                        val result = AndroidPlatformAssetDownloader.downloadAndSaveFile(context, url, token, baseUrl)
+                        val message = if (result.isSuccess) tr(language, "视频已保存", "Video saved") else tr(language, "视频下载失败", "Video download failed")
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }) {
+                    Icon(Icons.Rounded.Download, contentDescription = tr(language, "下载视频", "Download video"), tint = palette.accentStrong)
                 }
             }
         }
@@ -1012,7 +1090,8 @@ object AndroidPlatformAssetDownloader {
             }
 
             val displayName = DragonClawHelpers.extractAgentFileDisplayName(targetUrl, "audio.mp3")
-            val ext = inferAudioExtension(displayName, targetUrl)
+            val isVideo = ChatAttachment(path = displayName).isVideo
+            val ext = if (isVideo) displayName.substringAfterLast('.').lowercase() else inferAudioExtension(displayName, targetUrl)
             val key = "${token.takeLast(12)}::$targetUrl"
             val cachedFile = File(cacheDir, "${sha256(key)}.$ext")
             if (cachedFile.exists() && cachedFile.length() > 0L) {
@@ -1020,6 +1099,20 @@ object AndroidPlatformAssetDownloader {
             }
 
             val authToken = if (DragonClawHelpers.shouldAttachBearerAuth(targetUrl, baseUrl)) token else ""
+            if (isVideo) {
+                val requestUrl = if (DragonClawHelpers.isPlatformAgentFileUrl(targetUrl, baseUrl)) {
+                    Uri.parse(targetUrl).buildUpon().appendQueryParameter("fetch", "1").build().toString()
+                } else targetUrl
+                val part = File.createTempFile("video-", ".part", cacheDir)
+                try {
+                    AndroidBinaryHttpClient.downloadTo(requestUrl, authToken, part)
+                    require(part.length() > 0L) { "Empty video response" }
+                    check(part.renameTo(cachedFile) || cachedFile.length() > 0L) { "Unable to cache video" }
+                    return@runCatching cachedFile
+                } finally {
+                    part.delete()
+                }
+            }
             val bytes = AndroidBinaryHttpClient.fetchBytes(
                 urlString = targetUrl,
                 token = authToken,
@@ -1126,6 +1219,9 @@ object AndroidPlatformAssetDownloader {
             lower.endsWith(".aac") -> "audio/aac"
             lower.endsWith(".ogg") -> "audio/ogg"
             lower.endsWith(".flac") -> "audio/flac"
+            lower.endsWith(".mp4") || lower.endsWith(".m4v") -> "video/mp4"
+            lower.endsWith(".mov") -> "video/quicktime"
+            lower.endsWith(".webm") -> "video/webm"
             lower.endsWith(".pdf") -> "application/pdf"
             else -> "application/octet-stream"
         }

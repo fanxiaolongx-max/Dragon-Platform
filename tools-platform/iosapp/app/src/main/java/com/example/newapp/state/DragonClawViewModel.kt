@@ -1821,7 +1821,8 @@ class DragonClawViewModel : ViewModel() {
                         summary = event.text.orEmpty(),
                         ok = event.toolOk,
                         durationMs = event.durationMs,
-                        isFinished = true
+                        isFinished = true,
+                        previewPaths = event.previewPaths
                     )
                     val updated = if (existing != null) {
                         cur.toolCalls.map { if (it.callId == callId) trace else it }
@@ -1865,7 +1866,7 @@ class DragonClawViewModel : ViewModel() {
                     if (!event.text.isNullOrBlank()) cur.copy(statusText = event.text) else cur
                 }
                 StreamEventType.DONE -> {
-                    val rawFinal = cur.content.ifBlank { event.text.orEmpty() }
+                    val rawFinal = event.text.orEmpty().ifBlank { cur.content }
                     val (cleanedText, extractedAtts) = sdk.extractMessageAttachmentsAndCleanText(
                         rawContent = rawFinal,
                         existingAttachments = cur.attachments

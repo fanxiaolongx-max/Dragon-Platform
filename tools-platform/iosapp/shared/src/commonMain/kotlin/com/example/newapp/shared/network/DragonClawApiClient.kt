@@ -349,6 +349,22 @@ class DragonClawApiClient(
         return decodeOrThrow(response, "Failed to load shared conversations")
     }
 
+    suspend fun getSharedMessageComments(token: String, sessionId: String): SharedMessageComments {
+        val response = client.get(shareUrl("/session/${sessionId.encodeUrlPathSegment()}/comments")) {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load comments")
+    }
+
+    suspend fun addSharedMessageComment(token: String, sessionId: String, anchor: String, body: String): SharedCommentResponse {
+        val response = client.post(shareUrl("/session/${sessionId.encodeUrlPathSegment()}/comments")) {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(SharedCommentRequest(anchor, body))
+        }
+        return decodeOrThrow(response, "Failed to add comment")
+    }
+
     suspend fun respondShareInvite(token: String, shareId: String, action: String): ShareRespondResponse {
         val response = client.post(shareUrl("/invites/${shareId.encodeUrlPathSegment()}/respond")) {
             header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))

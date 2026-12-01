@@ -23,9 +23,17 @@ struct ChatView: View {
     @State private var anchorBeforePrependId: String? = nil
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var lightboxPayload: LightboxPayload? = nil
+    @State private var sharedComments: SharedMessageComments?
+    @State private var loadedCommentsSession: String?
+    @State private var expandedCommentId: String?
+    @State private var commentDraft: SharedCommentDraft?
 
     private var palette: DragonClawPalette { store.palette }
     private var lang: String { store.language }
+    private var sharedCommentSession: String? {
+        guard store.activeDesktopSession == nil, store.sharing.isShared(store.currentSessionId) else { return nil }
+        return store.currentSessionId
+    }
 
     private var isWaitingForAiReply: Bool {
         let isGenerating = store.isStreaming || (store.activeDesktopBusy && store.activeDesktopSession != nil)
@@ -171,6 +179,10 @@ struct ChatView: View {
                                         )
                                     }
                                 )
+                                if let session = sharedCommentSession, loadedCommentsSession == session,
+                                   let comments = sharedComments, let anchor = comments.anchorFor(messageId: message.id) {
+                                    sharedCommentRow(comments.commentsFor(messageId: message.id), session: session, anchor: anchor, rightAligned: message.isUser)
+                                }
                                 }
                                 .id(message.id)
                             }
@@ -357,6 +369,24 @@ struct ChatView: View {
                 .preferredColorScheme(store.colorScheme)
                 .environment(\.colorScheme, store.colorScheme)
         }
+        .sheet(item: $commentDraft) { draft in
+            SharedCommentComposer(language: lang) { body in
+                guard sharedCommentSession == draft.sessionId else { throw CancellationError() }
+                _ = try await store.sdk.api.addSharedMessageComment(token: store.token, sessionId: draft.sessionId, anchor: draft.anchor, body: body)
+                await refreshSharedComments(draft.sessionId)
+            }
+            .preferredColorScheme(store.colorScheme)
+        }
+        .task(id: sharedCommentSession) {
+            sharedComments = nil
+            loadedCommentsSession = nil
+            expandedCommentId = nil
+            guard let session = sharedCommentSession else { return }
+            while !Task.isCancelled {
+                await refreshSharedComments(session)
+                try? await Task.sleep(for: .seconds(12))
+            }
+        }
         .fullScreenCover(isPresented: $voiceChat.isPresented) {
             VoiceConversationModal(voiceChat: voiceChat, store: store)
         }
@@ -366,6 +396,60 @@ struct ChatView: View {
         .onChange(of: speechManager.errorMessage) { _, err in
             if let err, !err.isEmpty {
                 store.chatErrorBanner = err
+            }
+        }
+    }
+
+    private func refreshSharedComments(_ session: String) async {
+        guard let result = try? await store.sdk.api.getSharedMessageComments(token: store.token, sessionId: session),
+              sharedCommentSession == session, !Task.isCancelled else { return }
+        sharedComments = result
+        loadedCommentsSession = session
+    }
+
+    private func sharedCommentRow(_ comments: [SharedMessageComment], session: String, anchor: String, rightAligned: Bool) -> some View {
+        VStack(alignment: rightAligned ? .trailing : .leading, spacing: 5) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(comments, id: \.id) { comment in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                expandedCommentId = expandedCommentId == comment.id ? nil : comment.id
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(comment.displayName).fontWeight(.semibold).lineLimit(1)
+                                Text(comment.body).lineLimit(1)
+                                Image(systemName: expandedCommentId == comment.id ? "chevron.up" : "chevron.down")
+                            }
+                            .frame(maxWidth: 150)
+                        }
+                        .buttonStyle(.glass)
+                    }
+                    Button {
+                        commentDraft = SharedCommentDraft(sessionId: session, anchor: anchor)
+                    } label: {
+                        Image(systemName: "bubble.left")
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityLabel(L10n.tr(lang, zh: "添加评论", en: "Add comment"))
+                }
+                .font(.caption2)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: rightAligned ? .trailing : .leading)
+            }
+            .defaultScrollAnchor(rightAligned ? .trailing : .leading)
+            .dragonClawExcludeHorizontalSwipe()
+            if let comment = comments.first(where: { $0.id == expandedCommentId }) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(comment.displayName).font(.caption.bold())
+                    if !comment.quote.isEmpty {
+                        Text(comment.quote).font(.caption).foregroundStyle(palette.inkMuted)
+                    }
+                    Text(comment.body).font(.callout).textSelection(.enabled)
+                }
+                .padding(10)
+                .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 12))
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -729,10 +813,10 @@ struct ChatView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.circle.fill")
                             .foregroundStyle(palette.danger)
-                        Text(error)
+                        Text(DragonClawHelpers.shared.readableProviderFailure(text: error, language: lang))
                             .font(.caption)
                             .foregroundStyle(palette.danger)
-                            .lineLimit(2)
+                            .lineLimit(4)
                         Spacer()
                         Button {
                             store.chatErrorBanner = nil
@@ -1542,12 +1626,12 @@ private struct ChatBubbleRow: View {
         return !message.thinking.isEmpty && message.content.isEmpty && message.toolCalls.allSatisfy { $0.isFinished }
     }
 
-    private var markdownBlocks: [MdBlock] {
-        MarkdownParser.shared.parse(raw: message.content)
+    private var media: ChatMediaPresentation {
+        DragonClawHelpers.shared.presentAssistantMedia(message: message, baseUrl: baseUrl, language: language)
     }
 
-    private var inlineMarkdownImages: [LightboxImageItem] {
-        markdownBlocks.compactMap { block in
+    private func inlineMarkdownImages(in text: String) -> [LightboxImageItem] {
+        MarkdownParser.shared.parse(raw: text).compactMap { block in
             guard block.kind == .image else { return nil }
             let rawSrc = block.imageUrl
             guard !rawSrc.isEmpty else { return nil }
@@ -1560,10 +1644,9 @@ private struct ChatBubbleRow: View {
         }
     }
 
-    private var trailingAttachments: [ChatAttachment] {
-        guard !message.attachments.isEmpty else { return [] }
-        let inlineUrls = Set(inlineMarkdownImages.map { $0.urlString.lowercased() })
-        return message.attachments.filter { att in
+    private func trailingAttachments(_ attachments: [ChatAttachment], inlineImages: [LightboxImageItem]) -> [ChatAttachment] {
+        let inlineUrls = Set(inlineImages.map { $0.urlString.lowercased() })
+        return attachments.filter { att in
             guard att.isImage else { return true }
             let resolved = !att.url.isEmpty
                 ? att.url
@@ -1572,10 +1655,10 @@ private struct ChatBubbleRow: View {
         }
     }
 
-    private var allLightboxItems: [LightboxImageItem] {
+    private func lightboxItems(attachments: [ChatAttachment], inlineImages: [LightboxImageItem]) -> [LightboxImageItem] {
         var combined: [LightboxImageItem] = []
         var seen = Set<String>()
-        for att in message.imageAttachments {
+        for att in attachments where att.isImage {
             let resolved = !att.url.isEmpty
                 ? att.url
                 : DragonClawHelpers.shared.resolveImageSourceUrl(baseUrl: baseUrl, rawSrc: att.path)
@@ -1584,7 +1667,7 @@ private struct ChatBubbleRow: View {
                 combined.append(LightboxImageItem(urlString: url, title: att.displayName))
             }
         }
-        for item in inlineMarkdownImages {
+        for item in inlineImages {
             if seen.insert(item.urlString.lowercased()).inserted {
                 combined.append(item)
             }
@@ -1603,6 +1686,7 @@ private struct ChatBubbleRow: View {
                             token: token,
                             baseUrl: baseUrl,
                             palette: palette,
+                            language: language,
                             onOpenLightbox: onOpenLightbox
                         )
                     }
@@ -1618,6 +1702,9 @@ private struct ChatBubbleRow: View {
                 }
             }
         } else {
+            let media = self.media
+            let inlineImages = inlineMarkdownImages(in: media.text)
+            let trailingAttachments = trailingAttachments(media.attachments, inlineImages: inlineImages)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Image("DragonClawAvatar")
@@ -1711,14 +1798,25 @@ private struct ChatBubbleRow: View {
                     }
                 }
 
-                if !message.content.isEmpty {
+                if !media.previews.isEmpty {
+                    ChatAttachmentGalleryView(
+                        attachments: media.previews,
+                        token: token,
+                        baseUrl: baseUrl,
+                        palette: palette,
+                        language: language,
+                        onOpenLightbox: onOpenLightbox
+                    )
+                }
+
+                if !media.text.isEmpty {
                     MarkdownMessageView(
-                        text: message.content,
+                        text: media.text,
                         palette: palette,
                         token: token,
                         baseUrl: baseUrl,
                         onTapImage: { src, alt in
-                            let items = allLightboxItems
+                            let items = lightboxItems(attachments: media.previews + media.attachments, inlineImages: inlineImages)
                             if let idx = items.firstIndex(where: { $0.urlString.caseInsensitiveCompare(src) == .orderedSame }) {
                                 onOpenLightbox(items, idx)
                             } else {
@@ -1745,6 +1843,7 @@ private struct ChatBubbleRow: View {
                         token: token,
                         baseUrl: baseUrl,
                         palette: palette,
+                        language: language,
                         onOpenLightbox: onOpenLightbox
                     )
                 }
@@ -1788,6 +1887,60 @@ private struct ChatBubbleRow: View {
             }
             .padding(.trailing, 4)
         }
+    }
+}
+
+private struct SharedCommentDraft: Identifiable {
+    let sessionId: String
+    let anchor: String
+    var id: String { anchor }
+}
+
+private struct SharedCommentComposer: View {
+    let language: String
+    let send: (String) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var bodyText = ""
+    @State private var sending = false
+    @State private var failed = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField(L10n.tr(language, zh: "写下评论", en: "Write a comment"), text: $bodyText, axis: .vertical)
+                    .lineLimit(3...6)
+                if failed {
+                    Text(L10n.tr(language, zh: "评论发送失败，请重试", en: "Could not send the comment. Try again."))
+                        .foregroundStyle(.red)
+                }
+            }
+            .navigationTitle(L10n.tr(language, zh: "添加评论", en: "Add comment"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.tr(language, zh: "取消", en: "Cancel")) { dismiss() }
+                        .disabled(sending)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.tr(language, zh: "发送", en: "Send")) {
+                        sending = true
+                        failed = false
+                        Task {
+                            defer { sending = false }
+                            do {
+                                try await send(bodyText.trimmingCharacters(in: .whitespacesAndNewlines))
+                                dismiss()
+                            } catch {
+                                failed = true
+                            }
+                        }
+                    }
+                    .disabled(sending || bodyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || bodyText.utf16.count > 2000)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(sending)
     }
 }
 

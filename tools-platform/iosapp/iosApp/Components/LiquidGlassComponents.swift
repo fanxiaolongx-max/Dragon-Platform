@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import CryptoKit
 import SwiftUI
 import UIKit
@@ -1117,6 +1118,7 @@ struct ChatAttachmentGalleryView: View {
     let token: String
     let baseUrl: String
     let palette: DragonClawPalette
+    let language: String
     let onOpenLightbox: ([LightboxImageItem], Int) -> Void
 
     private var imageAttachments: [ChatAttachment] {
@@ -1124,7 +1126,7 @@ struct ChatAttachmentGalleryView: View {
     }
 
     private var fileAttachments: [ChatAttachment] {
-        attachments.filter { !$0.isImage }
+        attachments.filter { !$0.isImage && !$0.isVideo }
     }
 
     private var lightboxItems: [LightboxImageItem] {
@@ -1162,6 +1164,11 @@ struct ChatAttachmentGalleryView: View {
                 }
             }
 
+            ForEach(Array(attachments.filter(\.isVideo).enumerated()), id: \.offset) { _, video in
+                ChatVideoCard(attachment: video, token: token, baseUrl: baseUrl, palette: palette, language: language)
+                    .id(DragonClawHelpers.shared.resolveAttachmentUrl(baseUrl: baseUrl, attachment: video))
+            }
+
             if !fileAttachments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
@@ -1184,6 +1191,79 @@ struct ChatAttachmentGalleryView: View {
                 }
                 .dragonClawExcludeHorizontalSwipe()
             }
+        }
+    }
+}
+
+private struct ChatVideoCard: View {
+    let attachment: ChatAttachment
+    let token: String
+    let baseUrl: String
+    let palette: DragonClawPalette
+    let language: String
+    @State private var player: AVPlayer?
+    @State private var shouldLoad = false
+    @State private var failed = false
+
+    var body: some View {
+        let url = DragonClawHelpers.shared.resolveAttachmentUrl(baseUrl: baseUrl, attachment: attachment)
+        VStack(alignment: .leading, spacing: 8) {
+            if let player {
+                VideoPlayer(player: player)
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            } else {
+                Button {
+                    failed = false
+                    shouldLoad = true
+                } label: {
+                    if shouldLoad {
+                        ProgressView()
+                    } else {
+                        Label(
+                            failed ? L10n.tr(language, zh: "重试加载视频", en: "Retry loading video") :
+                                L10n.tr(language, zh: "播放视频", en: "Play video"),
+                            systemImage: failed ? "arrow.clockwise" : "play.circle.fill"
+                        )
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(shouldLoad)
+                .frame(maxWidth: .infinity, minHeight: 58)
+            }
+            HStack {
+                Text(attachment.displayName).font(.caption).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button {
+                    Task {
+                        await PlatformAssetDownloader.shared.downloadAndPresentShareSheet(urlString: url, token: token, baseUrl: baseUrl)
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                }
+                .accessibilityLabel(L10n.tr(language, zh: "下载视频", en: "Download video"))
+            }
+            .foregroundStyle(palette.inkSecondary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 16))
+        .task(id: shouldLoad) {
+            guard shouldLoad else { return }
+            do {
+                let file = try await PlatformAssetDownloader.shared.fetchCachedFile(urlString: url, token: token, baseUrl: baseUrl)
+                try Task.checkCancellation()
+                let video = AVPlayer(url: file)
+                player = video
+                video.play()
+            } catch {
+                if !Task.isCancelled { failed = true }
+            }
+            if !Task.isCancelled { shouldLoad = false }
+        }
+        .onDisappear {
+            player?.pause()
+            shouldLoad = false
         }
     }
 }
@@ -1414,7 +1494,9 @@ final class PlatformAssetDownloader {
         }
 
         let displayName = DragonClawHelpers.shared.extractAgentFileDisplayName(urlOrPath: targetStr, fallback: "audio.mp3")
-        let ext = inferAudioExtension(mimeOrName: displayName, fallbackUrl: targetStr)
+        let isVideo = ChatAttachment(path: displayName, name: "", mimeType: "", url: "").isVideo
+        let ext = isVideo ? (displayName as NSString).pathExtension.lowercased() :
+            inferAudioExtension(mimeOrName: displayName, fallbackUrl: targetStr)
         let cacheKey = "\(targetStr)#\(token.prefix(12))"
         let cachedURL = try cacheFileURL(forKey: cacheKey, ext: ext)
         if FileManager.default.fileExists(atPath: cachedURL.path),
@@ -1424,7 +1506,12 @@ final class PlatformAssetDownloader {
             return cachedURL
         }
 
-        guard let url = URL(string: targetStr) else {
+        var components = URLComponents(string: targetStr)
+        if isVideo && DragonClawHelpers.shared.isPlatformAgentFileUrl(rawUrlOrPath: targetStr, baseUrl: baseUrl) {
+            let query = components?.percentEncodedQuery ?? ""
+            components?.percentEncodedQuery = query.isEmpty ? "fetch=1" : query + "&fetch=1"
+        }
+        guard let url = components?.url else {
             throw URLError(.badURL)
         }
         var req = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 45)
@@ -1433,7 +1520,8 @@ final class PlatformAssetDownloader {
             req.setValue(DragonClawHelpers.shared.normalizeBearerHeader(rawToken: token), forHTTPHeaderField: "Authorization")
         }
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (file, response) = try await URLSession.shared.download(for: req)
+        defer { try? FileManager.default.removeItem(at: file) }
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw NSError(
                 domain: "PlatformAssetDownloader",
@@ -1441,10 +1529,13 @@ final class PlatformAssetDownloader {
                 userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"]
             )
         }
-        guard !data.isEmpty else {
+        let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+        guard let size = attributes[.size] as? NSNumber, size.int64Value > 0 else {
             throw URLError(.zeroByteResource)
         }
-        try data.write(to: cachedURL, options: .atomic)
+        if !FileManager.default.fileExists(atPath: cachedURL.path) {
+            try FileManager.default.moveItem(at: file, to: cachedURL)
+        }
         return cachedURL
     }
 

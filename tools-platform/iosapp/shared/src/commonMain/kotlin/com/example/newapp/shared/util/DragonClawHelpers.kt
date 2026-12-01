@@ -28,6 +28,12 @@ data class MarkdownRenderRun(
     val imageGroup: List<MdBlock> = emptyList()
 )
 
+data class ChatMediaPresentation(
+    val text: String,
+    val previews: List<ChatAttachment>,
+    val attachments: List<ChatAttachment>
+)
+
 /** Pure Kotlin helpers shared by iOS and Android (stream parsing, timestamps, grouping, error extraction). */
 object DragonClawHelpers {
     /** Line threshold before folding long user prompt bubbles (matches Web `.dc-msg--user`). */
@@ -272,6 +278,91 @@ object DragonClawHelpers {
         if (attachment.url.isNotBlank()) return resolveImageSourceUrl(baseUrl, attachment.url)
         if (attachment.path.isNotBlank()) return resolveImageSourceUrl(baseUrl, attachment.path)
         return ""
+    }
+
+    private val mediaReference = Regex(
+        """!?\[[^\]\r\n]*]\((?:<([^>\r\n]+)>|([^)\s]+))(?:\s+["'][^"']*["'])?\)|`([^`\r\n]+)`|((?:https?://[^\s<>()]+)?/api/agent-files/raw\?path=[^\s<>()"'`]+|(?:file://)?(?:/|[A-Za-z]:[\\/])[^\s<>()"'`\[\]]+\.(?:png|jpe?g|gif|webp|bmp|avif|heic|svg|mp4|m4v|mov|webm))""",
+        RegexOption.IGNORE_CASE
+    )
+    private val generatedMediaPath = Regex("""[\\/]agent-artifacts[\\/].*[\\/]generated-media[\\/]""")
+    private val codeFence = Regex("""^ {0,3}([`]{3,}|~{3,})(.*)$""")
+    private val rawProviderFailure = Regex(
+        """^(?:(?:本轮出错|AI 思考时出现异常)[：:]\s*)?AI provider request failed \((\d{3})\)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun localMediaPath(reference: String, baseUrl: String): String {
+        val value = reference.trim()
+        val raw = if (value.contains("/api/agent-files/raw?", ignoreCase = true)) {
+            if (!isPlatformAgentFileUrl(value, baseUrl)) return ""
+            val encoded = value.substringAfter('?').split('&').firstOrNull { it.startsWith("path=") }
+                ?.substringAfter('=') ?: return ""
+            percentDecodeUtf8(encoded)
+        } else value
+        val path = cleanFilePath(raw)
+        if (!path.startsWith('/') && !Regex("""^[A-Za-z]:[\\/]""").containsMatchIn(path)) return ""
+        if (path.startsWith("//") || path.startsWith("/api/")) return ""
+        val attachment = ChatAttachment(path = path)
+        return path.takeIf { attachment.isImage || attachment.isVideo }.orEmpty()
+    }
+
+    /** Keeps stored and streamed text intact while giving native chat a single preview per file. */
+    fun presentAssistantMedia(message: ChatMessage, baseUrl: String, language: String): ChatMediaPresentation {
+        if (message.isUser) return ChatMediaPresentation(message.content, emptyList(), message.attachments)
+        val paths = linkedSetOf<String>()
+        message.toolCalls.filter { it.isFinished && it.ok }.forEach { tool ->
+            tool.previewPaths.mapTo(paths) { localMediaPath(it, baseUrl) }
+        }
+        paths.remove("")
+        message.attachments.forEach { attachment ->
+            val path = localMediaPath(attachment.path.ifBlank { attachment.url }, baseUrl)
+            if (generatedMediaPath.containsMatchIn(path)) paths.add(path)
+        }
+
+        fun mediaLink(reference: String): String? {
+            val path = localMediaPath(reference, baseUrl)
+            if (path.isEmpty() || (path !in paths && !generatedMediaPath.containsMatchIn(path))) return null
+            paths.add(path)
+            val name = basename(path).replace("[", "").replace("]", "")
+            val url = resolveImageSourceUrl(baseUrl, path).replace("(", "%28").replace(")", "%29")
+            return "[" + name + "](" + url + ")"
+        }
+        var fence = ""
+        val text = readableProviderFailure(message.content, language).lineSequence().joinToString("\n") { line ->
+            val marker = codeFence.matchEntire(line)
+            if (marker != null) {
+                val ticks = marker.groupValues[1]
+                if (fence.isEmpty()) fence = ticks
+                else if (ticks.first() == fence.first() && ticks.length >= fence.length && marker.groupValues[2].isBlank()) fence = ""
+                line
+            } else if (fence.isNotEmpty()) line
+            else mediaLink(line) ?: mediaReference.replace(line) { match ->
+                val reference = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty()
+                mediaLink(reference) ?: match.value
+            }
+        }
+        val previews = paths.map { ChatAttachment(path = it, name = basename(it), url = resolveImageSourceUrl(baseUrl, it)) }
+        val trailing = message.attachments.filterNot { localMediaPath(it.path.ifBlank { it.url }, baseUrl) in paths }
+        return ChatMediaPresentation(text, previews, trailing)
+    }
+
+    fun readableProviderFailure(text: String, language: String): String {
+        val match = rawProviderFailure.find(text.trimStart(' ', '\n', '\r', '>', '[', '⚠', '\uFE0F')) ?: return text
+        val status = match.groupValues[1]
+        val en = language.startsWith("en", ignoreCase = true)
+        val lower = text.lowercase()
+        val hint = when {
+            status == "429" && ("spend cap" in lower || "spending cap" in lower || "spending limit" in lower || "billing cap" in lower) ->
+                if (en) "The model provider project reached its monthly spending cap. Raise the cap in the provider console or choose another model." else "模型服务商项目已达到本月花费上限。请在服务商控制台调高上限，或切换其他模型。"
+            status == "429" ->
+                if (en) "The model provider limited this request. Try again later, check your provider quota, or choose another model." else "模型请求已被限流。请稍后重试、检查服务商配额，或切换其他模型。"
+            status == "401" || status == "403" ->
+                if (en) "The model provider denied access. Check the API key and model permissions, or choose another model." else "模型服务商拒绝访问。请检查 API Key 和模型权限，或切换其他模型。"
+            status == "402" ->
+                if (en) "The model provider requires payment. Check the provider account balance or choose another model." else "模型服务商要求开通计费。请检查账户余额，或切换其他模型。"
+            else -> return text
+        }
+        return "⚠️ " + hint + " (HTTP " + status + ")"
     }
 
     fun attachmentsFromUploadedFiles(files: List<UploadedFileInfo>, baseUrl: String): List<ChatAttachment> {
@@ -734,7 +825,8 @@ object DragonClawHelpers {
                         summary = summary,
                         ok = ok,
                         durationMs = durationMs,
-                        isFinished = true
+                        isFinished = true,
+                        previewPaths = (obj["images"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.contentOrNull }
                     )
                 }
             }
@@ -1392,7 +1484,8 @@ object NdjsonStreamParser {
                 toolName = env.tool.orEmpty(),
                 text = env.summary.orEmpty(),
                 toolOk = env.ok ?: true,
-                durationMs = env.durationMs
+                durationMs = env.durationMs,
+                previewPaths = env.images
             )
             "approval" -> {
                 val toolName = env.tool.orEmpty().ifBlank { "tool" }

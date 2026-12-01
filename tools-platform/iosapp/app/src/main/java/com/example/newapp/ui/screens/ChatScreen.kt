@@ -94,6 +94,8 @@ import com.example.newapp.shared.model.AgentSkillItem
 import com.example.newapp.shared.model.ChatAttachment
 import com.example.newapp.shared.model.ChatMessage
 import com.example.newapp.shared.model.PendingApproval
+import com.example.newapp.shared.model.SharedMessageComment
+import com.example.newapp.shared.model.SharedMessageComments
 import com.example.newapp.shared.util.DragonClawHelpers
 import com.example.newapp.shared.util.MarkdownParser
 import com.example.newapp.shared.util.VoicePersonaCatalog
@@ -119,6 +121,7 @@ import com.example.newapp.ui.theme.DragonClawPalette
 import com.example.newapp.ui.theme.LocalDragonClawPalette
 import com.example.newapp.ui.theme.tr
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import java.io.File
 import java.util.UUID
@@ -139,6 +142,30 @@ fun ChatScreen(vm: DragonClawViewModel) {
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingVoiceChatOnPermission by remember { mutableStateOf(false) }
     var lightboxPayload by remember { mutableStateOf<LightboxPayload?>(null) }
+    val sharedCommentSession = vm.currentSessionId.takeIf { vm.activeDesktopSession == null && vm.sharing.isShared(it) }
+    var sharedComments by remember(sharedCommentSession) { mutableStateOf<SharedMessageComments?>(null) }
+    var expandedCommentId by remember(sharedCommentSession) { mutableStateOf<String?>(null) }
+    var commentAnchor by remember(sharedCommentSession) { mutableStateOf<String?>(null) }
+    LaunchedEffect(sharedCommentSession) {
+        val session = sharedCommentSession ?: return@LaunchedEffect
+        while (isActive) {
+            runCatching { vm.sdk.api.getSharedMessageComments(vm.token, session) }
+                .onSuccess { if (vm.currentSessionId == session) sharedComments = it }
+            delay(12_000)
+        }
+    }
+    commentAnchor?.let { anchor ->
+        val session = sharedCommentSession ?: return@let
+        SharedCommentDialog(
+            language = lang,
+            onDismiss = { commentAnchor = null },
+            onSend = { body ->
+                vm.sdk.api.addSharedMessageComment(vm.token, session, anchor, body)
+                val refreshed = runCatching { vm.sdk.api.getSharedMessageComments(vm.token, session) }.getOrNull()
+                if (vm.currentSessionId == session && refreshed != null) sharedComments = refreshed
+            }
+        )
+    }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -534,6 +561,18 @@ fun ChatScreen(vm: DragonClawViewModel) {
                                 )
                             }
                         )
+                        sharedComments?.let { comments ->
+                            comments.anchorFor(msg.id)?.let { anchor ->
+                                SharedMessageCommentRow(
+                                    comments = comments.commentsFor(msg.id),
+                                    rightAligned = msg.isUser,
+                                    expandedId = expandedCommentId,
+                                    language = lang,
+                                    onToggle = { id -> expandedCommentId = if (expandedCommentId == id) null else id },
+                                    onAdd = { commentAnchor = anchor }
+                                )
+                            }
+                        }
                         }
                     }
                     if (isWaitingForAiReply) {
@@ -836,7 +875,8 @@ fun ChatScreen(vm: DragonClawViewModel) {
                         ) {
                             Icon(Icons.Rounded.Error, contentDescription = null, tint = palette.danger, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text(err, color = palette.danger, fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f))
+                            Text(DragonClawHelpers.readableProviderFailure(err, lang), color = palette.danger, fontSize = 12.sp,
+                                maxLines = 4, modifier = Modifier.weight(1f))
                             IconButton(onClick = { vm.chatErrorBanner = null }, modifier = Modifier.size(24.dp)) {
                                 Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.inkMuted, modifier = Modifier.size(15.dp))
                             }
@@ -1685,7 +1725,8 @@ private fun ChatBubbleItem(
     var showThinking by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
 
-    val blocks = remember(message.content) { MarkdownParser.parse(message.content) }
+    val media = remember(message, baseUrl, language) { DragonClawHelpers.presentAssistantMedia(message, baseUrl, language) }
+    val blocks = remember(media.text) { MarkdownParser.parse(media.text) }
     val inlineMarkdownImages = remember(blocks, baseUrl) {
         blocks.mapNotNull { block ->
             if (block.kind != MdBlockKind.IMAGE || block.imageUrl.isBlank()) return@mapNotNull null
@@ -1694,11 +1735,11 @@ private fun ChatBubbleItem(
             LightboxImageItem(urlString = resolved, title = title)
         }
     }
-    val trailingAttachments = remember(message.attachments, inlineMarkdownImages, baseUrl) {
-        if (message.attachments.isEmpty()) emptyList()
+    val trailingAttachments = remember(media.attachments, inlineMarkdownImages, baseUrl) {
+        if (media.attachments.isEmpty()) emptyList()
         else {
             val inlineUrls = inlineMarkdownImages.map { it.urlString.lowercase() }.toSet()
-            message.attachments.filter { att ->
+            media.attachments.filter { att ->
                 if (!att.isImage) true
                 else {
                     val resolved = att.url.ifBlank { DragonClawHelpers.resolveImageSourceUrl(baseUrl, att.path) }
@@ -1707,10 +1748,10 @@ private fun ChatBubbleItem(
             }
         }
     }
-    val allLightboxItems = remember(message.imageAttachments, inlineMarkdownImages, baseUrl) {
+    val allLightboxItems = remember(media.previews, media.attachments, inlineMarkdownImages, baseUrl) {
         val combined = mutableListOf<LightboxImageItem>()
         val seen = mutableSetOf<String>()
-        message.imageAttachments.forEach { att ->
+        (media.previews + media.attachments).filter { it.isImage }.forEach { att ->
             val url = att.url.ifBlank { DragonClawHelpers.resolveImageSourceUrl(baseUrl, att.path) }.ifBlank { att.path }
             if (url.isNotBlank() && seen.add(url.lowercase())) {
                 combined.add(LightboxImageItem(urlString = url, title = att.displayName))
@@ -1740,6 +1781,7 @@ private fun ChatBubbleItem(
                         token = token,
                         baseUrl = baseUrl,
                         palette = palette,
+                        language = language,
                         onOpenLightbox = onOpenLightbox
                     )
                 }
@@ -1934,7 +1976,18 @@ private fun ChatBubbleItem(
                 }
             }
 
-            if (message.content.isNotEmpty()) {
+            if (media.previews.isNotEmpty()) {
+                ChatAttachmentGallery(
+                    attachments = media.previews,
+                    token = token,
+                    baseUrl = baseUrl,
+                    palette = palette,
+                    language = language,
+                    onOpenLightbox = onOpenLightbox
+                )
+            }
+
+            if (media.text.isNotEmpty()) {
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(18.dp),
                     elevation = 4.dp,
@@ -1942,7 +1995,7 @@ private fun ChatBubbleItem(
                 ) {
                     FormattedResponseContent(
                         blocks = blocks,
-                        rawText = message.content,
+                        rawText = media.text,
                         token = token,
                         baseUrl = baseUrl,
                         onTapImage = { src, alt ->
@@ -1966,6 +2019,7 @@ private fun ChatBubbleItem(
                     token = token,
                     baseUrl = baseUrl,
                     palette = palette,
+                    language = language,
                     onOpenLightbox = onOpenLightbox
                 )
             }
@@ -2017,6 +2071,105 @@ private fun ChatBubbleItem(
             }
         }
     }
+}
+
+@Composable
+private fun SharedMessageCommentRow(
+    comments: List<SharedMessageComment>,
+    rightAligned: Boolean,
+    expandedId: String?,
+    language: String,
+    onToggle: (String) -> Unit,
+    onAdd: () -> Unit
+) {
+    val palette = LocalDragonClawPalette.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (rightAligned) Alignment.End else Alignment.Start
+    ) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState(), reverseScrolling = rightAligned),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            comments.forEach { comment ->
+                Surface(
+                    onClick = { onToggle(comment.id) },
+                    shape = CircleShape,
+                    color = palette.chipSurface
+                ) {
+                    Row(
+                        modifier = Modifier.widthIn(max = 154.dp).padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(comment.displayName, modifier = Modifier.widthIn(max = 54.dp), fontSize = 11.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, color = palette.inkPrimary)
+                        Text(comment.body, modifier = Modifier.weight(1f, fill = false), fontSize = 11.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = palette.inkSecondary)
+                        Icon(
+                            if (comment.id == expandedId) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null, modifier = Modifier.size(13.dp), tint = palette.inkMuted
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onAdd, modifier = Modifier.size(38.dp)) {
+                Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = tr(language, "添加评论", "Add comment"),
+                    modifier = Modifier.size(16.dp), tint = palette.inkSecondary)
+            }
+        }
+        val comment = comments.firstOrNull { it.id == expandedId }
+        AnimatedVisibility(visible = comment != null) {
+            if (comment != null) {
+                Column(
+                    Modifier.widthIn(max = 360.dp).padding(top = 4.dp)
+                        .background(palette.elevatedSurface, RoundedCornerShape(12.dp)).padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(comment.displayName, color = palette.inkPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    if (comment.quote.isNotBlank()) Text(comment.quote, color = palette.inkMuted, fontSize = 12.sp)
+                    Text(comment.body, color = palette.inkSecondary, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedCommentDialog(language: String, onDismiss: () -> Unit, onSend: suspend (String) -> Unit) {
+    var body by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { if (!sending) onDismiss() },
+        title = { Text(tr(language, "添加评论", "Add comment")) },
+        text = {
+            OutlinedTextField(
+                value = body,
+                onValueChange = { if (it.length <= 2000) body = it },
+                label = { Text(tr(language, "写下评论", "Write a comment")) },
+                supportingText = if (failed) ({ Text(tr(language, "评论发送失败，请重试", "Could not send the comment. Try again.")) }) else null,
+                isError = failed,
+                minLines = 3
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = body.isNotBlank() && !sending,
+                onClick = {
+                    sending = true
+                    failed = false
+                    scope.launch {
+                        runCatching { onSend(body.trim()) }.onSuccess { onDismiss() }.onFailure { failed = true }
+                        sending = false
+                    }
+                }
+            ) { Text(tr(language, "发送", "Send")) }
+        },
+        dismissButton = { TextButton(enabled = !sending, onClick = onDismiss) { Text(tr(language, "取消", "Cancel")) } }
+    )
 }
 
 @Composable

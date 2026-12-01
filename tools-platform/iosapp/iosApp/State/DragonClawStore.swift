@@ -1837,7 +1837,8 @@ final class DragonClawStore {
                 summary: "",
                 ok: true,
                 durationMs: nil,
-                isFinished: false
+                isFinished: false,
+                previewPaths: []
             )
             var nextTools = cur.toolCalls
             if let existingIdx = nextTools.firstIndex(where: { $0.callId == callId }) {
@@ -1865,7 +1866,8 @@ final class DragonClawStore {
                     summary: event.text ?? "",
                     ok: event.toolOk,
                     durationMs: event.durationMs,
-                    isFinished: true
+                    isFinished: true,
+                    previewPaths: event.previewPaths
                 )
             } else {
                 nextTools.append(
@@ -1876,7 +1878,8 @@ final class DragonClawStore {
                         summary: event.text ?? "",
                         ok: event.toolOk,
                         durationMs: event.durationMs,
-                        isFinished: true
+                        isFinished: true,
+                        previewPaths: event.previewPaths
                     )
                 )
             }
@@ -1919,7 +1922,7 @@ final class DragonClawStore {
                 updateMessage(at: idx, with: copyMessage(cur, statusText: text))
             }
         case .done:
-            let finalText = (cur.content.isEmpty ? (event.text ?? "") : cur.content)
+            let finalText = event.text.flatMap { $0.isEmpty ? nil : $0 } ?? cur.content
             let extracted = sdk.extractMessageAttachmentsAndCleanText(rawContent: finalText, existingAttachments: cur.attachments)
             let cleanedText = (extracted.first as String? ?? finalText)
             let attached = (extracted.second as? [ChatAttachment]) ?? cur.attachments
@@ -1962,7 +1965,7 @@ final class DragonClawStore {
         var finalContent = ""
         if let idx = messages.firstIndex(where: { $0.id == assistantId }) {
             let cur = messages[idx]
-            let fallbackContent = cur.content.isEmpty && errorNote != nil ? "[\(errorNote!)]" : cur.content
+            let fallbackContent = cur.content.isEmpty && errorNote != nil ? "[\(errorNote!)]" : (cur.rawContent ?? cur.content)
             finalContent = cur.content
             let extracted = sdk.extractMessageAttachmentsAndCleanText(rawContent: fallbackContent, existingAttachments: cur.attachments)
             let cleanedText = (extracted.first as String? ?? fallbackContent)

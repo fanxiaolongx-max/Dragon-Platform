@@ -69,6 +69,46 @@ class DragonClawHelpersTest {
     }
 
     @Test
+    fun rendersGeneratedMediaOnceFromHistoryAndStreamingEvents() {
+        val base = "https://platform.example"
+        val image = "/Volumes/work space/agent-artifacts/user/generated-media/cat.png"
+        val video = "/Volumes/work space/agent-artifacts/user/generated-media/clip.mp4"
+        val events = Json.decodeFromString<JsonArray>(
+            """[{"type":"tool_result","tool":"generate_image","callId":"i","images":["$image"]},{"type":"tool_result","tool":"generate_video","callId":"v","images":["$video"]}]"""
+        )
+        val raw = "Generated.\n![Cat](<$image>)\n`$video`"
+        val stored = DragonClawHelpers.mapStoredMessages(listOf(SessionMessageItem(id = "reply", role = "model", content = raw, events = events)), base).single()
+        val presentation = DragonClawHelpers.presentAssistantMedia(stored, base, "en")
+        assertEquals(listOf(image, video), presentation.previews.map { it.path })
+        assertTrue(presentation.previews[1].isVideo)
+        assertTrue(presentation.attachments.isEmpty())
+        assertFalse(presentation.text.contains("/Volumes/"))
+        assertFalse(presentation.text.contains("![Cat]"))
+        assertTrue(presentation.text.contains("[clip.mp4](https://platform.example/api/agent-files/raw?path="))
+        assertEquals(raw, stored.historyContent)
+        assertEquals(listOf(video), NdjsonStreamParser.parseLine(
+            """{"type":"tool_result","tool":"generate_video","images":["$video"]}"""
+        )?.previewPaths)
+        assertEquals(listOf(video), DragonClawHelpers.presentAssistantMedia(
+            ChatMessage(id = "old", role = "model", content = "`$video`"), base, "en"
+        ).previews.map { it.path })
+        assertTrue(DragonClawHelpers.presentAssistantMedia(
+            ChatMessage(id = "code", role = "model", content = "```\n$video\n```"), base, "en"
+        ).previews.isEmpty())
+    }
+
+    @Test
+    fun summarizesHistoricalProviderSpendingErrorsWithoutChangingOrdinaryReplies() {
+        val raw = """> ⚠️ 本轮出错：AI provider request failed (429): {"message":"monthly spending cap","status":"RESOURCE_EXHAUSTED"}"""
+        val readable = DragonClawHelpers.readableProviderFailure(raw, "zh-CN")
+        assertTrue(readable.contains("本月花费上限"))
+        assertFalse(readable.contains("RESOURCE_EXHAUSTED"))
+        assertTrue(DragonClawHelpers.readableProviderFailure(raw, "en").contains("monthly spending cap"))
+        val ordinary = "Example: AI provider request failed (429)"
+        assertEquals(ordinary, DragonClawHelpers.readableProviderFailure(ordinary, "en"))
+    }
+
+    @Test
     fun groupSessionsByTimeBucket() {
         val nowMs = SessionGrouping.parseTimestampMs("2026-11-11 10:00:00")
         assertNotNull(nowMs)

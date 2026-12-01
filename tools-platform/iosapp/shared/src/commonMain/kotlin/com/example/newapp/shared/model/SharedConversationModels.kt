@@ -1,6 +1,7 @@
 package com.example.newapp.shared.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 // 共享对话（/api/shared-conversations，后端 backend/models/shared-conversations.js）：与网页端同一套接口。
 
@@ -46,6 +47,38 @@ data class SharedConversationsResponse(val items: List<SharedConversation> = emp
 
 @Serializable
 data class ShareResponse(val share: SharedConversation? = null)
+
+@Serializable
+data class SharedMessageComment(
+    val id: String,
+    val anchor: String,
+    val author: String = "",
+    val name: String = "",
+    val body: String = "",
+    val quote: String = ""
+) {
+    val displayName: String get() = name.ifBlank { author }
+}
+
+@Serializable
+data class SharedCommentAnchor(val id: String, val anchor: String)
+
+@Serializable
+data class SharedMessageComments(
+    val comments: List<SharedMessageComment> = emptyList(),
+    val anchors: List<SharedCommentAnchor> = emptyList()
+) {
+    @Transient private val anchorsById = anchors.associate { it.id to it.anchor }
+    @Transient private val commentsByAnchor = comments.groupBy { it.anchor }
+    fun anchorFor(messageId: String): String? = anchorsById[messageId]
+    fun commentsFor(messageId: String): List<SharedMessageComment> = commentsByAnchor[anchorFor(messageId)].orEmpty()
+}
+
+@Serializable
+data class SharedCommentRequest(val anchor: String, val body: String)
+
+@Serializable
+data class SharedCommentResponse(val comment: SharedMessageComment? = null)
 
 @Serializable
 data class ShareInvite(

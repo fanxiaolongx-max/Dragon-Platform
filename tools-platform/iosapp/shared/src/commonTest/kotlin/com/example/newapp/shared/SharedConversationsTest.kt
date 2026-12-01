@@ -14,6 +14,18 @@ class SharedConversationsTest {
     private fun events(raw: String): JsonArray = Json.parseToJsonElement(raw) as JsonArray
 
     @Test
+    fun commentsFollowTheLocalMessageAnchorAndPreserveQuotedText() {
+        val response = DragonClawHelpers.lenientJson.decodeFromString<SharedMessageComments>("""
+            {"comments":[{"id":"note","anchor":"m123.1","author":"bob","name":"Bob","quote":"这段","body":"有个问题"}],
+             "anchors":[{"id":"member-copy","anchor":"m123.1"},{"id":"other","anchor":"m456.1"}]}
+        """.trimIndent())
+        assertEquals("m123.1", response.anchorFor("member-copy"))
+        assertEquals("这段", response.commentsFor("member-copy").single().quote)
+        assertTrue(response.commentsFor("other").isEmpty())
+        assertNull(response.anchorFor("missing"))
+    }
+
+    @Test
     fun othersMessagesCarryTheirAccountAndAreNeverMergedAcrossAuthors() {
         val items = listOf(
             SessionMessageItem(id = "m1", role = "user", content = "我的问题"),

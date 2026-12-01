@@ -187,6 +187,7 @@ data class RawStreamEnvelope(
     val ok: Boolean? = null,
     val summary: String? = null,
     val durationMs: Long? = null,
+    val images: List<String> = emptyList(),
     val phase: String? = null,
     val reply: String? = null,
     val tokens: Int? = null,
@@ -302,7 +303,8 @@ data class ChatStreamEvent(
     val errorMessage: String? = null,
     val approval: PendingApproval? = null,
     val approvalDecision: String? = null,
-    val approvalScope: String? = null
+    val approvalScope: String? = null,
+    val previewPaths: List<String> = emptyList()
 )
 
 @Serializable
@@ -313,7 +315,8 @@ data class ToolCallTrace(
     val summary: String = "",
     val ok: Boolean = true,
     val durationMs: Long? = null,
-    val isFinished: Boolean = false
+    val isFinished: Boolean = false,
+    val previewPaths: List<String> = emptyList()
 )
 
 @Serializable
@@ -342,7 +345,12 @@ data class ChatAttachment(
             return IMAGE_EXTENSIONS.any { candidate.endsWith(it) }
         }
 
+    val isVideo: Boolean
+        get() = mimeType.startsWith("video/", ignoreCase = true) ||
+            VIDEO_EXTENSION.containsMatchIn(path.ifBlank { url.ifBlank { name } })
+
     companion object {
+        private val VIDEO_EXTENSION = Regex("""\.(mp4|m4v|mov|webm)(?:[?&#].*)?$""", RegexOption.IGNORE_CASE)
         private val IMAGE_EXTENSIONS = listOf(
             ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif", ".heic", ".svg"
         )
@@ -375,7 +383,7 @@ data class ChatMessage(
     val imageAttachments: List<ChatAttachment> get() = attachments.filter { it.isImage }
     val fileAttachments: List<ChatAttachment> get() = attachments.filter { !it.isImage }
     val approvalSignature: String get() = approvals.joinToString(",") { "${it.id}:${it.status}:${it.isSubmitting}:${it.chosenDecision.orEmpty()}" }
-    val renderKey: String get() = "${id}_${content.length}_${thinking.length}_${statusText.orEmpty()}_${isStreaming}_${toolCalls.size}_${attachments.size}_${approvalSignature}"
+    val renderKey: String get() = "${id}_${content.length}_${thinking.length}_${statusText.orEmpty()}_${isStreaming}_${toolCalls.hashCode()}_${attachments.size}_${approvalSignature}"
 }
 
 enum class SessionBucket {

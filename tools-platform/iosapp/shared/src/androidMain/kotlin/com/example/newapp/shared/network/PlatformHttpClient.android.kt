@@ -257,14 +257,28 @@ object AndroidBinaryHttpClient {
             .build()
     }
 
-    fun fetchBytes(urlString: String, token: String = "", maxBytes: Int = 24 * 1024 * 1024): ByteArray {
+    private fun request(urlString: String, token: String): Request {
         val requestBuilder = Request.Builder()
             .url(urlString)
             .get()
         if (token.isNotBlank()) {
             requestBuilder.header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
         }
-        client.newCall(requestBuilder.build()).execute().use { response ->
+        return requestBuilder.build()
+    }
+
+    fun downloadTo(urlString: String, token: String, destination: java.io.File) {
+        client.newCall(request(urlString, token)).execute().use { response ->
+            check(response.isSuccessful) { "HTTP ${response.code}" }
+            val body = checkNotNull(response.body) { "Empty response body" }
+            body.byteStream().use { input ->
+                destination.outputStream().use { output -> input.copyTo(output) }
+            }
+        }
+    }
+
+    fun fetchBytes(urlString: String, token: String = "", maxBytes: Int = 24 * 1024 * 1024): ByteArray {
+        client.newCall(request(urlString, token)).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IllegalStateException("HTTP ${response.code}")
             }
