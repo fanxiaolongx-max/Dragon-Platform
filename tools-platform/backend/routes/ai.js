@@ -2545,6 +2545,34 @@ router.delete('/sessions/:sessionId', checkAuth, async (req, res) => {
     } finally { if (locked) deletingChats.delete(key); }
 });
 
+// 历史消息里的工具输出（命令输出等）占事件体积的大头：列表只带大小，展开「查看输出」时再按需取
+const LAZY_OUTPUT_MIN = 1500;
+function liteMessages(sessionId, items) {
+    return (items || []).map(item => {
+        if (!Array.isArray(item?.events) || !item.events.some(event => event?.type === 'tool_result' && typeof event.output === 'string' && event.output.length > LAZY_OUTPUT_MIN)) return item;
+        return {
+            ...item,
+            events: item.events.map(event => {
+                if (event?.type !== 'tool_result' || typeof event.output !== 'string' || event.output.length <= LAZY_OUTPUT_MIN || !event.callId) return event;
+                const { output, ...rest } = event;
+                return { ...rest, outputSize: output.length, outputUrl: `/api/ai/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(item.id)}/tool-output/${encodeURIComponent(event.callId)}` };
+            })
+        };
+    });
+}
+
+/** GET /api/ai/sessions/:sessionId/messages/:messageId/tool-output/:callId — 按需取一条工具调用的完整输出 */
+router.get('/sessions/:sessionId/messages/:messageId/tool-output/:callId', checkAuth, async (req, res) => {
+    try {
+        const output = await aiChatRepo.getToolOutput(req.params.sessionId, req.params.messageId, req.params.callId, { owner: req.user.username });
+        if (output === null) return res.status(404).json({ code: 'TOOL_OUTPUT_NOT_FOUND', error: '找不到这次工具调用的输出' });
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        res.json({ output });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ code: err.code, error: '读取工具输出失败: ' + err.message });
+    }
+});
+
 router.get('/sessions/:sessionId/messages', checkAuth, async (req, res) => {
     try {
         if (await require('../models/shared-conversations').isRevokedSession({
@@ -2558,10 +2586,10 @@ router.get('/sessions/:sessionId/messages', checkAuth, async (req, res) => {
         if (req.query.limit !== undefined) {
             const page = await aiChatRepo.listMessagesPage(req.params.sessionId, { owner: req.user.username, limit: req.query.limit, before: req.query.before || '' });
             // live：这个对话正有回复在后台进行，页面打开后接上 /live
-            return res.json({ ...page, live: chatLiveRuns.isRunning(req.params.sessionId, req.user.username) });
+            return res.json({ ...page, items: liteMessages(req.params.sessionId, page.items), live: chatLiveRuns.isRunning(req.params.sessionId, req.user.username) });
         }
         const items = await aiChatRepo.listMessages(req.params.sessionId, { owner: req.user.username });
-        res.json({ items });
+        res.json({ items: liteMessages(req.params.sessionId, items) });
     } catch (err) {
         console.error('[AI] session messages failed:', err);
         res.status(err.statusCode || 500).json({ code: err.code, error: '读取历史消息失败: ' + err.message });

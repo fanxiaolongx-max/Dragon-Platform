@@ -233,6 +233,8 @@ chatLiveRuns.lifecycle.on('session', run => { track(run).catch(error => console.
 // 成员被移除 / 退出 / 共享停止：断开对应的围观连接
 // 评论有变化：通知正在看这个共享对话的所有成员刷新（包括评论人自己的其他页面）
 shared.shareEvents.on('commented', ({ shareId }) => hub.emit(channel(shareId), { type: 'comments', by: '' }));
+// 内网共享在补拉较早的消息：正在看的人看到同步进度
+shared.shareEvents.on('syncing', ({ shareId, done, total, finished }) => hub.emit(channel(shareId), { type: 'sync', by: '', done, total, finished: Boolean(finished) }));
 shared.shareEvents.on('revoked', ({ shareId, username }) => hub.emit(`kick:${shareId}`, username || ''));
 
 /** GET /session/:sessionId/live */

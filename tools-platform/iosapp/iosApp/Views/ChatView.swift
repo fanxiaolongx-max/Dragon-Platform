@@ -1747,40 +1747,12 @@ private struct ChatBubbleRow: View {
                 }
 
                 if !message.toolCalls.isEmpty {
-                    VStack(spacing: 6) {
-                        ForEach(message.toolCalls, id: \.callId) { trace in
-                            HStack(spacing: 8) {
-                                if trace.isFinished {
-                                    Image(systemName: trace.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                        .font(.system(size: 11.5))
-                                        .foregroundStyle(trace.ok ? palette.accentStrong : palette.danger)
-                                } else {
-                                    ProgressView().controlSize(.mini)
-                                }
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(trace.toolName)
-                                        .font(.system(size: 11.5, weight: .semibold))
-                                        .foregroundStyle(palette.inkPrimary)
-                                    let detail = trace.summary.isEmpty ? trace.argsSummary : trace.summary
-                                    if !detail.isEmpty {
-                                        Text(detail)
-                                            .font(.system(size: 10.5))
-                                            .foregroundStyle(palette.inkMuted)
-                                            .lineLimit(2)
-                                    }
-                                }
-                                Spacer()
-                                if let ms = trace.durationMs {
-                                    Text("\(ms.int64Value)ms")
-                                        .font(.system(size: 10.5).monospacedDigit())
-                                        .foregroundStyle(palette.inkMuted)
-                                }
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(palette.elevatedSurface.opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                    }
+                    ToolCallsFoldView(
+                        traces: message.toolCalls,
+                        live: message.isStreaming || showTurnWorkingIndicator,
+                        palette: palette,
+                        language: language
+                    )
                 }
 
                 if !message.approvals.isEmpty {
@@ -2461,6 +2433,173 @@ private struct ApprovalDangerRow: View {
                 }
             }
         }
+    }
+}
+
+/// 连续的工具调用默认折叠：进行中折叠头滚动显示当前步骤，点按展开全部步骤。
+private struct ToolCallsFoldView: View {
+    let traces: [ToolCallTrace]
+    let live: Bool
+    let palette: DragonClawPalette
+    let language: String
+
+    @State private var isExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if traces.count < 2 {
+            VStack(spacing: 6) {
+                ForEach(traces, id: \.callId) { ToolCallRowView(trace: $0, palette: palette) }
+            }
+        } else {
+            let summary = DragonClawHelpers.shared.toolFoldSummary(traces: traces, language: language)
+            let active = summary.running || live
+            VStack(spacing: 6) {
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.86)) { isExpanded.toggle() }
+                } label: {
+                    header(summary: summary, active: active)
+                }
+                .buttonStyle(.plain)
+
+                if isExpanded {
+                    VStack(spacing: 6) {
+                        ForEach(traces, id: \.callId) { ToolCallRowView(trace: $0, palette: palette) }
+                    }
+                    .padding(.leading, 8)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func header(summary: ToolFoldSummary, active: Bool) -> some View {
+        HStack(spacing: 8) {
+            if active {
+                ProgressView().controlSize(.mini)
+            } else {
+                Image(systemName: summary.failed > 0 ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(summary.failed > 0 ? palette.danger : palette.accentStrong)
+            }
+            ZStack(alignment: .leading) {
+                if active {
+                    currentStep(summary: summary)
+                        .id("\(summary.currentIndex)|\(summary.currentName)|\(summary.currentDetail)")
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .bottom).combined(with: .opacity),
+                            removal: .move(edge: .top).combined(with: .opacity)
+                        ))
+                } else {
+                    HStack(spacing: 6) {
+                        Text(summary.title)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(palette.inkPrimary)
+                        Text(summary.kinds)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(palette.inkMuted)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: 16)
+            .clipped()
+            .animation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.9), value: summary.currentIndex)
+            let meta = active ? summary.stepLabel : summary.failedLabel
+            if !meta.isEmpty {
+                Text(meta)
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(active ? palette.inkMuted : palette.danger)
+            }
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(palette.inkMuted)
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            (active ? palette.accentStrong.opacity(0.08) : palette.elevatedSurface.opacity(0.85)),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(active ? palette.accentStrong.opacity(0.28) : palette.inkMuted.opacity(0.14), lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func currentStep(summary: ToolFoldSummary) -> some View {
+        HStack(spacing: 6) {
+            if reduceMotion {
+                Text(summary.currentName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(palette.inkPrimary)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    let sweep = (context.date.timeIntervalSinceReferenceDate * 0.62).truncatingRemainder(dividingBy: 1.0)
+                    let start = -0.6 + sweep * 2.2
+                    Text(summary.currentName)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [palette.inkPrimary, palette.accentStrong, palette.inkPrimary],
+                                startPoint: UnitPoint(x: start, y: 0.5),
+                                endPoint: UnitPoint(x: start + 0.55, y: 0.5)
+                            )
+                        )
+                }
+            }
+            if !summary.currentDetail.isEmpty {
+                Text(summary.currentDetail)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(palette.inkMuted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct ToolCallRowView: View {
+    let trace: ToolCallTrace
+    let palette: DragonClawPalette
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if trace.isFinished {
+                Image(systemName: trace.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(trace.ok ? palette.accentStrong : palette.danger)
+            } else {
+                ProgressView().controlSize(.mini)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(trace.toolName)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(palette.inkPrimary)
+                let detail = trace.summary.isEmpty ? trace.argsSummary : trace.summary
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(palette.inkMuted)
+                        .lineLimit(2)
+                }
+            }
+            Spacer()
+            if let ms = trace.durationMs {
+                Text("\(ms.int64Value)ms")
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundStyle(palette.inkMuted)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(palette.elevatedSurface.opacity(0.85), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

@@ -121,6 +121,11 @@ test('a remote desktop joins with the link token, syncs both ways through the ho
     // 再拉取时远端自己的消息仍带原 origin，远端据此跳过
     const again = await call('GET', `/api/lan-peer/${shareId}/log?after=${log.body.last}`, undefined, peerHeaders);
     assert.equal(again.body.rows[0].origin, `${remote.peerId}:7`);
+    // 分页拉取带最新序号（成员据此显示同步进度）；页大小按网络自适应，过小的请求被夹到下限
+    const paged = await call('GET', `/api/lan-peer/${shareId}/log?after=0&limit=1`, undefined, peerHeaders);
+    assert.equal(paged.body.rows.length, 3);
+    assert.equal(paged.body.more, false);
+    assert.equal(paged.body.latest, again.body.last);
 
     // 评论：远端交来它自己电脑上作者写的评论，主持收录并带显示名；冒充别的电脑的不收；导出时作者保留 lan: 前缀
     const anchor = (await call('GET', `/api/shared-conversations/session/${sessionId}/comments`)).body.anchors[0].anchor;

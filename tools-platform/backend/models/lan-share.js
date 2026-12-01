@@ -33,6 +33,10 @@ const OFFLINE_MS = HEARTBEAT_MS * 4;
 const REQUEST_TIMEOUT_MS = Math.max(500, Number(process.env.LAN_SHARE_TIMEOUT_MS) || 5000);
 const PROBE_TIMEOUT_MS = Math.min(2500, REQUEST_TIMEOUT_MS);
 const LOG_PAGE = 200;
+const LOG_PAGE_MIN = 20;
+const SLOW_PAGE_MS = 2500; // 一页超过这么久：下一页减半
+const FAST_PAGE_MS = 600; // 一页很快：下一页加倍
+const JOIN_PULL_BUDGET_MS = 4000;
 const MAX_ROW_CONTENT = 2 * 1024 * 1024;
 
 const fail = (statusCode, code, message, extra = {}) => Object.assign(new Error(message), { statusCode, code, ...extra });
@@ -445,9 +449,11 @@ async function registerRemoteFiles(shareId, author, events) {
     }
     return count;
 }
-async function exportLog(lan, after = 0) {
-    const rows = await all('SELECT * FROM shared_conversation_messages WHERE share_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?', [lan.share_id, Number(after) || 0, LOG_PAGE]);
-    return { rows: await exportRows(lan, rows), last: rows.length ? rows[rows.length - 1].seq : Number(after) || 0, more: rows.length === LOG_PAGE };
+async function exportLog(lan, after = 0, limit = LOG_PAGE) {
+    const size = Math.min(LOG_PAGE, Math.max(LOG_PAGE_MIN, Math.floor(Number(limit)) || LOG_PAGE));
+    const rows = await all('SELECT * FROM shared_conversation_messages WHERE share_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?', [lan.share_id, Number(after) || 0, size]);
+    const latest = (await get('SELECT MAX(seq) AS seq FROM shared_conversation_messages WHERE share_id = ?', [lan.share_id]))?.seq || 0;
+    return { rows: await exportRows(lan, rows), last: rows.length ? rows[rows.length - 1].seq : Number(after) || 0, more: rows.length === size, latest };
 }
 
 /** 收录其他节点的消息（按 origin 去重）；返回新收录条数 */
@@ -499,6 +505,7 @@ async function call(baseUrl, shareId, path, { method = 'GET', body, lan, headers
         method,
         headers: {
             Accept: 'application/json',
+            'Accept-Encoding': 'gzip',
             ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
             ...(lan ? { 'x-lan-peer': self, 'x-lan-key': lan.self_key, 'x-lan-token': lan.token } : {}),
             ...headers
@@ -637,17 +644,35 @@ async function syncComments(lan, hostSig = null) {
 }
 
 /** 成员端：从主持拉取新消息 */
-async function pull(lan) {
+/**
+ * 从主持拉取新消息。每页大小随网络自适应（慢就减半、快就加倍）；
+ * budgetMs：加入共享时只等这么久就先打开对话，剩下的由后台节点继续拉，界面显示同步进度。
+ */
+async function pull(lan, { budgetMs = 0 } = {}) {
     let after = Number(lan.pulled_host_seq) || 0;
     let total = 0;
-    for (let page = 0; page < 50; page += 1) {
-        const data = await call(lan.host_url, lan.share_id, `/log?after=${after}`, { lan, timeout: REQUEST_TIMEOUT_MS * 3 });
+    const node = nodeOf(lan.share_id);
+    const started = Date.now();
+    const startAfter = after;
+    for (let page = 0; page < 200; page += 1) {
+        const size = node.pageSize || LOG_PAGE;
+        const t0 = Date.now();
+        const data = await call(lan.host_url, lan.share_id, `/log?after=${after}&limit=${size}`, { lan, timeout: REQUEST_TIMEOUT_MS * 3 });
+        const elapsed = Date.now() - t0;
+        node.pageSize = elapsed > SLOW_PAGE_MS ? Math.max(LOG_PAGE_MIN, Math.floor(size / 2)) : elapsed < FAST_PAGE_MS ? Math.min(LOG_PAGE, size * 2) : size;
         total += await ingest(lan.share_id, data.rows);
         if (Number(data.last) > after) {
             after = Number(data.last);
             await run('UPDATE lan_shares SET pulled_host_seq = MAX(pulled_host_seq, ?) WHERE share_id = ?', [after, lan.share_id]);
         }
+        const latest = Number(data.latest) || after;
+        // 还有不少没拉完：告诉正在看的人同步进度（只在明显落后时提示，避免日常增量也闪一下）
+        if (data.more || node.syncing) {
+            node.syncing = Boolean(data.more);
+            try { shared.shareEvents.emit('syncing', { shareId: lan.share_id, done: Math.max(0, after - startAfter), total: Math.max(0, latest - startAfter), finished: !data.more }); } catch { /* ignore */ }
+        }
         if (!data.more) break;
+        if (budgetMs && Date.now() - started > budgetMs) break;
     }
     return total;
 }
@@ -1066,7 +1091,8 @@ async function join({ tenantId, username, link }) {
     shared._resetCache();
     await applyState(shareId, state);
     await tenantContext.runWithTenant(tenantId, () => require('./conversation-list-repository').save(username, { source: 'mine', id: sessionId, title })).catch(() => {});
-    await pull(await getLan(shareId)).catch(() => {});
+    // 长对话、网络差时不让人一直等：最多等几秒就先打开，剩下的后台继续同步
+    await pull(await getLan(shareId), { budgetMs: JOIN_PULL_BUDGET_MS }).catch(() => {});
     startNode(shareId, 'peer');
     await tenantContext.runWithTenant(tenantId, () => shared.syncLocal({ tenantId, username, sessionId })).catch(() => null);
     return { status: 'accepted', shareId, sessionId, lan: await describeLan(await getLan(shareId)) };
@@ -1245,7 +1271,7 @@ async function peerCommentsPost(shareId, req) {
 async function peerLog(shareId, req) {
     const { lan } = await authPeer(shareId, req);
     if (lan.role !== 'host') throw notHost(lan);
-    return exportLog(lan, Number(req.query.after) || 0);
+    return exportLog(lan, Number(req.query.after) || 0, req.query.limit);
 }
 
 async function peerAppend(shareId, req) {

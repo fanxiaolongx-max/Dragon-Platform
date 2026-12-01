@@ -834,6 +834,37 @@ object DragonClawHelpers {
         return ordered.values.toList()
     }
 
+    /**
+     * 工具调用折叠头：连续多次工具调用默认收起，进行中显示当前步骤，结束后显示步骤数、主要工具与失败数。
+     */
+    fun toolFoldSummary(traces: List<ToolCallTrace>, language: String): ToolFoldSummary {
+        val en = language.lowercase().startsWith("en")
+        val runningIndex = traces.indexOfLast { !it.isFinished }
+        val currentIndex = if (runningIndex >= 0) runningIndex else traces.lastIndex
+        val current = traces.getOrNull(currentIndex)
+        val failed = traces.count { it.isFinished && !it.ok }
+        val counts = linkedMapOf<String, Int>()
+        traces.forEach { trace ->
+            val name = toolDisplayName(trace.toolName, language)
+            counts[name] = (counts[name] ?: 0) + 1
+        }
+        val ranked = counts.entries.sortedByDescending { it.value }
+        val kinds = ranked.take(3).joinToString(" · ") { if (it.value > 1) "${it.key} ×${it.value}" else it.key } +
+            if (ranked.size > 3) " …" else ""
+        return ToolFoldSummary(
+            count = traces.size,
+            running = runningIndex >= 0,
+            failed = failed,
+            currentIndex = currentIndex,
+            currentName = current?.let { toolDisplayName(it.toolName, language) }.orEmpty(),
+            currentDetail = current?.let { it.argsSummary.ifBlank { it.summary } }.orEmpty(),
+            title = if (en) "${traces.size} steps" else "已执行 ${traces.size} 个步骤",
+            kinds = kinds,
+            stepLabel = if (en) "Step ${currentIndex + 1}" else "第 ${currentIndex + 1} 步",
+            failedLabel = if (failed == 0) "" else if (en) "$failed failed" else "$failed 个失败"
+        )
+    }
+
     fun toolDisplayName(toolName: String, language: String): String {
         val en = language.lowercase().startsWith("en")
         return when (toolName) {

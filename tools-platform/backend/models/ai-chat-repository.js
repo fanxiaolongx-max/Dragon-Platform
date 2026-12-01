@@ -742,6 +742,18 @@ async function listMessagesPage(sessionId, { owner, limit = 30, before = '' } = 
     return { items: rows.slice(0, size).reverse().map(mapMessageRow), hasMore, total };
 }
 
+/** 一条消息里某次工具调用的完整输出（历史列表只带大小，展开时按需取）；找不到返回 null */
+async function getToolOutput(sessionId, messageId, callId, { owner } = {}) {
+    await ensureReady();
+    if (owner !== undefined) await assertSessionOwner(sessionId, owner);
+    const row = await get('SELECT events FROM ai_chat_messages WHERE id = ? AND session_id = ?', [String(messageId), String(sessionId)]);
+    if (!row) return null;
+    let events = [];
+    try { events = row.events ? JSON.parse(row.events) : []; } catch (_error) { return null; }
+    const hit = (Array.isArray(events) ? events : []).find(event => event?.type === 'tool_result' && String(event.callId) === String(callId) && typeof event.output === 'string');
+    return hit ? hit.output : null;
+}
+
 /** 共享对话同步用：会话里全部消息（含 agent_final），按写入顺序；只给 shared-conversations.js 在已核对归属后调用 */
 async function listMessagesForShare(sessionId) {
     await ensureReady();
@@ -824,6 +836,7 @@ module.exports = {
     setAiTitle,
     listTitleCandidates,
     listMessagesPage,
+    getToolOutput,
     listMessagesForShare,
     ensureReady,
     getOrCreateSession,

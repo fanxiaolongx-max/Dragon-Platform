@@ -1,12 +1,14 @@
 {
   "zh": [
-    "iOS 和 Android 聊天支持预览工具生成的图片和视频，实时回复与历史对话的同一文件只预览一次。视频可点击播放或下载，正文再次引用时显示文件名链接。",
-    "手机端的共享对话支持展开评论胶囊、查看已有段落引用，以及给整条消息添加评论。",
-    "手机聊天会把旧记录和回复中的服务商花费上限、限流及 API Key 权限错误显示为易读的中英文提示。"
+    "对话里的工具调用默认收成一个“步骤组”：进行中时折叠头实时滚动显示当前步骤（带流光和第几步），完成后显示步骤数、主要工具和失败数，点一下平滑展开全部步骤；生成的图片、文件卡片和审批卡仍在外面直接可见。iOS 与 Android 同步支持。",
+    "长对话打开更快：历史记录里较大的命令输出等工具结果只带大小，点“查看输出”时再加载；较大的接口响应自动压缩传输。",
+    "内网共享对话同步更稳：每批拉取的条数随网络快慢自动调整，加入长对话时最多等几秒就先打开，剩下的在后台继续同步，标题旁显示同步进度。",
+    "很长的对话滚动更顺：屏幕外较早的消息暂不排版绘制，滚到附近时再渲染，导出对话时仍完整输出。"
   ],
   "en": [
-    "iOS and Android preview generated images and videos in live and reopened chats. Each file is previewed once. Videos can be played or downloaded, and repeated references in the reply appear as filename links.",
-    "Shared chats on mobile now let you expand comment chips, read existing text quotes, and add comments to a message.",
-    "Mobile chat shows readable Chinese and English guidance for provider spending caps, rate limits, and API key access errors in replies and older history."
+    "Tool calls in a reply now collapse into a step group. While running, the header shows the current step with a shimmer and step number; when done it shows the step count, main tools and failures. Click to expand all steps smoothly. Generated images, file cards and approval cards stay visible outside the group. iOS and Android work the same way.",
+    "Long chats open faster: large tool results such as command output are listed by size and loaded when you open Show output, and large API responses are compressed.",
+    "LAN shared chats sync more reliably: the batch size adapts to network speed, joining a long chat opens it within a few seconds while older messages keep syncing in the background, and a progress pill appears next to the title.",
+    "Very long chats scroll more smoothly: earlier messages off screen are rendered only when you scroll near them, and exports still include everything."
   ]
 }

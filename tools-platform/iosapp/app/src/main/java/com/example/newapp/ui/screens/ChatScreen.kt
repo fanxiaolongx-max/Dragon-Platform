@@ -11,6 +11,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -62,6 +68,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -96,6 +104,7 @@ import com.example.newapp.shared.model.ChatMessage
 import com.example.newapp.shared.model.PendingApproval
 import com.example.newapp.shared.model.SharedMessageComment
 import com.example.newapp.shared.model.SharedMessageComments
+import com.example.newapp.shared.model.ToolCallTrace
 import com.example.newapp.shared.util.DragonClawHelpers
 import com.example.newapp.shared.util.MarkdownParser
 import com.example.newapp.shared.util.VoicePersonaCatalog
@@ -1926,39 +1935,12 @@ private fun ChatBubbleItem(
             }
 
             if (message.toolCalls.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    message.toolCalls.forEach { trace ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(palette.elevatedSurface, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
-                        ) {
-                            if (trace.isFinished) {
-                                Icon(
-                                    imageVector = if (trace.ok) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
-                                    contentDescription = null,
-                                    tint = if (trace.ok) palette.accentStrong else palette.danger,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            } else {
-                                CircularProgressIndicator(strokeWidth = 1.8.dp, modifier = Modifier.size(13.dp))
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(trace.toolName, color = palette.inkPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                                val detail = trace.summary.ifBlank { trace.argsSummary }
-                                if (detail.isNotBlank()) {
-                                    Text(detail, color = palette.inkMuted, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-                            trace.durationMs?.let { ms ->
-                                Text("${ms}ms", color = palette.inkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-                            }
-                        }
-                    }
-                }
+                ToolCallsFold(
+                    traces = message.toolCalls,
+                    live = message.isStreaming || showTurnWorkingIndicator,
+                    palette = palette,
+                    language = language
+                )
             }
 
             if (message.approvals.isNotEmpty()) {
@@ -2260,6 +2242,123 @@ private fun CollapsibleUserTextBubble(
                     modifier = Modifier.size(14.dp)
                 )
             }
+        }
+    }
+}
+
+/** 连续的工具调用默认折叠：进行中折叠头滚动显示当前步骤，点按展开全部步骤。 */
+@Composable
+private fun ToolCallsFold(
+    traces: List<ToolCallTrace>,
+    live: Boolean,
+    palette: DragonClawPalette,
+    language: String
+) {
+    if (traces.size < 2) {
+        traces.forEach { ToolCallRow(it, palette) }
+        return
+    }
+    var expanded by rememberSaveable(traces.first().callId) { mutableStateOf(false) }
+    val summary = DragonClawHelpers.toolFoldSummary(traces, language)
+    val active = summary.running || live
+    val caret by animateFloatAsState(if (expanded) 180f else 0f, spring(stiffness = Spring.StiffnessMediumLow), label = "toolFoldCaret")
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (active) palette.accentStrong.copy(alpha = 0.08f) else palette.elevatedSurface)
+                .border(1.dp, if (active) palette.accentStrong.copy(alpha = 0.28f) else palette.inkMuted.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            when {
+                active -> CircularProgressIndicator(strokeWidth = 1.8.dp, color = palette.accentStrong, modifier = Modifier.size(13.dp))
+                summary.failed > 0 -> Icon(Icons.Rounded.Error, contentDescription = null, tint = palette.danger, modifier = Modifier.size(15.dp))
+                else -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = palette.accentStrong, modifier = Modifier.size(15.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f).clipToBounds()) {
+                if (active) {
+                    val shimmer = rememberInfiniteTransition(label = "toolFoldShimmer")
+                    val pulse by shimmer.animateFloat(0.55f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "toolFoldPulse")
+                    AnimatedContent(
+                        targetState = Triple(summary.currentIndex, summary.currentName, summary.currentDetail),
+                        transitionSpec = {
+                            (slideInVertically(tween(280)) { it } + fadeIn(tween(280))) togetherWith
+                                (slideOutVertically(tween(280)) { -it } + fadeOut(tween(200)))
+                        },
+                        label = "toolFoldStep"
+                    ) { (_, name, detail) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(name, color = palette.inkPrimary.copy(alpha = pulse), fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (detail.isNotBlank()) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(detail, color = palette.inkMuted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(summary.title, color = palette.inkPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Spacer(Modifier.width(6.dp))
+                        Text(summary.kinds, color = palette.inkMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            val meta = if (active) summary.stepLabel else summary.failedLabel
+            if (meta.isNotEmpty()) {
+                Text(meta, color = if (active) palette.inkMuted else palette.danger, fontSize = 10.sp)
+                Spacer(Modifier.width(4.dp))
+            }
+            Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = palette.inkMuted, modifier = Modifier.size(16.dp).rotate(caret))
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(220)),
+            exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(tween(160))
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(start = 8.dp)
+            ) {
+                traces.forEach { ToolCallRow(it, palette) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolCallRow(trace: ToolCallTrace, palette: DragonClawPalette) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.elevatedSurface, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+    ) {
+        if (trace.isFinished) {
+            Icon(
+                imageVector = if (trace.ok) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
+                contentDescription = null,
+                tint = if (trace.ok) palette.accentStrong else palette.danger,
+                modifier = Modifier.size(15.dp)
+            )
+        } else {
+            CircularProgressIndicator(strokeWidth = 1.8.dp, modifier = Modifier.size(13.dp))
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(trace.toolName, color = palette.inkPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+            val detail = trace.summary.ifBlank { trace.argsSummary }
+            if (detail.isNotBlank()) {
+                Text(detail, color = palette.inkMuted, fontSize = 10.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        trace.durationMs?.let { ms ->
+            Text("${ms}ms", color = palette.inkMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
         }
     }
 }

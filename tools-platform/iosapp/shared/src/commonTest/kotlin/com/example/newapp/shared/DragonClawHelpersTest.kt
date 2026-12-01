@@ -743,4 +743,25 @@ class DragonClawHelpersTest {
         assertFalse(SessionGrouping.shouldCollapseGroup(SessionBucket.PINNED, isPinnedCollapsed = true, searchQuery = "语音"))
         assertFalse(SessionGrouping.shouldCollapseGroup(SessionBucket.TODAY, isPinnedCollapsed = true, searchQuery = ""))
     }
+
+    @Test
+    fun toolFoldSummaryShowsCurrentStepWhileRunningAndTotalsWhenDone() {
+        val traces = listOf(
+            ToolCallTrace(callId = "1", toolName = "read_file", argsSummary = "a.md", isFinished = true),
+            ToolCallTrace(callId = "2", toolName = "read_file", argsSummary = "b.md", isFinished = true, ok = false),
+            ToolCallTrace(callId = "3", toolName = "run_command", argsSummary = "ls", isFinished = false)
+        )
+        val live = DragonClawHelpers.toolFoldSummary(traces, "zh")
+        assertTrue(live.running)
+        assertEquals(2, live.currentIndex)
+        assertEquals("执行命令", live.currentName)
+        assertEquals("ls", live.currentDetail)
+        assertEquals("第 3 步", live.stepLabel)
+        assertEquals("1 个失败", live.failedLabel)
+
+        val done = DragonClawHelpers.toolFoldSummary(traces.map { it.copy(isFinished = true) }, "en")
+        assertFalse(done.running)
+        assertEquals("3 steps", done.title)
+        assertEquals("read_file ×2 · Run command", done.kinds)
+    }
 }

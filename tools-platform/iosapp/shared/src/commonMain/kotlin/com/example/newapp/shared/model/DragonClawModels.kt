@@ -319,6 +319,20 @@ data class ToolCallTrace(
     val previewPaths: List<String> = emptyList()
 )
 
+/** 工具调用折叠头的展示数据（iOS / Android 共用）。 */
+data class ToolFoldSummary(
+    val count: Int,
+    val running: Boolean,
+    val failed: Int,
+    val currentIndex: Int,
+    val currentName: String,
+    val currentDetail: String,
+    val title: String,
+    val kinds: String,
+    val stepLabel: String,
+    val failedLabel: String
+)
+
 @Serializable
 data class ChatAttachment(
     val path: String = "",

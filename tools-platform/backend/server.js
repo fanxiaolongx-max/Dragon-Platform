@@ -131,6 +131,7 @@ app.use('/hosted-api', require('./models/hosted-apps/data-api').createRouter());
 const lanPeerRoutes = require('./routes/lan-peer');
 app.all('/api/lan-share/ping', lanPeerRoutes.ping);
 app.use(cors());
+app.use('/api', require('./middleware/json-gzip')());
 app.use('/api/custom-tools/import-upload', express.json({ limit: 850000 }));
 app.use('/api/topic-snapshots/import-upload', express.json({ limit: 850000 }));
 app.use('/api/requirements/uploads', express.json({ limit: 800000 }));

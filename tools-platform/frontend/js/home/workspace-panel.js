@@ -1374,6 +1374,76 @@
         return log;
     }
 
+    // ── 工具调用折叠：连续的工具行收成一组，默认折叠；折叠头实时滚动显示当前步骤 ──
+    const FOLD_EXTRAS = '.dc-tool-images, .dc-file-card, .dc-tool-artifact';
+
+    function toolFoldFor(log) {
+        const last = log.lastElementChild;
+        if (last?.classList.contains('dc-tool-fold')) return last;
+        log.querySelectorAll(':scope > .dc-tool-fold.is-live').forEach(node => node.classList.remove('is-live'));
+        const fold = document.createElement('div');
+        fold.className = `dc-tool-fold${replaying ? '' : ' is-live'}`;
+        fold.innerHTML = '<button type="button" class="dc-tool-fold-head" aria-expanded="false"><span class="dc-tool-fold-mark" aria-hidden="true"></span><span class="dc-tool-fold-now"></span><span class="dc-tool-fold-sum"><b></b><span class="dc-tool-fold-kinds"></span></span><span class="dc-tool-fold-meta"></span><span class="dc-tool-fold-caret" aria-hidden="true"></span></button><div class="dc-tool-fold-panel"><div class="dc-tool-fold-list"></div></div>';
+        fold.querySelector('.dc-tool-fold-head').addEventListener('click', () => {
+            const open = !fold.classList.contains('is-open');
+            fold.classList.toggle('is-open', open);
+            fold.querySelector('.dc-tool-fold-head').setAttribute('aria-expanded', String(open));
+        });
+        log.appendChild(fold);
+        return fold;
+    }
+
+    // 工具行下方要一直可见的产物（截图、文件卡片）放在折叠组外面
+    function belowFold(row) {
+        let anchor = row.closest('.dc-tool-fold');
+        if (!anchor) return null;
+        while (anchor.nextElementSibling?.matches(FOLD_EXTRAS)) anchor = anchor.nextElementSibling;
+        return anchor;
+    }
+
+    function refreshFold(fold) {
+        if (!fold) return;
+        const rows = [...fold.querySelectorAll('.dc-tool-fold-list > .dc-tool-row')];
+        const running = rows.filter(row => row.classList.contains('is-running'));
+        const failed = rows.filter(row => row.classList.contains('is-fail')).length;
+        fold.classList.toggle('is-multi', rows.length > 1);
+        fold.classList.toggle('is-running', running.length > 0);
+        fold.classList.toggle('has-fail', failed > 0);
+        const current = running.at(-1) || rows.at(-1);
+        if (!current) return;
+        // 当前步骤：换步时旧的一行向上滑出，新的一行从下方滑入
+        const now = fold.querySelector('.dc-tool-fold-now');
+        const name = current.querySelector('.dc-tool-name')?.textContent || '';
+        const args = current.querySelector('.dc-tool-args')?.textContent || '';
+        const key = `${rows.indexOf(current)}|${name}|${args}`;
+        if (now.dataset.key !== key) {
+            now.dataset.key = key;
+            now.querySelectorAll('.dc-tool-fold-step').forEach(node => {
+                node.classList.add('is-leaving');
+                setTimeout(() => node.remove(), 320);
+            });
+            const step = document.createElement('span');
+            step.className = `dc-tool-fold-step${now.childElementCount && !replaying ? ' is-entering' : ''}`;
+            step.innerHTML = `<span class="dc-tool-fold-icon">${current.querySelector('.dc-tool-icon')?.innerHTML || ''}</span><b class="dc-tool-fold-name">${escapeHtml(name)}</b><span class="dc-tool-fold-args">${escapeHtml(args)}</span>`;
+            now.appendChild(step);
+        }
+        const counts = new Map();
+        for (const row of rows) {
+            const label = row.querySelector('.dc-tool-name')?.textContent || row.dataset.tool || '';
+            counts.set(label, (counts.get(label) || 0) + 1);
+        }
+        const kinds = [...counts].sort((a, b) => b[1] - a[1]);
+        fold.querySelector('.dc-tool-fold-sum b').textContent = tx('toolFoldSteps', { count: rows.length });
+        fold.querySelector('.dc-tool-fold-kinds').textContent = kinds.slice(0, 3).map(([label, count]) => count > 1 ? `${label} ×${count}` : label).join(' · ') + (kinds.length > 3 ? ' …' : '');
+        fold.querySelector('.dc-tool-fold-meta').textContent = failed ? tx('toolFoldFailed', { count: failed }) : '';
+        fold.querySelector('.dc-tool-fold-meta').dataset.step = tx('toolFoldStep', { n: rows.indexOf(current) + 1, count: rows.length });
+    }
+
+    function formatOutputSize(chars) {
+        const n = Number(chars) || 0;
+        return n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+    }
+
     function describeArgs(tool, args = {}) {
         if (tool === 'list_uiv_scripts' || tool === 'list_uiv_categories') return args.query || args.category || '';
         if (tool === 'move_uiv_script') return `${Array.isArray(args.items) ? `${args.items.length} 个脚本` : args.id || ''} → ${args.category || ''}`;
@@ -1469,7 +1539,7 @@
     function attachFileCard(row, filePath, autoOpen) {
         if (!filePath) return;
         // 同一条回复里同一文件只保留最后一张卡片（多次编辑时显示最终版本）
-        const log = row.parentElement;
+        const log = row.closest('.dc-tool-log') || row.parentElement;
         log?.querySelectorAll('.dc-file-card').forEach(card => { if (card.dataset.path === filePath) card.remove(); });
         const previewKind = PREVIEW_KINDS[fileExt(filePath)] || '';
         const card = document.createElement('div');
@@ -1491,7 +1561,7 @@
                 <button type="button" class="dc-file-btn" data-file-action="download" title="${escapeHtml(tx('fileDownload'))}" aria-label="${escapeHtml(tx('fileDownload'))}">↓</button>
             </div>
             <div class="dc-file-body" hidden></div>`;
-        const anchor = row.nextElementSibling?.classList.contains('dc-tool-output') ? row.nextElementSibling : row;
+        const anchor = belowFold(row) || (row.nextElementSibling?.classList.contains('dc-tool-output') ? row.nextElementSibling : row);
         anchor.insertAdjacentElement('afterend', card);
         // 如果右侧已自动打开 AI 指针群协同绘制浏览器，左侧的 HTML 预览无需默认展开，
         // 自动保持收起状态（用户仍可点击「预览」或「代码」手动展开），
@@ -1786,14 +1856,16 @@
             // 文件卡片只用于用户选择的目录（或已同步给本人的共享文件副本）；没选目录（对话传入 null）时不挂预览。重放历史时不传
             const fileTarget = event.sharedPath || event.args?.path;
             if (sourceWorkspace !== null && FILE_TOOLS.has(event.tool) && fileTarget) row.dataset.filePath = fileTarget;
-            toolLogFor(messageEl).appendChild(row);
+            toolFoldFor(toolLogFor(messageEl)).querySelector('.dc-tool-fold-list').appendChild(row);
             toolRows.set(event.callId, row);
+            refreshFold(row.closest('.dc-tool-fold'));
             messageEl.querySelector('.dc-thinking')?.remove();
         } else if (event.type === 'tool_result') {
             const row = toolRows.get(event.callId);
             if (!row) return;
             row.classList.remove('is-running');
             row.classList.add(event.ok ? 'is-ok' : 'is-fail');
+            refreshFold(row.closest('.dc-tool-fold'));
             if (!replaying && event.ok && row.dataset.tool?.startsWith('browser_'))
                 window.dispatchEvent(new CustomEvent('dragon-claw:browser-update', { detail: { tool: row.dataset.tool } }));
             let displaySummary = event.summary || '';
@@ -1815,6 +1887,26 @@
             row.querySelector('.dc-tool-state').innerHTML = `${event.ok ? '✓' : '✗'} <span>${escapeHtml(displaySummary)}</span>${event.durationMs > 1500 ? ` <small>${(event.durationMs / 1000).toFixed(1)}s</small>` : ''}`;
             // 命令输出：折叠在工具行下方，需要时展开查看
             if (event.output) row.insertAdjacentHTML('afterend', `<details class="dc-tool-output"><summary>${escapeHtml(tx('toolOutput'))}</summary><pre>${escapeHtml(event.output)}</pre></details>`);
+            else if (event.outputUrl) {
+                // 历史记录里的大段输出只带大小：第一次展开时再取，长对话打开更快
+                row.insertAdjacentHTML('afterend', `<details class="dc-tool-output is-lazy"><summary>${escapeHtml(tx('toolOutput'))}${event.outputSize ? ` <small>${escapeHtml(formatOutputSize(event.outputSize))}</small>` : ''}</summary><pre></pre></details>`);
+                const details = row.nextElementSibling;
+                details.addEventListener('toggle', async () => {
+                    if (!details.open || details.dataset.loaded) return;
+                    details.dataset.loaded = '1';
+                    const pre = details.querySelector('pre');
+                    pre.classList.add('is-loading');
+                    pre.textContent = tx('toolOutputLoading');
+                    try {
+                        pre.textContent = (await request('GET', `${event.outputUrl}`)).output || '';
+                    } catch (error) {
+                        delete details.dataset.loaded;
+                        pre.textContent = `${tx('toolOutputFailed')} ${error.message || ''}`.trim();
+                    } finally {
+                        pre.classList.remove('is-loading');
+                    }
+                });
+            }
             // 工具行下方直接显示产物，即使后续回复中断也可以查看。
             if (Array.isArray(event.images) && event.images.length && window.ChatFiles) {
                 const cf = window.ChatFiles;
@@ -1824,14 +1916,14 @@
                     if (/\.(mp4|webm|mov)$/i.test(name)) return cf.chipHtml(file, name);
                     return cf.imageHtml(cf.fileUrl(file), name, cf.fileUrl(file, true), name);
                 }).join('');
-                row.insertAdjacentHTML('afterend', `<div class="dc-tool-images">${thumbnails}</div>`);
+                (belowFold(row) || row).insertAdjacentHTML('afterend', `<div class="dc-tool-images">${thumbnails}</div>`);
                 if (event.ok && (row.dataset.tool === 'generate_image' || row.dataset.tool === 'generate_video')) {
                     const previews = messageEl.dcGeneratedMedia ||= new Set();
                     for (const file of files) previews.add(cf.cleanPath(file));
                 }
             }
             // 大结果已完整存成文件：挂文件卡片，可打开或下载
-            if (event.artifact?.path && window.ChatFiles) row.insertAdjacentHTML('afterend', `<div class="dc-tool-artifact">${window.ChatFiles.chipHtml(event.artifact.path, tx('toolArtifact', { lines: event.artifact.lines || '' }))}</div>`);
+            if (event.artifact?.path && window.ChatFiles) (belowFold(row) || row).insertAdjacentHTML('afterend', `<div class="dc-tool-artifact">${window.ChatFiles.chipHtml(event.artifact.path, tx('toolArtifact', { lines: event.artifact.lines || '' }))}</div>`);
             // 写入 / 编辑成功：挂文件卡片，可在对话内预览或看代码；实时生成的 HTML/SVG/Markdown 直接展开预览
             if (event.ok && row.dataset.filePath) attachFileCard(row, row.dataset.filePath, !replaying);
         } else if (event.type === 'plan') {
@@ -2055,6 +2147,7 @@
             row.classList.add('is-fail');
             row.querySelector('.dc-tool-state').innerHTML = `— <span>${escapeHtml(tx('toolInterrupted'))}</span>`;
         });
+        messageEl?.querySelectorAll('.dc-tool-fold').forEach(refreshFold);
         messageEl?.querySelectorAll('.dc-approval:not(.is-settled)').forEach(card => settleCard(card, 'abort'));
         messageEl?.querySelectorAll('.dc-sub.is-running').forEach(card => {
             const item = subagents.get(card.dataset.subId);
@@ -2563,6 +2656,7 @@
                 row.classList.add('is-fail');
                 row.querySelector('.dc-tool-state').innerHTML = `— <span>${escapeHtml(tx('toolInterrupted'))}</span>`;
             });
+            messageEl.querySelectorAll('.dc-tool-fold').forEach(refreshFold);
             openCards.forEach(card => { if (card && !card.classList.contains('is-settled')) settleCard(card, 'abort'); });
             messageEl.querySelectorAll('.dc-approval').forEach(card => card.classList.add('is-history'));
         },
