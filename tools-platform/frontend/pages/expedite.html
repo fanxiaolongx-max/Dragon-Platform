@@ -915,6 +915,50 @@
             gap: 6px;
             cursor: pointer;
         }
+        /* WeLink 一键发送（桌面版内网） */
+        .welink-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+        .btn-welink-send { padding: 8px 16px; background: linear-gradient(135deg, #059669 0%, #10b981 100%); color: #fff; border: none; border-radius: 6px; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: 0 2px 4px rgba(16,185,129,0.25); display: inline-flex; align-items: center; gap: 6px; }
+        .btn-welink-send[hidden] { display: none !important; }
+        .btn-welink-send.is-disabled { background: #cbd5e1; color: #64748b; box-shadow: none; cursor: not-allowed; }
+        .welink-send-dialog { width: 720px; max-width: 95vw; max-height: 90vh; display: flex; flex-direction: column; }
+        .welink-send-dialog .ws-head { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
+        .welink-send-dialog .ws-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .welink-send-dialog h3 { margin: 0; font-size: 17px; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+        .welink-send-dialog .ws-badge { padding: 2px 8px; font-size: 11px; font-weight: 600; color: #065f46; background: #d1fae5; border: 1px solid #a7f3d0; border-radius: 12px; }
+        .welink-send-dialog .ws-body { padding: 16px 0; overflow-y: auto; flex: 1; }
+        .welink-send-dialog .ws-desc { font-size: 13px; color: #475569; margin: 0 0 16px; line-height: 1.6; }
+        .welink-send-dialog .ws-section { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+        .welink-send-dialog .ws-label { font-weight: 600; font-size: 13px; color: #1e293b; display: block; margin-bottom: 8px; }
+        .welink-send-dialog .ws-channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .welink-send-dialog .ws-channel { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer; min-width: 0; }
+        .welink-send-dialog .ws-channel.is-on { border-color: #6ee7b7; background: #f0fdf4; }
+        .welink-send-dialog .ws-channel.is-empty { opacity: .55; cursor: not-allowed; }
+        .welink-send-dialog .ws-ch-icon { font-size: 18px; }
+        .welink-send-dialog .ws-ch-text { display: flex; flex-direction: column; min-width: 0; }
+        .welink-send-dialog .ws-ch-text b { font-size: 13px; color: #1e293b; }
+        .welink-send-dialog .ws-ch-text em { font-style: normal; font-size: 11px; color: #059669; background: #ecfdf5; padding: 0 6px; border-radius: 8px; margin-left: 4px; }
+        .welink-send-dialog .ws-ch-text small { font-size: 11px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .welink-send-dialog .ws-media { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: #475569; cursor: pointer; }
+        .welink-send-dialog .ws-empty { grid-column: 1 / -1; font-size: 13px; color: #b45309; }
+        .welink-send-dialog .ws-preview-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+        .welink-send-dialog .ws-preview-head .ws-label { margin: 0; }
+        .welink-send-dialog .ws-preview-head select { font-size: 12px; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 4px; color: #334155; max-width: 60%; }
+        .welink-send-dialog textarea { width: 100%; box-sizing: border-box; height: 170px; resize: vertical; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; line-height: 1.6; color: #334155; background: #fff; font-family: inherit; }
+        .welink-send-dialog .ws-progress { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
+        .welink-send-dialog .ws-progress[hidden] { display: none; }
+        .welink-send-dialog .ws-progress-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
+        .welink-send-dialog .ws-progress-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #059669, #10b981); transition: width .3s ease; }
+        .welink-send-dialog .ws-progress ol { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+        .welink-send-dialog .ws-progress li { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: #334155; flex-wrap: wrap; }
+        .welink-send-dialog .ws-progress li code { color: #0f172a; background: #f1f5f9; padding: 0 4px; border-radius: 4px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .welink-send-dialog .ws-progress li em { font-style: normal; color: #b91c1c; flex-basis: 100%; padding-left: 22px; }
+        .welink-send-dialog .ws-progress li.is-warn em { color: #b45309; }
+        .welink-send-dialog .ws-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0; flex-wrap: wrap; }
+        .welink-send-dialog .ws-note { font-size: 12px; color: #64748b; }
+        .welink-send-dialog .ws-actions { display: flex; gap: 10px; }
+        .welink-send-dialog .ws-submit { padding: 8px 20px; background: linear-gradient(135deg, #059669 0%, #10b981 100%); border: none; font-weight: 600; }
+        .welink-send-dialog .ws-submit:disabled { background: #cbd5e1; cursor: not-allowed; }
+        @media (max-width: 600px) { .welink-send-dialog .ws-channels { grid-template-columns: 1fr; } }
     </style>
     <link rel="stylesheet" href="/css/startup-screen.css">
 </head>
@@ -1014,7 +1058,12 @@
                                 </div>
                             </div>
                         </div>
-                        <div>
+                        <div class="welink-actions">
+                            <!-- 桌面版内网：用本机已登录的 welink-cli 直接发送（js/expedite-welink-send.js 决定是否显示、能否点击） -->
+                            <button type="button" class="btn-primary btn-welink-send" id="btn-welink-send" hidden aria-disabled="true"
+                                onclick="window.openWelinkSendModal && window.openWelinkSendModal()">
+                                📨 <span data-i18n="btn_welink_send">WeLink 一键发送</span>
+                            </button>
                             <button class="btn-primary" onclick="generateAndCopyWLS()"
                                 style="padding: 8px 16px; background: #0078d4; white-space: nowrap;">
                                 📋 <span data-i18n="btn_copy_script">复制自动化脚本</span>
@@ -1215,6 +1264,7 @@
 <script src="/js/shared/platform-tool-updates.js"></script>
 <script src="/js/shared/platform-runtime.js"></script>
     <script src="/js/expedite/network-mapping.js"></script>
+    <script src="/js/expedite-welink-send.js"></script>
     <script>
         function formatExpediteSourceLabel(source) {
             if (source === 'sqlite') return 'SQLite';
@@ -1270,6 +1320,7 @@
                 "opt_email": "Email CC",
                 "opt_meet": "Meeting Invite",
                 "btn_copy_script": "Copy Auto Script",
+                "btn_welink_send": "Send via WeLink",
                 "img_title": "📸 Related Dashboard Screenshot",
                 "btn_copy_small": "Copy Small Image",
                 "btn_copy_orig": "Copy Original Image",
@@ -1346,6 +1397,7 @@
                 "opt_email": "邮件抄送",
                 "opt_meet": "会议邀请",
                 "btn_copy_script": "复制自动化脚本",
+                "btn_welink_send": "WeLink 一键发送",
                 "img_title": "📸 关联看板截图",
                 "btn_copy_small": "复制小尺寸图",
                 "btn_copy_orig": "复制原图",

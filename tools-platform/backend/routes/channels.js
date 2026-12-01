@@ -10,6 +10,7 @@ const targetsRepo = require('../models/channels/channel-targets-repository');
 const sdkLoader = require('../models/channels/welink-sdk-loader');
 const welinkCli = require('../models/channels/welink-cli-runner');
 const welinkCliAgent = require('../models/channels/welink-cli-agent');
+const expediteWelink = require('../models/expedite-welink-send');
 const welinkNetwork = require('../models/channels/welink-network');
 const welinkSlashCommandsRepo = require('../models/channels/welink-slash-commands-repository');
 const welink = require('../models/channels/welink-bridge-service');
@@ -161,6 +162,43 @@ router.get('/welink-cli/status', welinkCliAdmin, handle(async (req, res) => {
     }
     res.json(payload);
 }));
+
+// 一键催办 · WeLink 一键发送：页面按钮的可见性 / 是否已登录，以及逐条发送（NDJSON 流式回报每一步）
+router.get('/welink-cli/expedite-status', welinkCliAdmin, handle(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await expediteWelink.status({ refresh: req.query.refresh === '1' }));
+}));
+
+router.post('/welink-cli/expedite-send', welinkCliAdmin, async (req, res) => {
+    req.suppressBodyLog = true;
+    let plan;
+    try {
+        plan = expediteWelink.parsePlan(req.body || {});
+    } catch (error) {
+        return sendError(res, error);
+    }
+    let closed = false;
+    res.on('close', () => { if (!res.writableEnded) closed = true; });
+    let started = false;
+    const write = event => {
+        if (closed) return;
+        if (!started) {
+            started = true;
+            res.status(200).setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('X-Accel-Buffering', 'no');
+        }
+        res.write(`${JSON.stringify(event)}\n`);
+    };
+    try {
+        await expediteWelink.send(plan, { onEvent: write, isCancelled: () => closed });
+        if (!closed) res.end();
+    } catch (error) {
+        if (!started) return sendError(res, error);
+        write({ type: 'error', error: error.message || String(error) });
+        res.end();
+    }
+});
 
 router.put('/welink-cli/config', welinkCliAdmin, handle(async (req, res) => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
