@@ -1,14 +1,12 @@
 {
   "zh": [
-    "对话里的工具调用默认收成一个“步骤组”：进行中时折叠头实时滚动显示当前步骤（带流光和第几步），完成后显示步骤数、主要工具和失败数，点一下平滑展开全部步骤；生成的图片、文件卡片和审批卡仍在外面直接可见。iOS 与 Android 同步支持。",
-    "长对话打开更快：历史记录里较大的命令输出等工具结果只带大小，点“查看输出”时再加载；较大的接口响应自动压缩传输。",
-    "内网共享对话同步更稳：每批拉取的条数随网络快慢自动调整，加入长对话时最多等几秒就先打开，剩下的在后台继续同步，标题旁显示同步进度。",
-    "很长的对话滚动更顺：屏幕外较早的消息暂不排版绘制，滚到附近时再渲染，导出对话时仍完整输出。"
+    "共享对话卡顿优化：实时通道在线时，兜底同步从每 4 秒放宽到每 25 秒，有新消息进入或一轮回答结束时立即对齐；后台推送只读取尚未同步的消息，长对话不再每次都把整段历史读出来解析。",
+    "打开带大量文件卡片的历史对话时，文件行数和大小改为滚动到附近才读取，并限制同时读取的数量；没有可用工作目录时不再发出注定失败的请求，文件状态查询也改为排队进行。",
+    "共享对话列表解析共享工作区目录时短时间内复用结果，减少桌面端主进程上的同步磁盘检查。"
   ],
   "en": [
-    "Tool calls in a reply now collapse into a step group. While running, the header shows the current step with a shimmer and step number; when done it shows the step count, main tools and failures. Click to expand all steps smoothly. Generated images, file cards and approval cards stay visible outside the group. iOS and Android work the same way.",
-    "Long chats open faster: large tool results such as command output are listed by size and loaded when you open Show output, and large API responses are compressed.",
-    "LAN shared chats sync more reliably: the batch size adapts to network speed, joining a long chat opens it within a few seconds while older messages keep syncing in the background, and a progress pill appears next to the title.",
-    "Very long chats scroll more smoothly: earlier messages off screen are rendered only when you scroll near them, and exports still include everything."
+    "Shared chats feel lighter: while the live channel is connected, the fallback sync runs every 25 seconds instead of every 4, and new messages or a finished answer trigger an immediate refresh. Background pushes read only messages that have not been synced, so long chats are no longer re-read in full each time.",
+    "When you open a chat with many file cards, line counts and sizes load only as cards scroll into view, a few at a time. Cards without a usable working folder no longer send requests that are bound to fail, and file status checks are queued.",
+    "The shared chat list reuses the shared workspace folder check for a short time, reducing synchronous disk checks on the desktop app's main process."
   ]
 }

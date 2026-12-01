@@ -552,11 +552,28 @@ function mergeSharedFilesEvent(events, extraFiles = []) {
 }
 
 // ── 推送 / 拉取 ──
+// 本地副本里从别人那里拉来的消息永远不推送；记住它们的 id，避免每次同步都重新解析事件确认
+const foreignCopies = new Map(); // `${shareId}\n${username}` → Set(localMessageId)
+function foreignSet(shareId, username) {
+    const key = `${shareId}\n${username}`;
+    if (!foreignCopies.has(key)) {
+        if (foreignCopies.size > 500) foreignCopies.delete(foreignCopies.keys().next().value);
+        foreignCopies.set(key, new Set());
+    }
+    return foreignCopies.get(key);
+}
+
 async function pushMember(share, member) {
     const repo = chatRepo();
-    const rows = await repo.listMessagesForShare(member.local_session_id);
-    if (!rows.length) return 0;
+    // 先用轻量索引挑出还没推送的消息：没有就直接返回，不读全量历史、不解析工作区路径
+    const index = await repo.listShareIndex(member.local_session_id);
+    if (!index.length) return 0;
     const pushed = new Set((await all('SELECT local_message_id FROM shared_conversation_pushed WHERE share_id = ? AND username = ?', [share.id, member.username])).map(row => row.local_message_id));
+    const foreign = foreignSet(share.id, member.username);
+    const candidates = index.filter(row => Number(row.has_content) && !pushed.has(row.id) && !foreign.has(row.id));
+    if (!candidates.length) return 0;
+    const rows = await repo.listMessagesByIds(member.local_session_id, candidates.map(row => row.id));
+    if (!rows.length) return 0;
     const names = await displayNames([member.username]);
     const session = await repo.getSession(member.local_session_id);
     if (share.owner === member.username && share.origin_session_id === member.local_session_id && session?.agent_root && isShareableWorkspaceRoot(session.agent_root)) {
@@ -586,7 +603,7 @@ async function pushMember(share, member) {
         let events = [];
         try { events = row.events ? JSON.parse(row.events) : []; } catch (_error) { events = []; }
         if (!Array.isArray(events)) events = [];
-        if (events.some(event => event?.type === 'shared_author')) continue; // 别人的消息拉进来的副本
+        if (events.some(event => event?.type === 'shared_author')) { foreign.add(row.id); continue; } // 别人的消息拉进来的副本
         if (String(row.id).startsWith('agent_') && !Number(row.agent_final)) break; // 工作区回答还没结束：保持顺序，等结束再推
         const collected = new Map();
         const recordFile = (copied, tool = 'file') => {
@@ -1544,7 +1561,20 @@ async function resolveOriginWorkspaceRoot(share) {
             await run('UPDATE shared_conversations SET origin_root = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [candidate, share.id]).catch(() => {});
         }
     }
-    return isShareableWorkspaceRoot(candidate) ? realOrSelf(candidate) : '';
+    return checkedRoot(candidate);
+}
+
+// 列表 /mine、每次同步都会解析共享工作区根目录：同步的 realpath/stat 在主进程里，短时间内同一路径只查一次
+const rootChecks = new Map(); // candidate → { value, at }
+const ROOT_CHECK_TTL_MS = 30000;
+function checkedRoot(candidate) {
+    if (!candidate) return '';
+    const hit = rootChecks.get(candidate);
+    if (hit && Date.now() - hit.at < ROOT_CHECK_TTL_MS) return hit.value;
+    const value = isShareableWorkspaceRoot(candidate) ? realOrSelf(candidate) : '';
+    if (rootChecks.size > 500) rootChecks.clear();
+    rootChecks.set(candidate, { value, at: Date.now() });
+    return value;
 }
 
 async function syncOriginWorkspaceRoot({ tenantId, username, sessionId, root }) {

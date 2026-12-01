@@ -754,6 +754,29 @@ async function getToolOutput(sessionId, messageId, callId, { owner } = {}) {
     return hit ? hit.output : null;
 }
 
+/**
+ * 共享对话推送用的轻量索引：只取 id 与几个标记，不读正文和事件。
+ * 每次同步先用它挑出还没推送的消息，再按 id 取完整内容，长对话不必每几秒把全量历史读出来解析。
+ */
+async function listShareIndex(sessionId) {
+    await ensureReady();
+    return all(`SELECT id, agent_final, LENGTH(TRIM(COALESCE(content, ''))) > 0 AS has_content
+        FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at ASC, rowid ASC`, [sessionId]);
+}
+
+/** 按 id 取完整消息（保持会话内顺序）；只给共享推送在挑出候选后调用 */
+async function listMessagesByIds(sessionId, ids) {
+    await ensureReady();
+    const list = [...new Set((ids || []).map(String))];
+    if (!list.length) return [];
+    const rows = [];
+    for (let i = 0; i < list.length; i += 200) {
+        const chunk = list.slice(i, i + 200);
+        rows.push(...await all(`SELECT ${MESSAGE_COLUMNS}, rowid AS seq FROM ai_chat_messages WHERE session_id = ? AND id IN (${chunk.map(() => '?').join(',')})`, [sessionId, ...chunk]));
+    }
+    return rows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || a.seq - b.seq);
+}
+
 /** 共享对话同步用：会话里全部消息（含 agent_final），按写入顺序；只给 shared-conversations.js 在已核对归属后调用 */
 async function listMessagesForShare(sessionId) {
     await ensureReady();
@@ -838,6 +861,8 @@ module.exports = {
     listMessagesPage,
     getToolOutput,
     listMessagesForShare,
+    listShareIndex,
+    listMessagesByIds,
     ensureReady,
     getOrCreateSession,
     setSessionAgent,

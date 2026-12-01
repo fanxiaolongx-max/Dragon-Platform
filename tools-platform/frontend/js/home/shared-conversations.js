@@ -914,13 +914,16 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                     if (!raw) continue;
                     let event;
                     try { event = JSON.parse(raw); } catch { continue; }
+                    liveAliveAt = Date.now();
                     if (event.type === 'ping') continue;
                     liveRetryDelay = 0;
+                    if (event.type === 'appended') { syncSoon(); continue; }
                     if (event.type === 'revoked') { revoked = true; continue; }
                     if (event.type === 'comments') { refreshComments(true); continue; }
                     if (event.type === 'presence') { applyPresence(sessionId, event); continue; }
                     if (event.type === 'sync') { showSyncProgress(sessionId, event); continue; }
                     try { window.DragonClaw?.handleSharedLiveEvent?.(event); } catch {}
+                    if (event.type === 'turn_ended' || event.type === 'stream_finish') syncSoon();
                 }
                 if (done) break;
             }
@@ -955,6 +958,15 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         liveSessionId = '';
     }
 
+    // /live 最近还在收事件（含 15 秒一次的 ping）：实时通道健康，兜底轮询可以放慢
+    let liveAliveAt = 0;
+    const liveHealthy = sessionId => Boolean(liveAbort) && liveSessionId === sessionId && Date.now() - liveAliveAt < 40000;
+    let syncSoonTimer = null;
+    function syncSoon() {
+        clearTimeout(syncSoonTimer);
+        syncSoonTimer = setTimeout(() => syncActive(true), 300);
+    }
+
     let lastSession = '';
     async function syncActive(force = false) {
         const sessionId = currentSession();
@@ -965,6 +977,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             else disconnectLive();
         }
         renderPresence(); // 顶栏被重绘或换了对话：补上 / 收起在线头像
+        if (state.syncing && force) state.syncAgain = true; // 正在同步时来了新通知：这一轮结束后再对齐一次
         if (!sessionId || !isShared(sessionId) || state.syncing || (document.hidden && !force)) return;
         refreshComments(); // /live 没连上时的兜底，内部 15 秒节流
         state.syncing = true;
@@ -994,7 +1007,10 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                 loadSessionDetails(sessionId);
             }
             if (!liveAbort && isShared(sessionId)) connectLive(sessionId);
-        } catch { /* 下次再试 */ } finally { state.syncing = false; }
+        } catch { /* 下次再试 */ } finally {
+            state.syncing = false;
+            if (state.syncAgain) { state.syncAgain = false; syncSoon(); }
+        }
     }
 
     // ── 共享面板 ──
@@ -2143,7 +2159,8 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         refreshInbox().then(() => { if (state.available) { refreshMine(); consumePendingLink(); refreshLanStatus().then(consumePendingLanLink); } });
         const loop = () => {
             clearTimeout(state.timers.loop);
-            state.timers.loop = setTimeout(async () => { await syncActive(); loop(); }, isShared(currentSession()) ? 4000 : 8000);
+            const sid = currentSession();
+            state.timers.loop = setTimeout(async () => { await syncActive(); loop(); }, !isShared(sid) ? 8000 : liveHealthy(sid) ? 25000 : 4000);
         };
         loop();
         clearInterval(state.timers.slow);

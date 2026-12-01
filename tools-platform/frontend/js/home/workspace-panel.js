@@ -1573,6 +1573,11 @@
         // 异步读取文件内容以更新文件行数与大小元数据；
         // 仅在当轮实时新生成 HTML（autoOpen && !replaying）时自动注入右侧 Dragon 浏览器 AI 指针群协同绘制；
         // 正常打开/回放历史对话时不再自动弹出绘制（需要查看时可点击消息下方预览按钮手动触发）。
+        // 历史记录里的卡片：滚到附近才补行数与大小，且同时最多读 3 个；没有可用目录的不发注定失败的请求
+        if (replaying) {
+            if (canLoadFile(card)) (fileMetaObserver ? fileMetaObserver.observe(card) : queueFileMeta(card));
+            return;
+        }
         loadFile(card).then(data => {
             if (autoOpen && !replaying && previewKind === 'html' && data?.content && window.DragonHtmlSwarm) {
                 window.DragonHtmlSwarm.playFullHtml?.(data.content, { title: baseName(filePath) });
@@ -1580,10 +1585,43 @@
         }).catch(() => {});
     }
 
+    function fileRequestTarget(card) {
+        return {
+            root: card.dataset.root || effectiveRoot(),
+            id: card.dataset.session || state.agentSessionId || (isSharedLocked() ? 'shws' : 'shared')
+        };
+    }
+    function canLoadFile(card) {
+        const { root, id } = fileRequestTarget(card);
+        return Boolean(root) || id === 'shws';
+    }
+    const fileMetaQueue = [];
+    let fileMetaActive = 0;
+    function queueFileMeta(card) {
+        fileMetaQueue.push(card);
+        pumpFileMeta();
+    }
+    function pumpFileMeta() {
+        while (fileMetaActive < 3 && fileMetaQueue.length) {
+            const card = fileMetaQueue.shift();
+            if (!card.isConnected || fileCache.has(card)) continue;
+            fileMetaActive += 1;
+            loadFile(card).catch(() => {}).finally(() => { fileMetaActive -= 1; pumpFileMeta(); });
+        }
+    }
+    const fileMetaObserver = typeof IntersectionObserver === 'function'
+        ? new IntersectionObserver(entries => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                fileMetaObserver.unobserve(entry.target);
+                queueFileMeta(entry.target);
+            }
+        }, { rootMargin: '300px 0px' })
+        : null;
+
     async function loadFile(card) {
         if (fileCache.has(card)) return fileCache.get(card);
-        const root = card.dataset.root || effectiveRoot();
-        const id = card.dataset.session || state.agentSessionId || (isSharedLocked() ? 'shws' : 'shared');
+        const { root, id } = fileRequestTarget(card);
         const data = await request('GET', `${API}/file/${encodeURIComponent(id)}?root=${encodeURIComponent(root)}&path=${encodeURIComponent(card.dataset.path)}`);
         fileCache.set(card, data);
         const lines = data.content ? data.content.split('\n').length : 0;
