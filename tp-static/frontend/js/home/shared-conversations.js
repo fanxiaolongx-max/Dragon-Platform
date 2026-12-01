@@ -126,34 +126,48 @@ mark.shc-c-hl.is-flash{animation:shcHlFlash 1.4s ease}
 .is-busy .shc-c-send{opacity:.55;pointer-events:none}
 .shc-c-card{padding:6px;max-height:min(360px,60vh);overflow:auto}
 .shc-c-card .shc-c-item{padding:8px}
-.shc-c-card .shc-c-text{max-height:none;-webkit-line-clamp:unset;display:block}
-.shc-c-card .shc-c-more{display:none!important}
-.shc-c-list{margin:10px 0 2px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:14px;background:color-mix(in srgb,var(--v2-ink,#1f2328) 3%,transparent);animation:shcListIn .32s cubic-bezier(.2,.8,.2,1);max-width:640px}
-.dc-msg--user .shc-c-list{margin-left:auto;width:min(100%,520px)}
+.shc-c-list{margin:8px 0 2px;max-width:720px;animation:shcListIn .25s cubic-bezier(.2,.8,.2,1)}
+.shc-c-list > :is(.shc-c-expanded,.shc-c-compose){max-width:420px}
+.dc-msg--user:has(> .shc-c-list){flex-wrap:wrap;row-gap:0}
+.dc-msg--user > .shc-c-list{flex:0 0 100%;min-width:0;max-width:100%}
+.dc-msg--user > .shc-c-list > *{box-sizing:border-box;max-width:360px;margin-left:auto}
+.shc-c-chips{display:flex;flex-wrap:wrap;gap:6px}
+.dc-msg--user > .shc-c-list > .shc-c-chips{max-width:min(78%,800px);justify-content:flex-end}
+.shc-c-chip{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;max-width:min(100%,170px);min-width:0;min-height:30px;padding:4px 8px 4px 5px;border:1px solid var(--v2-line-strong,#d8dee6);border-radius:999px;background:var(--v2-chip,#f1f5f9);color:var(--v2-ink2,#475467);font:inherit;font-size:12px;text-align:left;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.shc-c-chip:hover,.shc-c-chip[aria-expanded="true"]{border-color:var(--c-line);background:color-mix(in srgb,var(--c-dot) 12%,var(--v2-chip,#f1f5f9))}
+.shc-c-chip:focus-visible{outline:2px solid var(--v2-accent,#0d8461);outline-offset:2px}
+.shc-c-chip .shc-avatar{width:18px;height:18px;font-size:9px}
+.shc-c-chip b,.shc-c-chip-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shc-c-chip b{flex:0 0 auto;max-width:8ch;font-weight:650;color:var(--v2-ink,#1f2328)}
+.shc-c-chip-preview{min-width:0}
+.shc-c-chip-quote{flex:none;color:var(--v2-ink2,#475467);font-weight:700}
+.shc-c-chevron{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform .26s ease}
+.shc-c-chip[aria-expanded="true"] .shc-c-chevron{transform:rotate(180deg)}
+.shc-c-expanded{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .26s cubic-bezier(.2,.8,.2,1),opacity .18s ease,visibility 0s linear .26s}
+.shc-c-expanded.is-open{grid-template-rows:1fr;opacity:1;visibility:visible;transition-delay:0s}
+.shc-c-expanded-inner{min-height:0;overflow:hidden}
+.shc-c-expanded .shc-c-item{margin-top:6px;padding:9px 11px;border:1px solid var(--v2-line-strong,#d8dee6);background:var(--v2-chip,#f1f5f9)}
+.shc-c-expanded .shc-c-text{max-height:min(40vh,280px);overflow:auto}
+.shc-c-expanded .shc-c-del{opacity:1}
 .shc-c-list.is-leaving{animation:shcListOut .22s ease forwards}
 @keyframes shcListIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 @keyframes shcListOut{to{opacity:0;transform:translateY(-4px)}}
 .shc-c-item{display:flex;gap:9px;align-items:flex-start;padding:7px 8px;border-radius:10px;text-align:left;transition:background-color .18s ease}
 .shc-c-item:hover{background:var(--c-soft)}
-.shc-c-item.is-new{animation:shcItemIn .42s cubic-bezier(.2,.8,.2,1)}
+.shc-c-chip.is-new{animation:shcItemIn .42s cubic-bezier(.2,.8,.2,1)}
 @keyframes shcItemIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .shc-c-item .shc-avatar{margin-top:1px;box-shadow:0 0 0 2px var(--v2-surface,#fff),0 0 0 3.5px var(--c-dot)}
 .shc-c-main{flex:1;min-width:0}
 .shc-c-head{display:flex;align-items:baseline;gap:8px;font-size:12px;color:var(--v2-ink3,#8a9099)}
 .shc-c-head b{font-weight:600;color:var(--v2-ink,#1f2328);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shc-c-del{margin-left:auto;border:0;background:none;color:var(--v2-ink3,#8a9099);font-size:15px;line-height:1;cursor:pointer;opacity:0;transition:opacity .15s ease;padding:0 2px}
-.shc-c-item:hover .shc-c-del{opacity:1}
+.shc-c-item:hover .shc-c-del,.shc-c-del:focus-visible{opacity:1}
 .shc-c-quote{display:block;max-width:100%;margin:3px 0 2px;padding:1px 0 1px 8px;border:0;border-left:2px solid var(--c-dot);background:none;font:12px/1.45 inherit;font-family:inherit;color:var(--v2-ink3,#8a9099);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .shc-c-quote:hover{color:var(--v2-ink2,#4b5563)}
-.shc-c-text{font-size:13.5px;line-height:1.55;color:var(--v2-ink2,#3b4048);white-space:pre-wrap;word-break:break-word;overflow:hidden;max-height:4.65em;transition:max-height .32s cubic-bezier(.2,.8,.2,1)}
-.shc-c-more{display:none;font-size:12px;color:var(--v2-accent,#10a37f);margin-top:2px;cursor:pointer}
-.shc-c-item.is-long{cursor:pointer}
-.shc-c-item.is-long:not(.is-open) .shc-c-more{display:inline-block}
-.shc-c-item.is-long:not(.is-open) .shc-c-text{-webkit-mask-image:linear-gradient(#000 60%,transparent)}
+.shc-c-text{font-size:13.5px;line-height:1.55;color:var(--v2-ink2,#3b4048);white-space:pre-wrap;overflow-wrap:anywhere}
 .shc-c-compose{padding:6px 4px 2px;animation:shcListIn .28s cubic-bezier(.2,.8,.2,1)}
 html[data-theme="dark"] .shc-c-bar,html[data-theme="dark"] .shc-c-card{background:var(--v2-surface,#1f2126);border-color:rgba(255,255,255,.08);box-shadow:0 18px 48px -16px rgba(0,0,0,.6)}
-html[data-theme="dark"] .shc-c-list{background:rgba(255,255,255,.035)}
-@media (prefers-reduced-motion:reduce){.shc-c-bar,.shc-c-card,.shc-c-list,.shc-c-item,mark.shc-c-hl,.shc-c-text{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.shc-c-bar,.shc-c-card,.shc-c-list,.shc-c-item,.shc-c-chip,.shc-c-expanded,.shc-c-chevron,mark.shc-c-hl{animation:none!important;transition:none!important}}
 .shc-avatar.is-lg{width:34px;height:34px;font-size:13px}
 html[data-theme="dark"] .shc-avatar{color:hsl(var(--shc-h) 70% 82%);background:hsl(var(--shc-h) 35% 26%)}
 .shc-overlay{position:fixed;inset:0;z-index:2600;display:grid;place-items:center;padding:16px;background:rgba(15,17,21,.28);backdrop-filter:blur(2px);opacity:0;transition:opacity .2s ease}
@@ -1601,6 +1615,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
     // 评论挂在「消息指纹」上（各成员本地副本的消息 id 不同）：角色 + 正文去掉文件链接目标、绝对路径与空白后的 FNV-1a 哈希，
     // 同一对话里相同指纹按出现顺序编号。后端 shared-comments.js（基座版 comment-service.js）用同一算法，三处一起改。
     const cmt = { sessionId: '', comments: [], anchorById: new Map(), anchors: [], fetchedAt: 0, loading: null, pending: null, bar: null, card: null, cardTimer: 0, expanded: null, open: new Set(), seen: new Set() };
+    let commentPanelId = 0;
     const commentIcon = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 3.2h9.6a1 1 0 0 1 1 1v5.9a1 1 0 0 1-1 1H8.4L5.3 13.4v-2.3H3.2a1 1 0 0 1-1-1V4.2a1 1 0 0 1 1-1Z"/><path d="M5.2 6.3h5.6M5.2 8.3h3.4"/></svg>';
     function normalizeForAnchor(text) {
         return String(text || '')
@@ -1658,6 +1673,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
     }
     function resetComments() {
         cmt.sessionId = ''; cmt.comments = []; cmt.anchors = []; cmt.anchorById = new Map(); cmt.fetchedAt = 0; cmt.open.clear(); cmt.seen.clear();
+        collapseExpanded();
         hideCommentBar(true); hideCommentCard(true);
         document.querySelectorAll('.shc-c-list,.shc-c-btn').forEach(node => node.remove());
         document.querySelectorAll('mark.shc-c-hl').forEach(unwrapMark);
@@ -1768,53 +1784,92 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
 
     // ── 消息下方的评论列表 ──
     function renderCommentList(message, anchor, items) {
-        const main = message.querySelector('.dc-msg-main');
-        let list = main.querySelector(':scope > .shc-c-list');
+        // 提问侧的评论单独占一行，避免参与原消息卡片的宽度计算。
+        const host = msgRole(message) === 'user' ? message : message.querySelector('.dc-msg-main');
+        let list = host.querySelector(':scope > .shc-c-list');
         const composing = anchor && cmt.open.has(anchor);
         if (!items.length && !composing) {
             if (list && !list.classList.contains('is-leaving')) {
+                if (list.contains(cmt.expanded)) collapseExpanded();
                 list.classList.add('is-leaving');
-                setTimeout(() => list.remove(), reduced() ? 0 : 220);
+                setTimeout(() => { if (list.classList.contains('is-leaving')) list.remove(); }, reduced() ? 0 : 220);
             }
             return;
         }
         const sig = `${items.map(item => item.id).join(',')}|${composing ? 1 : 0}|${en() ? 'en' : 'zh'}`;
-        if (list && list.dataset.sig === sig) return;
-        const draft = list?.querySelector('textarea')?.value || '';
-        if (!list) { list = document.createElement('div'); list.className = 'shc-c-list'; main.append(list); }
+        const activeChip = list?.contains(cmt.expanded) ? cmt.expanded : null;
+        const keepChipFocus = activeChip && document.activeElement === activeChip;
+        const draftArea = list?.querySelector('textarea');
+        const draft = draftArea?.value || '';
+        const keepDraftFocus = draftArea && document.activeElement === draftArea;
+        if (!list) {
+            list = document.createElement('div');
+            list.className = 'shc-c-list';
+            list.dataset.panel = `shc-comment-panel-${++commentPanelId}`;
+            host.append(list);
+        }
         list.classList.remove('is-leaving');
+        if (list.dataset.sig === sig) return;
+        if (activeChip) cmt.expanded = null;
         list.dataset.sig = sig;
         list.dataset.anchor = anchor;
-        list.innerHTML = `${items.map(item => commentHtml(item, !cmt.seen.has(item.id))).join('')}${composing ? `<form class="shc-c-compose" data-shc-cmt-form>
+        const panelId = list.dataset.panel;
+        list.innerHTML = `${items.length ? `<div class="shc-c-chips">${items.map(item => commentChipHtml(item, panelId)).join('')}</div>
+            <div class="shc-c-expanded" id="${panelId}" inert><div class="shc-c-expanded-inner"></div></div>` : ''}${composing ? `<form class="shc-c-compose" data-shc-cmt-form>
             <textarea rows="1" maxlength="2000" placeholder="${esc(L('写下评论，Enter 发送，Shift+Enter 换行', 'Write a comment. Enter to send, Shift+Enter for a new line'))}"></textarea>
             <button type="submit" class="shc-c-send" aria-label="${esc(L('发送评论', 'Send comment'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9.5M8.5 4.2 12.3 8l-3.8 3.8"/></svg></button></form>` : ''}`;
         const area = list.querySelector('textarea');
-        if (area) { area.value = draft; autoGrow(area); }
-        requestAnimationFrame(() => list.querySelectorAll('.shc-c-item .shc-c-text').forEach(node => node.closest('.shc-c-item').classList.toggle('is-long', node.scrollHeight > node.clientHeight + 2)));
+        if (area) {
+            area.value = draft;
+            autoGrow(area);
+            if (keepDraftFocus) area.focus({ preventScroll: true });
+        }
+        if (activeChip) {
+            const chip = Array.from(list.querySelectorAll('[data-shc-cmt-chip]')).find(button => button.dataset.shcCmtChip === activeChip.dataset.shcCmtChip);
+            if (chip) {
+                expandItem(chip);
+                if (keepChipFocus) chip.focus({ preventScroll: true });
+            }
+        }
     }
-    function commentHtml(item, isNew) {
-        return `<div class="shc-c-item${isNew ? ' is-new' : ''}" data-shc-cmt-id="${esc(item.id)}" style="--c-dot:${authorColor(item.author, 1)};--c-soft:${authorColor(item.author, .1)}">
+    function commentChipHtml(item, panelId) {
+        return `<button type="button" class="shc-c-chip${cmt.seen.has(item.id) ? '' : ' is-new'}" data-shc-cmt-chip="${esc(item.id)}" aria-controls="${panelId}" aria-expanded="false" style="--c-dot:${authorColor(item.author, 1)};--c-line:${authorColor(item.author, .6)}">
+            ${avatar(item.author, item.name, 'sm')}<b>${esc(item.name)}</b>${item.quote ? '<span class="shc-c-chip-quote" aria-hidden="true">“</span>' : ''}
+            <span class="shc-c-chip-preview">${esc(item.body.replace(/\s+/g, ' '))}</span>
+            <svg class="shc-c-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg></button>`;
+    }
+    function commentHtml(item) {
+        return `<div class="shc-c-item" style="--c-dot:${authorColor(item.author, 1)};--c-soft:${authorColor(item.author, .1)}">
             ${avatar(item.author, item.name, 'sm')}
             <div class="shc-c-main"><div class="shc-c-head"><b>${esc(item.name)}</b><span>${esc(cmtTime(item.createdAt))}</span>${item.canDelete ? `<button type="button" class="shc-c-del" data-shc-cmt-del="${esc(item.id)}" aria-label="${esc(L('删除评论', 'Delete comment'))}" title="${esc(L('删除', 'Delete'))}">×</button>` : ''}</div>
             ${item.quote ? `<button type="button" class="shc-c-quote" data-shc-cmt-jump="${esc(item.id)}" title="${esc(L('定位到原文', 'Show in message'))}">${esc(item.quote.replace(/\s+/g, ' ').slice(0, 120))}</button>` : ''}
-            <div class="shc-c-text">${esc(item.body)}</div><span class="shc-c-more">${esc(L('展开', 'More'))}</span></div></div>`;
+            <div class="shc-c-text">${esc(item.body)}</div></div></div>`;
     }
     function autoGrow(area) { area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight, 160)}px`; }
+    const commentPanel = chip => document.getElementById(chip.getAttribute('aria-controls'));
     function collapseExpanded() {
-        const node = cmt.expanded;
+        const chip = cmt.expanded;
         cmt.expanded = null;
-        if (!node) return;
-        const text = node.querySelector('.shc-c-text');
-        text.style.maxHeight = `${text.scrollHeight}px`;
-        requestAnimationFrame(() => { node.classList.remove('is-open'); text.style.maxHeight = ''; });
+        if (!chip) return;
+        chip.setAttribute('aria-expanded', 'false');
+        const panel = commentPanel(chip);
+        if (panel) {
+            panel.classList.remove('is-open');
+            panel.inert = true;
+        }
     }
-    function expandItem(node) {
-        if (cmt.expanded === node) return collapseExpanded();
-        collapseExpanded();
-        const text = node.querySelector('.shc-c-text');
-        node.classList.add('is-open');
-        text.style.maxHeight = `${text.scrollHeight}px`;
-        cmt.expanded = node;
+    function expandItem(chip) {
+        if (cmt.expanded === chip) return collapseExpanded();
+        const item = cmt.comments.find(comment => comment.id === chip.dataset.shcCmtChip);
+        const panel = commentPanel(chip);
+        if (!item || !panel) return;
+        if (cmt.expanded && commentPanel(cmt.expanded) === panel) cmt.expanded.setAttribute('aria-expanded', 'false');
+        else collapseExpanded();
+        panel.firstElementChild.innerHTML = commentHtml(item);
+        panel.inert = false;
+        panel.classList.add('is-open');
+        chip.setAttribute('aria-expanded', 'true');
+        cmt.expanded = chip;
     }
 
     async function postComment(payload) {
@@ -1918,7 +1973,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             card.addEventListener('mouseleave', () => hideCommentCard());
         }
         clearTimeout(cmt.cardTimer);
-        card.innerHTML = items.map(item => commentHtml(item, false)).join('');
+        card.innerHTML = items.map(commentHtml).join('');
         card.dataset.ids = ids.join(',');
         const rect = mark.getBoundingClientRect();
         const width = Math.min(320, window.innerWidth - 24);
@@ -1971,7 +2026,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         document.addEventListener('selectionchange', () => { if (matchMedia('(pointer: coarse)').matches) checkSelection(); });
         document.addEventListener('pointerdown', event => {
             if (cmt.bar?.classList.contains('show') && !cmt.bar.contains(event.target) && !event.target.closest?.('.dc-msg-body')) hideCommentBar();
-            if (cmt.expanded && !cmt.expanded.contains(event.target)) collapseExpanded();
+            if (cmt.expanded && !commentPanel(cmt.expanded)?.contains(event.target) && !event.target.closest?.('[data-shc-cmt-chip]')) collapseExpanded();
             if (cmt.card?.classList.contains('show') && !cmt.card.contains(event.target)) hideCommentCard(true);
         }, true);
         // 滑走：展开的评论离开视口就收起；悬浮卡片和评论栏跟不上滚动，直接收起
@@ -1979,7 +2034,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             if (cmt.card?.classList.contains('show') && !cmt.card.contains(event.target)) hideCommentCard(true);
             if (cmt.expanded) {
                 const rect = cmt.expanded.getBoundingClientRect();
-                if (rect.bottom < 0 || rect.top > window.innerHeight || Math.abs(rect.top - (cmt.expandedTop ?? rect.top)) > 120) collapseExpanded();
+                if (rect.bottom < 0 || rect.top > window.innerHeight) collapseExpanded();
             }
             if (cmt.pending && !cmt.bar?.querySelector('textarea').value) hideCommentBar();
         }, true);
@@ -2006,13 +2061,20 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                 if (area) area.focus({ preventScroll: false });
                 return;
             }
-            const item = target.closest('.shc-c-list .shc-c-item.is-long, .shc-c-list .shc-c-item.is-open');
-            if (item && !target.closest('button')) { expandItem(item); cmt.expandedTop = item.getBoundingClientRect().top; }
+            const chip = target.closest('[data-shc-cmt-chip]');
+            if (chip) expandItem(chip);
         });
         document.addEventListener('input', event => { if (event.target.matches?.('.shc-c-compose textarea')) autoGrow(event.target); });
         document.addEventListener('keydown', event => {
             const area = event.target.closest?.('.shc-c-compose textarea');
-            if (!area) return;
+            if (!area) {
+                if (event.key === 'Escape' && cmt.expanded) {
+                    const chip = cmt.expanded;
+                    if (commentPanel(chip)?.contains(document.activeElement)) chip.focus({ preventScroll: true });
+                    collapseExpanded();
+                }
+                return;
+            }
             if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); area.form.requestSubmit(); }
             else if (event.key === 'Escape') { const anchor = area.closest('.shc-c-list').dataset.anchor; cmt.open.delete(anchor); area.value = ''; applyComments(); }
         });

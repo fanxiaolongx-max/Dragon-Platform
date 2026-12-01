@@ -1735,7 +1735,7 @@
     window.addEventListener('tools:languagechange', applyAiLanguage);
     applyAiLanguage();
 
-    function renderMarkdownLike(text) {
+    function renderMarkdownLike(text, { previewedFiles } = {}) {
         const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
         const blocks = [];
 
@@ -1746,7 +1746,7 @@
                 return `\u0000CODE${codeTokens.length - 1}\u0000`;
             };
             // 本机文件 / 图片 / 文件引用 → 下载卡片与可放大图片（js/shared/chat-files.js）
-            let source = globalThis.ChatFiles ? globalThis.ChatFiles.transformInline(String(value || ''), keep) : String(value || '');
+            let source = globalThis.ChatFiles ? globalThis.ChatFiles.transformInline(String(value || ''), keep, previewedFiles) : String(value || '');
             source = source.replace(/`([^`]+)`/g, (_match, code) => {
                 const token = `\u0000CODE${codeTokens.length}\u0000`;
                 codeTokens.push(`<code>${escapeHtml(code)}</code>`);

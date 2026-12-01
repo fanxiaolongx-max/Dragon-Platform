@@ -1613,7 +1613,9 @@ window.createAiProfile = async function () {
         const createBody = navState.aiCategory === 'image'
             ? { name: navT('nav.ai.newImageName'), category: 'image', provider: 'gemini' }
             : (navState.aiCategory === 'video'
-                ? { name: navT('nav.ai.newVideoName'), category: 'video', provider: 'openai-compatible', model: 'minimax-h3', models: ['minimax-h3'] }
+                ? (navState.aiQuickAvailable === false
+                    ? { name: navT('nav.ai.newVideoName'), category: 'video', provider: 'gemini', model: 'gemini-omni-1.1-flash', models: ['gemini-omni-1.1-flash'] }
+                    : { name: navT('nav.ai.newVideoName'), category: 'video', provider: 'openai-compatible', model: 'minimax-h3', models: ['minimax-h3'] })
                 : { name: navT('nav.ai.newChatName'), category: 'chat' });
         const data = await requestAiProfile('/api/ai-settings/profiles', {
             method: 'POST',
