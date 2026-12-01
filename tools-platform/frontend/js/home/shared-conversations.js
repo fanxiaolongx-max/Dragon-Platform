@@ -44,9 +44,53 @@
 
     async function api(method, path, body, base = API) {
         const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
-        const res = await fetch(`${base}${path}`, { method, credentials: 'same-origin', cache: 'no-store', headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, code: data.code });
+        const url = `${base}${path}`;
+        const startedAt = Date.now();
+        let res;
+        try {
+            res = await fetch(url, { method, credentials: 'same-origin', cache: 'no-store', headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+        } catch (err) {
+            const diagnostics = {
+                method,
+                url,
+                status: 0,
+                statusText: '',
+                durationMs: Date.now() - startedAt,
+                requestId: '',
+                contentType: '',
+                code: 'NETWORK_ERROR',
+                message: err?.message || String(err || 'Network error'),
+                rawBody: '',
+                timestamp: new Date().toISOString()
+            };
+            throw Object.assign(new Error(diagnostics.message), { status: 0, code: 'NETWORK_ERROR', diagnostics });
+        }
+        const rawText = await res.text().catch(() => '');
+        let data = {};
+        let parseError = '';
+        if (rawText) {
+            try {
+                data = JSON.parse(rawText);
+            } catch (err) {
+                parseError = err?.message || 'Invalid JSON';
+            }
+        }
+        const diagnostics = {
+            method,
+            url: res.url || url,
+            status: res.status,
+            statusText: res.statusText || '',
+            durationMs: Date.now() - startedAt,
+            requestId: res.headers?.get?.('x-request-id') || '',
+            contentType: res.headers?.get?.('content-type') || '',
+            code: data?.code || (parseError ? 'INVALID_JSON' : ''),
+            message: data?.error || data?.message || parseError || `HTTP ${res.status}`,
+            parseError,
+            rawBody: rawText.slice(0, 4000),
+            timestamp: new Date().toISOString()
+        };
+        if (!res.ok) throw Object.assign(new Error(diagnostics.message), { status: res.status, code: diagnostics.code, diagnostics });
+        if (rawText && parseError) throw Object.assign(new Error(`Invalid JSON (${parseError})`), { status: res.status, code: 'INVALID_JSON', diagnostics });
         return data;
     }
 
@@ -2197,17 +2241,27 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         beforeOpen: async sessionId => {
             // 切换对话先断开旧的实时流；新对话的历史渲染完后由 dragon-claw.js 调 connectLive
             disconnectLive();
-            if (!isShared(sessionId)) return;
+            if (!isShared(sessionId)) return { ok: true, skipped: true };
             try {
                 const res = await api('POST', `/session/${encodeURIComponent(sessionId)}/sync`);
                 if (res?.result?.closed) {
                     handleSyncClose(sessionId, res.result);
                     if (res.result.revoked) throw Object.assign(new Error('SHARE_REVOKED'), { revoked: true });
-                    return;
+                    return { ok: true, closed: true, result: res.result };
                 }
                 await refreshMine();
+                return { ok: true };
             } catch (error) {
                 if (error?.revoked) throw error;
+                return {
+                    ok: false,
+                    syncError: {
+                        message: error?.message || String(error || 'Sync failed'),
+                        status: error?.status || 0,
+                        code: error?.code || '',
+                        diagnostics: error?.diagnostics || null
+                    }
+                };
             }
         },
         connectLive,
