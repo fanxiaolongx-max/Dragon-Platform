@@ -248,7 +248,7 @@
     function addStep(event) {
         const li = document.createElement('li');
         li.className = event.ok ? (event.warning ? 'is-warn' : 'is-ok') : 'is-fail';
-        li.innerHTML = `<span>${event.ok ? (event.warning ? '⚠️' : '✅') : '❌'}</span><b>${esc(CHANNEL_LABEL[event.channel] || event.channel)}</b><code title="${esc(event.target)}">${esc(String(event.target).slice(0, 80))}</code>${event.error ? `<em>${esc(event.error)}</em>` : ''}${event.warning ? `<em>${esc(event.warning)}</em>` : ''}`;
+        li.innerHTML = `<span>${event.ok ? (event.warning ? '⚠️' : '✅') : '❌'}</span><b>${esc(CHANNEL_LABEL[event.channel] || event.channel)}</b><code title="${esc(event.target)}">${esc(String(event.target).slice(0, 80))}</code>${event.error ? `<em>${esc(event.error)}</em>` : ''}${event.warning ? `<em>${esc(event.warning)}</em>` : ''}${event.info ? `<em class="is-info">${esc(event.info)}</em>` : ''}`;
         $('welink-send-steps').appendChild(li);
         li.scrollIntoView({ block: 'nearest' });
     }

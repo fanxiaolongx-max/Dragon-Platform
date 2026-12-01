@@ -33,6 +33,11 @@ if (key === 'search person') {
   if (who === 'nomail1') { console.log(JSON.stringify({ search_cli_person: { data: [] } })); process.exit(0); }
   console.log(JSON.stringify({ search_cli_person: { data: [{ personMail: who + '@example.com' }] } })); process.exit(0);
 }
+const discovered = ${JSON.stringify(path.join(sandbox, 'discovered.txt'))};
+if (key === 'mail autodiscover') { fs.writeFileSync(discovered, args[3]); console.log(JSON.stringify({ success: true })); process.exit(0); }
+if ((key === 'mail send' || key === 'calendar create') && fs.existsSync(${JSON.stringify(path.join(sandbox, 'need-discover'))}) && !fs.existsSync(discovered)) {
+  console.error('Error: Exchange server domain not found. Please run first: welink-cli mail autodiscover --email <your-email>'); process.exit(1);
+}
 if (key === 'im send-to-user' && args[3] === 'bad001') { console.error('Error: receiver not found'); process.exit(1); }
 console.log(JSON.stringify({ success: true }));
 `);
@@ -127,4 +132,25 @@ test('stops sending further items once the page disconnects', async () => {
     const done = await inDefault(() => sender.send(plan, { onEvent: e => { if (e.type === 'step') sent += 1; }, isCancelled: () => sent >= 1 }));
     assert.equal(done.cancelled, true);
     assert.equal(calls().filter(c => c.args[1] === 'send-to-user').length, 1);
+});
+
+test('email and calendar auto-run mail autodiscover with the logged-in user\'s mailbox and retry', async () => {
+    reset(LOGGED_IN);
+    fs.writeFileSync(path.join(sandbox, 'need-discover'), '1');
+    fs.rmSync(path.join(sandbox, 'discovered.txt'), { force: true });
+    runner.saveConfig({ email: '' });
+    sender.setOverridesForTest({ desktop: true });
+    intranet();
+    const events = [];
+    const plan = sender.parsePlan({
+        email: { users: ['a001'], subject: 's', body: 'b' },
+        meet: { users: ['b002'], subject: 's', start: '2026-12-01T10:30:00', end: '2026-12-01T11:00:00', body: 'b' }
+    });
+    const done = await inDefault(() => sender.send(plan, { onEvent: e => events.push(e) }));
+    assert.deepEqual([done.sent, done.failed], [2, 0]);
+    assert.equal(fs.readFileSync(path.join(sandbox, 'discovered.txt'), 'utf8'), 'a00123456@example.com', '用登录工号查到的本人邮箱做 autodiscover');
+    const steps = events.filter(e => e.type === 'step');
+    assert.match(steps[0].info, /已自动配置邮箱服务器/);
+    assert.equal(calls().filter(c => c.args[0] === 'mail' && c.args[1] === 'autodiscover').length, 1, '只补做一次');
+    fs.rmSync(path.join(sandbox, 'need-discover'));
 });

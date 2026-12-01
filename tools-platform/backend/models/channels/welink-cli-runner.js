@@ -518,6 +518,41 @@ async function autodiscover(email) {
     return { ok: true, result: result.json || result.text };
 }
 
+// 邮件 / 日历提示需要先 autodiscover（重新登录后 CLI 会丢掉邮箱服务器）：自动补做一次再重试
+const AUTODISCOVER_NEEDED_RE = /Exchange server domain not found|mail autodiscover/i;
+const needsAutodiscover = result => !!result && !result.ok && AUTODISCOVER_NEEDED_RE.test(`${result.error || ''} ${result.text || ''}`);
+
+/** 用本人邮箱补做 autodiscover：先用记住的邮箱，其次 onebox user-info，再按登录工号查通讯录。成功返回邮箱，失败返回 ''。 */
+async function autodiscoverMailbox({ signal, uid = '' } = {}) {
+    let email = readConfig().email;
+    if (!email) {
+        const info = await run(['onebox', 'user-info'], { signal, timeoutMs: 30000 });
+        email = info.ok && info.json && typeof info.json.email === 'string' ? info.json.email.trim() : '';
+    }
+    if (!email && uid) {
+        const found = await run(['search', 'person', '--text', uid], { signal, timeoutMs: 30000 });
+        const mail = found.ok ? found.json?.search_cli_person?.data?.[0]?.personMail : '';
+        email = typeof mail === 'string' ? mail.trim() : '';
+    }
+    if (!email) return '';
+    try {
+        await autodiscover(email);
+        return email;
+    } catch {
+        return '';
+    }
+}
+
+/** 执行邮件 / 日历命令；提示缺 Exchange 配置时自动 autodiscover 后重试一次。返回 { ...result, autodiscovered }。 */
+async function runMailbox(args, { signal, uid = '', timeoutMs } = {}) {
+    let result = await run(args, { signal, ...(timeoutMs ? { timeoutMs } : {}) });
+    if (!needsAutodiscover(result)) return { ...result, autodiscovered: '' };
+    const email = await autodiscoverMailbox({ signal, uid });
+    if (!email) return { ...result, autodiscovered: '', error: `${result.error || '发送失败'}（自动配置邮箱服务器失败：没取到本人邮箱或 autodiscover 未成功）` };
+    result = await run(args, { signal, ...(timeoutMs ? { timeoutMs } : {}) });
+    return { ...result, autodiscovered: email };
+}
+
 /**
  * 解析 auth login 的一行输出，返回要推给前端的事件（null 表示只作为日志）。
  * 参考输出：Connecting to WeLink PC... / Obtaining QR code... / 字符二维码 /
@@ -628,7 +663,7 @@ function setOverridesForTest(next = {}) {
 module.exports = {
     PACKAGE_NAME, COMMAND_TIMEOUT_MS,
     readConfig, saveConfig, downloadDir, tenantAllowed, assertTenant,
-    detect, reset, run, version, authStatus, logout, autodiscover, login, logs, clearLogs, upgrade,
+    detect, reset, run, version, authStatus, logout, autodiscover, autodiscoverMailbox, runMailbox, needsAutodiscover, AUTODISCOVER_NEEDED_RE, login, logs, clearLogs, upgrade,
     parseOutput, interpretAuthStatus, classifyLoginLine, entryFromCmdShim, entryFromCustomPath,
     setOverridesForTest, getOverridesForTest: () => overrides, isMacDesktop
 };

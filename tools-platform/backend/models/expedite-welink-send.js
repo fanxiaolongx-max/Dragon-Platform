@@ -113,6 +113,11 @@ function parsePlan(body = {}) {
 const failed = result => !result.ok;
 const errorOf = result => String(result.error || result.text || '发送失败').replace(/\s+/g, ' ').slice(0, 300);
 
+// 邮件 / 日历缺 Exchange 配置时 runner 会自动 autodiscover 并重试，成功后在这一步附带说明
+const withAutodiscover = (note, result) => (result.autodiscovered
+    ? { ...note, info: `已自动配置邮箱服务器（${result.autodiscovered}）` }
+    : note);
+
 async function resolveMails(users, cancelled) {
     const mails = [];
     const missing = [];
@@ -183,8 +188,8 @@ async function send(plan, { onEvent = () => {}, isCancelled = () => false } = {}
             const note = missing.length ? { warning: `没查到邮箱：${missing.join('、')}` } : {};
             if (!mails.length) step('email', plan.email.users.join(','), false, '没有解析到任何收件人邮箱', note);
             else {
-                const result = await runner.run(['mail', 'send', '--to', mails.join(','), '--subject', plan.email.subject, '--body', plan.email.body]);
-                step('email', mails.join(','), !failed(result), failed(result) ? errorOf(result) : '', note);
+                const result = await runner.runMailbox(['mail', 'send', '--to', mails.join(','), '--subject', plan.email.subject, '--body', plan.email.body], { uid: state.uid });
+                step('email', mails.join(','), !failed(result), failed(result) ? errorOf(result) : '', withAutodiscover(note, result));
             }
         }
         if (plan.meet && !isCancelled()) {
@@ -192,10 +197,10 @@ async function send(plan, { onEvent = () => {}, isCancelled = () => false } = {}
             const note = missing.length ? { warning: `没查到邮箱：${missing.join('、')}` } : {};
             if (!mails.length) step('meet', plan.meet.users.join(','), false, '没有解析到任何参会人邮箱', note);
             else {
-                const result = await runner.run(['calendar', 'create', '--subject', plan.meet.subject, '--start', plan.meet.start, '--end', plan.meet.end,
-                    '--location', plan.meet.location, '--attendee', mails.join(','), '--body', plan.meet.body]);
+                const result = await runner.runMailbox(['calendar', 'create', '--subject', plan.meet.subject, '--start', plan.meet.start, '--end', plan.meet.end,
+                    '--location', plan.meet.location, '--attendee', mails.join(','), '--body', plan.meet.body], { uid: state.uid });
                 const bad = failed(result) || /error|failed/i.test(result.text || '');
-                step('meet', mails.join(','), !bad, bad ? errorOf(result) : '', note);
+                step('meet', mails.join(','), !bad, bad ? errorOf(result) : '', withAutodiscover(note, result));
             }
         }
     } finally {

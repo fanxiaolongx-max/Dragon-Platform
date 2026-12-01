@@ -613,22 +613,8 @@ function outcomeOf(built, result) {
 
 // 邮件 / 日历提示需要先 autodiscover（重新登录后 CLI 会丢掉邮箱服务器）：自动补做一次再重试
 const MAILBOX_COMMAND_RE = /^(mail|calendar) /;
-const AUTODISCOVER_NEEDED_RE = /Exchange server domain not found|mail autodiscover/i;
-
-async function autodiscoverMailbox(signal) {
-    let email = runner.readConfig().email;
-    if (!email) {
-        const info = await runner.run(['onebox', 'user-info'], { signal });
-        email = info.ok && info.json && typeof info.json.email === 'string' ? info.json.email.trim() : '';
-    }
-    if (!email) return '';
-    try {
-        await runner.autodiscover(email);
-        return email;
-    } catch {
-        return '';
-    }
-}
+const { AUTODISCOVER_NEEDED_RE } = runner;
+const autodiscoverMailbox = signal => runner.autodiscoverMailbox({ signal });
 
 const GROUP_MEMBER_ALLOWED_COMMANDS = new Set(['im query-history-message', 'im query-group-member', 'contact detail']);
 

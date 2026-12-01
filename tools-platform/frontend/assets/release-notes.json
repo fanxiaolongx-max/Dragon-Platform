@@ -1,10 +1,8 @@
 {
   "zh": [
-    "一键催办新增「WeLink 一键发送」（桌面版内网）：在「复制自动化脚本」左边，用本机已登录的 WeLink 直接按分发策略发送专属单聊、群聊、邮件抄送和日程邀请，不用再复制脚本到 PowerShell 粘贴执行，也不用自己安装 welink-cli；发送时逐条显示结果。",
-    "WeLink 未登录时按钮置灰，鼠标悬停提示先在首页左下角账号区扫码登录；非桌面版或外网环境不显示该按钮。"
+    "一键催办「WeLink 一键发送」修复邮件 / 日程报「Exchange server domain not found」的问题：遇到时会自动用本机登录账号的邮箱完成邮箱服务器配置（mail autodiscover）并重发一次，不用再手动在 PowerShell 里执行 autodiscover。"
   ],
   "en": [
-    "Expedite adds \"Send via WeLink\" on the desktop intranet edition: next to \"Copy Auto Script\", it sends personal chats, group chats, email and calendar invites straight through the locally signed-in WeLink according to the distribution strategy, with per-item results and no PowerShell or welink-cli install needed.",
-    "The button is greyed out with a sign-in hint when WeLink is not logged in, and hidden outside the desktop intranet edition."
+    "Expedite \"Send via WeLink\": when email or calendar sending reports \"Exchange server domain not found\", it now runs mail autodiscover with the signed-in user's mailbox and retries once automatically."
   ]
 }
