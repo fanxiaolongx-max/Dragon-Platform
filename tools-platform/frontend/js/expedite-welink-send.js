@@ -21,6 +21,38 @@
     };
     const toast = (message, type = 'info') => (typeof showToast === 'function' ? showToast(message, type) : alert(message));
 
+    // ── 发出去的报表链接：桌面版用 127.0.0.1 / localhost 打开本页时别人打不开，
+    //    换成「对话共享」同款的本机内网地址（/api/lan-share/status 的 url，如 http://10.x.x.x:3030）──
+    const isLoopbackHost = host => /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/i.test(String(host || ''));
+    let shareOrigin = '';
+    let shareOriginPromise = null;
+    function loadShareOrigin() {
+        if (!isLoopbackHost(window.location.hostname)) return Promise.resolve('');
+        if (!shareOriginPromise) {
+            shareOriginPromise = fetch('/api/lan-share/status', { headers: headers(), credentials: 'same-origin', cache: 'no-store' })
+                .then(res => (res.ok ? res.json() : null))
+                .then(st => {
+                    const url = st && st.available && typeof st.url === 'string' ? st.url.replace(/\/+$/, '') : '';
+                    shareOrigin = /^https?:\/\/[^/\s]+$/i.test(url) ? url : '';
+                    return shareOrigin;
+                })
+                .catch(() => '');
+        }
+        return shareOriginPromise;
+    }
+    /** 把本机回环地址的链接换成内网地址（拿不到内网地址时原样返回） */
+    function toShareUrl(url) {
+        const value = String(url || '');
+        if (!shareOrigin || !value) return value;
+        try {
+            const parsed = new URL(value, window.location.origin);
+            if (!isLoopbackHost(parsed.hostname)) return value;
+            return shareOrigin + parsed.pathname + parsed.search + parsed.hash;
+        } catch { return value; }
+    }
+    window.expediteShareUrl = toShareUrl;
+    window.loadExpediteShareOrigin = loadShareOrigin;
+
     // ── 按钮状态 ──
     async function refreshStatus(refresh = false) {
         const btn = $('btn-welink-send');
@@ -75,8 +107,8 @@
         const withLinks = text => {
             if (enableMedia) return text;
             let out = text;
-            if (imgUrl && !imgUrl.startsWith('data:')) out += `\n\n[Report_Picture_Download]: ${imgUrl}`;
-            if (excelUrl) out += `\n[Report_Excel_Download]: ${excelUrl}`;
+            if (imgUrl && !imgUrl.startsWith('data:')) out += `\n\n[Report_Picture_Download]: ${toShareUrl(imgUrl)}`;
+            if (excelUrl) out += `\n[Report_Excel_Download]: ${toShareUrl(excelUrl)}`;
             return out;
         };
         const globalText = withLinks($('brief-textarea')?.value || '');
@@ -206,13 +238,14 @@
         $('welink-send-preview').value = item ? item.text : (built.plan.groups?.text || built.plan.email?.body || built.plan.meet?.body || $('brief-textarea')?.value || '');
     }
 
-    function open() {
+    async function open() {
         const st = state.status;
         if (!st?.ready) {
             toast(st?.hint || 'WeLink CLI 未登录：请先在首页左下角账号区「扫码登录」WeLink，登录后刷新本页', 'error');
             refreshStatus(true);
             return;
         }
+        await loadShareOrigin();
         ensureModal();
         $('welink-send-who').textContent = st.uid ? `本机 WeLink：${st.uid}` : '本机 WeLink 已登录';
         $('welink-send-progress').hidden = true;
@@ -340,6 +373,7 @@
 
     window.openWelinkSendModal = open;
     window.refreshWelinkSendStatus = refreshStatus;
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => refreshStatus());
-    else refreshStatus();
+    const init = () => { refreshStatus(); loadShareOrigin(); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
 })();

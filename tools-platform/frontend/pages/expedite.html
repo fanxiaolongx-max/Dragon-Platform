@@ -2330,6 +2330,8 @@
 
             const fullTextContent = document.getElementById('brief-textarea').value;
             const enableMedia = document.getElementById('welink-enable-media').checked;
+            // 不附带附件时链接会写进消息正文：桌面版本机回环地址换成内网地址，收件人才能打开（脚本在本机下载附件时仍用本机地址）
+            const shareUrl = typeof window.expediteShareUrl === 'function' ? window.expediteShareUrl : (u => u);
 
             const dynamicCats = getDistributionCategories();
             const imUsersSet = new Set();
@@ -2400,8 +2402,8 @@ ${excelUrl ? `Invoke-WebRequest -Uri "${excelUrl}" -OutFile "$tempXlsx"` : ''}
             // Global Full Text
             let finalGlobalText = fullTextContent;
             if (!enableMedia) {
-                finalGlobalText += `\n\n[Report_Picture_Download]: ${imgUrl}`;
-                if (excelUrl) finalGlobalText += `\n[Report_Excel_Download]: ${excelUrl}`;
+                finalGlobalText += `\n\n[Report_Picture_Download]: ${shareUrl(imgUrl)}`;
+                if (excelUrl) finalGlobalText += `\n[Report_Excel_Download]: ${shareUrl(excelUrl)}`;
             }
             psScript += `\n$msgGlobal = @"\n${finalGlobalText}\n"@\n`;
             psScript += `$parsedEmailSubject = "${parsedEmailSubject}"\n`;
@@ -2413,8 +2415,8 @@ ${excelUrl ? `Invoke-WebRequest -Uri "${excelUrl}" -OutFile "$tempXlsx"` : ''}
                 imUsersArray.forEach(uid => {
                     let pText = generatePersonalizedText(uid, dynamicCats);
                     if (!enableMedia) {
-                        pText += `\n\n[Report_Picture_Download]: ${imgUrl}`;
-                        if (excelUrl) pText += `\n[Report_Excel_Download]: ${excelUrl}`;
+                        pText += `\n\n[Report_Picture_Download]: ${shareUrl(imgUrl)}`;
+                        if (excelUrl) pText += `\n[Report_Excel_Download]: ${shareUrl(excelUrl)}`;
                     }
 
                     psScript += `
