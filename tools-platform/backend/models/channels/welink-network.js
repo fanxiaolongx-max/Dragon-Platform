@@ -54,6 +54,9 @@ async function probe() {
 
 /** 返回 { intranet, host, checkedAt, reason?, hint? }；refresh 跳过缓存。 */
 async function checkIntranet({ refresh = false } = {}) {
+    if (['1', 'true', '0', 'false'].includes(String(process.env.HUAWEI_INTRANET || '').trim().toLowerCase())) {
+        return probe();
+    }
     if (!refresh && cached && Date.now() - cached.at < (cached.result.intranet ? CACHE_OK_MS : CACHE_FAIL_MS)) return cached.result;
     pending ||= probe().then(result => {
         cached = { at: Date.now(), result };

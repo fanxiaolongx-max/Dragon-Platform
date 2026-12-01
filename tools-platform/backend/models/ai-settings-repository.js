@@ -5,6 +5,24 @@ const PROFILE_STORE_KEY = 'ai_settings_profiles';
 // 公共模型：超级管理员（默认团队）里勾选了「分配给所有团队」的配置。其他团队能看到、选用，但不能修改或删除，
 // API Key 只在服务端使用，不会写进团队自己的库；团队也可以另外添加自己的模型。
 const SHARED_PREFIX = 'shared:';
+const BUILTIN_PREFIX = 'builtin:';
+const INTRANET_BUILTIN_PROFILE_ID = `${BUILTIN_PREFIX}intranet-gateway`;
+const INTRANET_BUILTIN_CONFIG = Object.freeze({
+    id: INTRANET_BUILTIN_PROFILE_ID,
+    name: '华为内网内置模型',
+    category: 'chat',
+    provider: 'openai-compatible',
+    authMode: 'bearer',
+    verifySsl: false,
+    apiBaseUrl: 'https://aigateway.huawei.com/v1',
+    apiKey: 'sk-b1db00e9855c4206c13c276ead23eb91',
+    model: 'dfa_self_deepseek_v4.1_flash_1017',
+    models: [
+        'dfa_self_deepseek_v4.1_flash_1017',
+        'dfa_Qwen-V3_6-27B',
+        'dfa_self_deepseek_v4_flash'
+    ]
+});
 const tenantContext = require('./tenant-context');
 function inDefaultTenant() {
     return tenantContext.getTenantId() === tenantContext.DEFAULT_TENANT_ID;
@@ -12,10 +30,22 @@ function inDefaultTenant() {
 function isSharedId(id) {
     return String(id || '').startsWith(SHARED_PREFIX);
 }
+function isBuiltinId(id) {
+    return String(id || '').startsWith(BUILTIN_PREFIX);
+}
+function isReadOnlySystemId(id) {
+    return isSharedId(id) || isBuiltinId(id);
+}
 function sharedLockedError() {
     const error = new Error('公共模型由超级管理员统一维护，不能在团队里修改或删除；可以新增自己的模型配置');
     error.statusCode = 403;
     error.code = 'AI_PROFILE_SHARED';
+    return error;
+}
+function builtinLockedError() {
+    const error = new Error('内网桌面端内置兜底模型不可修改或删除；可以新建或切换自己的模型配置');
+    error.statusCode = 403;
+    error.code = 'AI_PROFILE_BUILTIN';
     return error;
 }
 const LEGACY_SETTINGS_KEY = 'ai_settings';
@@ -403,9 +433,41 @@ async function sharedProfiles() {
         .map((profile, index) => ({ ...normalizeProfile(profile, index + 1), id: `${SHARED_PREFIX}${profile.id}`, shared: true, locked: true }));
 }
 
+async function isIntranetDesktopEnabled() {
+    const flag = String(process.env.TOOLS_INTRANET_BUILTIN_MODELS || '').trim().toLowerCase();
+    if (flag === '0' || flag === 'false') return false;
+    if (flag === '1' || flag === 'true') return true;
+    if (process.env.TOOLS_DESKTOP_RUNTIME !== '1') return false;
+    try {
+        const net = await require('./channels/welink-network').checkIntranet();
+        return Boolean(net && net.intranet);
+    } catch {
+        return false;
+    }
+}
+
+async function intranetBuiltinProfiles() {
+    if (!await isIntranetDesktopEnabled()) return [];
+    return [{
+        ...normalizeProfile(INTRANET_BUILTIN_CONFIG, 0),
+        id: INTRANET_BUILTIN_PROFILE_ID,
+        shared: false,
+        builtin: true,
+        locked: true
+    }];
+}
+
+function hasConfiguredChatModel(profile) {
+    if (!profile || profileCategory(profile) !== 'chat') return false;
+    const runtime = runtimeSettings(profileSettings(profile));
+    if (!runtime.hasApiKey || !runtime.keyLooksValid) return false;
+    if (runtime.authMode === 'none' && !String(runtime.apiBaseUrl || '').trim()) return false;
+    return true;
+}
+
 async function getProfileStore() {
     const raw = await readKV('sys', PROFILE_STORE_KEY, null);
-    const shared = await sharedProfiles();
+    const [shared, builtin] = await Promise.all([sharedProfiles(), intranetBuiltinProfiles()]);
     const meta = raw ? {
         activeProfileId: raw.activeProfileId,
         activeImageProfileId: raw.activeImageProfileId,
@@ -415,7 +477,7 @@ async function getProfileStore() {
     if (raw && Array.isArray(raw.profiles) && raw.profiles.length) {
         let needsPersist = false;
         const rawVersion = Number(raw.version || 0);
-        const mapped = raw.profiles.map((item, idx) => {
+        const mapped = raw.profiles.filter(item => item && !isBuiltinId(item.id)).map((item, idx) => {
             const norm = normalizeProfile(item, idx);
             if (rawVersion < 4 && norm.provider === 'gemini' && norm.authMode === 'bearer'
                 && (!norm.apiBaseUrl || /generativelanguage\.googleapis\.com/i.test(norm.apiBaseUrl))) {
@@ -480,15 +542,23 @@ async function getProfileStore() {
             }
         }
 
-        const profiles = [...shared, ...mapped];
+        const profiles = [...shared, ...mapped, ...builtin];
         const store = withActiveIds({ version: 5, ...meta, profiles });
         if (needsPersist) {
             await writeProfileStore(store).catch(() => {});
         }
         return store;
     }
-    // 新团队还没有自己的配置：直接使用公共模型，不生成空白配置
-    if (shared.length) return withActiveIds({ version: 5, ...meta, profiles: shared });
+    // 新团队还没有自己的配置，或内网桌面端新安装/未建私有配置：直接使用公共/内置模型，不生成空白占位配置
+    if (shared.length || builtin.length) {
+        const legacyRaw = !shared.length ? await readKV('sys', LEGACY_SETTINGS_KEY, null) : null;
+        if (legacyRaw) {
+            const legacy = normalizeSettings(legacyRaw);
+            const first = createProfileRecord(legacy, defaultProfileName(legacy), 'default');
+            return withActiveIds({ version: 5, ...meta, profiles: [first, ...builtin] });
+        }
+        return withActiveIds({ version: 5, ...meta, profiles: [...shared, ...builtin] });
+    }
 
     // 无感迁移：历史单配置原样成为第一套方案，Token 不会丢失。
     const legacy = normalizeSettings(await readKV('sys', LEGACY_SETTINGS_KEY, DEFAULT_SETTINGS));
@@ -506,17 +576,24 @@ function withActiveIds(store) {
     const chats = store.profiles.filter(item => profileCategory(item) === 'chat');
     const pictures = store.profiles.filter(item => profileCategory(item) === 'image');
     const videos = store.profiles.filter(item => profileCategory(item) === 'video');
-    const activeProfileId = (chats.find(item => item.id === store.activeProfileId) || chats[0] || store.profiles[0]).id;
+    const nonBuiltinReady = chats.some(item => !isBuiltinId(item.id) && hasConfiguredChatModel(item));
+    const builtinChat = chats.find(item => isBuiltinId(item.id));
+    const requested = chats.find(item => item.id === store.activeProfileId);
+    // 内网桌面端：新安装或当前没有任何有效文字模型时，自动把内置模型设为默认激活，做到开箱即用
+    const activeChat = (!nonBuiltinReady && builtinChat)
+        ? builtinChat
+        : (requested || chats[0] || store.profiles[0]);
+    const activeProfileId = activeChat ? activeChat.id : '';
     const activeImageProfileId = (pictures.find(item => item.id === store.activeImageProfileId) || pictures[0] || { id: '' }).id;
     const activeVideoProfileId = (videos.find(item => item.id === store.activeVideoProfileId) || videos[0] || { id: '' }).id;
     return { ...store, activeProfileId, activeImageProfileId, activeVideoProfileId };
 }
 
 async function writeProfileStore(store) {
-    const ids = withActiveIds({ ...store, profiles: store.profiles.map((profile, index) => ({ ...normalizeProfile(profile, index), locked: Boolean(profile.locked) })) });
+    const ids = withActiveIds({ ...store, profiles: store.profiles.map((profile, index) => ({ ...normalizeProfile(profile, index), locked: Boolean(profile.locked), builtin: Boolean(profile.builtin) })) });
     const active = ids.profiles.find(item => item.id === ids.activeProfileId) || ids.profiles[0];
-    // 公共模型只是并入展示，绝不写进团队自己的库（否则团队能从自己的数据库里读到公共 API Key）
-    const own = ids.profiles.filter(profile => !isSharedId(profile.id)).map(({ locked, ...profile }) => {
+    // 公共模型与内置兜底模型只是并入展示，绝不写进用户/团队库（避免将公共或内置 API Key 明文落盘）
+    const own = ids.profiles.filter(profile => !isReadOnlySystemId(profile.id)).map(({ locked, builtin, ...profile }) => {
         const p = inDefaultTenant() ? { ...profile } : { ...profile, shared: false };
         const headersCipher = encryptJson(p.headers);
         const extraBodyCipher = encryptJson(p.extraBody);
@@ -538,8 +615,8 @@ async function writeProfileStore(store) {
         profiles: own
     };
     await writeKV('sys', PROFILE_STORE_KEY, normalized);
-    // 同步旧键，确保旧版本回滚和历史脚本仍能读取当前激活配置（激活的是公共模型时不写，避免把公共 Key 落进团队库）。
-    const legacy = isSharedId(active.id) ? own[0] : active;
+    // 同步旧键，确保旧版本回滚和历史脚本仍能读取当前激活配置（激活的是公共/内置模型时不写，避免把公共/内置 Key 落进团队库）。
+    const legacy = isReadOnlySystemId(active.id) ? own[0] : active;
     if (legacy) await writeKV('sys', LEGACY_SETTINGS_KEY, profileSettings(legacy));
     return normalized;
 }
@@ -585,7 +662,7 @@ function runtimeSettings(stored) {
         ...stored,
         verifySsl: stored.verifySsl === true,
         apiKey,
-        apiKeySource: stored.apiKey ? 'stored' : (envKey ? 'env' : 'none'),
+        apiKeySource: stored.builtin ? 'builtin' : (stored.apiKey ? 'stored' : (envKey ? 'env' : 'none')),
         hasToken,
         hasApiKey: noAuth ? true : hasToken,
         keyLooksValid: noAuth ? true : isLikelyValidApiKey(apiKey)
@@ -633,11 +710,12 @@ function publicProfile(profile, activeProfileId, activeImageProfileId = '', acti
         name: profile.name,
         category,
         shared: Boolean(profile.shared), // 默认团队：已分配给所有团队；其他团队：来自超级管理员的公共模型
+        builtin: Boolean(profile.builtin), // 内网桌面端强制内置的默认/兜底模型
         locked: Boolean(profile.locked),
         isActive: profile.id === activeId,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,
-        ...publicSettings(runtimeSettings(profileSettings(profile)))
+        ...publicSettings(runtimeSettings({ ...profileSettings(profile), builtin: Boolean(profile.builtin) }))
     };
 }
 
@@ -656,7 +734,8 @@ async function getRuntimeSettings(options = {}) {
         const item = runtimeSettings({
             ...profileSettings(profile),
             profileId: profile.id,
-            profileName: profile.name
+            profileName: profile.name,
+            builtin: Boolean(profile.builtin)
         });
         if (options.modelName && profile.id === active.id) {
             item.model = options.modelName;
@@ -665,9 +744,17 @@ async function getRuntimeSettings(options = {}) {
     };
     const primary = toRuntime(active);
     // Failover only moves between chat models; an image model never answers a conversation.
+    const readyFallbacks = store.profiles
+        .filter(profile => profile.id !== active.id && profileCategory(profile) === 'chat')
+        .map(toRuntime)
+        .filter(item => item.hasApiKey && item.keyLooksValid)
+        .map(item => (item.builtin ? { ...item, isBuiltinFallback: true } : item));
+    const ownOrSharedFallbacks = readyFallbacks.filter(item => !item.isBuiltinFallback);
+    const builtinFallbacks = readyFallbacks.filter(item => item.isBuiltinFallback);
+    // 已有可用模型时，内网桌面端内置模型作为兜底备用（排在用户其他备选模型之后）
     const fallbackProfiles = store.autoSwitchEnabled
-        ? store.profiles.filter(profile => profile.id !== active.id && profileCategory(profile) === 'chat').map(toRuntime).filter(item => item.hasApiKey && item.keyLooksValid)
-        : [];
+        ? [...ownOrSharedFallbacks, ...builtinFallbacks]
+        : builtinFallbacks;
     return { ...primary, autoSwitchEnabled: store.autoSwitchEnabled === true, fallbackProfiles };
 }
 
@@ -714,7 +801,7 @@ async function getPublicSettings() {
     const store = await getProfileStore();
     const active = findProfile(store, store.activeProfileId);
     return {
-        ...publicSettings(runtimeSettings(profileSettings(active))),
+        ...publicSettings(runtimeSettings({ ...profileSettings(active), builtin: Boolean(active?.builtin) })),
         activeProfileId: store.activeProfileId,
         activeImageProfileId: store.activeImageProfileId || '',
         activeVideoProfileId: store.activeVideoProfileId || '',
@@ -836,9 +923,9 @@ async function saveSettings(payload = {}) {
     if (!profile) throw profileNotFoundError();
     if (Object.prototype.hasOwnProperty.call(payload, 'autoSwitchEnabled')) store.autoSwitchEnabled = payload.autoSwitchEnabled === true;
     if (profile.locked) {
-        // 公共模型只允许在团队里切换「自动切换」开关
+        // 公共/内置模型只允许切换「自动切换」开关
         const editable = Object.keys(payload).filter(key => !['profileId', 'autoSwitchEnabled'].includes(key));
-        if (editable.length) throw sharedLockedError();
+        if (editable.length) throw (profile.builtin ? builtinLockedError() : sharedLockedError());
         await writeProfileStore(store);
         return getPublicSettings();
     }
@@ -1020,7 +1107,8 @@ async function upsertZeroOneQuickProfiles({ apiBaseUrl, apiKey, verifySsl } = {}
 
 async function deleteProfile(profileId) {
     const store = await getProfileStore();
-    if (findProfile(store, profileId)?.locked) throw sharedLockedError();
+    const target = findProfile(store, profileId);
+    if (target?.locked) throw (target.builtin ? builtinLockedError() : sharedLockedError());
     if (store.profiles.length <= 1) {
         const error = new Error('至少需要保留一套 AI 配置');
         error.statusCode = 400;
@@ -1028,7 +1116,7 @@ async function deleteProfile(profileId) {
     }
     const index = store.profiles.findIndex(item => item.id === String(profileId));
     if (index < 0) throw profileNotFoundError();
-    if (store.profiles[index].locked) throw sharedLockedError();
+    if (store.profiles[index].locked) throw (store.profiles[index].builtin ? builtinLockedError() : sharedLockedError());
     if (profileCategory(store.profiles[index]) === 'chat' && store.profiles.filter(item => profileCategory(item) === 'chat').length <= 1) {
         const error = new Error('至少需要保留一套对话模型配置');
         error.statusCode = 400;
@@ -1042,6 +1130,9 @@ async function deleteProfile(profileId) {
 module.exports = {
     getRedactionSecrets,
     DEFAULT_SETTINGS,
+    INTRANET_BUILTIN_PROFILE_ID,
+    INTRANET_BUILTIN_CONFIG,
+    isIntranetDesktopEnabled,
     getStoredSettings,
     getRuntimeSettings,
     getImageRuntimeSettings,
