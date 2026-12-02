@@ -13,7 +13,12 @@ const queue = [];
 const minuteHits = [];
 const hourHits = [];
 let processing = false;
+let processingPromise = null;
+let queueTimer = null;
+let rateLimitTimer = null;
+let backfillTimer = null;
 let startupScheduled = false;
+let stopped = false;
 
 function pruneHits(now = Date.now()) {
     while (minuteHits.length && minuteHits[0] <= now - 60 * 1000) minuteHits.shift();
@@ -303,40 +308,66 @@ ${compactJson(event.detail)}
 }
 
 async function processQueue() {
-    if (processing) return;
+    if (processing || stopped) return;
     processing = true;
-    try {
-        while (queue.length) {
-            const event = queue.shift();
-            try {
-                const result = await analyzeOne(event);
-                if (result === 'rate_limited') {
-                    queue.unshift(event);
-                    setTimeout(processQueue, getRateLimitDelay());
-                    return;
+    processingPromise = (async () => {
+        try {
+            while (queue.length && !stopped) {
+                const event = queue.shift();
+                try {
+                    const result = await analyzeOne(event);
+                    if (result === 'rate_limited') {
+                        queue.unshift(event);
+                        if (!stopped) {
+                            rateLimitTimer = setTimeout(() => { rateLimitTimer = null; processQueue(); }, getRateLimitDelay());
+                            rateLimitTimer.unref?.();
+                        }
+                        return;
+                    }
+                } catch (err) {
+                    alertAiCircuit.recordFailure(err);
+                    console.warn('[alert-ai] analyze failed, using fallback summary:', err.message || err);
+                    if (!stopped) {
+                        const fallback = cleanAiText(buildFallbackSummary(event));
+                        await updateAlertAi(event.id, fallback, 'fallback_failed').catch(() => {});
+                    }
                 }
-            } catch (err) {
-                alertAiCircuit.recordFailure(err);
-                console.warn('[alert-ai] analyze failed, using fallback summary:', err.message || err);
-                const fallback = cleanAiText(buildFallbackSummary(event));
-                await updateAlertAi(event.id, fallback, 'fallback_failed').catch(() => {});
+                if (queue.length && !stopped) {
+                    await new Promise(resolve => setTimeout(resolve, 1200));
+                }
             }
-            await new Promise(resolve => setTimeout(resolve, 1200));
+        } finally {
+            processing = false;
+            processingPromise = null;
         }
-    } finally {
-        processing = false;
-    }
+    })();
+    return processingPromise;
 }
 
 function enqueueAlertAnalysis(event) {
-    if (!event || !event.id) return;
+    if (stopped || !event || !event.id) return;
     if (queue.some(item => item.id === event.id)) return;
     if (queue.length >= MAX_QUEUE_SIZE) {
         updateAlertAi(event.id, '', 'skipped_queue_full').catch(() => {});
         return;
     }
     queue.push(event);
-    setTimeout(processQueue, 100);
+    if (!queueTimer) {
+        queueTimer = setTimeout(() => {
+            queueTimer = null;
+            processQueue();
+        }, 100);
+        queueTimer.unref?.();
+    }
+}
+
+async function stop() {
+    stopped = true;
+    queue.length = 0;
+    if (queueTimer) { clearTimeout(queueTimer); queueTimer = null; }
+    if (rateLimitTimer) { clearTimeout(rateLimitTimer); rateLimitTimer = null; }
+    if (backfillTimer) { clearTimeout(backfillTimer); backfillTimer = null; }
+    if (processingPromise) await processingPromise.catch(() => {});
 }
 
 async function enqueuePendingAlertAnalyses({ limit = 80, force = false } = {}) {
@@ -375,17 +406,22 @@ async function enqueuePendingAlertAnalyses({ limit = 80, force = false } = {}) {
 }
 
 function startAlertAiBackfill() {
-    if (startupScheduled) return;
+    if (startupScheduled || stopped) return;
     startupScheduled = true;
-    setTimeout(() => {
+    backfillTimer = setTimeout(() => {
+        backfillTimer = null;
+        if (stopped) return;
         enqueuePendingAlertAnalyses({ limit: 120 }).catch(err => {
             console.warn('[alert-ai] startup backfill failed:', err.message || err);
         });
     }, 5000);
+    backfillTimer.unref?.();
 }
 
 module.exports = {
     enqueueAlertAnalysis,
     enqueuePendingAlertAnalyses,
-    startAlertAiBackfill
+    startAlertAiBackfill,
+    stop,
+    isStopped: () => stopped
 };

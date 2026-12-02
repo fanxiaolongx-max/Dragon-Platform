@@ -3,6 +3,12 @@ const { run, all, get, getDbPath } = require('./app-db');
 const MAX_ALERT_ROWS = 10000;
 
 const initPromises = new Map();
+const pendingAiTimers = new Set();
+
+function clearPendingAiEnqueues() {
+    for (const timer of pendingAiTimers) clearTimeout(timer);
+    pendingAiTimers.clear();
+}
 
 function buildId(prefix = 'alert') {
     return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -183,9 +189,12 @@ async function addEvent({
     );
     await trimEvents();
     if (item.ai_status !== 'not_applicable' && item.ai_status !== 'done' && !isCircuitBreakerEvent) {
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+            pendingAiTimers.delete(timer);
             try {
-                require('./alert-ai-analyzer').enqueueAlertAnalysis({
+                const analyzer = require('./alert-ai-analyzer');
+                if (analyzer.isStopped?.()) return;
+                analyzer.enqueueAlertAnalysis({
                     id: item.id,
                     event_type: item.eventType,
                     severity: item.severity,
@@ -201,6 +210,8 @@ async function addEvent({
                 console.warn('[alert-ai] enqueue failed:', err.message || err);
             }
         }, 0);
+        timer.unref?.();
+        pendingAiTimers.add(timer);
     }
     return item;
 }
@@ -343,5 +354,6 @@ module.exports = {
     archiveEvent,
     archiveAllEvents,
     clearAllEvents,
-    updateAiSummary
+    updateAiSummary,
+    clearPendingAiEnqueues
 };

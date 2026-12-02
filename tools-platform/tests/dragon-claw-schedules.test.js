@@ -41,6 +41,8 @@ const parse = text => parser.parse(text, { now: NOW, timezone: ZONE });
 
 test.after(async () => {
     schedules.stop();
+    require('../backend/models/alert-center-repository').clearPendingAiEnqueues?.();
+    await require('../backend/models/alert-ai-analyzer').stop?.();
     await appDb.closeDatabase();
     fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
@@ -211,6 +213,8 @@ test('周期任务推进下一次；对话忙时稍后重试，失败记录原�
     const failed = notices.find(event => /^定时任务执行失败：/.test(event.title));
     assert.equal(failed.severity, 'warn');
     assert.equal(failed.message, '模型不可用');
+    require('../backend/models/alert-center-repository').clearPendingAiEnqueues?.();
+    await require('../backend/models/alert-ai-analyzer').stop?.();
 }));
 
 test('推送到 WeLink/微信：校验对象与权限，执行成功后推送并记录结果', async () => inTenant(async () => {
