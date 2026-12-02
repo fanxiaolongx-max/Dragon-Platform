@@ -2234,7 +2234,10 @@
                     <div id="ownerDialogTitle" class="owner-dialog-title">责任人配置</div>
                     <div class="panel-sub">优先匹配“客户群 + 指标”，未命中时使用客户群默认责任人。</div>
                 </div>
-                <button class="screen-btn secondary" onclick="BigscreenOwners.close()">关闭</button>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                    <button id="btnImportOwners" class="screen-btn secondary" onclick="BigscreenOwners.importFromExpedite()" title="把一键催办「配置高级分发策略」里各分类的负责人填进来（只补还没配置的客户群）">从一键催办导入</button>
+                    <button class="screen-btn secondary" onclick="BigscreenOwners.close()">关闭</button>
+                </div>
             </div>
             <div class="owner-form">
                 <select id="ownerCatSelect" aria-label="客户群"></select>

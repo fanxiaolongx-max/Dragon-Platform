@@ -142,6 +142,16 @@
             avatarReadFail: '头像图片读取失败',
             ownerRequired: '请先选择客户群并填写责任人名字',
             ownerSaved: '责任人配置已保存，共 {count} 条',
+            ownerImportTitle: '补全责任人配置',
+            ownerImportSub: '以下 {count} 个客户群还没配置责任人，一键催办「配置高级分发策略」里已经分配了负责人，可以直接填入：',
+            ownerImportMore: '（一键催办里另有 {count} 人，大屏取第一位）',
+            ownerImportApply: '填入并保存',
+            ownerImportLater: '稍后',
+            ownerImportNever: '不再提示',
+            ownerImportBtn: '从一键催办导入',
+            ownerImportDone: '已从一键催办填入 {count} 个客户群的责任人',
+            ownerImportDraft: '已从一键催办填入 {count} 条，确认后点「保存到服务器」',
+            ownerImportNone: '一键催办里没有可补充的责任人（未配置的客户群在那边也没有分配）',
             saveFailed: '保存失败: {message}',
             exportNoData: '当前大屏还没有可导出的数据',
             exportDone: 'HTML 已导出',
@@ -289,6 +299,16 @@
             avatarReadFail: 'Failed to read avatar image',
             ownerRequired: 'Please select a customer group and enter owner name',
             ownerSaved: 'Owner config saved, {count} records',
+            ownerImportTitle: 'Complete owner config',
+            ownerImportSub: '{count} customer group(s) have no owner yet, but Expedite\'s advanced distribution already assigns someone. Fill them in?',
+            ownerImportMore: ' (+{count} more in Expedite; the dashboard uses the first)',
+            ownerImportApply: 'Fill in & save',
+            ownerImportLater: 'Later',
+            ownerImportNever: 'Don\'t ask again',
+            ownerImportBtn: 'Import from Expedite',
+            ownerImportDone: 'Filled owners for {count} customer group(s) from Expedite',
+            ownerImportDraft: 'Filled {count} row(s) from Expedite; click Save to keep them',
+            ownerImportNone: 'Nothing to import: the unconfigured customer groups have no assignee in Expedite either',
             saveFailed: 'Save failed: {message}',
             exportNoData: 'No big screen data is available to export',
             exportDone: 'HTML exported',
@@ -506,6 +526,8 @@
         if (manualTitle) manualTitle.textContent = tr('manualTitle');
         const ownerTitle = $('ownerDialogTitle');
         if (ownerTitle) ownerTitle.textContent = tr('ownerModalTitle');
+        const importBtn = $('btnImportOwners');
+        if (importBtn) importBtn.textContent = tr('ownerImportBtn');
         const modalSub = document.querySelector('#ownerModal .owner-dialog-head .panel-sub');
         if (modalSub) modalSub.textContent = tr('ownerModalSub');
         const contactTitle = $('contactDialogTitle');
@@ -2447,6 +2469,7 @@
             state.refreshStatusKey = hasRenderedData ? 'statusUpdated' : 'statusLoaded';
             state.refreshStatus = '';
             renderAll();
+            maybeSuggestExpediteOwners().catch(() => {}); // 责任人没配全时，提示从一键催办填入（同一组缺口每次打开页面最多提示一次）
         } catch (error) {
             if(source==='initial')window.ToolsPageStartup?.issue('data',error);
             console.error('[bigscreen] load failed:', error);
@@ -2576,13 +2599,131 @@
         else startAutoLanguage();
     }
 
+    // ── 从一键催办「配置高级分发策略」补全责任人 ──
+    // 一键催办按分类（与这里的客户群同名，如 TE / ORG）分配了负责人（welink_policy_v2：roster + assignments），
+    // 大屏这边某个客户群还没有默认责任人（客户群 + 空指标）时，提示用户直接填入；GLOBAL_* 是群聊 / 邮件 / 日程名单，不算。
+    const OWNER_IMPORT_DISMISS_KEY = 'bigscreen_owner_import_dismissed';
+    const normCat = value => String(value || '').trim().replace(/^\[(.*)\]$/, '$1').toLowerCase();
+
+    async function expediteOwnerCandidates(base) {
+        let policy;
+        try { policy = await window.API.get('/api/db/config/welink_policy_v2'); } catch (_error) { return []; }
+        if (!policy || typeof policy.assignments !== 'object' || !policy.assignments) return [];
+        const roster = new Map((Array.isArray(policy.roster) ? policy.roster : []).map(person => [String(person.id), person]));
+        const byCat = new Map();
+        for (const [key, ids] of Object.entries(policy.assignments)) {
+            if (/^\[?GLOBAL_/i.test(key) || !Array.isArray(ids) || !ids.length) continue;
+            byCat.set(normCat(key), ids.map(String));
+        }
+        const covered = new Set((base || []).filter(item => !item.metric_label).map(item => normCat(item.cat_name)));
+        const out = [];
+        for (const cat of getOwnerOptions().cats) {
+            if (covered.has(normCat(cat))) continue;
+            const ids = byCat.get(normCat(cat));
+            if (!ids) continue;
+            const people = ids.map(id => roster.get(id) || { id, name: '' });
+            const first = people.find(person => person.name) || people[0];
+            out.push({ cat_name: cat, metric_label: '', owner_name: String(first.name || first.id), emp_id: String(first.id), avatar: '', others: ids.length - 1 });
+        }
+        return out;
+    }
+    const stripCandidate = ({ others, ...item }) => item;
+
+    // 数据有变化（renderAll）就重新检查；同一组待补的客户群本次打开页面只提示一次，「不再提示」按这组记住
+    const ownerImportShown = new Set();
+    let ownerImportBusy = false;
+    async function maybeSuggestExpediteOwners() {
+        if (ownerImportBusy || document.getElementById('ownerImportCard')) return;
+        ownerImportBusy = true;
+        try {
+            const candidates = await expediteOwnerCandidates(state.owners);
+            if (!candidates.length) return;
+            const signature = candidates.map(item => `${normCat(item.cat_name)}=${item.emp_id}`).sort().join('|');
+            if (ownerImportShown.has(signature)) return;
+            try { if (localStorage.getItem(OWNER_IMPORT_DISMISS_KEY) === signature) return; } catch (_error) { /* 无痕模式 */ }
+            ownerImportShown.add(signature);
+            showOwnerImportCard(candidates, signature);
+        } finally {
+            ownerImportBusy = false;
+        }
+    }
+
+    function showOwnerImportCard(candidates, signature) {
+        document.getElementById('ownerImportCard')?.remove();
+        if (!document.getElementById('ownerImportStyle')) {
+            const style = document.createElement('style');
+            style.id = 'ownerImportStyle';
+            style.textContent = `
+                .owner-import-card{position:fixed;right:76px;bottom:20px;z-index:1200;width:min(420px,calc(100vw - 32px));padding:16px 16px 14px;border-radius:14px;
+                    background:rgba(9,22,40,.96);color:#e6f0fb;border:1px solid rgba(96,165,250,.45);box-shadow:0 20px 50px rgba(0,0,0,.45);font-size:13px;line-height:1.55;
+                    animation:ownerImportIn .25s ease}
+                .owner-import-card h3{margin:0 0 4px;font-size:15px;color:#fff}
+                .owner-import-card p{margin:0 0 10px;color:#9fb6d1}
+                .owner-import-card ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:4px;max-height:220px;overflow:auto}
+                .owner-import-card li{display:flex;gap:8px;align-items:baseline;padding:5px 8px;border-radius:8px;background:rgba(96,165,250,.1)}
+                .owner-import-card li b{min-width:56px;color:#93c5fd}
+                .owner-import-card li small{color:#8ea8c5}
+                .owner-import-card .owner-import-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+                @keyframes ownerImportIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}`;
+            document.head.appendChild(style);
+        }
+        const card = document.createElement('div');
+        card.id = 'ownerImportCard';
+        card.className = 'owner-import-card';
+        card.setAttribute('role', 'dialog');
+        card.setAttribute('aria-label', tr('ownerImportTitle'));
+        card.innerHTML = `<h3>${escapeHTML(tr('ownerImportTitle'))}</h3>
+            <p>${escapeHTML(tr('ownerImportSub', { count: candidates.length }))}</p>
+            <ul>${candidates.map(item => `<li><b>${escapeHTML(translated(item.cat_name))}</b><span>${escapeHTML(item.owner_name)}${item.emp_id && item.emp_id !== item.owner_name ? ` <small>${escapeHTML(item.emp_id)}</small>` : ''}${item.others > 0 ? ` <small>${escapeHTML(tr('ownerImportMore', { count: item.others }))}</small>` : ''}</span></li>`).join('')}</ul>
+            <div class="owner-import-actions">
+                <button type="button" class="screen-btn secondary" data-owner-import="never">${escapeHTML(tr('ownerImportNever'))}</button>
+                <button type="button" class="screen-btn secondary" data-owner-import="later">${escapeHTML(tr('ownerImportLater'))}</button>
+                <button type="button" class="screen-btn" data-owner-import="apply">${escapeHTML(tr('ownerImportApply'))}</button>
+            </div>`;
+        card.addEventListener('click', async event => {
+            const action = event.target.closest('[data-owner-import]')?.dataset.ownerImport;
+            if (!action) return;
+            if (action === 'never') { try { localStorage.setItem(OWNER_IMPORT_DISMISS_KEY, signature); } catch (_error) { /* 无痕模式 */ } }
+            if (action === 'apply') {
+                const button = event.target.closest('button');
+                button.disabled = true;
+                const next = [...(state.owners || []).map(item => ({ ...item })), ...candidates.map(stripCandidate)];
+                try {
+                    await window.API.post('/api/db/config/bigscreen_owners', { items: next });
+                    state.owners = next;
+                    renderWeakList();
+                    if (window.showToast) window.showToast(tr('ownerImportDone', { count: candidates.length }));
+                } catch (error) {
+                    button.disabled = false;
+                    if (window.showToast) window.showToast(tr('saveFailed', { message: error.message }), 'error');
+                    return;
+                }
+            }
+            card.remove();
+        });
+        document.body.appendChild(card);
+    }
+
+    /** 责任人配置弹窗里的「从一键催办导入」：只填进草稿，用户确认后再保存 */
+    async function importOwnersIntoDraft() {
+        const candidates = await expediteOwnerCandidates(state.ownerDraft);
+        if (!candidates.length) {
+            if (window.showToast) window.showToast(tr('ownerImportNone'), 'info');
+            return;
+        }
+        state.ownerDraft.push(...candidates.map(stripCandidate));
+        renderOwnerRows();
+        if (window.showToast) window.showToast(tr('ownerImportDraft', { count: candidates.length }));
+    }
+
     window.BigscreenOwners = {
         add: addOwnerDraft,
         remove: removeOwnerDraft,
         edit: editOwnerDraft,
         save: saveOwners,
         open: openOwnerModal,
-        close: closeOwnerModal
+        close: closeOwnerModal,
+        importFromExpedite: importOwnersIntoDraft
     };
 
     function openTitleModal() {
