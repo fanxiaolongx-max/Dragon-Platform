@@ -119,7 +119,8 @@
             if (container && container !== thread) resizeObserver.observe(container);
         }
         // Coalesce streaming DOM updates. Never request or load older history here.
-        new MutationObserver(() => { if (!timer) timer = setTimeout(() => { timer = 0; rebuild(); }, 100); }).observe(thread, { childList: true, subtree: true });
+        // 回答正文里的变化（流式输出）不会增减提问，跳过
+        new MutationObserver(records => { if (records.every(record => record.target.closest?.('.dc-msg-body'))) return; if (!timer) timer = setTimeout(() => { timer = 0; rebuild(); }, 100); }).observe(thread, { childList: true, subtree: true });
         new MutationObserver(update).observe(document.body, { attributes: true, attributeFilter: ['class'] });
         window.addEventListener('tools:languagechange', () => { label(); questions = []; rebuild(); });
         label(); rebuild();

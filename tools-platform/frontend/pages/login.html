@@ -205,7 +205,17 @@
         .welink-text b { font-size: 14px; }
         .welink-text span { opacity: .72; }
         .welink-text .is-error { color: #ef4444; opacity: 1; }
-        .welink-retry { align-self: flex-start; border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; border-radius: 8px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+.welink-text .is-clickable { cursor: pointer; border-radius: 4px; outline-offset: 2px; }
+        .welink-text .is-clickable:hover .welink-more, .welink-text .is-clickable:focus-visible .welink-more { text-decoration-style: solid; }
+        .welink-more { white-space: nowrap; font-size: 11.5px; text-decoration: underline dotted; text-underline-offset: 3px; opacity: .9; }
+        .welink-detail { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: rgba(127,127,127,.1); border: 1px solid rgba(127,127,127,.22); font-size: 11.5px; line-height: 1.5; text-align: left; max-height: 260px; overflow: auto; overflow-wrap: anywhere; }
+        .welink-detail dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 6px; }
+        .welink-detail dt { opacity: .6; white-space: nowrap; }
+        .welink-detail dd { margin: 0; min-width: 0; }
+        .welink-detail-h { margin: 8px 0 3px; font-weight: 600; opacity: .75; }
+        .welink-detail pre { margin: 0; padding: 6px 8px; border-radius: 6px; background: rgba(0,0,0,.06); font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .welink-detail .welink-retry { margin-top: 8px; }
+                .welink-retry { align-self: flex-start; border: 1px solid rgba(127,127,127,.35); background: transparent; color: inherit; border-radius: 8px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
         @media (max-width: 420px) { .welink-scan { flex-direction: column; text-align: center; } .welink-text { align-items: center; } .welink-retry { align-self: center; } }
         @media (prefers-reduced-motion: reduce) { .welink-login, .welink-qr img, .welink-qr.is-done::after { animation: none; } }
 
@@ -979,7 +989,7 @@
                     <div class="welink-text">
                         <b id="welinkTitle">用手机 WeLink 扫码登录</b>
                         <span id="welinkStatus">扫码确认后自动登录本机管理员账号</span>
-                        <button type="button" class="welink-retry" id="welinkRetry" hidden>重新获取二维码</button>
+                        <button type="button" class="welink-retry" id="welinkRetry" hidden></button>
                     </div>
                 </div>
             </div>
@@ -1950,9 +1960,115 @@
         const retry = document.getElementById('welinkRetry');
         const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
         let controller = null;
-        const setStatus = (text, error = false) => { status.textContent = text; status.classList.toggle('is-error', error); };
-        const hint = text => { qr.classList.remove('is-done'); qr.innerHTML = `<span class="welink-qr-hint">${esc(text)}</span>`; };
-        function fail(message) { setStatus(message, true); retry.hidden = false; if (!qr.querySelector('img,pre')) hint(L('未获取到二维码', 'No QR code')); }
+        // 文案都存成函数，切换语言时整块重画；出错时红字可点开详情（错误码、原始报错、过程、CLI 输出）
+        let statusView = { text: () => L('扫码确认后自动登录本机管理员账号', 'Confirm on your phone to sign in as this computer\'s admin'), error: false };
+        let hintView = () => L('正在获取二维码…', 'Loading QR code…');
+        let failure = null;
+        let timeline = [];
+        let startedAt = 0;
+        let qrShown = false;
+        let ownerName = '';
+        const detail = document.createElement('div');
+        detail.className = 'welink-detail';
+        detail.id = 'welinkDetail';
+        detail.hidden = true;
+        box.appendChild(detail);
+        const note = text => { if (startedAt) timeline.push({ at: Date.now() - startedAt, text: String(text || '').slice(0, 300) }); if (timeline.length > 80) timeline.splice(0, timeline.length - 80); };
+        function renderStatus() {
+            const { text, error } = statusView;
+            status.classList.toggle('is-error', error);
+            status.classList.toggle('is-clickable', Boolean(error && failure));
+            if (error && failure) {
+                const open = !detail.hidden;
+                status.setAttribute('role', 'button');
+                status.tabIndex = 0;
+                status.setAttribute('aria-expanded', String(open));
+                status.setAttribute('aria-controls', 'welinkDetail');
+                status.innerHTML = `${esc(text())} <span class="welink-more">${esc(open ? L('收起详情', 'Hide details') : L('查看详情', 'Details'))}</span>`;
+            } else {
+                status.removeAttribute('role'); status.removeAttribute('tabindex'); status.removeAttribute('aria-expanded'); status.removeAttribute('aria-controls');
+                status.textContent = text();
+            }
+        }
+        const setStatus = (text, error = false) => { statusView = { text: typeof text === 'function' ? text : () => text, error }; renderStatus(); };
+        const hint = text => { hintView = typeof text === 'function' ? text : () => text; qr.classList.remove('is-done'); qr.innerHTML = `<span class="welink-qr-hint">${esc(hintView())}</span>`; };
+        const seconds = ms => `${(Math.max(0, Number(ms) || 0) / 1000).toFixed(1)}s`;
+        function failureText(f) {
+            const raw = String(f.raw || '');
+            const secs = Number(f.detail?.seconds) || Number((raw.match(/(\d+)\s*秒/) || [])[1]) || 0;
+            switch (f.code) {
+                case 'WELINK_CLI_TIMEOUT':
+                    if (f.qrShown) {
+                        const minutes = Math.max(1, Math.round((secs || 300) / 60));
+                        return L(`二维码 ${minutes} 分钟内没有扫码确认，已失效，请重新获取`, `The QR code wasn't confirmed within ${minutes} min and has expired. Get a new one.`);
+                    }
+                    return L(`welink-cli ${secs || ''} 秒内没有响应，请确认 WeLink PC 已启动并登录`.replace('  ', ' '), `welink-cli didn't respond${secs ? ` within ${secs}s` : ''}. Make sure WeLink PC is running and signed in.`);
+                case 'QR_EXPIRED': return L('二维码已过期，请重新获取', 'QR code expired. Get a new one.');
+                case 'STREAM_ENDED': return L('扫码登录未完成，请重试', 'Sign-in did not finish. Try again.');
+                case 'NETWORK': return L('连接本机服务失败，请确认 Dragon Claw 正在运行', 'Could not reach the local service. Make sure Dragon Claw is running.');
+                case 'HTTP_404': return L('WeLink 扫码登录仅在公司内网的桌面版本机可用', 'WeLink QR sign-in is only available in the desktop app on the company intranet.');
+                case 'WELINK_CLI_NOT_FOUND': return L('本机没有找到 welink-cli', 'welink-cli was not found on this computer.');
+                case 'WELINK_CLI_SPAWN_FAILED': return L('无法启动 welink-cli', 'Could not start welink-cli.');
+                case 'WELINK_CLI_LOGIN_FAILED': return L('WeLink 扫码登录未完成', 'WeLink sign-in did not finish.');
+                case 'WELINK_CLI_TENANT': return L('welink-cli 只能在默认租户中使用', 'welink-cli can only be used in the default tenant.');
+                case 'WELINK_LOGIN_NO_UID': return L('没有拿到 WeLink 登录身份，请重试', 'Could not read your WeLink identity. Try again.');
+                case 'WELINK_LOGIN_OWNER_MISMATCH': return L('这台电脑已绑定其他人的 WeLink，请用账号密码登录', 'This computer is linked to another WeLink account. Sign in with your password.');
+                default: return en() ? 'WeLink sign-in failed.' : (raw || '扫码登录失败');
+            }
+        }
+        function renderDetail() {
+            if (!failure) { detail.hidden = true; detail.innerHTML = ''; return; }
+            const f = failure, d = f.detail || {};
+            const rows = [
+                [L('错误码', 'Code'), f.code],
+                [L('原始信息', 'Message'), f.raw],
+                [L('发生时间', 'Time'), new Date(f.at).toLocaleString(en() ? 'en-US' : 'zh-CN', { hour12: false })],
+                [L('已出二维码', 'QR shown'), f.qrShown ? L('是', 'Yes') : L('否', 'No')],
+                [L('命令', 'Command'), d.command],
+                [L('排队等待', 'Queued'), d.queuedMs !== undefined ? seconds(d.queuedMs) : ''],
+                [L('运行耗时', 'Duration'), d.durationMs !== undefined ? seconds(d.durationMs) : ''],
+                [L('退出码', 'Exit code'), d.exitCode],
+            ].filter(([, value]) => value !== undefined && value !== null && value !== '');
+            const steps = f.timeline.map(step => `+${seconds(step.at).padStart(7)}  ${step.text}`).join('\n');
+            detail.innerHTML = `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
+                + (steps ? `<div class="welink-detail-h">${esc(L('过程', 'Timeline'))}</div><pre>${esc(steps)}</pre>` : '')
+                + (d.output ? `<div class="welink-detail-h">${esc(L('welink-cli 输出（最后 20 行）', 'welink-cli output (last 20 lines)'))}</div><pre>${esc(d.output)}</pre>` : '')
+                + `<button type="button" class="welink-retry" data-wl-copy>${esc(L('复制详情', 'Copy details'))}</button>`;
+        }
+        function detailText() {
+            const f = failure; if (!f) return '';
+            const d = f.detail || {};
+            return [`code: ${f.code}`, `message: ${f.raw}`, `time: ${new Date(f.at).toISOString()}`, `qrShown: ${f.qrShown}`,
+                d.command && `command: ${d.command}`, d.queuedMs !== undefined && `queued: ${seconds(d.queuedMs)}`, d.durationMs !== undefined && `duration: ${seconds(d.durationMs)}`, d.exitCode !== undefined && `exitCode: ${d.exitCode}`,
+                f.timeline.length && `timeline:\n${f.timeline.map(step => `+${seconds(step.at)} ${step.text}`).join('\n')}`,
+                d.output && `output:\n${d.output}`].filter(Boolean).join('\n');
+        }
+        function toggleDetail(force) {
+            if (!failure) return;
+            detail.hidden = typeof force === 'boolean' ? !force : !detail.hidden;
+            if (!detail.hidden) renderDetail();
+            renderStatus();
+        }
+        status.addEventListener('click', () => { if (status.classList.contains('is-clickable')) toggleDetail(); });
+        status.addEventListener('keydown', event => { if (status.classList.contains('is-clickable') && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); toggleDetail(); } });
+        detail.addEventListener('click', event => {
+            const button = event.target.closest('[data-wl-copy]');
+            if (!button) return;
+            const text = detailText();
+            const done = () => { button.textContent = L('已复制', 'Copied'); setTimeout(() => { button.textContent = L('复制详情', 'Copy details'); }, 1500); };
+            (navigator.clipboard?.writeText ? navigator.clipboard.writeText(text) : Promise.reject()).then(done).catch(() => {
+                const area = document.createElement('textarea'); area.value = text; document.body.appendChild(area); area.select();
+                try { document.execCommand('copy'); done(); } catch {} area.remove();
+            });
+        });
+        function fail(code, raw, extra = {}) {
+            note(`${code}: ${raw || ''}`);
+            failure = { code, raw: String(raw || ''), detail: extra, qrShown, at: Date.now(), timeline: timeline.slice() };
+            detail.hidden = true;
+            setStatus(() => failureText(failure), true);
+            retry.hidden = false;
+            if (!qr.querySelector('img,pre')) hint(() => L('未获取到二维码', 'No QR code'));
+        }
         function finish(data) {
             localStorage.setItem('tools_token', data.token);
             localStorage.setItem('tools_user', data.username);
@@ -1961,23 +2077,34 @@
             localStorage.setItem('tools_super', data.isSuper === false ? '0' : '1');
             localStorage.removeItem('dragon_claw_spotlight_dismissed');
             qr.classList.add('is-done');
-            setStatus(L('登录成功，正在进入…', 'Signed in. Opening…'));
+            setStatus(() => L('登录成功，正在进入…', 'Signed in. Opening…'));
             setTimeout(() => { window.location.href = '/'; }, 500);
         }
+        const scanText = () => L('打开手机 WeLink 扫一扫，确认后自动登录', 'Scan with WeLink on your phone and confirm');
         async function start() {
             controller?.abort();
             controller = new AbortController();
             const signal = controller.signal;
             retry.hidden = true;
-            hint(L('正在获取二维码…', 'Loading QR code…'));
-            setStatus(L('正在连接 WeLink PC…', 'Connecting to WeLink PC…'));
+            failure = null; timeline = []; startedAt = Date.now(); qrShown = false;
+            renderDetail();
+            hint(() => L('正在获取二维码…', 'Loading QR code…'));
+            setStatus(() => L('正在连接 WeLink PC…', 'Connecting to WeLink PC…'));
+            note('POST /api/auth/welink/login');
             try {
-                const res = await fetch('/api/auth/welink/login', { method: 'POST', signal });
-                if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+                let res;
+                try { res = await fetch('/api/auth/welink/login', { method: 'POST', signal }); }
+                catch (error) { if (error.name === 'AbortError') throw error; return fail('NETWORK', error.message); }
+                if (!res.ok || !res.body) {
+                    const body = await res.json().catch(() => ({}));
+                    return fail(body.code || `HTTP_${res.status}`, body.error || `HTTP ${res.status}`);
+                }
+                note(`HTTP ${res.status}`);
                 const reader = res.body.getReader();
                 const decoder = new TextDecoder();
                 let buffer = '';
                 let done = false;
+                let failed = false;
                 for (;;) {
                     const chunk = await reader.read();
                     if (chunk.done) break;
@@ -1988,31 +2115,44 @@
                         let msg;
                         try { msg = JSON.parse(line); } catch { continue; }
                         const ev = msg.event || {};
-                        if (msg.type === 'done') { done = true; finish(msg); }
-                        else if (msg.type === 'error') fail(msg.error || L('扫码登录未完成', 'Sign-in did not finish'));
-                        else if (ev.type === 'qrcode') { qr.innerHTML = `<img src="${esc(ev.url)}" alt="WeLink QR" draggable="false">`; setStatus(L('打开手机 WeLink 扫一扫，确认后自动登录', 'Scan with WeLink on your phone and confirm')); }
-                        else if (ev.type === 'qrtext' && !qr.querySelector('img')) { qr.innerHTML = `<pre>${esc(ev.text)}</pre>`; setStatus(L('打开手机 WeLink 扫一扫，确认后自动登录', 'Scan with WeLink on your phone and confirm')); }
-                        else if (ev.type === 'scanned') setStatus(L('已扫码，请在手机上确认', 'Scanned. Confirm on your phone'));
-                        else if (ev.type === 'expired') fail(L('二维码已过期，请重新获取', 'QR code expired. Get a new one'));
+                        if (msg.type === 'done') { done = true; note('done'); finish(msg); }
+                        else if (msg.type === 'error') { failed = true; fail(msg.code || 'WELINK_LOGIN_FAILED', msg.error, msg.detail || {}); }
+                        else if (ev.type === 'qrcode') { qrShown = true; note('qrcode'); qr.innerHTML = `<img src="${esc(ev.url)}" alt="WeLink QR" draggable="false">`; setStatus(scanText); }
+                        else if (ev.type === 'qrtext') { qrShown = true; if (!qr.querySelector('img')) { qr.innerHTML = `<pre>${esc(ev.text)}</pre>`; setStatus(scanText); } }
+                        else if (ev.type === 'scanned') { note('scanned'); setStatus(() => L('已扫码，请在手机上确认', 'Scanned. Confirm on your phone')); }
+                        else if (ev.type === 'expired') { failed = true; fail('QR_EXPIRED', ev.message || 'expired'); }
+                        else if (ev.type === 'waiting') { if (timeline[timeline.length - 1]?.text.startsWith('waiting')) timeline.pop(); note(`waiting for scan${ev.elapsed != null ? ` (${ev.elapsed}s)` : ''}`); }
+                        else if (ev.type === 'log' || ev.type === 'success') note(ev.text || ev.type);
                     }
                 }
-                if (!done && retry.hidden && !signal.aborted) fail(L('扫码登录未完成，请重试', 'Sign-in did not finish. Try again'));
+                if (!done && !failed && !signal.aborted) fail('STREAM_ENDED', 'stream ended without result');
             } catch (error) {
-                if (error.name !== 'AbortError') fail(error.message);
+                if (error.name !== 'AbortError') fail('NETWORK', error.message);
             }
+        }
+        function renderTexts() {
+            box.querySelector('[data-wl-tab="scan"]').textContent = L('WeLink 扫码', 'WeLink QR');
+            box.querySelector('[data-wl-tab="password"]').textContent = L('账号密码', 'Password');
+            document.getElementById('welinkTitle').textContent = ownerName ? L(`${ownerName}，扫码即可登录`, `${ownerName}, scan to sign in`) : L('用手机 WeLink 扫码登录', 'Sign in with WeLink');
+            retry.textContent = L('重新获取二维码', 'Get a new QR code');
+            const hintNode = qr.querySelector('.welink-qr-hint');
+            if (hintNode && hintView) hintNode.textContent = hintView();
+            renderStatus();
+            if (!detail.hidden) renderDetail();
         }
         function setTab(tab) {
             panel.classList.toggle('welink-mode', tab === 'scan');
             box.querySelectorAll('[data-wl-tab]').forEach(button => { const on = button.dataset.wlTab === tab; button.classList.toggle('is-on', on); button.setAttribute('aria-selected', String(on)); });
-            if (tab === 'scan') start(); else { controller?.abort(); controller = null; document.getElementById('username')?.focus(); }
+            if (tab === 'scan') start(); else { controller?.abort(); controller = null; detail.hidden = true; document.getElementById('username')?.focus(); }
         }
         box.querySelectorAll('[data-wl-tab]').forEach(button => button.addEventListener('click', () => setTab(button.dataset.wlTab)));
         retry.addEventListener('click', start);
+        window.addEventListener('tools:languagechange', renderTexts);
+        renderTexts();
         fetch('/api/auth/welink/status', { cache: 'no-store' }).then(res => (res.ok ? res.json() : null)).then(state => {
             if (!state?.available) return;
-            box.querySelector('[data-wl-tab="scan"]').textContent = L('WeLink 扫码', 'WeLink QR');
-            box.querySelector('[data-wl-tab="password"]').textContent = L('账号密码', 'Password');
-            document.getElementById('welinkTitle').textContent = state.name ? L(`${state.name}，扫码即可登录`, `${state.name}, scan to sign in`) : L('用手机 WeLink 扫码登录', 'Sign in with WeLink');
+            ownerName = state.name || '';
+            renderTexts();
             box.hidden = false;
             setTab(state.firstTime ? 'scan' : 'password');
         }).catch(() => {});

@@ -1183,6 +1183,46 @@
         let timer = null;
         let resolveIdle = null;
         message.classList.add('is-streaming');
+        // 增量渲染：围栏代码块以外的空行就是 Markdown 块的边界，边界之前的内容渲染一次后固定在 DOM 里，
+        // 之后每帧只重画最后一段，长回答不再每 26ms 整条重新解析、整块替换（原来越写越卡）。
+        const frozen = { len: 0, nodes: 0, last: null, scan: 0, safe: 0, fence: null, depth: 0 };
+        const fenceOpen = line => { const m = String(line || '').match(/^ {0,3}(`{3,}|~{3,})(.*)$/); return !m || (m[1][0] === '`' && m[2].includes('`')) ? null : { char: m[1][0], size: m[1].length, info: m[2].trim() }; };
+        const fenceClose = (line, fence) => { const m = String(line || '').match(/^\s*(`{3,}|~{3,})\s*$/); return Boolean(m && m[1][0] === fence.char && m[1].length >= fence.size); };
+        const resetFrozen = () => { Object.assign(frozen, { len: 0, nodes: 0, last: null, scan: 0, safe: 0, fence: null, depth: 0 }); };
+        function scanBoundaries() {
+            for (;;) {
+                const end = visible.indexOf('\n', frozen.scan);
+                if (end < 0) return;
+                const line = visible.slice(frozen.scan, end);
+                frozen.scan = end + 1;
+                if (frozen.fence) {
+                    if (fenceClose(line, frozen.fence)) { if (frozen.depth) frozen.depth -= 1; else frozen.fence = null; }
+                    else { const nested = fenceOpen(line.trimStart()); if (nested && nested.char === frozen.fence.char && nested.info) frozen.depth += 1; }
+                } else if (fenceOpen(line)) { frozen.fence = fenceOpen(line); frozen.depth = 0; }
+                else if (!line.trim()) frozen.safe = frozen.scan;
+            }
+        }
+        function appendHtml(html) {
+            const template = document.createElement('template');
+            template.innerHTML = html;
+            const count = template.content.childNodes.length;
+            body.appendChild(template.content);
+            return count;
+        }
+        function draw() {
+            // 别的代码动过消息体（如插入了预览），固定部分对不上了：从头重画
+            if (frozen.nodes && body.childNodes[frozen.nodes - 1] !== frozen.last) { resetFrozen(); body.textContent = ''; }
+            scanBoundaries();
+            while (body.childNodes.length > frozen.nodes) body.lastChild.remove();
+            if (frozen.safe > frozen.len) {
+                frozen.nodes += appendHtml(renderMarkdown(visible.slice(frozen.len, frozen.safe), message));
+                frozen.len = frozen.safe;
+                frozen.last = body.lastChild;
+                if (!frozen.last) frozen.nodes = 0;
+            }
+            appendHtml(renderMarkdown(visible.slice(frozen.len), message));
+            if (!body.childNodes.length) body.innerHTML = '&nbsp;';
+        }
         const paint = () => {
             timer = null;
             const pending = received.length - visible.length;
@@ -1190,18 +1230,23 @@
                 resolveIdle?.();
                 return;
             }
-            const step = pending > 800 ? 120 : pending > 240 ? 42 : pending > 60 ? 14 : Math.max(1, Math.ceil(pending / 4));
+            // 尾段很长（一整块超长代码没有可固定的边界）时降低重画频率，每次多推进一些，总耗时不再随长度平方增长
+            const tail = visible.length - frozen.len;
+            const delay = tail > 20000 ? 200 : tail > 6000 ? 90 : 26;
+            const step = (pending > 800 ? 120 : pending > 240 ? 42 : pending > 60 ? 14 : Math.max(1, Math.ceil(pending / 4))) * Math.round(delay / 26);
             visible = received.slice(0, visible.length + step);
-            body.innerHTML = renderMarkdown(visible, message) || '&nbsp;';
+            draw();
             scrollThread();
-            timer = setTimeout(paint, 26);
+            timer = setTimeout(paint, delay);
         };
         return {
             seed(initialText) {
                 if (timer) { clearTimeout(timer); timer = null; }
                 received = String(initialText || '');
                 visible = received;
-                body.innerHTML = renderMarkdown(visible, message);
+                resetFrozen();
+                body.textContent = '';
+                draw();
             },
             append(delta) {
                 activity?.streaming();
@@ -1218,6 +1263,7 @@
                 timer = null;
                 received = String(finalText ?? received);
                 visible = received;
+                resetFrozen();
                 body.innerHTML = renderMarkdown(received, message);
                 message.classList.remove('is-streaming');
                 resolveIdle?.();
@@ -2518,6 +2564,7 @@
                 window.DragonHtmlSwarm?.decorateMessageHtmlBlocks?.(reply, finalText);
             }
             state.messages.push({ role: 'model', content: finalText });
+            scheduleHistoryTrim();
             const grounding = api.renderGrounding ? api.renderGrounding(data.grounding) : '';
             if (grounding) reply.querySelector('.dc-msg-main').insertAdjacentHTML('beforeend', grounding);
             addMessageTools(reply, finalText, { modelName: data.model?.name || model?.name || '', usage: data.usage, rounds: data.rounds || reply.dcLiveRounds });
@@ -2965,6 +3012,7 @@
     function appendSharedMessages(sessionId) {
         const run = sharedAppendChain.then(() => appendSharedMessagesNow(sessionId), () => appendSharedMessagesNow(sessionId));
         sharedAppendChain = run.catch(() => false);
+        run.then(appended => { if (appended) scheduleHistoryTrim(); }, () => {});
         return run;
     }
 
@@ -2977,7 +3025,7 @@
         if (external.active || state.sessionId !== sessionId || state.controller || state.restoring) return false;
         if (sharedLiveState?.busy && sharedLiveState.sessionId === sessionId) return false;
         const rendered = new Set([...el.thread.querySelectorAll('[data-msg-id]')].map(node => node.dataset.msgId));
-        const fresh = page.items.filter(item => !rendered.has(String(item.id)) && (item.events || []).some(event => event?.type === 'shared_author'));
+        const fresh = page.items.filter(item => !rendered.has(String(item.id)) && !historyPaging.trimmedIds.has(String(item.id)) && (item.events || []).some(event => event?.type === 'shared_author'));
         if (!fresh.length) return true;
         // 围观时插入的实时提问 / 回答气泡由落库消息整体替换
         el.thread.querySelectorAll('[data-shc-live]').forEach(node => node.remove());
@@ -3143,12 +3191,16 @@
     }
 
     // 顶部哨兵：滚到附近自动加载更早一页，也可点击；插入后保持当前阅读位置不跳动
-    const historyPaging = { sessionId: '', cursor: '', hasMore: false, loading: false, observer: null, sentinel: null };
+    const historyPaging = { sessionId: '', cursor: '', hasMore: false, loading: false, observer: null, sentinel: null, trimmedIds: new Set() };
+    const HISTORY_TRIM_AT = 160;
+    const HISTORY_KEEP = 100;
+    let historyTrimTimer = 0;
 
     function resetHistoryPaging() {
         historyPaging.observer?.disconnect();
         historyPaging.sentinel?.remove();
-        Object.assign(historyPaging, { sessionId: '', cursor: '', hasMore: false, loading: false, observer: null, sentinel: null });
+        clearTimeout(historyTrimTimer);
+        Object.assign(historyPaging, { sessionId: '', cursor: '', hasMore: false, loading: false, observer: null, sentinel: null, trimmedIds: new Set() });
     }
 
     function mountHistorySentinel(anchor) {
@@ -3182,7 +3234,9 @@
             page.items.forEach(item => addHistoryMessage(item.role, String(item.content), item.events, item, anchor));
             window.HomeAgentDiscussion?.groupMessages?.(el.thread);
             el.thread.scrollTop = previousTop + (el.thread.scrollHeight - previousHeight);
-            state.messages = [...page.items.map(item => ({ role: item.role === 'model' ? 'model' : 'user', content: String(item.content) })), ...state.messages];
+            // 之前为省资源卸载过的消息还在 state.messages 里，重新加载回来时不重复记
+            const fresh = page.items.filter(item => !historyPaging.trimmedIds.has(String(item.id || '')));
+            state.messages = [...fresh.map(item => ({ role: item.role === 'model' ? 'model' : 'user', content: String(item.content) })), ...state.messages];
             historyPaging.cursor = page.cursor;
             historyPaging.hasMore = page.hasMore && Boolean(page.cursor);
             if (historyPaging.hasMore) {
@@ -3206,6 +3260,47 @@
             && !historyPaging.sentinel.classList.contains('is-error')) {
             requestAnimationFrame(() => loadOlderHistory());
         }
+    }
+
+    // 长对话省资源：对话区超过 HISTORY_TRIM_AT 条消息、且用户停在底部时，卸载最早的消息，只留最近 HISTORY_KEEP 条；
+    // 顶部换成「加载更早消息」，往上滚到顶再按原来的分页接口取回。只删对话区里直接挂着的消息和分隔线，
+    // 共享条、历史提示条等不动；智能体讨论把消息分组包起来时不处理。
+    function scheduleHistoryTrim() {
+        clearTimeout(historyTrimTimer);
+        historyTrimTimer = setTimeout(trimDistantHistory, 1500);
+    }
+    function trimDistantHistory() {
+        const thread = el.thread;
+        if (!thread || external.active || state.controller || state.restoring || !state.sessionId || historyPaging.loading) return false;
+        if (!nearBottom() || thread.hasAttribute('aria-busy')) return false;
+        const messages = [...thread.querySelectorAll(':scope > .dc-msg')];
+        if (messages.length <= HISTORY_TRIM_AT || thread.querySelector(':scope > :not(.dc-msg) .dc-msg')) return false;
+        const keep = messages.slice(messages.length - HISTORY_KEEP).find(node => node.dataset.msgId);
+        if (!keep || keep.classList.contains('is-streaming')) return false;
+        const removable = [];
+        for (const node of [...thread.children]) {
+            if (node === keep) break;
+            if (node.matches('.dc-msg, .dc-history-divider')) removable.push(node);
+        }
+        if (!removable.length) return false;
+        const gap = thread.scrollHeight - thread.scrollTop;
+        for (const node of removable) {
+            for (const item of [node, ...node.querySelectorAll('[data-msg-id]')]) if (item.dataset?.msgId) historyPaging.trimmedIds.add(item.dataset.msgId);
+            node.remove();
+        }
+        historyPaging.sessionId = state.sessionId;
+        historyPaging.cursor = keep.dataset.msgId;
+        historyPaging.hasMore = true;
+        if (historyPaging.sentinel?.isConnected) {
+            historyPaging.sentinel.textContent = tx('historyMore');
+            historyPaging.sentinel.classList.remove('is-error');
+        } else {
+            historyPaging.observer?.disconnect();
+            historyPaging.observer = null;
+            mountHistorySentinel(thread.querySelector(':scope > .dc-msg, :scope > .dc-history-divider'));
+        }
+        thread.scrollTop = thread.scrollHeight - gap;
+        return true;
     }
 
     async function resumeChat(resume = state.resume, pendingEpoch = null) {

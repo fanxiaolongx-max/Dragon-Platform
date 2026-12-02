@@ -219,7 +219,9 @@ test('resumed chats load history page by page and keep the reading position', ()
     assert.match(js, /limit=\$\{HISTORY_PAGE_SIZE\}\$\{before \? `&before=/);
     assert.match(js, /new IntersectionObserver\(/, 'scrolling near the top loads the previous page');
     assert.match(js, /el\.thread\.scrollTop = previousTop \+ \(el\.thread\.scrollHeight - previousHeight\);/);
-    assert.match(js, /state\.messages = \[\.\.\.page\.items\.map\(/, 'older turns are prepended to the model context in order');
+    assert.match(js, /state\.messages = \[\.\.\.fresh\.map\(/, 'older turns are prepended to the model context in order');
+    assert.match(js, /const fresh = page\.items\.filter\(item => !historyPaging\.trimmedIds\.has/, 'turns reloaded after trimming are not added to the context twice');
+    assert.match(js, /const HISTORY_TRIM_AT = 160;\n    const HISTORY_KEEP = 100;/, 'long chats unload the oldest messages and keep the latest 100');
     assert.match(js, /resetHistoryPaging\(\);\n        window\.DragonClawSkills\?\.reset\?\.\(\);[^\n]*\n        el\.thread\.innerHTML = '';/, 'a new chat drops the old paging state and kept Skills');
     for (const key of ['historyMore', 'historyLoading', 'historyFailed', 'retry', 'usageText', 'usageTitle']) assert.equal(js.split(`${key}: '`).length - 1, 2, key);
 });

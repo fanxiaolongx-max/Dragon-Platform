@@ -337,6 +337,7 @@ async function spawnCli(args, options = {}) {
         return result;
     } catch (error) {
         appendLog({ ...entry, durationMs: Date.now() - startedAt, code: null, error: `${error.code || 'ERROR'}: ${error.message}` });
+        if (error && typeof error === 'object') Object.assign(error, { command, queuedMs: entry.queuedMs, durationMs: Date.now() - startedAt });
         throw error;
     } finally {
         if (running?.id === id) running = null;
@@ -368,7 +369,10 @@ async function spawnCliRaw(args, { timeoutMs = COMMAND_TIMEOUT_MS, signal, onLin
         const onAbort = () => { killChild(child); finish(cliError('WELINK_CLI_ABORTED', '已取消')); };
         const timer = setTimeout(() => {
             killChild(child);
-            finish(cliError('WELINK_CLI_TIMEOUT', `welink-cli 超过 ${Math.round(timeoutMs / 1000)} 秒未返回，请确认 WeLink PC 已启动并登录`, 504));
+            const seconds = Math.round(timeoutMs / 1000);
+            // 带上 CLI 最后几行输出，登录页「查看详情」里能看到卡在哪一步
+            const output = cleanText(`${stdout}\n${stderr}`).split('\n').map(line => line.trimEnd()).filter(Boolean).slice(-20).join('\n');
+            finish(Object.assign(cliError('WELINK_CLI_TIMEOUT', `welink-cli 超过 ${seconds} 秒未返回，请确认 WeLink PC 已启动并登录`, 504), { seconds, output }));
         }, timeoutMs);
         if (typeof timer.unref === 'function') timer.unref();
         if (signal?.aborted) return onAbort();
@@ -607,7 +611,8 @@ function login({ env, onEvent = () => {}, signal } = {}) {
             }
         });
         if (result.code !== 0 || !succeeded) {
-            throw cliError('WELINK_CLI_LOGIN_FAILED', `登录未完成：${failureMessage(result)}`, 502);
+            const output = `${result.stderr}\n${result.stdout}`.split('\n').map(line => line.trimEnd()).filter(Boolean).slice(-20).join('\n');
+            throw Object.assign(cliError('WELINK_CLI_LOGIN_FAILED', `登录未完成：${failureMessage(result)}`, 502), { exitCode: result.code, output });
         }
         return { ok: true };
     });

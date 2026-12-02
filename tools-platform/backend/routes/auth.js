@@ -181,7 +181,12 @@ router.post('/welink/login', async (req, res) => {
         auditLog.record(req, { actor: user.username, action: 'login', tenantId, detail: `WeLink 扫码登录（${auth.uid}）` });
         write({ type: 'done', token, role: user.role, username: user.username, tenantId, isSuper: user.isSuper });
     } catch (error) {
-        if (!controller.signal.aborted) write({ type: 'error', code: error.code || 'WELINK_LOGIN_FAILED', error: error.message || 'WeLink 扫码登录失败' });
+        if (!controller.signal.aborted) {
+            // detail 给登录页「查看详情」用：命令、排队与耗时、退出码、CLI 最后几行输出
+            const detail = {};
+            for (const key of ['seconds', 'command', 'queuedMs', 'durationMs', 'exitCode', 'output']) if (error?.[key] !== undefined && error[key] !== null && error[key] !== '') detail[key] = error[key];
+            write({ type: 'error', code: error.code || 'WELINK_LOGIN_FAILED', error: error.message || 'WeLink 扫码登录失败', detail });
+        }
     }
     res.end();
 });

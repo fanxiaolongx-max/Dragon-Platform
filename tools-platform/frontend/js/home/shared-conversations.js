@@ -2193,6 +2193,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         const schedule = () => { clearTimeout(applyTimer); applyTimer = setTimeout(() => { if (cmtActive()) refreshComments(); else if (cmt.sessionId) resetComments(); }, 120); };
         new MutationObserver(records => {
             for (const record of records) {
+                if (record.target.closest?.('.dc-msg-body')) continue; // 流式输出只改正文，不会出现新消息或工具栏
                 for (const node of record.addedNodes) {
                     if (node.nodeType === 1 && (node.classList.contains('dc-msg') || node.classList.contains('dc-msg-tools') || node.querySelector?.('.dc-msg-tools'))) return schedule();
                 }
