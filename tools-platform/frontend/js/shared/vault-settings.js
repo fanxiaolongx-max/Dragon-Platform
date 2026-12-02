@@ -13,7 +13,8 @@
     const view = {
         content: null, tab: 'logins', entries: [], secrets: [], neverSave: [],
         editing: null, editingSecret: null, reveal: null, revealed: null,
-        revealSecret: null, revealedSecret: null, query: '', notice: null, busy: false, loadError: '', features: {}
+        revealSecret: null, revealedSecret: null, query: '', notice: null, busy: false, loadError: '', features: {},
+        loadedOnce: false, loadSeq: 0
     };
     let revealTimer = null, revealSecretTimer = null;
 
@@ -295,6 +296,7 @@
             view.features = data.features && typeof data.features === 'object' ? data.features : {};
             if (view.features.logins === false) view.tab = 'secrets';
             view.loadError = '';
+            view.loadedOnce = true;
         } catch (error) {
             view.entries = []; view.neverSave = []; view.secrets = [];
             view.loadError = error.message;
@@ -448,14 +450,20 @@
             content.addEventListener('submit', onSubmit);
         }
         hideRevealed(); view.editing = null; view.editingSecret = null; view.notice = null; view.query = '';
+        const seq = ++view.loadSeq;
+        const stillActive = () => view.content === content && seq === view.loadSeq && (typeof window.__isCurrentNavSettingsRender !== 'function' || window.__isCurrentNavSettingsRender('vault', content));
+        const hasCache = view.loadedOnce && !view.loadError;
+        if (hasCache) render();
+        else content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载保险箱…', 'Loading vault…'))}</div>`;
         await load();
-        render();
+        if (!stillActive()) return;
+        if (!hasCache || (!view.editing && !view.editingSecret && !view.reveal && !view.revealSecret)) render();
     }
 
     window.addEventListener('tools:authchange', () => {
         hideRevealed();
         view.entries = []; view.neverSave = []; view.secrets = [];
-        view.editing = null; view.editingSecret = null; view.notice = null; view.query = ''; view.loadError = '';
+        view.editing = null; view.editingSecret = null; view.notice = null; view.query = ''; view.loadError = ''; view.loadedOnce = false;
         if (view.content?.isConnected) load().then(render);
     });
 

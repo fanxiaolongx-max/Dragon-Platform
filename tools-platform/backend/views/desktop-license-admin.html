@@ -319,13 +319,34 @@
     .data-table td{padding:10px 14px;border-bottom:1px solid #132238;color:#cbd5e1;white-space:nowrap}
     .data-table tr:hover td{background:#0e1b30}
     
-    /* User Profile Section */
-    .user-cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin-top:14px}
-    .user-card{padding:14px 16px;border-radius:11px;background:var(--bg-card);border:1px solid var(--border-subtle);display:flex;flex-direction:column;justify-content:space-between}
-    .user-card:hover{border-color:var(--border-bright)}
-    .user-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-    .user-name{font-weight:750;font-size:14px;color:#f8fafc}
-    .user-stats{display:flex;gap:12px;margin:8px 0;font-size:11.5px;color:var(--text-muted)}
+    /* User & Device Panorama Cards */
+    .user-cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:10px;margin-top:10px}
+    .user-card{padding:10px 12px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border-subtle);border-left:3px solid var(--border-bright);display:flex;flex-direction:column;gap:7px;min-width:0;transition:border-color .16s,transform .12s,box-shadow .16s}
+    .user-card:hover{border-color:var(--border-bright);transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.22)}
+    .user-card.is-active{border-color:rgba(16,185,129,.34);border-left-color:#10b981;background:linear-gradient(135deg,rgba(16,87,66,.2),var(--bg-card) 68%)}
+    .user-card.is-expiring{border-color:rgba(245,158,11,.42);border-left-color:#f59e0b;background:linear-gradient(135deg,rgba(146,64,14,.24),var(--bg-card) 68%)}
+    .user-card.is-scheduled{border-color:rgba(56,189,248,.34);border-left-color:#38bdf8;background:linear-gradient(135deg,rgba(12,74,110,.22),var(--bg-card) 68%)}
+    .user-card.is-expired{border-color:rgba(249,115,22,.28);border-left-color:#f97316;background:linear-gradient(135deg,rgba(124,45,18,.18),var(--bg-card) 68%)}
+    .user-card.is-revoked{border-color:rgba(239,68,68,.32);border-left-color:#ef4444;background:linear-gradient(135deg,rgba(127,29,29,.2),var(--bg-card) 68%)}
+    .user-card.is-unbound,.user-card.is-archived,.user-card.is-unknown{border-color:rgba(100,116,139,.28);border-left-color:#64748b;opacity:.82}
+    .user-card.is-unbound:hover,.user-card.is-archived:hover,.user-card.is-unknown:hover{opacity:.96}
+    .user-head{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+    .user-name{font-weight:700;font-size:13px;color:#f8fafc;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .user-card .badge{margin-left:0;flex-shrink:0;padding:2px 7px;font-size:10.5px;line-height:1.45}
+    .user-stats{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+    .profile-tag{display:inline-flex;align-items:center;gap:3px;padding:1px 6px;border-radius:5px;background:rgba(148,163,184,.12);color:#cbd5e1;font-size:10.5px;line-height:1.45}
+    .profile-tag.warn{background:rgba(245,158,11,.15);color:#fcd34d}
+    .profile-kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;font-size:11px;color:var(--text-muted);line-height:1.45;font-variant-numeric:tabular-nums}
+    .profile-kv-item{display:flex;align-items:baseline;gap:4px;min-width:0}
+    .profile-kv-item.full{grid-column:1/-1}
+    .profile-kv-label{color:var(--text-dim);flex-shrink:0}
+    .profile-kv-val{color:var(--text-main);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .profile-kv-val.expiry-date{font-size:11px;font-weight:650}
+    .profile-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid rgba(148,163,184,.12);margin-top:auto}
+    .profile-link-btn{padding:2px 8px;font-size:11px;border-radius:6px}
+    .panorama-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+    .panorama-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+    .panorama-filters .btn.small{padding:4px 9px;font-size:11.5px}
     
     /* Animation Keyframes */
     @keyframes license-active-glow{0%,100%{box-shadow:0 0 0 1px rgba(80,214,162,.08)}50%{box-shadow:0 0 14px rgba(80,214,162,.2)}}
@@ -535,8 +556,72 @@
     html[data-theme="light"] .user-card {
       background: #ffffff;
       border-color: #e2e8f0;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      border-left-color: #94a3b8;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
     }
+    html[data-theme="light"] .user-card.is-active {
+      border-color: #a7f3d0;
+      border-left-color: #10b981;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), #ffffff 70%);
+    }
+    html[data-theme="light"] .user-card.is-expiring {
+      border-color: #fde68a;
+      border-left-color: #f59e0b;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), #ffffff 70%);
+    }
+    html[data-theme="light"] .user-card.is-scheduled {
+      border-color: #bae6fd;
+      border-left-color: #0284c7;
+      background: linear-gradient(135deg, rgba(2, 132, 199, 0.08), #ffffff 70%);
+    }
+    html[data-theme="light"] .user-card.is-expired {
+      border-color: #fed7aa;
+      border-left-color: #ea580c;
+      background: linear-gradient(135deg, rgba(234, 88, 12, 0.07), #ffffff 72%);
+    }
+    html[data-theme="light"] .user-card.is-revoked {
+      border-color: #fecaca;
+      border-left-color: #ef4444;
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.07), #ffffff 72%);
+    }
+    html[data-theme="light"] .user-card.is-unbound,
+    html[data-theme="light"] .user-card.is-archived,
+    html[data-theme="light"] .user-card.is-unknown {
+      border-color: #e2e8f0;
+      border-left-color: #94a3b8;
+      background: #f8fafc;
+    }
+    html[data-theme="light"] .profile-tag {
+      background: #f1f5f9;
+      color: #475569;
+    }
+    html[data-theme="light"] .profile-tag.warn {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    html[data-theme="light"] .profile-foot {
+      border-top-color: #f1f5f9;
+    }
+    html[data-theme="light"] .user-card .badge.active {
+      background: #dcfce7;
+      color: #166534;
+    }
+    html[data-theme="light"] .user-card .badge.expiring {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    html[data-theme="light"] .user-card .badge.expired {
+      background: #ffedd5;
+      color: #c2410c;
+    }
+    html[data-theme="light"] .user-card .badge.revoked,
+    html[data-theme="light"] .user-card .badge.archived {
+      background: #fee2e2;
+      color: #b91c1c;
+    }
+    html[data-theme="light"] .expiry-date.active { color: #059669; }
+    html[data-theme="light"] .expiry-date.expiring { color: #d97706; }
+    html[data-theme="light"] .expiry-date.expired { color: #dc2626; }
     html[data-theme="light"] .data-table th {
       background: #f8fafc;
       color: #475569;
@@ -1135,18 +1220,27 @@
 
         <!-- ── VIEW 6: 用户与设备画像 (Users & Devices View) ── -->
         <section class="view-panel" id="viewUsers">
-          <div style="margin-bottom:14px">
-            <h1 style="font-size:22px">用户与设备全景画像</h1>
-            <p class="hint" style="margin:4px 0 0">多维度聚合授权对象、使用人与硬件设备指纹，分析注册时间线、续期频次与资产分布。</p>
+          <div class="panorama-head">
+            <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+              <h1 style="font-size:19px;margin:0">用户与设备全景画像</h1>
+              <span class="hint" style="font-size:12px">按使用人与绑定设备聚合授权状态及期限</span>
+            </div>
+            <span class="hint" id="panoramaSummary" style="font-size:12px;font-variant-numeric:tabular-nums"></span>
           </div>
 
-          <div class="panel" style="margin-top:0">
-            <div class="toolbar">
-              <div style="display:flex;gap:8px" id="userDeviceSubTabs">
-                <button class="btn small cyan" id="tabUsersBtn" type="button">用户/使用人画像</button>
-                <button class="btn small outline" id="tabDevicesBtn" type="button">硬件设备画像</button>
+          <div class="panel" id="viewUsersPanel" style="margin-top:0;padding:12px 14px">
+            <div class="toolbar" style="gap:8px">
+              <div style="display:flex;gap:6px;flex-wrap:wrap" id="userDeviceSubTabs">
+                <button class="btn small cyan" id="tabUsersBtn" type="button">用户画像</button>
+                <button class="btn small outline" id="tabDevicesBtn" type="button">设备画像</button>
               </div>
-              <input id="userDeviceSearch" class="input" style="max-width:320px;padding:6px 12px;font-size:12.5px" placeholder="筛选用户、备注或主机名...">
+              <div class="panorama-filters" id="panoramaStatusFilters">
+                <button class="btn small outline active" data-panorama-status="all" type="button">全部</button>
+                <button class="btn small outline" data-panorama-status="active" type="button">有效</button>
+                <button class="btn small outline" data-panorama-status="expiring" type="button">临期</button>
+                <button class="btn small outline" data-panorama-status="inactive" type="button">失效/未用</button>
+              </div>
+              <input id="userDeviceSearch" class="input" style="max-width:240px;padding:5px 10px;font-size:12px;margin-left:auto" placeholder="搜索用户 / 主机 / 指纹…">
             </div>
 
             <div id="usersContainer" class="user-cards-grid"></div>
@@ -2095,65 +2189,175 @@ if($('expiringCardsList'))$('expiringCardsList').onclick=async e=>{
 };
 
 /* ── VIEW 6: USERS & DEVICES FULL PROFILE ── */
+let currentPanoramaTab='users';
+let currentPanoramaStatus='all';
+const PROFILE_STATUS_PRIORITY={expiring:0,active:1,scheduled:2,expired:3,revoked:4,unbound:5,archived:6,unknown:7};
+const PROFILE_STATUS_LABEL={active:'有效',expiring:'临期',scheduled:'待生效',expired:'已过期',revoked:'已撤销',unbound:'未绑定',archived:'已归档',unknown:'待核实'};
+
+function fmtCompactDate(v){
+  if(!v||!Number.isFinite(Number(v)))return'--';
+  const d=new Date(Number(v));
+  const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+
+function conciseDaysLeft(r,status,now){
+  if(status!=='active'&&status!=='expiring')return'';
+  const left=Number(r?.expiresAt)-now;
+  if(!Number.isFinite(left)||left<=0)return'';
+  if(left<3600000)return'<1h';
+  if(left<86400000)return`${Math.ceil(left/3600000)}h`;
+  return`${Math.ceil(left/86400000)}天`;
+}
+
+function summarizeProfileLicenses(list,now){
+  let best=null,bestRank=99,bestStatus='unknown',activeValidCount=0,expiringCount=0,latestValidExp=0,latestAnyExp=0;
+  list.forEach(r=>{
+    const s=effectiveStatus(r,now);
+    const rank=PROFILE_STATUS_PRIORITY[s]??9;
+    const exp=Number(r.expiresAt)||0;
+    latestAnyExp=Math.max(latestAnyExp,exp);
+    if(s==='active'||s==='expiring'){
+      activeValidCount++;
+      if(s==='expiring')expiringCount++;
+      latestValidExp=Math.max(latestValidExp,exp);
+    }
+    if(rank<bestRank||(rank===bestRank&&exp>(Number(best?.expiresAt)||0))){
+      best=r;bestRank=rank;bestStatus=s;
+    }
+  });
+  const cardStatus=(bestStatus==='expiring'&&activeValidCount>expiringCount)?'active':bestStatus;
+  const rep=cardStatus==='active'
+    ?list.filter(r=>effectiveStatus(r,now)==='active').sort((a,b)=>(Number(b.expiresAt)||0)-(Number(a.expiresAt)||0))[0]||best
+    :best;
+  const left=conciseDaysLeft(rep,cardStatus,now);
+  const badgeText=left?`${PROFILE_STATUS_LABEL[cardStatus]||'待核实'} · ${left}`:(PROFILE_STATUS_LABEL[cardStatus]||'待核实');
+  const bucket=cardStatus==='active'?'active':cardStatus==='expiring'?'expiring':'inactive';
+  return{status:cardStatus,badgeText,bucket,rank:PROFILE_STATUS_PRIORITY[cardStatus]??9,activeValidCount,expiringCount,relevantExpiry:latestValidExp||latestAnyExp};
+}
+
+function matchPanoramaStatus(state){
+  if(currentPanoramaStatus==='all')return true;
+  return state.bucket===currentPanoramaStatus;
+}
+
 function renderUsersAndDevicesView(){
   const searchWord=($('userDeviceSearch')?.value||'').trim().toLowerCase();
   const usersBox=$('usersContainer');
   const devicesBox=$('devicesContainer');
   const now=Date.now();
 
-  // Aggregate by User / Label
   const userMap=new Map();
   records.forEach(r=>{
     const userKey=(r.label||'未填写备注').trim();
     if(!userMap.has(userKey)){
-      userMap.set(userKey,{name:userKey,licenses:[],machines:new Set(),earliest:Number(new Date(r.issuedAt)),latestExpires:Number(r.expiresAt)});
+      userMap.set(userKey,{name:userKey,licenses:[],machines:new Set(),earliest:Number(new Date(r.issuedAt))||Infinity});
     }
     const item=userMap.get(userKey);
     item.licenses.push(r);
     if(r.machine?.host)item.machines.add(r.machine.host);
-    item.earliest=Math.min(item.earliest,Number(new Date(r.issuedAt))||item.earliest);
-    item.latestExpires=Math.max(item.latestExpires,Number(r.expiresAt)||0);
+    const issued=Number(new Date(r.issuedAt));
+    if(Number.isFinite(issued)&&issued>0)item.earliest=Math.min(item.earliest,issued);
   });
 
-  if(usersBox){
-    const filteredUsers=[...userMap.values()].filter(u=>u.name.toLowerCase().includes(searchWord));
-    usersBox.innerHTML=filteredUsers.map(u=>{
-      const activeCount=u.licenses.filter(r=>effectiveStatus(r,now)==='active').length;
-      return `<div class="user-card"><div class="user-head"><span class="user-name">${esc(u.name)}</span><span class="badge ${activeCount?'active':'expired'}">${activeCount?'有效授权在用':'已过期/失效'}</span></div><div class="user-stats"><span>授权数: <b>${u.licenses.length}</b></span><span>关联设备: <b>${u.machines.size}</b> 台</span></div><div class="hint" style="font-size:11.5px;line-height:1.6">注册时间：${fmt(u.earliest)}<br>最近到期：${fmt(u.latestExpires)}<br>设备列表：${esc([...u.machines].join('、')||'--')}</div><div style="margin-top:10px;display:flex;justify-content:flex-end"><button class="btn small outline" onclick="document.getElementById('search').value='${esc(u.name)}';switchView('registry');">查看相关台账</button></div></div>`;
-    }).join('')||'<div class="hint" style="padding:20px;text-align:center">未找到匹配的用户画像</div>';
-  }
+  const allUsers=[...userMap.values()].map(u=>({...u,state:summarizeProfileLicenses(u.licenses,now)}))
+    .sort((a,b)=>(a.state.rank-b.state.rank)||((b.state.relevantExpiry||0)-(a.state.relevantExpiry||0)));
 
-  // Aggregate by Machine Hardware
   const machineMap=new Map();
   records.forEach(r=>{
     if(!r.machine?.machineId)return;
     const mid=r.machine.machineId;
     if(!machineMap.has(mid)){
-      machineMap.set(mid,{mid,host:r.machine.host,platform:r.machine.platform,arch:r.machine.arch,source:r.machine.source,licenses:[]});
+      machineMap.set(mid,{mid,host:r.machine.host,platform:r.machine.platform,arch:r.machine.arch,source:r.machine.source,licenses:[],holders:new Set()});
     }
-    machineMap.get(mid).licenses.push(r);
+    const entry=machineMap.get(mid);
+    entry.licenses.push(r);
+    if(r.label)entry.holders.add(r.label.trim());
   });
 
+  const allDevices=[...machineMap.values()].map(m=>({...m,state:summarizeProfileLicenses(m.licenses,now)}))
+    .sort((a,b)=>(a.state.rank-b.state.rank)||((b.state.relevantExpiry||0)-(a.state.relevantExpiry||0)));
+
+  if($('tabUsersBtn'))$('tabUsersBtn').textContent=`用户画像 (${allUsers.length})`;
+  if($('tabDevicesBtn'))$('tabDevicesBtn').textContent=`设备画像 (${allDevices.length})`;
+
+  const filteredUsers=allUsers.filter(u=>{
+    if(!matchPanoramaStatus(u.state))return false;
+    if(!searchWord)return true;
+    const hosts=[...u.machines].join(' ').toLowerCase();
+    return u.name.toLowerCase().includes(searchWord)||hosts.includes(searchWord);
+  });
+
+  const filteredDevices=allDevices.filter(m=>{
+    if(!matchPanoramaStatus(m.state))return false;
+    if(!searchWord)return true;
+    const holders=[...m.holders].join(' ').toLowerCase();
+    return (m.host||'').toLowerCase().includes(searchWord)||m.mid.toLowerCase().includes(searchWord)||holders.includes(searchWord);
+  });
+
+  const activeList=currentPanoramaTab==='devices'?allDevices:allUsers;
+  const shownList=currentPanoramaTab==='devices'?filteredDevices:filteredUsers;
+  const cActive=activeList.filter(x=>x.state.status==='active').length;
+  const cExpiring=activeList.filter(x=>x.state.status==='expiring').length;
+  const cInactive=activeList.length-cActive-cExpiring;
+  if($('panoramaSummary'))$('panoramaSummary').textContent=`显示 ${shownList.length}/${activeList.length} · 有效 ${cActive} · 临期 ${cExpiring} · 失效/未用 ${cInactive}`;
+
+  if(usersBox){
+    usersBox.innerHTML=filteredUsers.map(u=>{
+      const s=u.state;
+      const hosts=[...u.machines];
+      const hostsText=hosts.length?(hosts.length>2?`${hosts.slice(0,2).join(', ')} +${hosts.length-2}`:hosts.join(', ')):'未绑定';
+      const earliest=Number.isFinite(u.earliest)?fmtCompactDate(u.earliest):'--';
+      const expText=fmtCompactDate(s.relevantExpiry);
+      return `<article class="user-card is-${esc(s.status)}"><div class="user-head"><span class="user-name" title="${esc(u.name)}">${esc(u.name)}</span><span class="badge ${esc(s.status)}">${esc(s.badgeText)}</span></div><div class="user-stats"><span class="profile-tag">有效 ${s.activeValidCount}/${u.licenses.length}</span><span class="profile-tag">设备 ${hosts.length} 台</span>${s.expiringCount?`<span class="profile-tag warn">临期 ${s.expiringCount}</span>`:''}</div><div class="profile-kv"><div class="profile-kv-item"><span class="profile-kv-label">到期</span><span class="profile-kv-val expiry-date ${esc(s.status)}" title="${esc(fmt(s.relevantExpiry))}">${esc(expText)}</span></div><div class="profile-kv-item"><span class="profile-kv-label">首签</span><span class="profile-kv-val" title="${esc(fmt(u.earliest))}">${esc(earliest)}</span></div><div class="profile-kv-item full"><span class="profile-kv-label">设备</span><span class="profile-kv-val" title="${esc(hosts.join('、')||'--')}">${esc(hostsText)}</span></div></div><div class="profile-foot"><span class="hint" style="font-size:11px">最近到期 ${esc(expText)}</span><button class="btn small outline profile-link-btn" type="button" data-jump-search="${esc(u.name)}">台账 ↗</button></div></article>`;
+    }).join('')||'<div class="hint" style="padding:20px;text-align:center;grid-column:1/-1">没有匹配的用户画像</div>';
+  }
+
   if(devicesBox){
-    const filteredDevices=[...machineMap.values()].filter(m=>(m.host||'').toLowerCase().includes(searchWord)||m.mid.toLowerCase().includes(searchWord));
     devicesBox.innerHTML=filteredDevices.map(m=>{
-      const activeLicense=m.licenses.find(r=>effectiveStatus(r,now)==='active');
-      return `<div class="user-card"><div class="user-head"><span class="user-name">${esc(m.host||'未知设备')}</span><span class="badge ${activeLicense?'active':'unbound'}">${activeLicense?'已绑定授权':'无在用授权'}</span></div><div class="user-stats"><span>系统: <b>${esc(OS_NAMES[m.platform]||m.platform||'-')}</b></span><span>架构: <b>${esc(m.arch||'-')}</b></span><span>标识: <b>${m.source==='fallback'?'弱标识':'硬件唯一'}</b></span></div><div class="hint mono" style="font-size:11px;word-break:break-all">指纹：${esc(m.mid)}</div><div class="hint" style="font-size:11.5px;margin-top:6px">历史发放 License: ${m.licenses.length} 条</div></div>`;
-    }).join('')||'<div class="hint" style="padding:20px;text-align:center">未找到匹配的设备画像</div>';
+      const s=m.state;
+      const holders=[...m.holders];
+      const holderText=holders.length?(holders.length>2?`${holders.slice(0,2).join(', ')} +${holders.length-2}`:holders.join(', ')):'--';
+      const shortMid=m.mid.length>16?`${m.mid.slice(0,8)}…${m.mid.slice(-6)}`:m.mid;
+      const osLabel=`${OS_NAMES[m.platform]||m.platform||'-'}${m.arch?` · ${m.arch}`:''}`;
+      return `<article class="user-card is-${esc(s.status)}"><div class="user-head"><span class="user-name" title="${esc(m.host||'未知设备')}">${esc(m.host||'未知设备')}</span><span class="badge ${esc(s.status)}">${esc(s.badgeText)}</span></div><div class="user-stats"><span class="profile-tag">${esc(osLabel)}</span><span class="profile-tag">授权 ${s.activeValidCount}/${m.licenses.length}</span>${m.source==='fallback'?'<span class="profile-tag warn">弱标识</span>':'<span class="profile-tag">硬件唯一</span>'}</div><div class="profile-kv"><div class="profile-kv-item full"><span class="profile-kv-label">使用人</span><span class="profile-kv-val" title="${esc(holders.join('、')||'--')}">${esc(holderText)}</span></div><div class="profile-kv-item"><span class="profile-kv-label">到期</span><span class="profile-kv-val expiry-date ${esc(s.status)}" title="${esc(fmt(s.relevantExpiry))}">${esc(fmtCompactDate(s.relevantExpiry))}</span></div><div class="profile-kv-item"><span class="profile-kv-label">指纹</span><span class="profile-kv-val mono" title="${esc(m.mid)}">${esc(shortMid)}</span></div></div><div class="profile-foot"><span class="hint mono" style="font-size:10.5px" title="${esc(m.mid)}">${esc(shortMid)}</span><button class="btn small outline profile-link-btn" type="button" data-jump-search="${esc(m.mid)}">台账 ↗</button></div></article>`;
+    }).join('')||'<div class="hint" style="padding:20px;text-align:center;grid-column:1/-1">没有匹配的设备画像</div>';
   }
 }
 
 if($('tabUsersBtn'))$('tabUsersBtn').onclick=()=>{
+  currentPanoramaTab='users';
   $('tabUsersBtn').className='btn small cyan';
   $('tabDevicesBtn').className='btn small outline';
   $('usersContainer').style.display='grid';
   $('devicesContainer').style.display='none';
+  renderUsersAndDevicesView();
 };
 if($('tabDevicesBtn'))$('tabDevicesBtn').onclick=()=>{
+  currentPanoramaTab='devices';
   $('tabDevicesBtn').className='btn small cyan';
   $('tabUsersBtn').className='btn small outline';
   $('usersContainer').style.display='none';
   $('devicesContainer').style.display='grid';
+  renderUsersAndDevicesView();
+};
+if($('panoramaStatusFilters'))$('panoramaStatusFilters').onclick=e=>{
+  const btn=e.target.closest('[data-panorama-status]');
+  if(!btn)return;
+  currentPanoramaStatus=btn.dataset.panoramaStatus||'all';
+  $('panoramaStatusFilters').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b===btn));
+  renderUsersAndDevicesView();
+};
+if($('viewUsersPanel'))$('viewUsersPanel').onclick=e=>{
+  const jump=e.target.closest('[data-jump-search]');
+  if(!jump)return;
+  const keyword=jump.dataset.jumpSearch||'';
+  if($('search'))$('search').value=keyword;
+  currentPage=1;
+  currentFilterStatus='all';
+  document.querySelectorAll('#registryQuickFilters button').forEach(b=>b.classList.toggle('active',b.dataset.filterStatus==='all'));
+  renderPaginated();
+  switchView('registry');
 };
 if($('userDeviceSearch'))$('userDeviceSearch').oninput=renderUsersAndDevicesView;
 

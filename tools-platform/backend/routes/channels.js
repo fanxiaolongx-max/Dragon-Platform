@@ -74,21 +74,32 @@ router.use((req, res, next) => {
 
 /** 已对接（已启用且已配置凭据）的频道，首页对话侧栏据此显示频道分类；所有登录用户可读。 */
 router.get('/available', handle(async (req, res) => {
-    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Cache-Control', 'no-store');
+    const tenantId = getTenantId();
+    const superAdmin = inSuperAdminSpace(req.user);
+    const { connectionHealth } = require('../models/channels/connection-health');
+    const entries = Object.entries(CHANNELS).filter(([id]) => !(id === 'weixin' && !superAdmin));
+    const [weixinCheck, ...statuses] = await Promise.all([
+        welinkNetwork.isWeixinDisabled(),
+        ...entries.map(async ([id, { service, label }]) => {
+            try {
+                const status = await service.getStatus(tenantId);
+                return { id, label, status };
+            } catch {
+                // 某个频道读取失败不影响其他频道
+                return null;
+            }
+        })
+    ]);
     const items = [];
     const summary = {};
-    const weixinCheck = await welinkNetwork.isWeixinDisabled();
-    for (const [id, { service, label }] of Object.entries(CHANNELS)) {
-        if (id === 'weixin' && !inSuperAdminSpace(req.user)) continue;
-        try {
-            const status = await service.getStatus(getTenantId());
-            const disabledByIntranet = id === 'weixin' && weixinCheck.disabled;
-            summary[id] = { configured: Boolean(status.configured), enabled: Boolean(status.enabled), connected: Boolean(status.connected), disabledByIntranet, disabledHint: disabledByIntranet ? (weixinCheck.hint || '华为内网环境无法访问微信外网服务，已自动禁用') : undefined };
-            if (status.enabled && status.configured && !disabledByIntranet) {
-                items.push({ id, label, connected: Boolean(status.connected), health: require('../models/channels/connection-health').connectionHealth(status) });
-            }
-        } catch {
-            // 某个频道读取失败不影响其他频道
+    for (const entry of statuses) {
+        if (!entry) continue;
+        const { id, label, status } = entry;
+        const disabledByIntranet = id === 'weixin' && weixinCheck.disabled;
+        summary[id] = { configured: Boolean(status.configured), enabled: Boolean(status.enabled), connected: Boolean(status.connected), disabledByIntranet, disabledHint: disabledByIntranet ? (weixinCheck.hint || '华为内网环境无法访问微信外网服务，已自动禁用') : undefined };
+        if (status.enabled && status.configured && !disabledByIntranet) {
+            items.push({ id, label, connected: Boolean(status.connected), health: connectionHealth(status) });
         }
     }
     res.json({ items, summary, network: { weixinDisabled: weixinCheck.disabled, intranet: weixinCheck.intranet, hint: weixinCheck.hint } });

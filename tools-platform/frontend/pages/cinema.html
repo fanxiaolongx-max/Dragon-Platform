@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🎬 Tools Cinema - 光影点播大厅</title>
+    <title>🎬 Dragon Cinema - 光影点播大厅</title>
     <meta name="description" content="Dragon Claw 影视作品点播中心，超清流畅、免登录随时随地畅快观影。">
     <link rel="icon" href="/favicon.ico">
     <script>
@@ -2085,7 +2085,7 @@
         <a href="javascript:void(0)" onclick="showHallView()" class="nav-brand" title="返回影视作品大厅">
             <span class="brand-icon">🎬</span>
             <div class="brand-text">
-                <span class="brand-title">Tools Cinema</span>
+                <span class="brand-title">Dragon Cinema</span>
                 <span class="brand-sub">光影点播中心 · 独播剧场</span>
             </div>
         </a>
@@ -2929,7 +2929,7 @@
             }
             watchView.style.display = 'none';
             hallView.style.display = 'block';
-            document.title = '🎬 Tools Cinema - 光影点播大厅';
+            document.title = '🎬 Dragon Cinema - 光影点播大厅';
             if (updateHistory) {
                 history.pushState(null, '', window.location.pathname);
             }
@@ -2960,7 +2960,7 @@
             if (window.location.hash !== targetHash) {
                 history.pushState({ videoId: item.id }, item.title, targetHash);
             }
-            document.title = `${item.title} - Tools Cinema`;
+            document.title = `${item.title} - Dragon Cinema`;
 
             window.scrollTo({ top: 0, behavior: 'smooth' });
 

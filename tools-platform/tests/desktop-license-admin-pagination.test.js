@@ -58,3 +58,38 @@ test('license highlights follow effective validity, seven-day boundary, revocati
     assert.equal(state({status:'revoked'}).remaining,'');
     assert.equal(state({status:'archived'}).remaining,'');
 });
+
+test('Users & Devices panorama renders compact status-colored cards accurately', () => {
+    const elements=new Map();
+    const element=id=>{
+        if(!elements.has(id))elements.set(id,{id,value:id==='pageSize'?'10':'',checked:false,innerHTML:'',textContent:'',style:{},dataset:{},
+            classList:{toggle(){},contains(){return false;}},querySelectorAll(){return [];},addEventListener(){}});
+        return elements.get(id);
+    };
+    const now=Date.UTC(2026,9,18),day=86400000;
+    const sample=[
+        {licenseId:'l1',label:'Alice',status:'active',issuedAt:new Date(now-30*day).toISOString(),expiresAt:now+20*day,machine:{machineId:'m1'.repeat(16),host:'PC-ALICE',platform:'win32',arch:'x64'}},
+        {licenseId:'l2',label:'Bob',status:'active',issuedAt:new Date(now-30*day).toISOString(),expiresAt:now+3*day,machine:{machineId:'m2'.repeat(16),host:'MAC-BOB',platform:'darwin',arch:'arm64',source:'fallback'}},
+        {licenseId:'l3',label:'Charlie',status:'active',issuedAt:new Date(now-60*day).toISOString(),expiresAt:now-2*day,machine:{machineId:'m3'.repeat(16),host:'PC-CHARLIE',platform:'linux',arch:'x64'}},
+        {licenseId:'l4',label:'Dave',status:'revoked',issuedAt:new Date(now-10*day).toISOString(),expiresAt:now+15*day,machine:{machineId:'m4'.repeat(16),host:'PC-DAVE',platform:'win32',arch:'x64'}}
+    ];
+    const origNow=Date.now;
+    Date.now=()=>now;
+    try{
+        const context={document:{title:'Desktop License',getElementById:element,querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){}},
+            localStorage:{getItem:()=>''},fetch:async()=>({ok:true,json:async()=>({licenses:sample,requests:[]})}),setInterval(){},setTimeout(){},clearTimeout(){},Date};
+        vm.runInNewContext(`${html.match(/<script>([\s\S]*?)<\/script>/)[1]}\nthis.__setRecords = r => { records = r; };`,context);
+        context.__setRecords(sample);
+        context.renderUsersAndDevicesView();
+        const usersHtml=element('usersContainer').innerHTML;
+        const devicesHtml=element('devicesContainer').innerHTML;
+        assert.match(usersHtml,/<article class="user-card is-active">[\s\S]*Alice[\s\S]*<span class="badge active">有效 · 20天<\/span>/);
+        assert.match(usersHtml,/<article class="user-card is-expiring">[\s\S]*Bob[\s\S]*<span class="badge expiring">临期 · 3天<\/span>/);
+        assert.match(usersHtml,/<article class="user-card is-expired">[\s\S]*Charlie[\s\S]*<span class="badge expired">已过期<\/span>/);
+        assert.match(usersHtml,/<article class="user-card is-revoked">[\s\S]*Dave[\s\S]*<span class="badge revoked">已撤销<\/span>/);
+        assert.match(devicesHtml,/<article class="user-card is-expiring">[\s\S]*MAC-BOB[\s\S]*弱标识/);
+        assert.match(devicesHtml,/data-jump-search="/);
+    }finally{
+        Date.now=origNow;
+    }
+});

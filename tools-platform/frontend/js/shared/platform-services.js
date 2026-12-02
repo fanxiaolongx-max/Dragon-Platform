@@ -182,7 +182,7 @@ function ensureServiceStatusModal() {
         <div class="service-status-dialog" role="dialog" aria-modal="true" aria-labelledby="serviceStatusTitle">
             <div class="service-status-head">
                 <div>
-                    <div class="service-status-kicker">TOOLS PLATFORM STATUS</div>
+                    <div class="service-status-kicker">DRAGON CLAW STATUS</div>
                     <h2 id="serviceStatusTitle"></h2>
                     <p id="serviceStatusSubtitle"></p>
                 </div>

@@ -352,20 +352,12 @@ function logoUploadError(error) {
 
 async function renderLogoSettings(content) {
     const text = navLocaleText;
-    content.innerHTML = `<div class="nav-settings-empty">${text('正在加载平台标识…', 'Loading platform identity…')}</div>`;
-    let statusData;
-    try {
-        const res = await fetch('/api/platform-logo/status', { headers: getAuthHeaderForNav() });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        statusData = await res.json();
-    } catch (error) {
-        content.innerHTML = `<div class="nav-settings-empty">${text('无法读取图标状态：', 'Could not load logo status: ')}${navEscape(error.message)}</div>`;
-        return;
-    }
-    const logoUrl = navEscape(statusData.logoUrl || '/assets/logo.png');
-    const timestamp = statusData.updatedAt ? new Date(statusData.updatedAt).toLocaleString() : text('默认内置', 'Bundled default');
-    const runtime = statusData.storageMode === 'runtime';
-    content.innerHTML = `
+    const renderHtml = statusData => {
+        if (navState.settingsTab !== 'logo') return;
+        const logoUrl = navEscape(statusData.logoUrl || '/assets/logo.png');
+        const timestamp = statusData.updatedAt ? new Date(statusData.updatedAt).toLocaleString() : text('默认内置', 'Bundled default');
+        const runtime = statusData.storageMode === 'runtime';
+        content.innerHTML = `
         <div class="logo-settings-container">
             <div class="logo-settings-card">
                 <h3>✏️ ${text('平台标识与名称设定', 'Platform identity & names')}</h3>
@@ -465,13 +457,38 @@ async function renderLogoSettings(content) {
                 <div id="logoUploadResultDetail" style="margin-top:12px;font-size:11px;white-space:pre-wrap;display:none"></div>
             </div>
         </div>`;
-    const dropZone = document.getElementById('logoDropZone');
-    dropZone.ondragover = event => { event.preventDefault(); dropZone.classList.add('dragover'); };
-    dropZone.ondragleave = () => dropZone.classList.remove('dragover');
-    dropZone.ondrop = event => {
-        event.preventDefault(); dropZone.classList.remove('dragover');
-        if (event.dataTransfer.files?.[0]) handleLogoFileSelect({ target: { files: event.dataTransfer.files } });
+        const dropZone = document.getElementById('logoDropZone');
+        if (dropZone) {
+            dropZone.ondragover = event => { event.preventDefault(); dropZone.classList.add('dragover'); };
+            dropZone.ondragleave = () => dropZone.classList.remove('dragover');
+            dropZone.ondrop = event => {
+                event.preventDefault(); dropZone.classList.remove('dragover');
+                if (event.dataTransfer.files?.[0]) handleLogoFileSelect({ target: { files: event.dataTransfer.files } });
+            };
+        }
     };
+
+    const cached = navState._logoStatusCache;
+    if (cached) renderHtml(cached);
+    else content.innerHTML = `<div class="nav-settings-empty">${text('正在加载平台标识…', 'Loading platform identity…')}</div>`;
+
+    let statusData;
+    try {
+        const res = await fetch('/api/platform-logo/status', { headers: getAuthHeaderForNav() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        statusData = await res.json();
+    } catch (error) {
+        if (!cached && navState.settingsTab === 'logo') {
+            content.innerHTML = `<div class="nav-settings-empty">${text('无法读取图标状态：', 'Could not load logo status: ')}${navEscape(error.message)}</div>`;
+        }
+        return;
+    }
+    const prevSerialized = cached ? JSON.stringify(cached) : '';
+    navState._logoStatusCache = statusData;
+    if (navState.settingsTab !== 'logo') return;
+    if (!cached || (prevSerialized !== JSON.stringify(statusData) && !content.contains(document.activeElement))) {
+        renderHtml(statusData);
+    }
 }
 
 window.savePlatformName = async function () {
@@ -2823,9 +2840,7 @@ async function renderBackupSettings(content) {
 }
 
 async function renderSnapshotPublishSettings(content) {
-    content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('正在读取推送配置与历史…', 'Loading publishing settings and history…'))}</div>`;
-    try {
-        const [settings, jobs] = await Promise.all([snapshotApi('/settings'), snapshotApi('/jobs')]);
+    const paintSnapshot = (settings, jobs) => {
         if (navState.settingsTab !== 'snapshotPublish') return;
         const configKey = getSnapshotConfigKey(settings);
         const cached = getSnapshotPrereqCache(configKey);
@@ -2890,8 +2905,26 @@ async function renderSnapshotPublishSettings(content) {
         if (!cached) {
             checkSnapshotPrerequisites({ settings });
         }
+    };
+
+    const cachedSnapshot = navState._snapshotPublishCache;
+    if (cachedSnapshot) {
+        paintSnapshot(cachedSnapshot.settings, cachedSnapshot.jobs);
+    } else {
+        content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('正在读取推送配置与历史…', 'Loading publishing settings and history…'))}</div>`;
+    }
+    try {
+        const [settings, jobs] = await Promise.all([snapshotApi('/settings'), snapshotApi('/jobs')]);
+        const prevSerialized = cachedSnapshot ? JSON.stringify(cachedSnapshot) : '';
+        navState._snapshotPublishCache = { settings, jobs };
+        if (navState.settingsTab !== 'snapshotPublish') return;
+        if (!cachedSnapshot || (prevSerialized !== JSON.stringify(navState._snapshotPublishCache) && !content.contains(document.activeElement))) {
+            paintSnapshot(settings, jobs);
+        }
     } catch (error) {
-        content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('读取失败：', 'Failed to load: '))}${navEscape(error.message)}</div>`;
+        if (!cachedSnapshot && navState.settingsTab === 'snapshotPublish') {
+            content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('读取失败：', 'Failed to load: '))}${navEscape(error.message)}</div>`;
+        }
     }
 }
 
@@ -3223,7 +3256,12 @@ async function renderCustomToolBackupSettings(content) {
 }
 
 async function renderMediaSettings(content) {
-    content.innerHTML = `<div class="nav-settings-empty">正在加载媒体资源库...</div>`;
+    const hasCache = Boolean(navState.mediaOverviewCache && navState.mediaVideosCache);
+    if (hasCache) {
+        renderMediaSettingsHtml(content, navState.mediaOverviewCache, navState.mediaVideosCache, navState.mediaCategoriesCache || []);
+    } else {
+        content.innerHTML = `<div class="nav-settings-empty">正在加载媒体资源库...</div>`;
+    }
     try {
         const [overviewRes, videosRes] = await Promise.all([
             fetch('/api/media/admin/overview', { headers: getAuthHeaderForNav() }),
@@ -3239,15 +3277,20 @@ async function renderMediaSettings(content) {
         navState.mediaOverviewCache = overview;
         navState.mediaVideosCache = videosData.data || [];
         navState.mediaCategoriesCache = videosData.categories || [];
+        if (navState.settingsTab !== 'media') return;
 
         const subtitle = document.getElementById('navSettingsSubtitle');
-        if (subtitle && navState.settingsTab === 'media' && typeof getNavSettingsSubtitle === 'function') {
+        if (subtitle && typeof getNavSettingsSubtitle === 'function') {
             subtitle.textContent = getNavSettingsSubtitle();
         }
 
-        renderMediaSettingsHtml(content, overview, navState.mediaVideosCache, navState.mediaCategoriesCache);
+        if (!hasCache || !content.contains(document.activeElement)) {
+            renderMediaSettingsHtml(content, overview, navState.mediaVideosCache, navState.mediaCategoriesCache);
+        }
     } catch (e) {
-        content.innerHTML = `<div class="nav-settings-empty" style="color:#ef4444;">加载媒体资源管理失败：${navEscape(e.message)}</div>`;
+        if (!hasCache && navState.settingsTab === 'media') {
+            content.innerHTML = `<div class="nav-settings-empty" style="color:#ef4444;">加载媒体资源管理失败：${navEscape(e.message)}</div>`;
+        }
     }
 }
 

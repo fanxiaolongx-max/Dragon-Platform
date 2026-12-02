@@ -1411,7 +1411,11 @@
         function querySelectedTableInSqlConsole() {
             const select = document.getElementById('table-select');
             if (!select || !select.value) {
-                alert(tText('请先选择一个数据表', 'Please select a table first'));
+                const msg = tText('请先选择一个数据表', 'Please select a table first');
+                if (typeof showToast === 'function') showToast(msg, 'warning');
+                else if (window.AppDialog?.alert) window.AppDialog.alert(msg, { tone: 'warning' });
+                else if (typeof showPlatformNotice === 'function') showPlatformNotice({ title: tText('提示', 'Notice'), message: msg, tone: 'warning' });
+                else alert(msg);
                 return;
             }
             const tableName = select.value;

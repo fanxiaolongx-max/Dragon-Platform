@@ -19,7 +19,22 @@
         if (json) base['Content-Type'] = 'application/json'; else delete base['Content-Type'];
         return base;
     };
-    const toast = (message, type = 'info') => (typeof showToast === 'function' ? showToast(message, type) : alert(message));
+    const toast = (message, type = 'info') => {
+        if (typeof showToast === 'function') { showToast(message, type); return; }
+        if (window.AppDialog?.alert) { window.AppDialog.alert(message, { tone: type === 'error' ? 'error' : 'info' }); return; }
+        if (typeof window.showPlatformNotice === 'function') { window.showPlatformNotice({ title: '提示', message, tone: type === 'error' ? 'error' : 'info' }); return; }
+        alert(message);
+    };
+    async function confirmStopSending() {
+        const msg = '正在发送中，关闭会停止发送后面的消息（已发出的不会撤回）。确定停止吗？';
+        if (window.AppDialog?.confirm) {
+            return window.AppDialog.confirm(msg, { title: '停止发送', tone: 'warning', confirmText: '停止发送', cancelText: '继续发送' });
+        }
+        if (typeof window.showPlatformConfirm === 'function') {
+            return window.showPlatformConfirm({ title: '停止发送', message: msg, tone: 'warning', confirmText: '停止发送', cancelText: '继续发送' });
+        }
+        return confirm(msg);
+    }
 
     // ── 发出去的报表链接：桌面版用 127.0.0.1 / localhost 打开本页时别人打不开，
     //    换成「对话共享」同款的本机内网地址（/api/lan-share/status 的 url，如 http://10.x.x.x:3030）──
@@ -256,9 +271,15 @@
         $('welink-send-submit').focus();
     }
 
-    function close() {
+    let closingConfirm = false;
+    async function close() {
         if (state.running) {
-            if (!confirm('正在发送中，关闭会停止发送后面的消息（已发出的不会撤回）。确定停止吗？')) return;
+            if (closingConfirm) return;
+            closingConfirm = true;
+            const ok = await confirmStopSending().finally(() => { closingConfirm = false; });
+            if (!ok || !state.running) {
+                if (!ok) return;
+            }
             state.controller?.abort();
         }
         const modal = $('welink-send-modal');

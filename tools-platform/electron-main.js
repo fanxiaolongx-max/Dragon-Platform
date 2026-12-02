@@ -3,6 +3,10 @@ const path = require('path');
 const fs = require('fs');
 const util = require('util');
 const userDataPath = app.getPath('userData');
+// Keep existing userData folder for backwards compatibility while setting OS/native UI name to Dragon Claw.
+app.setPath('userData', userDataPath);
+app.setName('Dragon Claw');
+if (process.platform === 'win32') app.setAppUserModelId('com.toolsplatform.app');
 const electronLogRoot = path.join(userDataPath, 'logs');
 
 // 绿色版自动更新的最后一步：新版先等旧版进程全部退出，再把自己换到原 EXE 的位置（必须在单实例锁之前）
