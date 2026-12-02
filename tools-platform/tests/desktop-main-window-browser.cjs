@@ -78,7 +78,7 @@ app.whenReady().then(async () => {
     await until(() => js('!!document.querySelector(".desktop-controls")'), 'controls rendered');
 
     // 外观：Windows 外观的右上角三个按钮、拖动区与可点区域
-    assert.deepEqual(await js('[...document.querySelectorAll(".desktop-controls button")].map(b => b.dataset.act)'), ['minimize', 'maximize', 'close']);
+    assert.deepEqual(await js('[...document.querySelectorAll(".desktop-controls button")].map(b => b.dataset.act)'), ['zoom', 'minimize', 'maximize', 'close']);
     assert.equal(await js('document.documentElement.classList.contains("desktop-win")'), true);
     assert.equal(await js('getComputedStyle(document.querySelector(".v2-side-tools")).webkitAppRegion || getComputedStyle(document.querySelector(".v2-side-tools")).getPropertyValue("-webkit-app-region")'), 'drag');
     assert.equal(await js('getComputedStyle(document.getElementById("sideBtn")).getPropertyValue("-webkit-app-region")'), 'no-drag');

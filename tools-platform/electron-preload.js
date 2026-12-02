@@ -76,6 +76,14 @@ contextBridge.exposeInMainWorld('DragonWindow', {
     readClipboard: () => ipcRenderer.invoke('desktop-window:read-clipboard'), // 终端右键 / 快捷键粘贴：直接读系统剪贴板，不弹网页权限
 
     getState: () => ipcRenderer.invoke('desktop-window:get-state'),
+    // 页面缩放：action 为 in / out / auto / set（value 为倍数）/ get；返回 { mode: 'auto'|'manual', factor, auto }
+    zoom: (action, value) => ipcRenderer.invoke('desktop-window:zoom', { action, value }),
+    onZoom: (callback) => {
+        if (typeof callback !== 'function') return () => {};
+        const listener = (_event, payload) => callback(payload);
+        ipcRenderer.on('desktop-window:zoom', listener);
+        return () => ipcRenderer.removeListener('desktop-window:zoom', listener);
+    },
     onState: (callback) => {
         if (typeof callback !== 'function') return () => {};
         const listener = (_event, payload) => callback(payload);

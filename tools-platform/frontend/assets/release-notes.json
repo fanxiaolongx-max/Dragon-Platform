@@ -1,8 +1,10 @@
 {
   "zh": [
-    "桌面版内网打开后会自动借本机已登录的 WeLink PC 登录 welink-cli（不用再去首页左下角账号区点一下），凭据过期也会在后台自动续上；一键催办的「WeLink 一键发送」因此打开页面就能用。只有本机 WeLink 未登录、需要扫码时才提示去扫码。"
+    "桌面版新增页面缩放：默认「自动适配窗口」，Windows 显示缩放调到 150%、175% 等很大时自动把页面等比缩小（最小 67%），大屏看板等信息量大的页面也能看全；窗口大小、换显示器或改系统缩放后自动重算。",
+    "Windows 版右上角最小化左边新增缩放按钮，显示当前百分比，点开可 − / + 手动调整或恢复自动适配；也可用 Ctrl + = 放大、Ctrl + - 缩小、Ctrl + 0 恢复自动，Ctrl + 滚轮同样可用。手动缩放会记住，下次打开不变。"
   ],
   "en": [
-    "The intranet desktop edition now signs welink-cli in automatically through the logged-in WeLink PC on startup and renews it in the background, so Expedite's \"Send via WeLink\" is ready without clicking the account area first; it only asks for a QR scan when WeLink PC itself is not signed in."
+    "The desktop app now zooms pages automatically to fit the window: at high Windows display scaling (150%, 175%…) pages shrink proportionally (down to 67%) so information-dense pages like dashboards stay complete, and it recalculates when the window, monitor or display scaling changes.",
+    "On Windows a zoom button next to Minimize shows the current percentage and offers − / + and Fit to window; Ctrl + = / Ctrl + - / Ctrl + 0 and Ctrl + wheel work too. Manual zoom is remembered."
   ]
 }

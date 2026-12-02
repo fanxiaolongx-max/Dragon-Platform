@@ -4,7 +4,10 @@
 // · 窗口按钮（关闭 / 最小化 / 最大化）在页面左上角，Mac 风格：macOS 用系统红绿灯，Windows / Linux 由页面自己画（js/shared/desktop-window.js）。
 //   页面顶部条带是拖动区（-webkit-app-region: drag），双击最大化、再双击还原由系统处理。
 // · 去掉浏览器的痕迹：没有菜单栏、没有浏览器右键菜单（输入框保留剪切 / 复制 / 粘贴，选中文字可复制），
-//   刷新、缩放、开发者工具快捷键不生效；站外链接用系统浏览器打开。
+//   刷新、开发者工具快捷键不生效；站外链接用系统浏览器打开。
+// · 缩放：默认「自动适配」——按窗口内容区大小把页面等比缩小（Windows 显示缩放 150% / 175% 时窗口可用像素很少，
+//   不缩小会看不全），设计基准 1360×800，最小 67%，不自动放大；窗口变化、换显示器、改系统缩放时重新计算。
+//   手动缩放（标题栏右上角的百分比按钮或 Ctrl + = / - ，Ctrl + 0 回到自动）会记住，直到改回自动。
 // · 点关闭只是隐藏到托盘（本机服务继续运行），从托盘「退出」才真正退出。
 'use strict';
 const { BrowserView, BrowserWindow, Menu, ipcMain, screen, shell, app } = require('electron');
@@ -27,8 +30,57 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
         try {
             const bounds = win.isMaximized() || win.isFullScreen() ? (readState().bounds || win.getNormalBounds()) : win.getBounds();
             fs.mkdirSync(path.dirname(statePath), { recursive: true });
-            fs.writeFileSync(statePath, JSON.stringify({ bounds, maximized: win.isMaximized() }, null, 2));
+            fs.writeFileSync(statePath, JSON.stringify({ bounds, maximized: win.isMaximized(), zoom }, null, 2));
         } catch { /* 记不住位置不影响使用 */ }
+    }
+
+    // ── 缩放 ──
+    const ZOOM_BASE = { width: 1360, height: 800 };
+    const ZOOM_MIN = 0.5;
+    const ZOOM_MAX = 2;
+    const AUTO_MIN = 0.67;
+    const ZOOM_STEPS = [0.5, 0.6, 0.67, 0.75, 0.8, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+    const clampZoom = value => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(Number(value) * 100) / 100 || 1));
+    let zoom = (() => {
+        const saved = readState().zoom;
+        return saved && saved.mode === 'manual' && Number.isFinite(Number(saved.factor)) ? { mode: 'manual', factor: clampZoom(saved.factor) } : { mode: 'auto', factor: 1 };
+    })();
+    /** 自动适配：按内容区（与系统缩放无关的逻辑像素）对设计基准取较小的比例，按 5% 取整，不放大 */
+    function autoZoomFor(target) {
+        if (!target || target.isDestroyed()) return 1;
+        const [width, height] = target.getContentSize();
+        if (!width || !height) return 1;
+        const ratio = Math.min(1, width / ZOOM_BASE.width, height / ZOOM_BASE.height);
+        return Math.max(AUTO_MIN, Math.floor(ratio * 20) / 20);
+    }
+    function currentZoom(target = win) {
+        return zoom.mode === 'manual' ? zoom.factor : autoZoomFor(target);
+    }
+    function zoomState(target = win) {
+        return { mode: zoom.mode, factor: currentZoom(target), auto: autoZoomFor(target) };
+    }
+    function applyZoom(target = win) {
+        if (!target || target.isDestroyed()) return;
+        const factor = currentZoom(target);
+        const contents = target.webContents;
+        if (Math.abs(contents.getZoomFactor() - factor) > 0.001) contents.setZoomFactor(factor);
+        contents.send('desktop-window:zoom', zoomState(target));
+    }
+    let zoomTimer = null;
+    function scheduleZoom() {
+        if (zoom.mode !== 'auto') return;
+        clearTimeout(zoomTimer);
+        zoomTimer = setTimeout(() => applyZoom(), 120);
+    }
+    function setZoom(action, value) {
+        const now = currentZoom();
+        if (action === 'auto') zoom = { mode: 'auto', factor: 1 };
+        else if (action === 'set') zoom = { mode: 'manual', factor: clampZoom(value) };
+        else if (action === 'in') zoom = { mode: 'manual', factor: ZOOM_STEPS.find(step => step > now + 0.001) || ZOOM_MAX };
+        else if (action === 'out') zoom = { mode: 'manual', factor: [...ZOOM_STEPS].reverse().find(step => step < now - 0.001) || ZOOM_MIN };
+        applyZoom();
+        scheduleSave();
+        return zoomState();
     }
     function scheduleSave() {
         clearTimeout(saveTimer);
@@ -94,6 +146,12 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
         if (terminalFocus.has(this)) return;
         const key = String(input.key || '').toLowerCase();
         const mod = isMac ? input.meta : input.control;
+        // 主窗口：Ctrl/⌘ + = 放大、- 缩小、0 回到自动适配（终端里这些键留给终端调字号）
+        if (mod && !input.alt && win && this === win.webContents && ['+', '=', '-', '_', '0'].includes(key)) {
+            event.preventDefault();
+            setZoom(key === '0' ? 'auto' : key === '-' || key === '_' ? 'out' : 'in');
+            return;
+        }
         const blocked = key === 'f5' || key === 'f12'
             || (mod && ['r', '+', '=', '-', '_', '0', 'p', 'u'].includes(key))
             || (mod && input.shift && ['i', 'j', 'c', 'r'].includes(key))
@@ -241,6 +299,10 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
             win.show();
         });
         ['resize', 'move'].forEach(name => win.on(name, scheduleSave));
+        // 自动适配：窗口大小、最大化、换显示器（移动结束）时重算；页面加载完再套一次
+        ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'moved'].forEach(name => win.on(name, scheduleZoom));
+        win.webContents.on('did-finish-load', () => applyZoom());
+        win.webContents.on('zoom-changed', (_event, direction) => setZoom(direction === 'in' ? 'in' : 'out')); // Ctrl + 滚轮
         ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'focus', 'blur'].forEach(name => win.on(name, () => { sendState(); scheduleSave(); }));
         // 关闭 = 隐藏到托盘；托盘「退出」时才真正关闭
         win.on('close', event => {
@@ -308,6 +370,13 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
             else target.maximize();
         });
         ipcMain.on('desktop-window:close', event => fromSender(event)?.close());
+        ipcMain.handle('desktop-window:zoom', (event, { action, value } = {}) => {
+            if (!win || fromSender(event) !== win) return null;
+            if (['in', 'out', 'auto', 'set'].includes(action)) return setZoom(action, value);
+            return zoomState();
+        });
+        // 系统显示缩放改了（例如 150% → 175%）或分辨率变化：自动模式重算
+        screen.on('display-metrics-changed', () => scheduleZoom());
         ipcMain.handle('desktop-window:read-clipboard', () => require('electron').clipboard.readText());
         ipcMain.on('desktop-window:terminal-keys', (event, active) => { if (active) terminalFocus.add(event.sender); else terminalFocus.delete(event.sender); });
         ipcMain.handle('desktop-window:get-state', event => {
