@@ -13,13 +13,18 @@
         plus: '<path d="M10 4v12M4 10h12"/>', caret: '<path d="m6 8 4 4 4-4"/>', close: '<path d="m5 5 10 10M15 5 5 15"/>',
         clear: '<path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/>', stop: '<rect x="5" y="5" width="10" height="10" rx="1.5"/>',
         agent: '<rect x="4" y="6" width="12" height="10" rx="2"/><path d="M10 3v3M7.5 11h.01M12.5 11h.01"/>',
-        shell: '<path d="m4 6 4 4-4 4M10 15h6"/>', copy: '<rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 13V5.5A1.5 1.5 0 0 1 5.5 4H13"/>', pin: '<path d="M10 3v8M6 7l4 4 4-4M4 16h12"/>'
+        shell: '<path d="m4 6 4 4-4 4M10 15h6"/>', link: '<path d="M8.5 11.5 11.5 8.5M7 9.5 5.5 11a2.5 2.5 0 0 0 3.5 3.5L10.5 13M13 10.5 14.5 9A2.5 2.5 0 0 0 11 5.5L9.5 7"/>', copy: '<rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 13V5.5A1.5 1.5 0 0 1 5.5 4H13"/>', pin: '<path d="M10 3v8M6 7l4 4 4-4M4 16h12"/>'
     };
     const icon = name => `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
     let panel, toggle, tabsNode, body, menuNode, statusNode, continueButton;
     let open = false, info = null, activeId = 'agent', xtermReady = null;
-    const tabs = new Map(); // id → { id, kind:'agent'|'shell', title, term, fit, node, ... }
+    const tabs = new Map(); // id → { id, kind:'agent'|'shell'|'remote', title, term, fit, node, ... }
+    const banners = new Map(); // 标签 id → 终端上方的横条（共享终端的控制条等，shared-terminal.js 提供）
+    let bannerNode;
+    // 能否往这个标签输入：自己的终端（未退出），或共享终端里自己当前有控制权
+    const writable = tab => Boolean(tab) && !tab.exited && (tab.kind === 'shell' || (tab.kind === 'remote' && tab.writable));
+    const emitChange = () => window.dispatchEvent(new CustomEvent('dragon-terminal:change'));
     const agentQueue = []; // xterm 尚未加载时缓存 Agent 输出
     let agentRunning = 0;
 
@@ -117,11 +122,11 @@
             const term = tab.term;
             const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
             const cmd = IS_MAC ? event.metaKey : event.ctrlKey;
-            const send = data => { event.preventDefault(); if (tab.kind === 'shell' && !tab.exited) (tab.pty === false ? localEdit(tab, data) : sendInput(tab, data)); return false; };
+            const send = data => { event.preventDefault(); if (writable(tab)) deliver(tab, data); return false; };
             if (key === '`' && event.ctrlKey && !event.metaKey && !event.altKey) { event.preventDefault(); close(true); return false; }
             if ((key === 'c' && (event.metaKey || event.ctrlKey) && (term.hasSelection() || event.shiftKey)) || (key === 'Insert' && event.ctrlKey)) { event.preventDefault(); copyFrom(tab); return false; }
             if ((key === 'v' && (IS_MAC ? event.metaKey : event.ctrlKey)) || (key === 'Insert' && event.shiftKey)) {
-                if (tab.kind !== 'shell') { flashReadonly(); return false; }
+                if (!writable(tab)) { flashReadonly(tab); return false; }
                 // 桌面版（Electron）与 Shift+Insert：直接读剪贴板粘贴；网页版交给浏览器原生 paste 事件（xterm 接收，无需剪贴板权限）
                 if (key === 'Insert' || window.DragonWindow) { event.preventDefault(); pasteInto(tab); }
                 return false;
@@ -133,7 +138,7 @@
                 setFontSize(key === '0' ? 12.5 : fontSize + (key === '-' || key === '_' ? -1 : 1));
                 return false;
             }
-            if (IS_MAC && tab.kind === 'shell') {
+            if (IS_MAC && writable(tab)) {
                 if (event.metaKey && !event.altKey && key === 'ArrowLeft') return send('\x01');
                 if (event.metaKey && !event.altKey && key === 'ArrowRight') return send('\x05');
                 if (event.metaKey && key === 'Backspace') return send('\x15');
@@ -142,11 +147,12 @@
                 if (event.altKey && !event.metaKey && key === 'Backspace') return send('\x17');
             }
             if (IS_MAC && event.metaKey) return false; // 其他 ⌘ 组合交给浏览器 / 应用（⌘W、⌘T 等）
-            if (tab.kind !== 'shell' && !event.ctrlKey && !event.metaKey && !event.altKey && (key.length === 1 || key === 'Enter')) { flashReadonly(); return false; }
+            if (!writable(tab) && !event.ctrlKey && !event.metaKey && !event.altKey && (key.length === 1 || key === 'Enter')) { flashReadonly(tab); return false; }
             return true;
         };
     }
-    function flashReadonly() {
+    function flashReadonly(tab) {
+        if (tab?.kind === 'remote') { flash(tab.readonlyHint || L('你正在观看对方的终端，不能输入；申请控制并获共享者同意后才能操作', 'You are watching; request control to type'), true); return; }
         flash(L('Agent 标签只显示智能体命令输出，不能输入；需要你输入时会自动打开 ⌨ 交互标签，也可以点 + 新建终端', 'The Agent tab is read-only output. Commands that need input open a ⌨ tab automatically, or click + for a new terminal'));
     }
     // 焦点在终端里时：按键不再冒泡到页面的全局快捷键；桌面版让主进程放行 Ctrl+R / Ctrl+U / Ctrl+P 等
@@ -225,19 +231,26 @@
             const current = tab.id === activeId;
             const state = tab.kind === 'agent' ? (agentRunning ? 'running' : '') : (tab.exited ? 'exited' : tab.connecting ? 'connecting' : '');
             return `<div class="dc-term-tab${current ? ' is-active' : ''}" role="presentation" data-state="${state}">
-                <button type="button" role="tab" aria-selected="${current}" data-term-tab="${esc(tab.id)}" title="${esc(tab.cwd || tab.title)}">${icon(tab.kind === 'agent' ? 'agent' : 'shell')}<span>${esc(tab.title)}</span>${state === 'running' ? '<i class="dc-term-dot" aria-hidden="true"></i>' : ''}</button>
-                ${tab.kind === 'shell' ? `<button type="button" class="dc-term-tab-close" data-term-close="${esc(tab.id)}" aria-label="${esc(L('关闭终端', 'Close terminal'))}">${icon('close')}</button>` : ''}
+                <button type="button" role="tab" aria-selected="${current}" data-term-tab="${esc(tab.id)}" title="${esc(tab.cwd || tab.title)}">${icon(tab.kind === 'agent' ? 'agent' : tab.kind === 'remote' || tab.shared ? 'link' : 'shell')}<span>${esc(tab.title)}</span>${state === 'running' ? '<i class="dc-term-dot" aria-hidden="true"></i>' : ''}</button>
+                ${tab.kind === 'shell' || tab.kind === 'remote' ? `<button type="button" class="dc-term-tab-close" data-term-close="${esc(tab.id)}" aria-label="${esc(L('关闭终端', 'Close terminal'))}">${icon('close')}</button>` : ''}
             </div>`;
         }).join('');
         const tab = tabs.get(activeId);
-        statusNode.textContent = !tab ? '' : tab.kind === 'agent'
+        statusNode.textContent = !tab ? '' : tab.kind === 'remote' ? (tab.statusText || '') : tab.kind === 'agent'
             ? (agentRunning ? L('智能体正在执行命令…', 'Agent is running a command…') : L('智能体执行的命令会实时显示在这里', 'Commands run by the agent appear here live'))
             : tab.exited ? L(`已退出（${tab.exitCode ?? '-'}）`, `Exited (${tab.exitCode ?? '-'})`) : `${tab.shellLabel || ''}${tab.pty === false ? L(' · 简易模式', ' · basic mode') : ''} · ${tab.cwd || ''}`;
-        panel.querySelector('[data-term-action="interrupt"]').hidden = !tab || tab.kind === 'agent' || tab.exited;
+        panel.querySelector('[data-term-action="interrupt"]').hidden = !tab || tab.kind !== 'shell' || tab.exited || Boolean(tab.lockedBy);
         continueButton.hidden = !isAdmin() || !continuationDirectory();
         continueButton.textContent = L('在终端继续', 'Continue in terminal');
         continueButton.title = L('在命令的起始目录打开交互式终端', 'Open an interactive terminal in the command’s starting directory');
         window.dispatchEvent(new Event('dragon-claw:radar-refresh'));
+        emitChange();
+    }
+    function renderBanner() {
+        if (!bannerNode) return;
+        const el = banners.get(activeId);
+        if (el) { if (bannerNode.firstChild !== el) bannerNode.replaceChildren(el); bannerNode.hidden = false; }
+        else { bannerNode.replaceChildren(); bannerNode.hidden = true; }
     }
     // Agent 标签只在智能体执行过命令后显示
     const visibleTab = tab => tab.kind !== 'agent' || tab.used;
@@ -246,12 +259,14 @@
         if (!tabs.has(id) || !visibleTab(tabs.get(id))) id = fallbackTabId();
         activeId = id;
         for (const tab of tabs.values()) if (tab.node) tab.node.hidden = tab.id !== id;
+        renderBanner();
         renderTabs();
         const tab = tabs.get(id);
-        requestAnimationFrame(() => { fitTab(tab); if (open && tab?.kind === 'shell') tab.term?.focus(); });
+        requestAnimationFrame(() => { fitTab(tab); if (open && (tab?.kind === 'shell' || tab?.kind === 'remote')) tab.term?.focus(); });
     }
     function fitTab(tab) {
         if (!tab?.term || !tab.node || tab.node.hidden || !open) return;
+        if (tab.kind === 'remote') return; // 共享终端的大小跟随对方的终端（行列数一致才能原样显示全屏程序）
         try { tab.fit.fit(); } catch (_error) { return; }
         if (tab.kind === 'shell' && !tab.exited && (tab.cols !== tab.term.cols || tab.rows !== tab.term.rows)) {
             tab.cols = tab.term.cols; tab.rows = tab.term.rows;
@@ -327,12 +342,19 @@
         term.onData(data => {
             const callback = data.length > 20 && loopbackUrl(data);
             if (callback) { relayFromTerminal(tab, callback); return; }
-            tab.pty === false ? localEdit(tab, data) : sendInput(tab, data);
+            deliver(tab, data);
         });
         // Ctrl/Cmd+Shift+C / V：复制粘贴；Ctrl+C 交给终端（中断）
         term.attachCustomKeyEventHandler(keyHandler(tab));
         if (tab.id === activeId) { fitTab(tab); if (open) term.focus(); }
         connect(tab);
+    }
+    // 按键 / 粘贴送到哪里：共享终端标签交给隧道；自己的终端被别人远程控制时拒绝本机输入
+    function deliver(tab, data) {
+        if (tab.kind === 'remote') { if (tab.writable) tab.onInput?.(data); else flashReadonly(tab); return; }
+        if (tab.kind !== 'shell' || tab.exited) return;
+        if (tab.lockedBy) { flash(L(`这个终端正由 ${tab.lockedBy} 远程控制，本机暂不能输入；可在上方「收回控制」`, `${tab.lockedBy} is controlling this terminal; take control back above to type`), true); return; }
+        tab.pty === false ? localEdit(tab, data) : sendInput(tab, data);
     }
     // 管道模式没有服务端回显：本地处理行编辑，回车整行发送
     function localEdit(tab, data) {
@@ -382,9 +404,10 @@
                         gotSnapshot = true; attempt = 0;
                         tab.term.reset();
                         if (event.data) tab.term.write(event.data);
-                        Object.assign(tab, { pty: event.session.pty, cwd: event.session.cwd, shellLabel: event.session.shellLabel, connecting: false });
+                        Object.assign(tab, { pty: event.session.pty, cwd: event.session.cwd, shellLabel: event.session.shellLabel, lockedBy: event.session.lockedBy || '', connecting: false });
                         renderTabs(); fitTab(tab);
                     } else if (event.type === 'data') tab.term.write(event.data);
+                    else if (event.type === 'lock') { tab.lockedBy = event.lockedBy || ''; renderTabs(); }
                     else if (event.type === 'exit') { markExited(tab, event.exitCode); return; }
                 }
             }
@@ -413,17 +436,45 @@
             select(session.id);
         } catch (error) { showError(error.message); }
     }
-    async function closeTab(id) {
+    async function closeTab(id, { silent = false } = {}) {
         const tab = tabs.get(id);
-        if (!tab || tab.kind !== 'shell') return;
+        if (!tab || (tab.kind !== 'shell' && tab.kind !== 'remote')) return;
         tab.controller?.abort();
         tabs.delete(id);
+        banners.delete(id);
         tab.term?.dispose(); tab.node.remove();
-        api(`/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+        if (tab.kind === 'remote') { if (!silent) tab.onClose?.(); }
+        else api(`/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
         // 关掉最后一个终端且没有 Agent 输出：收起面板
         if (![...tabs.values()].some(visibleTab)) { activeId = 'agent'; renderTabs(); close(true); return; }
         if (activeId === id) select(fallbackTabId()); else renderTabs();
     }
+    // ── 共享终端（别人共享给我的终端）：输出来自隧道，按键交给 onInput；大小跟随对方 ──
+    async function addRemoteTab({ id, title, onInput, onClose }) {
+        if (tabs.has(id)) return tabs.get(id);
+        await ensureXterm();
+        if (tabs.has(id)) return tabs.get(id);
+        const node = document.createElement('div');
+        node.className = 'dc-term-view dc-term-remote'; node.hidden = true;
+        isolateKeys(node);
+        body.append(node);
+        const tab = { id, kind: 'remote', title, node, writable: false, onInput, onClose, statusText: '' };
+        tabs.set(id, tab);
+        const { term, fit } = makeTerm();
+        Object.assign(tab, { term, fit });
+        term.open(node);
+        term.onData(data => deliver(tab, data));
+        term.attachCustomKeyEventHandler(keyHandler(tab));
+        renderTabs();
+        return tab;
+    }
+    function setRemoteSize(tab, cols, rows) {
+        if (!tab?.term) return;
+        const c = Math.max(20, Math.min(500, Number(cols) || tab.term.cols));
+        const r = Math.max(5, Math.min(200, Number(rows) || tab.term.rows));
+        if (c !== tab.term.cols || r !== tab.term.rows) tab.term.resize(c, r);
+    }
+
     let restoring = null;
     function restoreSessions() {
         if (!isAdmin()) return Promise.resolve();
@@ -453,6 +504,7 @@
         setTimeout(() => { statusNode.classList.remove('is-error'); renderTabs(); }, 5000);
     }
     function visibility() {
+        setTimeout(emitChange, 0);
         panel.hidden = !open;
         document.body.classList.toggle('dc-terminal-open', open);
         toggle?.setAttribute('aria-pressed', String(open));
@@ -501,6 +553,7 @@
                 <div class="dc-term-actions"><button type="button" data-term-action="interrupt" title="${esc(L('中断（Ctrl+C）', 'Interrupt (Ctrl+C)'))}" hidden>${icon('stop')}</button><button type="button" data-term-action="copy" title="${esc(L('复制（有选中复制选中，否则复制全部输出）', 'Copy (selection, or all output)'))}">${icon('copy')}</button><button type="button" data-term-action="clear" title="${esc(L('清屏', 'Clear'))}">${icon('clear')}</button><button type="button" data-term-action="close" title="${esc(L('关闭面板', 'Close panel'))}">${icon('close')}</button></div>
             </header>
             <div class="dc-term-menu" role="menu" hidden></div>
+            <div class="dc-term-banner" hidden></div>
             <div class="dc-term-body"></div>
             <footer class="dc-term-status"><span class="dc-term-status-text" role="status"></span><button type="button" data-term-action="continue" hidden></button></footer>`;
         (document.getElementById('dcBrowserPanel') || workspace).after(panel);
@@ -508,6 +561,7 @@
         body = panel.querySelector('.dc-term-body');
         menuNode = panel.querySelector('.dc-term-menu');
         statusNode = panel.querySelector('.dc-term-status-text');
+        bannerNode = panel.querySelector('.dc-term-banner');
         continueButton = panel.querySelector('[data-term-action="continue"]');
         const agentNode = document.createElement('div');
         agentNode.className = 'dc-term-view'; isolateKeys(agentNode); body.append(agentNode);
@@ -558,7 +612,7 @@
             const tab = tabs.get(activeId);
             if (!tab?.term) return;
             if (tab.term.hasSelection()) { event.preventDefault(); copyFrom(tab); tab.term.clearSelection(); return; }
-            if (tab.kind !== 'shell' || tab.exited) { event.preventDefault(); return; }
+            if (!writable(tab)) { event.preventDefault(); return; }
             if (clipboardRead === 'denied' || clipboardRead === 'unsupported') return;
             event.preventDefault();
             pasteInto(tab);
@@ -588,7 +642,23 @@
         window.matchMedia('(max-width: 860px)').addEventListener('change', event => { if (event.matches) close(); });
         // 首页其他模式（工具页、频道）遮住对话时一并收起
         for (const name of ['home:hub', 'home:tool-frame']) window.addEventListener(name, event => { if (event.detail?.open) close(); });
-        window.DragonTerminalSidebar = { open: show, close, isOpen: () => open, newTerminal, loopbackUrl, relayCallback, getSummary: () => ({ agentRunning, activeShells: [...tabs.values()].filter(t => t.kind === 'shell' && !t.exited).length, totalTabs: [...tabs.values()].filter(visibleTab).length }) };
+        window.DragonTerminalSidebar = {
+            // 共享终端（shared-terminal.js）用
+            ext: {
+                activeId: () => activeId,
+                tab: id => tabs.get(id) || null,
+                shellTabs: () => [...tabs.values()].filter(tab => tab.kind === 'shell').map(tab => ({ id: tab.id, title: tab.title, command: Boolean(tab.interactiveCommand), exited: Boolean(tab.exited), lockedBy: tab.lockedBy || '', shared: Boolean(tab.shared) })),
+                actionsNode: () => panel.querySelector('.dc-term-actions'),
+                banner(id, el) { if (el) banners.set(id, el); else banners.delete(id); if (id === activeId) renderBanner(); },
+                markShared(id, value) { const tab = tabs.get(id); if (tab && Boolean(tab.shared) !== Boolean(value)) { tab.shared = Boolean(value); renderTabs(); } },
+                addRemoteTab,
+                updateRemote(id, patch) { const tab = tabs.get(id); if (tab?.kind === 'remote') { Object.assign(tab, patch); renderTabs(); } },
+                setRemoteSize: (id, cols, rows) => setRemoteSize(tabs.get(id), cols, rows),
+                removeTab: id => closeTab(id, { silent: true }),
+                flash,
+                select: id => show({ tab: id })
+            },
+            open: show, close, isOpen: () => open, newTerminal, loopbackUrl, relayCallback, getSummary: () => ({ agentRunning, activeShells: [...tabs.values()].filter(t => t.kind === 'shell' && !t.exited).length, totalTabs: [...tabs.values()].filter(visibleTab).length }) };
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

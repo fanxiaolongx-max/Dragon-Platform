@@ -1627,7 +1627,7 @@ async function isSharedWorkspaceActive({ shareId, tenantId, username }) {
 }
 
 module.exports = {
-    ensureReady, schedulePush, syncLocal, syncIfShared, ensureShare, invite, shareForSession, inbox, inboxSkillRequests, respond, joinByLink, listMine, leave, removeMember,
+    ensureReady, getShare, getMember, memberByLocal, schedulePush, syncLocal, syncIfShared, ensureShare, invite, shareForSession, inbox, inboxSkillRequests, respond, joinByLink, listMine, leave, removeMember,
     onLocalDeleted, purgeRevokedForUser, isRevokedSession, accounts, listGroups, saveGroup, deleteGroup, recent, authorOf, filesOf, linkFor, sharedFilesBase,
     sessionCapabilities, grantedSkillMemberships, requestSkillShare, respondSkillRequest,
     isShareableWorkspaceRoot, syncOriginWorkspaceRoot, resolveSharedWorkspace, isSharedWorkspaceActive,

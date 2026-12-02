@@ -53,3 +53,8 @@ html.desktop-win:not(.desktop-fullscreen) .dc-terminal-panel{padding-top:38px}
 @media(max-width:860px){
  .dc-terminal-panel,html.platform-home .dc-terminal-panel{position:fixed;inset:0 0 0 auto;width:min(var(--terminal-panel-width,560px),calc(100vw - 32px));z-index:1050;height:100dvh;border-radius:0}
 }
+/* 终端上方横条（共享终端的控制条，内容由 shared-terminal.js 提供） */
+.dc-term-banner{flex-shrink:0;border-bottom:1px solid var(--dc-term-line);background:var(--dc-term-head)}
+/* 共享给我的终端：行列数跟随对方，放不下时滚动查看 */
+.dc-term-view.dc-term-remote{overflow:auto;scrollbar-width:thin}
+.dc-term-view.dc-term-remote .xterm{height:auto;display:inline-block;min-width:100%}

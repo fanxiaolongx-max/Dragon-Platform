@@ -111,7 +111,8 @@ function publicView(session) {
         command: session.command || '',
         createdAt: session.createdAt,
         cols: session.cols,
-        rows: session.rows
+        rows: session.rows,
+        lockedBy: session.lock?.name || ''
     };
 }
 
@@ -230,9 +231,21 @@ function get(owner, id) {
     return session;
 }
 
-function write(owner, id, data) {
+// 共享终端隧道：终端交给共享对话里的某个人控制时加锁，本机（含共享者自己）的输入、中断一律拒绝，只有隧道能写
+function lockedError(session) {
+    return Object.assign(new Error(`终端正由 ${session.lock.name || '其他成员'} 远程控制，先在终端顶部「收回控制」后再输入`), { status: 423, code: 'TERMINAL_LOCKED' });
+}
+function setLock(owner, id, lock) {
+    const session = get(owner, id);
+    session.lock = lock ? { name: String(lock.name || '').slice(0, 80) } : null;
+    emit(session, { type: 'lock', lockedBy: session.lock?.name || '' });
+    return publicView(session);
+}
+
+function write(owner, id, data, { tunnel = false } = {}) {
     const session = get(owner, id);
     if (session.exited) throw Object.assign(new Error('终端已退出'), { status: 409 });
+    if (session.lock && !tunnel) throw lockedError(session);
     const text = String(data || '').slice(0, MAX_INPUT_CHARS);
     if (!text) return;
     session.lastSeenAt = Date.now();
@@ -248,12 +261,14 @@ function resize(owner, id, cols, rows) {
     if (session.term && !session.exited) {
         try { session.term.resize(session.cols, session.rows); } catch (_error) { /* 进程刚退出 */ }
     }
+    emit(session, { type: 'resize', cols: session.cols, rows: session.rows });
     return publicView(session);
 }
 
 function signal(owner, id, name = 'SIGINT') {
     const session = get(owner, id);
     if (session.exited) return;
+    if (session.lock) throw lockedError(session);
     if (session.term) session.term.write('\x03');
     else if (session.child?.pid) {
         try { process.platform === 'win32' ? session.child.stdin.write('\x03') : process.kill(-session.child.pid, name); } catch (_error) { /* 已退出 */ }
@@ -385,4 +400,4 @@ function plainOutput(raw, inputs = []) {
     return text.replace(/\n{3,}/g, '\n\n').trim();
 }
 
-module.exports = { create, createCommand, plainOutput, view, write, resize, signal, kill, killOwner, rename, attach, list, info, availableShells, _internal: { sessions, sweep, resolveCwd } };
+module.exports = { create, createCommand, plainOutput, view, write, setLock, resize, signal, kill, killOwner, rename, attach, list, info, availableShells, _internal: { sessions, sweep, resolveCwd } };

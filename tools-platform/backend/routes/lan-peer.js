@@ -38,6 +38,28 @@ api.post('/:shareId/leave', handle((id, req) => lanShare.peerLeave(id, req)));
 api.post('/:shareId/closed', handle((id, req) => lanShare.peerClosed(id, req)));
 api.post('/:shareId/removed', handle((id, req) => lanShare.peerRemoved(id, req)));
 api.get('/:shareId/file', handle(async (id, req, res) => { await require('../models/lan-share-files').serveToPeer(id, req, res); })); // 共享文件按需传输（支持 Range）
+// 共享终端隧道：其他电脑上的成员申请观看 / 控制共享者的终端、发送按键、接收输出（只在发起者电脑上有效）
+const terminalActions = {
+    state: (st, id, who) => st.participantState({ shareId: id, who }),
+    request: (st, id, who, body) => st.request({ shareId: id, who, kind: body.kind }),
+    cancel: (st, id, who, body) => st.cancelRequest({ shareId: id, who, kind: body.kind }),
+    release: (st, id, who) => st.release({ shareId: id, who }),
+    leave: (st, id, who) => st.leave({ shareId: id, who }),
+    input: (st, id, who, body) => st.input({ shareId: id, who, data: body.data })
+};
+for (const [action, fn] of Object.entries(terminalActions)) {
+    api.post(`/:shareId/terminal/${action}`, express.json({ limit: '128kb' }), handle(async (id, req) => {
+        const body = req.body || {};
+        const { who } = await lanShare.terminalPeer(id, req, body.username);
+        return fn(require('../models/shared-terminal'), id, who, body);
+    }));
+}
+api.get('/:shareId/terminal/stream', handle(async (id, req, res) => {
+    const { who } = await lanShare.terminalPeer(id, req, req.query.username);
+    const st = require('../models/shared-terminal');
+    st.assertViewer({ shareId: id, who });
+    require('./shared-terminal').ndjson(req, res, ({ send, close }) => st.subscribe({ shareId: id, who, send, close }));
+}));
 api.get('/:shareId/preview', handle((id, req) => lanShare.peerPreview(id, String(req.query.t || ''))));
 
 // 落地页探测本机桌面版端口用：允许任意来源（含内网页面访问 127.0.0.1 的私有网络预检），不返回任何隐私信息

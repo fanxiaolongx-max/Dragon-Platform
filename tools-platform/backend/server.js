@@ -534,6 +534,7 @@ app.use('/api', (req, res, next) => {
     if (req.path.startsWith('/agent-mcp/')) return next(); // 智能体工具在路由内按操作校验权限
     if (/^\/vault(?:\/.*)?$/.test(req.path)) return next(); // 保险箱：每个登录账号只读写自己的条目，路由内按账号隔离
     if (/^\/shared-conversations(?:\/.*)?$/.test(req.path)) return next(); // 共享对话：只操作本人的对话、邀请与常用群组，路由内按账号与团队校验
+    if (/^\/shared-terminal(?:\/.*)?$/.test(req.path)) return next(); // 共享终端隧道：只能操作本人所在共享对话的终端，路由内按账号、成员身份与共享者校验
     if (/^\/lan-share(?:\/.*)?$/.test(req.path)) return next(); // 内网直连共享：只操作本人的对话与本人加入的共享，路由内按账号与团队校验
     if (req.method !== 'GET') {
         return requireAdmin(req, res, next);
@@ -597,7 +598,8 @@ app.use('/api/channels', require('./routes/channels')); // 频道对接（WeLink
 app.use('/api/admin-map-reminder', require('./routes/admin-map-reminder')); // 行政作战地图 · 每日到期提醒推送（Beta：内网 welink-cli / 外网微信）
 app.use('/api/digital-human', superAdminOnly(), requireAdmin, require('./routes/digital-human')); // 数字人基座对接：NetCare 业务库只读查询、应用库读写、表目录（第一期仅管理员）
 app.use('/api/agent-mcp', require('./routes/agent-mcp'));
-app.use('/api/lan-share', require('./routes/lan-share')); // 内网直连共享：桌面版 + 内网时生成带本机内网 IP 的共享链接、用别人的链接加入
+app.use('/api/lan-share', require('./routes/lan-share'));
+app.use('/api/shared-terminal', require('./routes/shared-terminal')); // 共享终端隧道：共享者把自己的终端交给共享对话里的成员观看 / 控制（一次只能一人控制） // 内网直连共享：桌面版 + 内网时生成带本机内网 IP 的共享链接、用别人的链接加入
 app.use('/api/shared-conversations', require('./routes/shared-conversations')); // 共享对话：跨账号接力同一段对话上下文（控制库中转，各自团队库保存本地副本）
 app.use('/api/vault', require('./routes/vault')); // 保险箱：本人网站登录凭据，Dragon 浏览器自动填充与 AI 代填
 app.use('/api/dragon-tac', superAdminOnly({ '/jobs': { items: [] } }), require('./routes/dragon-tac'));
