@@ -146,6 +146,7 @@ async function promoteTool(slug) {
         const hash = require('crypto').createHash('sha256').update(hostedBundle.buffer).digest('hex');
         hostedRuntime.updateState(slug, { bundleHash: hash }); // 当前租户的应用即源码里的版本，不重复安装
     }
+    await require('./platform-tool-guides').syncToBuiltinStore().catch(() => {});
     return { kind: 'tool', id: slug, builtIn: true, path: displayPath(builtinDir),
         ...(hostedBundle ? { hostedApp: true, packageBytes: hostedBundle.buffer.length, removedFiles: hostedBundle.removed } : {}) };
 }
@@ -181,6 +182,7 @@ async function demoteTool(slug) {
         writeJsonAtomic(manifestPath, manifest);
     }
     await customTools.reconcileToolsFromDisk(); // 无论是否补装，均按最新清单刷新工具列表与内置状态
+    await require('./platform-tool-guides').syncToBuiltinStore().catch(() => {});
     return { kind: 'tool', id: slug, builtIn: false, backup };
 }
 

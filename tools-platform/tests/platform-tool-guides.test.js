@@ -139,3 +139,36 @@ test('builtin store seeds pre-bundled guides and syncs updates to disk', async (
     assert.ok(Array.isArray(autoStatus.logs));
     assert.equal(fs.readFileSync(REAL_BUILTIN_GUIDES, 'utf8'), realGuidesBefore, '仓库里的预置说明文件不被测试改写');
 });
+
+test('syncToBuiltinStore keeps built-in custom tools and excludes non-builtin personal custom tools', async () => {
+    const builtinDir = path.join(sandbox, 'builtin-tools');
+    fs.mkdirSync(builtinDir, { recursive: true });
+    process.env.TOOLS_BUILTIN_TOOLS_DIR = builtinDir;
+    const prevSeedDisable = process.env.TOOLS_DISABLE_BUILTIN_GUIDES_SEED;
+    delete process.env.TOOLS_DISABLE_BUILTIN_GUIDES_SEED;
+    try {
+        await appDb.run(`INSERT INTO ai_tool_guides (tool_id, title, summary, guide, source_hash, model, generated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tool_id) DO UPDATE SET title = excluded.title, summary = excluded.summary, guide = excluded.guide`,
+        ['custom:personal-secret', '个人工具', '私人总结', '## 能做什么\n- 私人用途', 'h1', 'mock', '2026-12-02 16:00:00']);
+        await appDb.run(`INSERT INTO ai_tool_guides (tool_id, title, summary, guide, source_hash, model, generated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(tool_id) DO UPDATE SET title = excluded.title, summary = excluded.summary, guide = excluded.guide`,
+        ['custom:promoted-tool', '已内置工具', '共享总结', '## 能做什么\n- 内置用途', 'h2', 'mock', '2026-12-02 16:00:01']);
+
+        fs.mkdirSync(path.join(builtinDir, 'promoted-tool'), { recursive: true });
+        await guides.syncToBuiltinStore();
+        let stored = JSON.parse(fs.readFileSync(process.env.TOOLS_BUILTIN_GUIDES_FILE, 'utf8'));
+        assert.equal(Boolean(stored['custom:personal-secret']), false, 'non-builtin personal tool is excluded');
+        assert.equal(stored['custom:promoted-tool']?.title, '已内置工具', 'promoted built-in custom tool is written');
+
+        // 取消内置后再同步：从预置文件中移除
+        fs.rmSync(path.join(builtinDir, 'promoted-tool'), { recursive: true, force: true });
+        await guides.syncToBuiltinStore();
+        stored = JSON.parse(fs.readFileSync(process.env.TOOLS_BUILTIN_GUIDES_FILE, 'utf8'));
+        assert.equal(Boolean(stored['custom:promoted-tool']), false, 'demoted tool guide is removed from store');
+    } finally {
+        delete process.env.TOOLS_BUILTIN_TOOLS_DIR;
+        if (prevSeedDisable !== undefined) process.env.TOOLS_DISABLE_BUILTIN_GUIDES_SEED = prevSeedDisable;
+    }
+});

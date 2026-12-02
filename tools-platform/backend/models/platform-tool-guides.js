@@ -44,14 +44,30 @@ async function seedFromBuiltinStore() {
     }
 }
 
-/** 将当前数据库内已有的所有工具说明同步落盘到内置 JSON（方便 Git 跟踪与发布） */
+function isBuiltinGuideToolId(toolId) {
+    const id = String(toolId || '');
+    if (id.startsWith('page:')) return true;
+    if (!id.startsWith('custom:')) return false;
+    const slug = id.slice('custom:'.length);
+    if (!slug) return false;
+    const { BUILTIN_TOOLS_DIR } = require('./custom-tools-repository');
+    const dir = path.resolve(process.env.TOOLS_BUILTIN_TOOLS_DIR || BUILTIN_TOOLS_DIR);
+    return fs.existsSync(path.join(dir, slug));
+}
+
+/** 将当前数据库内已有的「内置页面 + 已转为内置的工具」说明同步落盘到内置 JSON（方便 Git 跟踪与发布） */
 async function syncToBuiltinStore() {
     if (getTenantId() !== DEFAULT_TENANT_ID || process.env.TOOLS_DISABLE_BUILTIN_GUIDES_SEED === '1') return;
+    if (process.env.TOOLS_BUILTIN_TOOLS_DIR && !process.env.TOOLS_BUILTIN_GUIDES_FILE) return;
     try {
         const rows = await all('SELECT tool_id, title, summary, guide, source_hash, model, generated_at FROM ai_tool_guides ORDER BY tool_id ASC');
         if (!rows || !rows.length) return;
         const current = readBuiltinStore();
+        for (const key of Object.keys(current)) {
+            if (!isBuiltinGuideToolId(key)) delete current[key];
+        }
         for (const row of rows) {
+            if (!isBuiltinGuideToolId(row.tool_id)) continue;
             current[row.tool_id] = {
                 tool_id: row.tool_id,
                 title: row.title,
