@@ -1,10 +1,10 @@
 {
   "zh": [
-    "大屏看板的责任人没配全时，会在右下角提示：一键催办「配置高级分发策略」里已经给这些客户群分配了负责人，可一键「填入并保存」，也可以「稍后」或「不再提示」；只补还没配置的客户群，已有的不动。",
-    "责任人配置弹窗新增「从一键催办导入」按钮，把一键催办里的负责人填进草稿，确认后再保存。"
+    "Windows 绿色版如果是从临时解压目录直接启动的（例如把运行中的程序固定到任务栏），检查更新不再弹出看不懂的 ENOENT 报错：会照常检查有没有新版本，并提示从原来的绿色版 EXE 启动后再更新；之前从原 EXE 启动过的，会直接给出它的完整路径。",
+    "检查更新失败时，弹窗会显示完整原因（包括文件路径），便于排查。"
   ],
   "en": [
-    "When the dashboard has customer groups without an owner, it now offers to fill them from Expedite's advanced distribution (Fill in & save / Later / Don't ask again); existing owners are left unchanged.",
-    "The owner config dialog has an Import from Expedite button that fills the draft for you to review before saving."
+    "When the Windows portable build is started straight from its temporary unpack folder (for example a pinned taskbar icon), Check for updates no longer shows a cryptic ENOENT error: it still checks for a new version and asks you to start the original portable exe to update, showing its full path if known.",
+    "Failed update checks now show the full reason, including file paths, to help troubleshooting."
   ]
 }

@@ -77,6 +77,14 @@ const isPortableWindows = process.platform === 'win32' && Boolean(process.env.PO
 // 更新启动时进程仍从临时 EXE 运行，后续更新应继续使用原文件路径。
 const portableRunningExePath = process.env.PORTABLE_EXECUTABLE_FILE;
 const portableExePath = portableSwap?.target || portableRunningExePath;
+// 绿色版被绕过启动器、直接从临时解压目录运行（如固定到任务栏）：不能自动更新，只检查版本并提示从原 EXE 启动
+const portableHelpers = require('./desktop-portable-updater');
+const isExtractedPortable = portableHelpers.detectExtractedPortable({
+    platform: process.platform,
+    packaged: app.isPackaged,
+    portableEnv: process.env.PORTABLE_EXECUTABLE_FILE,
+    resourcesPath: process.resourcesPath
+});
 const latestReleaseUrl = 'https://github.com/fanxiaolongx-max/Dragon-Platform/releases/latest';
 process.env.TOOLS_LOG_DIR = electronLogRoot;
 if (process.env.TOOLS_DAILY_LOGS === undefined) {
@@ -692,7 +700,15 @@ function formatUpdaterError(err) {
             detail: statusCode ? `GitHub HTTP ${statusCode}` : raw.slice(0, 500)
         };
     }
-    const cleanMsg = raw.split(/[\r\n]/)[0].slice(0, 60);
+    if (/ENOENT/.test(raw) && /app-update\.yml/i.test(raw)) {
+        return {
+            message: '找不到更新配置文件，无法自动更新。如果用的是绿色版，请从原来的 Dragon-Platform-Portable-x.x.x.exe 启动后再更新。',
+            detail: raw.slice(0, 500)
+        };
+    }
+    // 文件 / 权限类错误带着路径，截断后看不出是哪个文件，保留完整第一行
+    const firstLine = raw.split(/[\r\n]/)[0];
+    const cleanMsg = /\b(?:ENOENT|EACCES|EPERM|EBUSY|ENOTDIR|EISDIR)\b/.test(firstLine) ? firstLine.slice(0, 400) : firstLine.slice(0, 60);
     return {
         message: cleanMsg || '检查更新失败',
         detail: raw.length > 500 ? `${raw.slice(0, 500)}...` : raw
@@ -878,6 +894,48 @@ async function runPortableUpdaterStep(step) {
     return updateStatus;
 }
 
+// 绕过启动器运行的绿色版：照常读 GitHub 最新版本，但不下载安装，改为提示从原 EXE 启动
+async function runExtractedPortableCheck() {
+    const helpers = portableHelpers;
+    const hint = helpers.extractedPortableHint(helpers.rememberedPortableExe(userDataPath));
+    // 单独建一个只检查的实例：结果先留在这里，不把「发现新版本」广播出去（否则界面会弹出「立即更新」）
+    let result = null;
+    const checker = helpers.createPortableUpdater({
+        exePath: '', currentVersion: app.getVersion(), releaseUrl: latestReleaseUrl, userDataDir: userDataPath,
+        fetchImpl: (url, init) => net.fetch(url, init), spawnImpl: spawn, quit: () => {},
+        onStatus: patch => {
+            if (patch.state === 'checking') broadcastUpdateStatus({ ...patch, detail: '' });
+            else result = patch;
+        }
+    });
+    try {
+        await checker.check();
+    } catch (err) {
+        return broadcastUpdateStatus({ state: 'error', message: `检查更新失败：${err.message || err}`, detail: hint, progress: 0 });
+    }
+    if (result?.state === 'available') {
+        updateDownloaded = false;
+        return broadcastUpdateStatus({
+            state: 'portable-manual',
+            latestVersion: result.latestVersion,
+            releaseNotes: result.releaseNotes,
+            message: `发现新版本 ${result.latestVersion}。${hint}`,
+            detail: hint,
+            progress: 0
+        });
+    }
+    return broadcastUpdateStatus({ ...(result || { state: 'not-available', message: '当前已是最新版本' }), detail: '', progress: 0 });
+}
+
+function extractedPortableBlocked() {
+    const helpers = portableHelpers;
+    return broadcastUpdateStatus({
+        state: 'portable-manual',
+        message: helpers.extractedPortableHint(helpers.rememberedPortableExe(userDataPath)),
+        progress: 0
+    });
+}
+
 function openLatestReleasePage() {
     return shell.openExternal(latestReleaseUrl).catch((err) => {
         const message = err && err.message ? err.message : String(err);
@@ -894,7 +952,8 @@ function registerUpdaterIpcHandlers() {
     ipcMain.handle('updater:get-version', () => ({
         version: app.getVersion(),
         packaged: app.isPackaged,
-        portable: isPortableWindows
+        portable: isPortableWindows || isExtractedPortable,
+        extractedPortable: isExtractedPortable
     }));
 
     ipcMain.handle('updater:get-status', () => updateStatus);
@@ -902,6 +961,7 @@ function registerUpdaterIpcHandlers() {
     ipcMain.handle('updater:check', async () => {
         if (['checking', 'downloading', 'downloaded', 'installing'].includes(updateStatus.state)) return updateStatus;
         if (isPortableWindows && app.isPackaged) return runPortableUpdaterStep('check');
+        if (isExtractedPortable) return runExtractedPortableCheck();
         if (!app.isPackaged) {
             return broadcastUpdateStatus({
                 state: 'dev-unavailable',
@@ -926,6 +986,7 @@ function registerUpdaterIpcHandlers() {
 
     ipcMain.handle('updater:download', async () => {
         if (isPortableWindows) return runPortableUpdaterStep('download');
+        if (isExtractedPortable) return extractedPortableBlocked();
         if (!app.isPackaged) {
             return broadcastUpdateStatus({
                 state: 'dev-unavailable',
@@ -961,6 +1022,7 @@ function registerUpdaterIpcHandlers() {
     });
 
     ipcMain.handle('updater:install', () => {
+        if (isExtractedPortable) return extractedPortableBlocked();
         if (isPortableWindows) {
             try { getPortableUpdater().install(); } catch (err) { broadcastUpdateStatus({ state: 'error', message: err.message, progress: 0 }); }
             return updateStatus;
@@ -1012,14 +1074,21 @@ function scheduleStartupUpdateCheck() {
                 });
             } catch (_) {}
         }
+        portableHelpers.rememberPortableExe(userDataPath, portableExePath);
         setTimeout(() => runPortableUpdaterStep('check'), 3500);
+        return;
+    }
+    if (isExtractedPortable) {
+        setTimeout(() => { runExtractedPortableCheck(); }, 3500);
         return;
     }
     setTimeout(() => {
         autoUpdater.checkForUpdates().catch((err) => {
+            const formatted = formatUpdaterError(err);
             broadcastUpdateStatus({
                 state: 'error',
-                message: err && err.message ? err.message : String(err),
+                message: formatted.message,
+                detail: formatted.detail,
                 progress: 0
             });
         });
@@ -2117,6 +2186,18 @@ async function checkForUpdatesFromTray(options = {}) {
         await runPortableUpdaterStep('check');
         return;
     }
+    if (isExtractedPortable) {
+        const status = await runExtractedPortableCheck();
+        if (showDialog) {
+            dialog.showMessageBox({
+                type: status.state === 'error' ? 'error' : 'info',
+                title: '检查更新',
+                message: status.state === 'portable-manual' ? `发现新版本 ${status.latestVersion || ''}`.trim() : (status.message || '检查完成'),
+                detail: status.detail || ''
+            });
+        }
+        return;
+    }
     if (!app.isPackaged) {
         broadcastUpdateStatus({
             state: 'dev-unavailable',
@@ -2168,6 +2249,11 @@ async function downloadUpdateFromTray(options = {}) {
         await runPortableUpdaterStep('download');
         return;
     }
+    if (isExtractedPortable) {
+        const status = extractedPortableBlocked();
+        if (showDialog) dialog.showMessageBox({ type: 'info', title: '下载更新', message: '无法自动更新', detail: status.message });
+        return;
+    }
     if (!app.isPackaged) {
         broadcastUpdateStatus({
             state: 'dev-unavailable',
@@ -2211,6 +2297,7 @@ async function downloadUpdateFromTray(options = {}) {
 }
 
 function installUpdateFromTray() {
+    if (isExtractedPortable) { extractedPortableBlocked(); return; }
     if (isPortableWindows) {
         try { getPortableUpdater().install(); } catch (err) { broadcastUpdateStatus({ state: 'error', message: err.message, progress: 0 }); }
         return;

@@ -229,3 +229,38 @@ test('every root module electron-main.js requires is packaged (a missing file on
         assert.ok(files.includes(file), `${file} is listed in package.json build.files`);
     }
 });
+
+test('a portable copy started straight from its unpack folder is recognised and points back to the original exe', () => {
+    const { detectExtractedPortable, rememberPortableExe, rememberedPortableExe, extractedPortableHint } = require('../desktop-portable-updater');
+    const resources = tmp();
+    const base = { platform: 'win32', packaged: true, portableEnv: '', resourcesPath: resources };
+    assert.equal(detectExtractedPortable(base), true, '没有启动器环境变量、也没有 app-update.yml → 绕过启动器运行');
+    assert.equal(detectExtractedPortable({ ...base, portableEnv: 'C:\\Apps\\Dragon-Platform-Portable-1.0.700.exe' }), false);
+    assert.equal(detectExtractedPortable({ ...base, platform: 'darwin' }), false);
+    assert.equal(detectExtractedPortable({ ...base, packaged: false }), false);
+    fs.writeFileSync(path.join(resources, 'app-update.yml'), 'provider: github');
+    assert.equal(detectExtractedPortable(base), false, '安装版有 app-update.yml，照常走 electron-updater');
+
+    const userData = tmp();
+    assert.equal(rememberedPortableExe(userData), '');
+    assert.match(extractedPortableHint(''), /Dragon-Platform-Portable-x\.x\.x\.exe/);
+    const exe = path.join(tmp(), 'Dragon-Platform-Portable-1.0.700.exe');
+    fs.writeFileSync(exe, 'MZ');
+    rememberPortableExe(userData, exe);
+    assert.equal(rememberedPortableExe(userData), exe);
+    assert.ok(extractedPortableHint(exe).includes(exe), '提示里给出原 EXE 的完整路径');
+    fs.unlinkSync(exe);
+    assert.equal(rememberedPortableExe(userData), '', '原文件已被移走时不再给出过期路径');
+});
+
+test('electron-main checks versions but never downloads for an extracted portable copy, and keeps file paths in errors', () => {
+    const main = fs.readFileSync(path.join(__dirname, '../electron-main.js'), 'utf8');
+    assert.match(main, /const isExtractedPortable = portableHelpers\.detectExtractedPortable\(/);
+    assert.match(main, /if \(isExtractedPortable\) return runExtractedPortableCheck\(\);/);
+    assert.match(main, /if \(isExtractedPortable\) return extractedPortableBlocked\(\);/);
+    assert.match(main, /rememberPortableExe\(userDataPath, portableExePath\)/);
+    assert.match(main, /state: 'portable-manual'/);
+    assert.match(main, /ENOENT\|EACCES/);
+    const api = fs.readFileSync(path.join(__dirname, '../frontend/js/shared/api.js'), 'utf8');
+    assert.match(api, /function statusDetail\(next\)/);
+});

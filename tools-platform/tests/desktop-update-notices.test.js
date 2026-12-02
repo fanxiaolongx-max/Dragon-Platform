@@ -12,7 +12,7 @@ function fixture(state = {}) {
     const ctx = { Date, setTimeout: fn => fn(), app: { getVersion: () => '2.0.0', isPackaged: true },
         readLaunchState: () => saved, writeLaunchState: value => { saved = value; },
         autoUpdater: { on: (name, fn) => events[name] = fn, checkForUpdates: async () => { ctx.checks++; } },
-        checks: 0, isPortableWindows: false, portableSwap: null, updateStatus: {}, ipcMain: { handle: (name, fn) => handlers[name] = fn },
+        checks: 0, isPortableWindows: false, isExtractedPortable: false, portableSwap: null, portableHelpers: { rememberPortableExe() {}, cleanupPortableLeftovers() {} }, userDataPath: '/tmp/ud', portableExePath: 'C:/Apps/portable.exe', updateStatus: {}, ipcMain: { handle: (name, fn) => handlers[name] = fn },
         broadcastUpdateStatus: patch => ctx.updateStatus = { ...ctx.updateStatus, ...patch },
         stopUpdateProgressBalloons() {}, startUpdateProgressBalloons() {}, formatUpdaterError: e => ({ message: e.message }) };
     vm.createContext(ctx); vm.runInContext(functions, ctx);
@@ -54,4 +54,16 @@ test('portable desktop checks on startup and manually through its own updater, n
     await handlers['updater:download']();
     assert.deepEqual(steps, ['check', 'check', 'download']);
     assert.equal(ctx.checks, 0, 'autoUpdater is not used by the portable build');
+});
+
+test('a portable copy run from its unpack folder only checks versions and never reaches electron-updater', async () => {
+    const { ctx, handlers } = fixture(); ctx.isExtractedPortable = true;
+    const calls = [];
+    ctx.runExtractedPortableCheck = async () => { calls.push('check'); return ctx.updateStatus; };
+    ctx.extractedPortableBlocked = () => { calls.push('blocked'); return ctx.updateStatus; };
+    ctx.scheduleStartupUpdateCheck();
+    ctx.registerUpdaterIpcHandlers();
+    await handlers['updater:check'](); await handlers['updater:download'](); handlers['updater:install']();
+    assert.deepEqual(calls, ['check', 'check', 'blocked', 'blocked']);
+    assert.equal(ctx.checks, 0, 'electron-updater would fail reading the missing app-update.yml');
 });

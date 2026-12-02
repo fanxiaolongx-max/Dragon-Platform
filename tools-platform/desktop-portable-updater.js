@@ -219,4 +219,37 @@ function cleanupPortableLeftovers({
     return removed;
 }
 
-module.exports = { createPortableUpdater, completePortableSwap, cleanupPortableLeftovers, compareVersions, PORTABLE_ASSET, SWAP_ARG, WAIT_ARG };
+// 绿色版被绕过启动器直接运行：用户把运行中的程序「固定到任务栏」、或从临时解压目录建了快捷方式，
+// 以后启动的就是 %TEMP% 下解压出的程序，没有 PORTABLE_EXECUTABLE_FILE 环境变量。
+// 这时 electron-updater 会去读绿色版里本就没有的 resources\app-update.yml，报看不懂的 ENOENT。
+// 判断条件：Windows 打包版、没有绿色版环境变量、也没有安装版才有的 app-update.yml。
+function detectExtractedPortable({ platform, packaged, portableEnv, resourcesPath, existsSync = fs.existsSync }) {
+    if (platform !== 'win32' || !packaged || portableEnv || !resourcesPath) return false;
+    try { return !existsSync(path.join(resourcesPath, 'app-update.yml')); } catch { return false; }
+}
+
+const LAUNCHER_FILE = 'portable-launcher.json';
+// 正常从绿色版 EXE 启动时记下它的位置，被绕过启动时可以告诉用户原文件在哪
+function rememberPortableExe(userDataDir, exePath, fsImpl = fs) {
+    if (!userDataDir || !exePath) return;
+    try {
+        fsImpl.mkdirSync(userDataDir, { recursive: true });
+        fsImpl.writeFileSync(path.join(userDataDir, LAUNCHER_FILE), JSON.stringify({ exePath, savedAt: new Date().toISOString() }));
+    } catch { /* 记不下来不影响使用 */ }
+}
+function rememberedPortableExe(userDataDir, fsImpl = fs) {
+    try {
+        const exePath = String(JSON.parse(fsImpl.readFileSync(path.join(userDataDir, LAUNCHER_FILE), 'utf8')).exePath || '');
+        return exePath && fsImpl.existsSync(exePath) ? exePath : '';
+    } catch { return ''; }
+}
+function extractedPortableHint(exePath) {
+    return exePath
+        ? `当前是从临时解压目录直接启动的（例如固定到任务栏的图标），无法自动更新。请关闭后双击原来的绿色版程序启动再更新：${exePath}`
+        : '当前是从临时解压目录直接启动的（例如固定到任务栏的图标），无法自动更新。请关闭后双击原来下载的 Dragon-Platform-Portable-x.x.x.exe 启动再更新；如果固定过任务栏，建议取消固定后改为固定原 EXE 的快捷方式。';
+}
+
+module.exports = {
+    createPortableUpdater, completePortableSwap, cleanupPortableLeftovers, compareVersions, PORTABLE_ASSET, SWAP_ARG, WAIT_ARG,
+    detectExtractedPortable, rememberPortableExe, rememberedPortableExe, extractedPortableHint
+};
