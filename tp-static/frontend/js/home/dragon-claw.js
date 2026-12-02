@@ -2783,7 +2783,7 @@
         const reason = summarizeSessionError(error);
         const sessionId = item?.id || '';
         const shared = Boolean(item?.shared || window.HomeSharedConversations?.isShared?.(sessionId));
-        const rawReport = formatSessionDiagnostics(error, {
+        let rawReport = formatSessionDiagnostics(error, {
             retryCount,
             sessionId,
             shared,
@@ -2802,7 +2802,45 @@
             copyBtn.textContent = tx('copied');
             setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = tx('copy'); }, 1600);
         });
+        // 内网直连共享：上面的请求都打到本机后台，真正的数据来自共享者电脑——再探测一次那一段，把卡住的环节写出来
+        if (shared && sessionId) {
+            const card = container.querySelector('.dc-session-err-card');
+            fetch(`/api/lan-share/session/${encodeURIComponent(sessionId)}/diagnose`, { headers: authHeaders(), cache: 'no-store' })
+                .then(res => res.ok ? res.json() : null)
+                .then(diag => {
+                    if (!diag?.lan || !card?.isConnected) return;
+                    if (diag.reason) {
+                        const line = document.createElement('p');
+                        line.className = 'dc-session-err-reason dc-session-err-lan';
+                        line.textContent = tx('sessionErrorReasonLabel', { reason: diag.reason });
+                        ([...card.querySelectorAll('.dc-session-err-reason')].at(-1) || card.querySelector('.dc-session-err-head'))?.after(line);
+                    }
+                    rawReport += `\n\n${formatLanDiagnosis(diag)}`;
+                    const pre = card.querySelector('.dc-session-err-pre');
+                    if (pre) pre.textContent = rawReport;
+                })
+                .catch(() => {});
+        }
         return reason;
+    }
+
+    function formatLanDiagnosis(diag) {
+        const node = diag.node || {};
+        const probe = diag.probe;
+        const lines = [
+            '[Step 3 · LAN Direct Share（本机后台 ↔ 共享者电脑）]',
+            `Note: 上面的请求都发给本机后台（127.0.0.1）；对话内容由本机后台向共享者电脑 ${diag.host?.url || '-'} 拉取`,
+            `Share ID: ${diag.shareId || '-'}  Status: ${diag.status || '-'}  Role: ${diag.role || '-'}  Member: ${diag.memberStatus || '-'}`,
+            `This computer: ${diag.self?.url || '-'} (${diag.self?.peerId || '-'})`,
+            `Host: ${diag.host?.url || '-'} (${diag.host?.peerId || '-'})${diag.host?.isSelf ? ' = this computer' : ''}`,
+            `Probe: ${probe ? (probe.ok ? `OK ${probe.ms} ms · host status ${probe.hostStatus || '-'} · pending ${probe.pending ?? '-'}${probe.logError ? ` · log error ${probe.logError.status || ''} ${probe.logError.code || ''} ${probe.logError.message || ''}` : ''}` : `FAILED ${probe.ms} ms · ${probe.status || ''} ${probe.code || ''} ${probe.cause || ''} ${probe.message || ''}`) : '-'}`,
+            `Relay on this computer: ${diag.relay?.messages ?? 0} messages (${diag.relay?.fromOthers ?? 0} from others), last seq ${diag.relay?.lastSeq ?? 0}, pulled from host up to ${diag.relay?.pulledHostSeq ?? 0}`,
+            `Written into your chat up to seq: ${diag.local?.pulledSeq ?? 0}`,
+            `Sync task: ${node.running ? 'running' : 'not running'} · failures ${node.failures ?? 0} · last heartbeat OK ${node.lastHeartbeatOk || '-'} · last pull ${node.lastPull ? `${node.lastPull.at} (+${node.lastPull.rows})` : '-'}`,
+            `Last sync error: ${node.lastError ? `${node.lastError.at} ${node.lastError.status || ''} ${node.lastError.code || ''} ${node.lastError.message || ''}` : '-'}`,
+            `Reason: ${diag.reason || '-'}`
+        ];
+        return lines.join('\n');
     }
 
     async function fetchHistoryPage(sessionId, before = '') {
