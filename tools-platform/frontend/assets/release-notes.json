@@ -3,12 +3,14 @@
     "桌面端「用户与设备全景画像」升级：卡片排版更紧凑专业，支持按授权状态快捷筛选与一键跳转台账，并为有效、临期、待生效、已过期、已撤销、未绑定等状态配置清晰语义配色。",
     "「全局设置」菜单加载提速：频道对接改为并发请求与配置/状态即时首绘（不再被内网探测或二维码脚本阻塞），支持懒加载脚本去重、悬停预取与常用页签缓存秒开。",
     "共享终端与弹窗体验优化：点击分享按钮新增旋转处理动画并在真正共享成功后点亮状态；将终端停止共享、数据库选表提示及一键催办停止发送升级为统一的平台模态弹窗。",
-    "全面清理桌面端应用名称及服务状态面板、工具指南、影视大厅等页面的旧版 tools-platform 遗留展示文案为 Dragon Claw。"
+    "全面清理桌面端应用名称及服务状态面板、工具指南、影视大厅等页面的旧版 tools-platform 遗留展示文案为 Dragon Claw。",
+    "共享对话成员从顶部共享条「退出共享」后，对话区立即回到新对话，不再停留在原对话内容上；本地副本仍保留在侧栏普通列表中。"
   ],
   "en": [
     "Refined Desktop License Users & Devices Panorama: denser, cleaner cards with quick status filters, one-click registry lookup, and semantic status color accents across active, expiring, scheduled, expired, revoked, and unbound states.",
     "Accelerated Global Settings loading: removed serial waterfalls in Channel Settings so config and runtime status render immediately without waiting on intranet probes or qr-code.js, added lazy-script deduplication/hover prefetching, and enabled instant cached renders with silent background refresh.",
     "Improved Shared Terminal & Modal UX: added a smooth spinner state on the Share button until sharing succeeds, and replaced legacy browser confirm/alert prompts across Shared Terminal, DB Explorer, and Expedite WeLink Sender with themed platform dialogs.",
-    "Unified remaining legacy 'tools-platform' branding in Electron app metadata, Service Status modal, Cinema Hall, and built-in tool guides to Dragon Claw."
+    "Unified remaining legacy 'tools-platform' branding in Electron app metadata, Service Status modal, Cinema Hall, and built-in tool guides to Dragon Claw.",
+    "Leaving a shared conversation from its top bar now returns the chat area to a new conversation right away; your local copy stays in the regular sidebar list."
   ]
 }

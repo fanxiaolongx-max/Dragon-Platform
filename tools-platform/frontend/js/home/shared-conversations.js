@@ -1570,6 +1570,11 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             await refreshMine();
             renderThreadBar();
             closeDialog();
+            // 成员退出：副本留在侧栏普通列表里，当前对话区直接回到新对话（发起者停止共享仍留在自己的原对话）
+            if (!owner && currentSession() === d.sessionId) {
+                if (liveSessionId === d.sessionId) disconnectLive();
+                if (!window.DragonClaw?.getRunStatus?.().generating) window.DragonClaw?.newChat?.();
+            }
             toast(owner ? L('已停止共享', 'Sharing stopped') : L('已退出共享对话', 'Left the shared conversation'));
         } catch (error) { toast(error.message); }
     }
