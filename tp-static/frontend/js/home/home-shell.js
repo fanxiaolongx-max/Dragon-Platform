@@ -412,6 +412,30 @@
         if (event.target.closest('#homeKnowledgeGraphEntry, #homeCapsEntry')) closePop();
     }, true);
     let hoverTimer = 0;
+    const isFlyoutOpen = (anchor = null) => openPop?.pop === flyPop && (!anchor || openPop?.anchor === anchor) && flyPop.classList.contains('is-open');
+    const isHoveringFlyout = () => Boolean(
+        openPop?.pop === flyPop && (
+            openPop.anchor?.matches?.(':hover')
+            || flyPop.matches(':hover')
+            || linksPanel?.matches?.(':hover')
+            || catPanel?.matches?.(':hover')
+        )
+    );
+    function isInsideFlyoutTree(node) {
+        if (!node || node.nodeType !== 1) return false;
+        return Boolean(
+            openPop?.anchor?.contains?.(node)
+            || flyPop.contains(node)
+            || catPanel?.contains?.(node)
+            || linksPanel?.contains?.(node)
+        );
+    }
+    function scheduleFlyoutClose(delay = 220) {
+        clearTimeout(hoverTimer);
+        hoverTimer = setTimeout(() => {
+            if (openPop?.pop === flyPop && !isHoveringFlyout()) closePop();
+        }, delay);
+    }
     function openFlyout(anchor) {
         closePop();
         // Move the live controls instead of copying their handlers or download implementation.
@@ -445,12 +469,36 @@
         if (anchor.dataset.v2Flyout === 'more' && sidebarShortcuts) sidebarShortcuts.hidden = false;
     }
     document.querySelectorAll('[data-v2-flyout]').forEach(anchor => {
-        anchor.addEventListener('click', () => { clearTimeout(hoverTimer); if (openPop?.anchor === anchor) closePop(); else openFlyout(anchor); });
-        anchor.addEventListener('mouseenter', () => { clearTimeout(hoverTimer); hoverTimer = setTimeout(() => openFlyout(anchor), 120); });
-        anchor.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); hoverTimer = setTimeout(() => { if (openPop?.pop === flyPop && !flyPop.matches(':hover') && !linksPanel?.matches(':hover') && !catPanel?.matches(':hover')) closePop(); }, 220); });
+        anchor.addEventListener('click', event => {
+            clearTimeout(hoverTimer);
+            // 鼠标悬停已经打开菜单时，点击代表想使用该菜单，不应再次切换关掉；键盘操作仍可切换。
+            if (isFlyoutOpen(anchor)) {
+                if (event.detail === 0) closePop();
+                return;
+            }
+            openFlyout(anchor);
+        });
+        anchor.addEventListener('mouseenter', () => {
+            clearTimeout(hoverTimer);
+            if (isFlyoutOpen(anchor)) return;
+            hoverTimer = setTimeout(() => { if (!isFlyoutOpen(anchor)) openFlyout(anchor); }, 120);
+        });
+        anchor.addEventListener('mouseleave', () => scheduleFlyoutClose(220));
     });
-    flyPop.addEventListener('mouseleave', () => { hoverTimer = setTimeout(() => { if (openPop?.pop === flyPop && !openPop.anchor.matches(':hover') && !linksPanel?.matches(':hover') && !catPanel?.matches(':hover')) closePop(); }, 220); });
+    flyPop.addEventListener('mouseleave', () => scheduleFlyoutClose(220));
     flyPop.addEventListener('mouseenter', () => clearTimeout(hoverTimer));
+    document.addEventListener('pointerover', event => {
+        if (event.pointerType !== 'mouse' || openPop?.pop !== flyPop) return;
+        if (isInsideFlyoutTree(event.target)) { clearTimeout(hoverTimer); return; }
+        scheduleFlyoutClose(180);
+    });
+    document.addEventListener('mouseleave', () => { if (openPop?.pop === flyPop) scheduleFlyoutClose(220); });
+    window.addEventListener('scroll', event => {
+        if (openPop?.pop !== flyPop) return;
+        const target = event.target?.nodeType === 1 ? event.target : null;
+        if (target && isInsideFlyoutTree(target)) return;
+        if (!isHoveringFlyout()) closePop();
+    }, true);
     flyPop.addEventListener('click', event => {
         const item = event.target.closest('a[href], [data-v2-do]');
         if (!item || item.dataset.v2Do === 'links') return;
@@ -505,7 +553,13 @@
         if (!catPanel) {
             catPanel = makePop('v2-cat-submenu'); catPanel.id = 'v2ShortcutSubmenu';
             catPanel.addEventListener('mouseenter', () => { clearTimeout(hoverTimer); clearTimeout(catTimer); });
-            catPanel.addEventListener('mouseleave', () => { catTimer = setTimeout(() => { if (!flyPop.matches(':hover')) closeCat(); }, 250); });
+            catPanel.addEventListener('mouseleave', () => {
+                clearTimeout(catTimer);
+                catTimer = setTimeout(() => {
+                    if (!flyPop.matches(':hover')) closeCat();
+                    if (openPop?.pop === flyPop && !isHoveringFlyout()) closePop();
+                }, 250);
+            });
             catPanel.addEventListener('click', event => {
                 if (event.target.closest('.v2-cat-back')) { closeCat(true); return; }
                 if (event.target.closest('a[href]')) closePop();
@@ -587,7 +641,14 @@
             const live = document.querySelector('#homeLinksPop .friend-links');
             if (live) linksPanel.append(live);
             linksPanel.addEventListener('mouseenter', () => { clearTimeout(hoverTimer); clearTimeout(linksTimer); });
-            linksPanel.addEventListener('mouseleave', () => { linksTimer = setTimeout(() => { if (!flyPop.matches(':hover')) closeLinks(); }, 250); });
+            linksPanel.addEventListener('mouseleave', () => {
+                clearTimeout(linksTimer);
+                linksTimer = setTimeout(() => {
+                    const onMoreItem = flyPop.matches(':hover') && flyPop.querySelector('[data-v2-do="links"]')?.matches(':hover');
+                    if (!onMoreItem && !(linksAnchor && linksAnchor.matches(':hover'))) closeLinks();
+                    if (openPop?.pop === flyPop && !isHoveringFlyout()) closePop();
+                }, 250);
+            });
             linksPanel.addEventListener('click', event => { if (event.target.closest('a.friend-link')) closePop(); });
             linksPanel.addEventListener('keydown', event => {
                 if (event.key === 'ArrowLeft' || event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeLinks(true); return; }
