@@ -95,6 +95,11 @@ test('a conversation shared across team accounts syncs context both ways without
     const accepted = await call('bob', 'POST', `/invites/${inbox.body.items[0].shareId}/respond`, { action: 'accept' });
     assert.equal(accepted.body.status, 'accepted');
     const bobSession = accepted.body.sessionId;
+    // Bob 的副本名字就是共享标题，标为 'shared'：Bob 接着提问时本机不再请模型另起一个名字
+    assert.equal(await runWithTenant('bob', () => chat.displayTitle(bobSession, 'bob')), '规格评审');
+    assert.equal(await runWithTenant('bob', () => chat.getTitleSource(bobSession, 'bob')), 'shared');
+    assert.equal(await runWithTenant('bob', () => require('../backend/models/ai-title-generator').titleForSession({ sessionId: bobSession, owner: 'bob', question: '用户要求称呼爸爸' })), '');
+    assert.equal(await runWithTenant('bob', () => chat.displayTitle(bobSession, 'bob')), '规格评审');
     const bobMessages = await runWithTenant('bob', () => chat.listMessages(bobSession, { owner: 'bob' }));
     assert.equal(bobMessages.length, 2);
     assert.equal(bobMessages[0].events.find(event => event.type === 'shared_author').author, 'alice');

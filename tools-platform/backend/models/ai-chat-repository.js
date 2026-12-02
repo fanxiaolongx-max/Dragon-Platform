@@ -311,6 +311,15 @@ async function getTitleSource(sessionId, owner) {
     return row.auto_title_source || '';
 }
 
+// 别人共享给我的对话副本：名字跟共享标题走（发起者那边的名字），标为 'shared' 后本机不再请模型另起标题
+async function setSharedTitle({ sessionId, owner, title }) {
+    await ensureReady();
+    const clean = String(title || '').trim().slice(0, 80);
+    if (!sessionId || !clean) return;
+    await run("UPDATE ai_chat_sessions SET auto_title=?, auto_title_source='shared' WHERE id=? AND owner=? AND (auto_title<>? OR auto_title_source<>'shared')",
+        [clean, sessionId, String(owner || ''), clean]);
+}
+
 async function setAiTitle({ sessionId, owner, title }) {
     await ensureReady();
     await run("UPDATE ai_chat_sessions SET auto_title=?, auto_title_source='ai' WHERE id=? AND owner=?", [String(title).slice(0, 80), sessionId, String(owner || '')]);
@@ -321,7 +330,7 @@ async function listTitleCandidates({ owner, pagePath, limit = 8 } = {}) {
     await ensureReady();
     const rows = await all(`SELECT s.id, s.auto_title,
         (SELECT content FROM ai_chat_messages m WHERE m.session_id=s.id AND m.role='user' ORDER BY m.created_at,m.rowid LIMIT 1) AS question
-        FROM ai_chat_sessions s WHERE s.owner=? AND s.page_path=? AND s.auto_title_source<>'ai'
+        FROM ai_chat_sessions s WHERE s.owner=? AND s.page_path=? AND s.auto_title_source NOT IN ('ai', 'shared')
           AND EXISTS (SELECT 1 FROM ai_chat_messages e WHERE e.session_id = s.id)
         ORDER BY s.updated_at DESC, s.rowid DESC LIMIT 60`, [String(owner || ''), normalizePagePath(pagePath)]);
     // 还没有模型标题、且规则标题仍偏长的会话（最近的优先），供后台逐个精简
@@ -856,6 +865,7 @@ async function getRecentMessagesForContext(sessionId, limit = RECENT_CONTEXT_MES
 module.exports = {
     getTitleSource,
     displayTitle,
+    setSharedTitle,
     setAiTitle,
     listTitleCandidates,
     listMessagesPage,

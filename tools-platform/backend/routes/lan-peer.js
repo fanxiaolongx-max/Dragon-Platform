@@ -38,7 +38,8 @@ api.post('/:shareId/leave', handle((id, req) => lanShare.peerLeave(id, req)));
 api.post('/:shareId/closed', handle((id, req) => lanShare.peerClosed(id, req)));
 api.post('/:shareId/removed', handle((id, req) => lanShare.peerRemoved(id, req)));
 api.get('/:shareId/file', handle(async (id, req, res) => { await require('../models/lan-share-files').serveToPeer(id, req, res); })); // 共享文件按需传输（支持 Range）
-// 共享终端隧道：其他电脑上的成员申请观看 / 控制共享者的终端、发送按键、接收输出（只在发起者电脑上有效）
+// 共享终端隧道：其他电脑上的成员申请观看 / 控制共享者的终端、发送按键、接收输出（只在正在共享终端的那台电脑上有效）
+api.get('/:shareId/terminal/sharing', handle((id, req) => lanShare.terminalSharing(id, req)));
 const terminalActions = {
     state: (st, id, who) => st.participantState({ shareId: id, who }),
     request: (st, id, who, body) => st.request({ shareId: id, who, kind: body.kind }),

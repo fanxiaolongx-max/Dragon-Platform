@@ -1,7 +1,8 @@
-// 共享终端隧道 API（/api/shared-terminal）：按「本机对话 ID」找到它所属的共享对话，再分三种情况：
-// - 我是共享者（共享对话在本机发起）：/owner/* 管理共享的终端、处理申请、上报终端是否在最前面；
-// - 我是同一服务上的成员：直接调用 shared-terminal 模型；
-// - 我是内网直连共享里其他电脑上的成员：经 lan-share 转发到共享者电脑的 /api/lan-peer/:shareId/terminal/*。
+// 共享终端隧道 API（/api/shared-terminal）：按「本机对话 ID」找到它所属的共享对话。共享对话里的任何成员都能共享自己的终端，
+// 同一时刻每个对话只有一个共享终端。再分三种情况：
+// - 我是共享者：/owner/* 管理共享的终端、处理申请、上报终端是否在最前面；
+// - 共享者和我在同一服务上：直接调用 shared-terminal 模型；
+// - 内网直连共享、共享者在其他电脑上：经 lan-share 找到那台电脑，转发到它的 /api/lan-peer/:shareId/terminal/*。
 // 终端始终在共享者电脑上执行；这里只透传按键与输出。
 const express = require('express');
 const sharedTerminal = require('../models/shared-terminal');
@@ -62,20 +63,34 @@ function ownerKeyOf(req, tenantId) {
     if (req.user?.tempToolToken) throw fail(403, 'SHARED_TERMINAL_FORBIDDEN', '临时免密会话不能共享终端');
     return require('../models/agent-run-manager').ownerKey(req.user, tenantId);
 }
+// 共享者操作：共享对话里的任何成员都可以共享自己的终端
 async function requireOwner(req) {
     const ctx = await resolve(req);
-    if (!ctx.isOwner) throw fail(403, 'SHARED_TERMINAL_NOT_OWNER', '只有共享对话的发起者可以共享自己的终端');
     return { ...ctx, ownerKey: ownerKeyOf(req, ctx.tenantId) };
+}
+const safeOwnerKey = (req, tenantId) => { try { return ownerKeyOf(req, tenantId); } catch (_error) { return ''; } };
+/** 终端请求该去哪：我自己在共享 → 'self'；本服务上有人共享 → 'local'；内网直连共享 → 'remote'（转到共享者电脑） */
+async function routeOf(req, ctx) {
+    const sharer = sharedTerminal.sharerOf(ctx.share.id);
+    if (sharer) return sharer.ownerKey === safeOwnerKey(req, ctx.tenantId) ? 'self' : 'local';
+    return await lan().isLanShare(ctx.share.id) ? 'remote' : 'local';
 }
 
 // ── 共享者 ──
 router.get('/session/:sessionId/owner', handle(async req => {
     const ctx = await resolve(req);
-    if (!ctx.isOwner) return { owner: false, shared: false };
-    return { owner: true, ...sharedTerminal.ownerState({ shareId: ctx.share.id, ownerKey: ownerKeyOf(req, ctx.tenantId) }) };
+    const ownerKey = safeOwnerKey(req, ctx.tenantId);
+    if (!ownerKey) return { owner: false, shared: false };
+    return { owner: true, ...sharedTerminal.ownerState({ shareId: ctx.share.id, ownerKey }) };
 }));
 router.post('/session/:sessionId/owner/open', handle(async req => {
     const ctx = await requireOwner(req);
+    // 同一个对话同一时刻只有一个共享终端：其他电脑上已有人在共享就先等对方停止
+    const local = sharedTerminal.sharerOf(ctx.share.id);
+    if (!local) {
+        const remote = await lan().remoteTerminalSharer(ctx.share.id).catch(() => null);
+        if (remote) throw fail(409, 'SHARED_TERMINAL_BUSY', `${remote.name || '其他成员'} 正在共享终端，等对方停止共享后你再共享`);
+    }
     return sharedTerminal.ownerOpen({ shareId: ctx.share.id, ownerKey: ctx.ownerKey, ownerName: ctx.who.name, terminalId: String(req.body?.terminalId || '') });
 }));
 router.post('/session/:sessionId/owner/close', handle(async req => {
@@ -110,17 +125,19 @@ const PARTICIPANT_ACTIONS = {
 };
 async function participant(req, action) {
     const ctx = await resolve(req);
-    if (ctx.isOwner) {
+    const route = await routeOf(req, ctx);
+    if (route === 'self') {
         if (action === 'state') return { shared: false, isOwner: true };
         throw fail(400, 'SHARED_TERMINAL_IS_OWNER', '这是你自己共享的终端，直接在终端面板里使用');
     }
     const body = req.body || {};
-    if (ctx.remote) {
+    if (route === 'remote') {
         const payload = { username: ctx.username, name: await lan().nodeName(ctx.username).catch(() => ctx.who.name), ...(action === 'input' ? { data: body.data } : {}), ...(body.kind ? { kind: body.kind } : {}) };
         try {
             return await lan().terminalCall(ctx.share.id, `/${action}`, { method: 'POST', body: payload, timeout: action === 'input' ? 8000 : 6000 });
         } catch (error) {
             if (action === 'state' && !error.statusCode) return { shared: false, unreachable: true };
+            if (action === 'state' && error.code === 'SHARED_TERMINAL_NONE') return { shared: false };
             throw error;
         }
     }
@@ -179,8 +196,9 @@ function ndjson(req, res, start) {
 
 router.get('/session/:sessionId/stream', handle(async (req, res) => {
     const ctx = await resolve(req);
-    if (ctx.isOwner) throw fail(400, 'SHARED_TERMINAL_IS_OWNER', '这是你自己共享的终端，直接在终端面板里使用');
-    if (ctx.remote) {
+    const route = await routeOf(req, ctx);
+    if (route === 'self') throw fail(400, 'SHARED_TERMINAL_IS_OWNER', '这是你自己共享的终端，直接在终端面板里使用');
+    if (route === 'remote') {
         // 转发共享者电脑的输出流：逐行原样透传
         const controller = new AbortController();
         req.on('close', () => controller.abort());

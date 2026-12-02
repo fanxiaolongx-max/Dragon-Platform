@@ -724,6 +724,8 @@ async function alignTitle(share, member) {
         member.synced_title = display;
         return share.title;
     }
+    // 成员副本的自动标题始终等于共享标题（发起者的名字），本机不再按成员的提问另起标题
+    if (share.title) await chatRepo().setSharedTitle({ sessionId: member.local_session_id, owner: member.username, title: share.title }).catch(() => {});
     if (!share.title || share.title === member.synced_title) return share.title;
     const prefs = prefsRepo();
     const pref = await prefs.get(member.username, 'mine', member.local_session_id).catch(() => null);
@@ -919,6 +921,7 @@ async function respond({ tenantId, username, shareId, action }) {
     }
     // 接受：在本人当前团队里新建一份本地对话，并拉取全部历史
     const sessionId = await chatRepo().getOrCreateSession({ owner: username, pagePath: '/', pageTitle: share.title });
+    await chatRepo().setSharedTitle({ sessionId, owner: username, title: share.title }).catch(() => {});
     await run(`UPDATE shared_conversation_members SET status = 'accepted', tenant_id = ?, local_session_id = ?, pulled_seq = 0, synced_title = ?, responded_at = CURRENT_TIMESTAMP
         WHERE share_id = ? AND username = ?`, [tenantId, sessionId, share.title, share.id, username]);
     await run('DELETE FROM shared_conversation_pushed WHERE share_id = ? AND username = ?', [share.id, username]);

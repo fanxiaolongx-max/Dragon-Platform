@@ -1,10 +1,10 @@
 {
   "zh": [
-    "Windows 绿色版如果是从临时解压目录直接启动的（例如把运行中的程序固定到任务栏），检查更新不再弹出看不懂的 ENOENT 报错：会照常检查有没有新版本，并提示从原来的绿色版 EXE 启动后再更新；之前从原 EXE 启动过的，会直接给出它的完整路径。",
-    "检查更新失败时，弹窗会显示完整原因（包括文件路径），便于排查。"
+    "共享对话的名字始终跟发起者一致：接受邀请或加入内网共享后，副本直接用发起者那边的名字；成员接着提问也不会再被另起一个名字，发起者改名后成员这边跟着变（成员自己手动改过名的保留）。",
+    "共享终端开放给共享对话的所有成员：谁都可以把自己的终端共享出来，其他人（包括发起者）申请观看或控制，由共享者批准；同一个对话同一时刻只有一个共享终端，有人在共享时其他人的共享按钮暂时隐藏。内网直连共享会自动找到正在共享终端的那台电脑。"
   ],
   "en": [
-    "When the Windows portable build is started straight from its temporary unpack folder (for example a pinned taskbar icon), Check for updates no longer shows a cryptic ENOENT error: it still checks for a new version and asks you to start the original portable exe to update, showing its full path if known.",
-    "Failed update checks now show the full reason, including file paths, to help troubleshooting."
+    "Shared conversations keep the initiator's name: a joined copy uses the initiator's title right away, a member's follow-up questions no longer rename it, and renames by the initiator follow through (unless the member renamed it themselves).",
+    "Any member of a shared conversation can now share their own terminal; others, including the initiator, ask to watch or take control and the sharer approves. One shared terminal per conversation at a time; on LAN shares the desktop that is sharing is found automatically."
   ]
 }

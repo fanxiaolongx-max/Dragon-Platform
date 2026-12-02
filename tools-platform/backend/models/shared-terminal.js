@@ -1,4 +1,5 @@
-// 共享终端隧道：共享对话的发起者（共享者）把自己的一个终端标签共享给对话里的成员。
+// 共享终端隧道：共享对话里的任意成员（共享者）把自己的一个终端标签共享给对话里的其他成员。
+// 同一个共享对话同一时刻只有一个共享终端：有人在共享时，其他人要等对方停止后才能共享自己的。
 //
 // - 终端始终在共享者自己的电脑（本服务进程）里执行；这里只是隧道：把一个人的按键原样写进终端、把输出原样推给观看的人。
 // - 同一时刻只有一个控制者；其他人只能「观看」（只读，看实时输出）。观看、控制都要先申请，只有共享者能批准、拒绝或忽略；
@@ -128,7 +129,7 @@ function ownerOpen({ shareId, ownerKey, ownerName, terminalId }) {
     if (view.command) throw fail(400, 'SHARED_TERMINAL_COMMAND', '智能体执行命令的标签不能共享，请共享你自己新建的终端');
     if (view.exited) throw fail(409, 'SHARED_TERMINAL_EXITED', '终端已退出');
     const existing = states.get(id);
-    if (existing && existing.ownerKey !== ownerKey) throw fail(403, 'SHARED_TERMINAL_NOT_OWNER', '只有共享者可以共享终端');
+    if (existing && existing.ownerKey !== ownerKey) throw fail(409, 'SHARED_TERMINAL_BUSY', `${existing.ownerName} 正在共享终端，等对方停止共享后你再共享`);
     if (existing && existing.terminalId === String(terminalId)) return ownerView(existing);
     if (existing) ownerClose({ shareId: id, ownerKey, reason: 'switched' });
     // 一个终端同时只共享到一个对话
@@ -222,6 +223,12 @@ function ownerKick({ shareId, ownerKey, pid }) {
     endSubs(state, target, { type: 'ended', reason: 'kicked' });
     broadcast(state);
     return ownerView(state);
+}
+
+/** 这个共享对话当前在本服务上共享终端的人（没有则 null） */
+function sharerOf(shareId) {
+    const state = stateOf(shareId);
+    return state ? { ownerKey: state.ownerKey, ownerName: state.ownerName } : null;
 }
 
 function ownerState({ shareId, ownerKey }) {
@@ -348,7 +355,7 @@ const onShareClosed = shareId => onRevoked({ shareId });
 
 module.exports = {
     localPid, lanPid, FOCUS_TTL_MS,
-    ownerOpen, ownerClose, ownerHeartbeat, ownerDecide, ownerRevoke, ownerKick, ownerState,
+    ownerOpen, ownerClose, ownerHeartbeat, ownerDecide, ownerRevoke, ownerKick, ownerState, sharerOf,
     participantState, request, cancelRequest, release, leave, input, subscribe, assertViewer,
     onShareClosed, onRevoked, hookShareEvents,
     _states: states

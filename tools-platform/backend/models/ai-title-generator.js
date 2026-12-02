@@ -79,7 +79,8 @@ function titleForSession({ sessionId, owner, question }) {
     if (!sessionId || !question || TRIVIAL_PROBE_RE.test(String(question).trim()) || inFlight.has(key) || !retryable(key)) return inFlight.get(key) || Promise.resolve('');
     const task = (async () => {
         const repo = require('./ai-chat-repository');
-        if (await repo.getTitleSource(sessionId, owner) === 'ai') return '';
+        // 'shared'：别人共享给我的对话副本，名字跟发起者走，不在本机另起
+        if (['ai', 'shared'].includes(await repo.getTitleSource(sessionId, owner))) return '';
         const client = await settingsClient();
         if (!client) return '';
         const title = await generate(question, client);

@@ -378,7 +378,13 @@ async function applyState(shareId, state) {
         const fresh = await getLan(shareId);
         if (Array.isArray(state.viewers)) sharedLive.setRemoteViewers(shareId, state.viewers.filter(viewer => !String(viewer?.username || '').startsWith(`lan:${self}:`)));
         await syncPseudoMembers(fresh, await listMembers(shareId));
-        if (fresh.title && fresh.title !== lan.title) await run('UPDATE shared_conversations SET title = ? WHERE id = ?', [fresh.title, shareId]).catch(() => {});
+        if (fresh.title && fresh.title !== lan.title) {
+            await run('UPDATE shared_conversations SET title = ? WHERE id = ?', [fresh.title, shareId]).catch(() => {});
+            // 本机副本的名字立即跟上发起者（侧栏改名的偏好仍由 alignTitle 按「没手动改过」处理）
+            if (fresh.local_session_id && fresh.origin_peer_id !== self) {
+                await tenantContext.runWithTenant(fresh.local_tenant, () => require('./ai-chat-repository').setSharedTitle({ sessionId: fresh.local_session_id, owner: fresh.local_username, title: fresh.title })).catch(() => {});
+            }
+        }
         return fresh;
     });
 }
@@ -1162,7 +1168,12 @@ async function join({ tenantId, username, link }) {
     const state = data.state;
     if (state.originPeerId === self) throw fail(409, 'LAN_OWN_SHARE', '这是本机发起的共享对话');
     const title = String(state.title || '共享对话').slice(0, 160);
-    const sessionId = await tenantContext.runWithTenant(tenantId, () => require('./ai-chat-repository').getOrCreateSession({ owner: username, pagePath: '/', pageTitle: title }));
+    const sessionId = await tenantContext.runWithTenant(tenantId, async () => {
+        const repo = require('./ai-chat-repository');
+        const id = await repo.getOrCreateSession({ owner: username, pagePath: '/', pageTitle: title });
+        await repo.setSharedTitle({ sessionId: id, owner: username, title }).catch(() => {});
+        return id;
+    });
     await withLock(`state:${shareId}`, async () => {
         for (const table of ['lan_shares', 'lan_share_members', 'lan_share_log']) await run(`DELETE FROM ${table} WHERE share_id = ?`, [shareId]);
         await run('DELETE FROM shared_conversation_messages WHERE share_id = ?', [shareId]);
@@ -1499,12 +1510,49 @@ async function start() {
 function stopAll() { for (const shareId of [...nodes.keys()]) stopNode(shareId); }
 
 // ── 共享终端隧道（shared-terminal.js）：终端在发起者（origin）电脑上，成员电脑直接连发起者，不经临时主持 ──
-async function terminalOrigin(shareId) {
+// 任意成员都能共享终端：问各成员电脑谁在共享（结果缓存一会儿，避免每次轮询都挨个问）。
+// 旧版本的电脑没有 /terminal/sharing，问不出来时退回发起者电脑（旧版只有发起者能共享）。
+const terminalSharers = new Map(); // shareId → { url, peerId, at, found }
+const SHARER_FOUND_TTL_MS = 20000;
+const SHARER_MISS_TTL_MS = 6000;
+async function terminalOrigin(shareId, { fresh = false } = {}) {
     const lan = await getLan(shareId);
     if (!lan || lan.status !== 'active') throw fail(404, 'LAN_SHARE_NOT_FOUND', '共享不存在或已停止');
-    const row = await get('SELECT url FROM lan_share_members WHERE share_id = ? AND peer_id = ?', [shareId, lan.origin_peer_id]);
-    if (!row?.url) throw fail(502, 'LAN_ORIGIN_UNKNOWN', '找不到共享者电脑的地址，请稍后重试');
-    return { lan, url: row.url };
+    const cached = terminalSharers.get(shareId);
+    if (!fresh && cached && now() - cached.at < (cached.found ? SHARER_FOUND_TTL_MS : SHARER_MISS_TTL_MS)) {
+        if (!cached.url) throw fail(404, 'SHARED_TERMINAL_NONE', '当前没有人共享终端');
+        return { lan, url: cached.url, peerId: cached.peerId };
+    }
+    const self = await selfPeerId();
+    const members = (await listMembers(shareId)).filter(row => row.status === 'active' && row.peer_id !== self && row.url);
+    const probes = await Promise.all(members.map(row => call(row.url, shareId, '/terminal/sharing', { lan, timeout: 2500 })
+        .then(data => (data?.sharing ? row : null)).catch(() => null)));
+    const found = probes.find(Boolean);
+    const fallback = members.find(row => row.peer_id === lan.origin_peer_id)
+        || await get('SELECT url, peer_id FROM lan_share_members WHERE share_id = ? AND peer_id = ?', [shareId, lan.origin_peer_id]);
+    const target = found || (fallback?.peer_id === self ? null : fallback);
+    if (!found && !target) { // 发起者就是本机、也没别人在共享
+        terminalSharers.set(shareId, { url: '', peerId: '', at: now(), found: false });
+        throw fail(404, 'SHARED_TERMINAL_NONE', '当前没有人共享终端');
+    }
+    if (!target?.url) throw fail(502, 'LAN_ORIGIN_UNKNOWN', '找不到共享者电脑的地址，请稍后重试');
+    terminalSharers.set(shareId, { url: target.url, peerId: target.peer_id, at: now(), found: Boolean(found) });
+    return { lan, url: target.url, peerId: target.peer_id };
+}
+/** 其他电脑上有没有人在共享这个对话的终端（共享前检查，同一时刻只能有一个） */
+async function remoteTerminalSharer(shareId) {
+    const lan = await getLan(shareId).catch(() => null);
+    if (!lan || lan.status !== 'active') return null;
+    terminalSharers.delete(shareId);
+    const target = await terminalOrigin(shareId).catch(() => null);
+    if (!target || !terminalSharers.get(shareId)?.found) return null;
+    const row = await get('SELECT name FROM lan_share_members WHERE share_id = ? AND peer_id = ?', [shareId, target.peerId]);
+    return { peerId: target.peerId, name: row?.name || '' };
+}
+/** 本机这个共享是不是内网直连共享（终端请求要转到别的电脑） */
+async function isLanShare(shareId) {
+    const lan = await getLan(shareId).catch(() => null);
+    return Boolean(lan && lan.status === 'active');
 }
 /** 成员电脑 → 发起者电脑：终端操作（申请、交还、按键…） */
 async function terminalCall(shareId, path, { method = 'POST', body, timeout = 6000 } = {}) {
@@ -1512,6 +1560,7 @@ async function terminalCall(shareId, path, { method = 'POST', body, timeout = 60
     try {
         return await call(url, shareId, `/terminal${path}`, { method, body, lan, timeout });
     } catch (error) {
+        terminalSharers.delete(shareId); // 共享者换人 / 停止 / 断开：下次重新找
         if (error.statusCode) throw error;
         throw fail(502, 'LAN_ORIGIN_UNREACHABLE', '连接不到共享者的电脑，请确认对方桌面版开着且在同一内网');
     }
@@ -1531,15 +1580,22 @@ async function terminalStream(shareId, query = {}, signal) {
         throw fail(502, 'LAN_ORIGIN_UNREACHABLE', '连接不到共享者的电脑，请确认对方桌面版开着且在同一内网');
     }
     if (!res.ok || !res.body) {
+        terminalSharers.delete(shareId);
         const data = await res.json().catch(() => ({}));
         throw fail(res.status || 502, data.code || 'LAN_PEER_FAILED', data.error || `HTTP ${res.status}`);
     }
     return res;
 }
-/** 发起者电脑：校验来自成员电脑的终端请求，返回成员身份（p:<节点>:<账号>） */
+/** 共享终端的电脑：其他成员电脑来问「你在共享这个对话的终端吗」 */
+async function terminalSharing(shareId, req) {
+    await authPeer(shareId, req);
+    const sharer = require('./shared-terminal').sharerOf(shareId);
+    return { sharing: Boolean(sharer), name: sharer?.ownerName || '' };
+}
+/** 共享终端的电脑：校验来自成员电脑的终端请求，返回成员身份（p:<节点>:<账号>） */
 async function terminalPeer(shareId, req, username) {
     const { lan, member } = await authPeer(shareId, req);
-    if (lan.origin_peer_id !== await selfPeerId()) throw fail(404, 'SHARED_TERMINAL_NONE', '共享者当前没有共享终端');
+    if (!require('./shared-terminal').sharerOf(shareId)) throw fail(404, 'SHARED_TERMINAL_NONE', '共享者当前没有共享终端');
     const account = String(username || '').trim().slice(0, 120);
     if (!account) throw fail(400, 'LAN_BAD_REQUEST', '缺少账号');
     return { lan, who: { pid: require('./shared-terminal').lanPid(member.peer_id, account), name: String(member.name || account).slice(0, 120) } };
@@ -1551,6 +1607,6 @@ module.exports = {
     _setIdentityProbe: probe => { identityProbe = probe || defaultIdentityProbe; identity.value = null; identity.at = 0; },
     sessionInfo, ensureHostLink, join, start, stopAll, parseLink,
     peerJoin, peerHeartbeat, peerLog, peerAppend, peerStream, peerLive, peerState, peerHostChanged, peerLeave, peerClosed, peerRemoved, peerPreview,
-    getLan, listMembers, authPeer, terminalCall, terminalStream, terminalPeer, diagnose,
+    getLan, listMembers, authPeer, terminalCall, terminalStream, terminalPeer, terminalSharing, remoteTerminalSharer, isLanShare, diagnose,
     _nodes: nodes, _tick: tick, _selfPeerId: selfPeerId
 };
