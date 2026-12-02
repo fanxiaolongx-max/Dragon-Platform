@@ -1,8 +1,8 @@
 {
   "zh": [
-    "内置工具「OSPF冲突检查」新增使用说明：在工具页可以直接查看它能做什么、什么时候用、操作步骤、工作原理和注意事项。"
+    "桌面版内网打开后会自动借本机已登录的 WeLink PC 登录 welink-cli（不用再去首页左下角账号区点一下），凭据过期也会在后台自动续上；一键催办的「WeLink 一键发送」因此打开页面就能用。只有本机 WeLink 未登录、需要扫码时才提示去扫码。"
   ],
   "en": [
-    "The built-in \"OSPF conflict check\" tool now has a usage guide covering what it does, when to use it, steps, how it works and cautions."
+    "The intranet desktop edition now signs welink-cli in automatically through the logged-in WeLink PC on startup and renews it in the background, so Expedite's \"Send via WeLink\" is ready without clicking the account area first; it only asks for a QR scan when WeLink PC itself is not signed in."
   ]
 }

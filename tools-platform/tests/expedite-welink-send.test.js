@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'expedite-welink-send-'));
+const LOGGED_IN_TEXT = 'Configuration:\n  Environment:  pro\n\nCredentials:\n  User Token:   valid (expires in 62m)\n  UID:          a00123456';
 process.env.TOOLS_DATA_DIR = path.join(sandbox, 'data');
 
 const runner = require('../backend/models/channels/welink-cli-runner');
@@ -24,6 +25,13 @@ const fs = require('fs');
 const args = process.argv.slice(2);
 const key = args.slice(0, 2).join(' ');
 if (key === 'auth status') { console.log(fs.readFileSync(${JSON.stringify(authFile)}, 'utf8')); process.exit(0); }
+if (key === 'auth login') {
+  const mode = fs.existsSync(${JSON.stringify(path.join(sandbox, 'login-mode.txt'))}) ? fs.readFileSync(${JSON.stringify(path.join(sandbox, 'login-mode.txt'))}, 'utf8') : 'fail';
+  fs.appendFileSync(${JSON.stringify(path.join(sandbox, 'logins.txt'))}, mode + '\\n');
+  if (mode === 'pcsession') { console.log('Connecting to WeLink PC...'); fs.writeFileSync(${JSON.stringify(authFile)}, ${JSON.stringify(LOGGED_IN_TEXT)}); console.log('Login successful. Credentials cached.'); process.exit(0); }
+  if (mode === 'qr') { console.log('If QR code is not displayed correctly, open this URL to scan: https://example.com/qrcode?x=1'); setInterval(() => console.log('Waiting for scan... (elapsed 1 seconds)'), 500); return; }
+  console.error('Error: cannot connect to WeLink PC'); process.exit(1);
+}
 const record = { args };
 const image = args.indexOf('--image'); if (image > 0) record.image = fs.readFileSync(args[image + 1], 'utf8');
 const file = args.indexOf('--file'); if (file > 0) record.file = fs.readFileSync(args[file + 1], 'utf8');
@@ -41,14 +49,18 @@ if ((key === 'mail send' || key === 'calendar create') && fs.existsSync(${JSON.s
 if (key === 'im send-to-user' && args[3] === 'bad001') { console.error('Error: receiver not found'); process.exit(1); }
 console.log(JSON.stringify({ success: true }));
 `);
-const LOGGED_IN = 'Configuration:\n  Environment:  pro\n\nCredentials:\n  User Token:   valid (expires in 62m)\n  UID:          a00123456';
+const LOGGED_IN = LOGGED_IN_TEXT;
 const LOGGED_OUT = 'Credentials:\n  User Token:   not found';
 
 const configFile = path.join(sandbox, 'welink-cli.json');
 fs.writeFileSync(configFile, JSON.stringify({ cliPath: path.join(sandbox, 'cli') }));
 const intranet = () => network.setOverridesForTest({ lookup: async () => ({ address: '10.0.0.1' }), connect: async () => {} });
 const extranet = () => network.setOverridesForTest({ lookup: async () => { throw Object.assign(new Error('nx'), { code: 'ENOTFOUND' }); } });
+const loginMode = mode => fs.writeFileSync(path.join(sandbox, 'login-mode.txt'), mode);
+const logins = () => (fs.existsSync(path.join(sandbox, 'logins.txt')) ? fs.readFileSync(path.join(sandbox, 'logins.txt'), 'utf8').trim().split('\n').filter(Boolean) : []);
 const reset = (auth = LOGGED_IN) => {
+    loginMode('fail');
+    fs.rmSync(path.join(sandbox, 'logins.txt'), { force: true });
     fs.writeFileSync(authFile, auth);
     fs.rmSync(callsFile, { force: true });
     runner.setOverridesForTest({ configFile, logFile: path.join(sandbox, 'logs', 'welink-cli.log') });
@@ -153,4 +165,30 @@ test('email and calendar auto-run mail autodiscover with the logged-in user\'s m
     assert.match(steps[0].info, /已自动配置邮箱服务器/);
     assert.equal(calls().filter(c => c.args[0] === 'mail' && c.args[1] === 'autodiscover').length, 1, '只补做一次');
     fs.rmSync(path.join(sandbox, 'need-discover'));
+});
+
+test('when the CLI is logged out on the intranet desktop, status logs in silently through WeLink PC (no click needed)', async () => {
+    reset(LOGGED_OUT);
+    loginMode('pcsession');
+    sender.setOverridesForTest({ desktop: true });
+    intranet();
+    const out = await inDefault(() => runner.silentLogin({ force: true }).then(() => sender.status({ refresh: true })));
+    assert.deepEqual([out.visible, out.ready, out.uid], [true, true, 'a00123456']);
+    assert.deepEqual(logins(), ['pcsession']);
+});
+
+test('silent login gives up at once when a QR scan is required and tells the user to scan', async () => {
+    reset(LOGGED_OUT);
+    loginMode('qr');
+    sender.setOverridesForTest({ desktop: true });
+    intranet();
+    const started = Date.now();
+    const attempt = await inDefault(() => runner.silentLogin({ force: true }));
+    assert.equal(attempt.ok, false);
+    assert.equal(attempt.needScan, true);
+    assert.ok(Date.now() - started < 10000, '不挂着等扫码');
+    // 刚失败过：2 分钟内不反复尝试，状态提示去扫码
+    const out = await inDefault(() => sender.status({ refresh: true }));
+    assert.deepEqual([out.visible, out.ready], [true, false]);
+    assert.equal(logins().length, 1);
 });

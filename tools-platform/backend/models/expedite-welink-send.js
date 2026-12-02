@@ -35,7 +35,7 @@ async function status({ refresh = false } = {}) {
     if (!install.available) return { visible: true, ready: false, loggedIn: false, reason: 'NOT_INSTALLED', hint: install.hint || 'welink-cli 不可用' };
     let auth;
     try {
-        auth = await runner.authStatus({ refresh });
+        auth = await runner.ensureLoggedIn({ refresh }); // 未登录时先借本机 WeLink PC 静默登录，不用再去首页点一下
     } catch (error) {
         auth = { loggedIn: null, error: error.message };
     }
@@ -46,7 +46,9 @@ async function status({ refresh = false } = {}) {
         loggedIn,
         uid: auth.uid || '',
         reason: loggedIn ? '' : 'NOT_LOGGED_IN',
-        hint: loggedIn ? '' : (auth.error ? `${LOGIN_HINT}（${String(auth.error).slice(0, 120)}）` : LOGIN_HINT)
+        hint: loggedIn ? '' : auth.autoLogin?.needScan
+            ? 'WeLink CLI 需要扫码登录：本机 WeLink 未登录或会话已失效，请先登录 WeLink PC，或在首页左下角账号区「扫码登录」，然后刷新本页'
+            : (auth.error || auth.autoLogin?.error ? `${LOGIN_HINT}（${String(auth.error || auth.autoLogin.error).slice(0, 120)}）` : LOGIN_HINT)
     };
 }
 

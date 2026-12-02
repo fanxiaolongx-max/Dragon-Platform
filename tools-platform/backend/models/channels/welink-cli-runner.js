@@ -615,6 +615,77 @@ function login({ env, onEvent = () => {}, signal } = {}) {
 
 const welinkNetwork = require('./welink-network');
 
+// ── 桌面版自动登录 ──
+// welink-cli 的凭据有效期只有一小时左右，桌面版重启后 CLI 常常是未登录状态；而本机 WeLink PC 一直登着，
+// 这时 `auth login` 会直接借 WeLink PC 的会话完成登录、不出二维码（以前要点一下首页左下角账号区才会触发）。
+// silentLogin 在后台做这一步：一旦 CLI 要求扫码就立即放弃（不弹窗、不挂着等），留给用户手动扫码。
+const SILENT_LOGIN_TIMEOUT_MS = 45000;
+const SILENT_LOGIN_RETRY_MS = 2 * 60 * 1000;
+let silentLoginPromise = null;
+let silentLoginAt = 0;
+let silentLoginLast = null;
+
+function silentLogin({ force = false } = {}) {
+    if (silentLoginPromise) return silentLoginPromise;
+    if (!force && Date.now() - silentLoginAt < SILENT_LOGIN_RETRY_MS) return Promise.resolve({ ok: false, skipped: true, last: silentLoginLast });
+    silentLoginAt = Date.now();
+    const controller = new AbortController();
+    let needScan = false;
+    const timer = setTimeout(() => controller.abort(), SILENT_LOGIN_TIMEOUT_MS);
+    timer.unref?.();
+    silentLoginPromise = login({
+        signal: controller.signal,
+        onEvent: event => {
+            if (['qrcode', 'qrtext', 'waiting'].includes(event?.type)) { needScan = true; controller.abort(); }
+        }
+    })
+        .then(() => ({ ok: true }))
+        .catch(error => ({ ok: false, needScan, error: needScan ? '需要扫码登录' : String(error?.message || error).slice(0, 200) }))
+        .then(result => {
+            clearTimeout(timer);
+            cachedAuthStatus = null;
+            cachedAuthStatusAt = 0;
+            silentLoginLast = { ...result, at: Date.now() };
+            appendLog({ at: new Date().toISOString(), args: ['auth', 'login', '(silent)'], code: result.ok ? 0 : 1, error: result.ok ? '' : result.error });
+            return result;
+        })
+        .finally(() => { silentLoginPromise = null; });
+    return silentLoginPromise;
+}
+
+/**
+ * 读登录状态；未登录且具备条件（默认租户、CLI 可用、内网）时先静默登录一次再读。
+ * 返回 authStatus 的结果，另带 autoLogin：{ ok, needScan?, error? }（尝试过时）。
+ */
+async function ensureLoggedIn({ refresh = false } = {}) {
+    const auth = await authStatus({ refresh });
+    if (auth?.loggedIn === true || overrides.noSilentLogin) return auth;
+    if (!tenantAllowed()) return auth;
+    const install = await detect();
+    if (!install.available) return auth;
+    const net = await welinkNetwork.checkIntranet().catch(() => ({ intranet: false }));
+    if (!net.intranet) return auth;
+    const attempt = await silentLogin();
+    if (!attempt.ok) return { ...auth, autoLogin: attempt };
+    return { ...(await authStatus({ refresh: true })), autoLogin: attempt };
+}
+
+let keepAliveTimer = null;
+/** 桌面版启动后：先登录一次，之后每 20 分钟检查，凭据过期就静默续上 */
+function startDesktopAutoLogin({ delayMs = 8000, intervalMs = 20 * 60 * 1000 } = {}) {
+    if (keepAliveTimer || process.env.TOOLS_DESKTOP_RUNTIME !== '1' || process.env.WELINK_CLI_AUTO_LOGIN === '0') return false;
+    const { runWithTenant } = require('../tenant-context');
+    const tick = () => runWithTenant(DEFAULT_TENANT_ID, () => ensureLoggedIn({ refresh: true }))
+        .then(result => { if (result?.autoLogin) console.log(`[welink-cli] 自动登录${result.autoLogin.ok ? '成功' : `未完成：${result.autoLogin.error || ''}`}`); })
+        .catch(() => {});
+    const first = setTimeout(tick, delayMs);
+    first.unref?.();
+    keepAliveTimer = setInterval(tick, intervalMs);
+    keepAliveTimer.unref?.();
+    return true;
+}
+
+
 async function upgrade({ timeoutMs = 180000 } = {}) {
     assertTenant();
     if (overrides.upgrade) return overrides.upgrade();
@@ -663,7 +734,7 @@ function setOverridesForTest(next = {}) {
 module.exports = {
     PACKAGE_NAME, COMMAND_TIMEOUT_MS,
     readConfig, saveConfig, downloadDir, tenantAllowed, assertTenant,
-    detect, reset, run, version, authStatus, logout, autodiscover, autodiscoverMailbox, runMailbox, needsAutodiscover, AUTODISCOVER_NEEDED_RE, login, logs, clearLogs, upgrade,
+    detect, reset, run, version, authStatus, ensureLoggedIn, silentLogin, startDesktopAutoLogin, logout, autodiscover, autodiscoverMailbox, runMailbox, needsAutodiscover, AUTODISCOVER_NEEDED_RE, login, logs, clearLogs, upgrade,
     parseOutput, interpretAuthStatus, classifyLoginLine, entryFromCmdShim, entryFromCustomPath,
     setOverridesForTest, getOverridesForTest: () => overrides, isMacDesktop
 };
