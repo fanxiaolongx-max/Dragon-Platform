@@ -674,6 +674,7 @@ async function pull(lan, { budgetMs = 0 } = {}) {
         if (!data.more) break;
         if (budgetMs && Date.now() - started > budgetMs) break;
     }
+    node.lastPull = { at: now(), rows: total, after };
     return total;
 }
 
@@ -809,6 +810,7 @@ async function peerTick(lan) {
             method: 'POST', body: { url: selfUrl(), name: names.get(self) || await nodeName(lan.local_username), username: lan.local_username, viewers: sharedLive.localViewers(lan.share_id).map(viewer => viewer.username) }, lan
         });
         node.failures = 0;
+        node.lastHeartbeatOk = now();
         lan = await applyState(lan.share_id, state) || lan;
         if (lan.status !== 'active' || lan.role !== 'peer') return;
         connectLive(lan.share_id);
@@ -818,6 +820,7 @@ async function peerTick(lan) {
         await syncComments(await getLan(lan.share_id), state?.commentSig ?? null).catch(() => {});
         if (node.reclaim && lan.origin_peer_id === self) await becomeHost(lan.share_id, (Number((await getLan(lan.share_id)).term) || 1) + 1);
     } catch (error) {
+        node.lastError = { at: now(), code: error.code || error.name || 'ERROR', message: String(error.message || error).slice(0, 300), status: error.statusCode || 0, hostUrl: lan.host_url };
         if (error.code === 'LAN_NOT_HOST' && error.body?.state?.hostUrl) { await adoptHost(lan.share_id, error.body.state); return; }
         if (error.code === 'LAN_REMOVED') { await closeLocal(lan.share_id, 'removed'); return; }
         if (error.code === 'LAN_CLOSED') { await closeLocal(lan.share_id, 'closed'); return; }
@@ -838,6 +841,7 @@ async function tick(shareId) {
         if (lan.role === 'host') await hostTick(lan);
         else await peerTick(lan);
     } catch (error) {
+        node.lastError = { at: now(), code: error.code || error.name || 'ERROR', message: String(error.message || error).slice(0, 300), status: error.statusCode || 0, hostUrl: '' };
         if (process.env.LAN_SHARE_DEBUG) console.warn('[lan-share] tick failed:', error.message);
     } finally {
         node.busy = false;
@@ -994,6 +998,94 @@ async function sessionInfo({ tenantId, username, sessionId, refresh = false }) {
     const status = await availability({ refresh });
     const lan = await lanForSession({ tenantId, username, sessionId });
     return { ...status, available: status.available || Boolean(lan && enabled()), lan: await describeLan(lan) };
+}
+
+// ── 诊断：共享对话打不开 / 是空的时，说清楚卡在哪一段（本机 → 共享者电脑 → 本机中转表 → 你的对话） ──
+function explainCallError(error, hostUrl) {
+    const code = error?.code || '';
+    const cause = error?.cause?.code || error?.cause?.message || '';
+    if (code === 'LAN_BAD_URL') return `共享者地址无效（${hostUrl || '空'}），请向对方要新的共享链接`;
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return `连接共享者电脑超时（${hostUrl}）：对方桌面版可能没开、电脑休眠，或者网络/防火墙拦了这个端口`;
+    if (!error?.statusCode) return `连不上共享者电脑（${hostUrl}${cause ? `，${cause}` : ''}）：请确认对方 Dragon Claw 桌面版已打开、两台电脑在同一内网，且对方防火墙放行了这个端口`;
+    if (code === 'LAN_FORBIDDEN') return `共享者电脑拒绝了请求：它只接受内网地址，你这台电脑可能走了代理或 VPN（${hostUrl}）`;
+    if (code === 'LAN_UNAVAILABLE') return `共享者电脑没有开启内网直连共享（${hostUrl}）`;
+    if (code === 'LAN_SHARE_NOT_FOUND' || code === 'LAN_BAD_TOKEN') return `共享者电脑上已经没有这个共享（对方停止了共享、数据被清理，或这个 IP 现在是别人的电脑）：请向对方要新的链接`;
+    if (code === 'LAN_CLOSED') return '共享者已经停止共享这个对话';
+    if (code === 'LAN_REMOVED') return '你已被共享者移出这个共享';
+    if (code === 'LAN_BAD_PEER') return '共享者电脑不认这台电脑的身份（对方可能重装或清理过数据）：退出这个共享后用新链接重新加入';
+    if (code === 'LAN_NOT_HOST') return '这台共享者电脑已不是主持，正在切换到新的主持';
+    return `共享者电脑返回错误：HTTP ${error.statusCode}${code ? ` ${code}` : ''} ${error.message || ''}`.trim();
+}
+
+async function diagnose({ tenantId, username, sessionId }) {
+    await ensureReady();
+    const member = await get(`SELECT * FROM shared_conversation_members WHERE tenant_id = ? AND username = ? AND local_session_id = ?
+        ORDER BY CASE status WHEN 'accepted' THEN 0 ELSE 1 END LIMIT 1`, [tenantId, username, String(sessionId || '')]);
+    if (!member) return { lan: false };
+    const lan = await getLan(member.share_id);
+    if (!lan) return { lan: false, shareId: member.share_id };
+    const self = await selfPeerId();
+    const node = nodes.get(lan.share_id) || null;
+    const relay = await get('SELECT COUNT(*) AS n, MAX(seq) AS last FROM shared_conversation_messages WHERE share_id = ?', [lan.share_id]);
+    const fromOthers = await get('SELECT COUNT(*) AS n FROM shared_conversation_messages WHERE share_id = ? AND author <> ?', [lan.share_id, username]);
+    const out = {
+        lan: true,
+        shareId: lan.share_id, status: lan.status, role: lan.role, memberStatus: member.status,
+        self: { peerId: self, url: selfUrl(), lanEnabled: enabled() },
+        host: { peerId: lan.host_peer_id, url: lan.host_url, isSelf: lan.host_peer_id === self },
+        originPeerId: lan.origin_peer_id,
+        relay: { messages: Number(relay?.n) || 0, fromOthers: Number(fromOthers?.n) || 0, lastSeq: Number(relay?.last) || 0, pulledHostSeq: Number(lan.pulled_host_seq) || 0 },
+        local: { pulledSeq: Number(member.pulled_seq) || 0 },
+        node: node ? {
+            running: nodes.has(lan.share_id), failures: node.failures || 0,
+            lastHeartbeatOk: node.lastHeartbeatOk ? new Date(node.lastHeartbeatOk).toISOString() : null,
+            lastPull: node.lastPull ? { ...node.lastPull, at: new Date(node.lastPull.at).toISOString() } : null,
+            lastError: node.lastError ? { ...node.lastError, at: new Date(node.lastError.at).toISOString() } : null
+        } : { running: false },
+        probe: null,
+        reason: ''
+    };
+    if (member.status !== 'accepted' || lan.status !== 'active') {
+        out.reason = lan.status === 'removed' || member.status === 'removed' ? '你已被共享者移出这个共享' : `这个共享已不再进行（${lan.status}）`;
+        return out;
+    }
+    if (!out.host.isSelf) {
+        const t0 = Date.now();
+        try {
+            const state = await call(lan.host_url, lan.share_id, '/state', { lan, timeout: PROBE_TIMEOUT_MS });
+            const log = await call(lan.host_url, lan.share_id, `/log?after=${Number(lan.pulled_host_seq) || 0}&limit=1`, { lan, timeout: REQUEST_TIMEOUT_MS * 2 }).catch(error => ({ error }));
+            out.probe = {
+                ok: true, ms: Date.now() - t0, hostTerm: Number(state?.term) || 0, hostStatus: state?.status || '',
+                pending: log.error ? null : (Array.isArray(log.rows) ? log.rows.length : 0) + (log.more ? 1 : 0),
+                logError: log.error ? { code: log.error.code || log.error.name, message: String(log.error.message || '').slice(0, 300), status: log.error.statusCode || 0 } : null
+            };
+            if (log.error) out.reason = `能连上共享者电脑，但拉取消息失败：${explainCallError(log.error, lan.host_url)}`;
+        } catch (error) {
+            out.probe = { ok: false, ms: Date.now() - t0, code: error.code || error.name || '', status: error.statusCode || 0, message: String(error.message || '').slice(0, 300), cause: error?.cause?.code || '' };
+            out.reason = explainCallError(error, lan.host_url);
+        }
+    }
+    if (out.host.isSelf && lan.origin_peer_id !== self) {
+        // 联系不上共享者时成员会临时接任主持：直接探测发起者那台电脑
+        const origin = (await listMembers(lan.share_id)).find(row => row.peer_id === lan.origin_peer_id);
+        const t0 = Date.now();
+        try {
+            if (!origin?.url) throw fail(400, 'LAN_BAD_URL', '没有发起者地址');
+            await call(origin.url, lan.share_id, '/state', { lan, timeout: PROBE_TIMEOUT_MS });
+            out.probe = { ok: true, ms: Date.now() - t0, target: 'origin', url: origin.url };
+        } catch (error) {
+            out.probe = { ok: false, ms: Date.now() - t0, target: 'origin', url: origin?.url || '', code: error.code || error.name || '', status: error.statusCode || 0, message: String(error.message || '').slice(0, 300), cause: error?.cause?.code || '' };
+            const last = out.node.lastError ? `（上次同步出错：${out.node.lastError.message}）` : '';
+            out.reason = `本机联系不上共享者电脑，已临时接任这个共享的主持${last}。${explainCallError(error, origin?.url || '')}。${out.relay.fromOthers ? '' : '本机还没收到过共享者的任何消息，所以对话是空的；'}对方桌面版在线后会自动交回主持并补齐消息`;
+        }
+    }
+    if (!out.reason) {
+        if (!out.relay.fromOthers && out.probe?.ok && !out.probe.pending) out.reason = '和共享者电脑连接正常，但对方那边这段对话还没有可同步的消息（发起者可能还没发过消息，或对方还没推送出来）';
+        else if (!out.relay.fromOthers && out.probe?.ok) out.reason = `和共享者电脑连接正常，对方有消息还没拉到本机${out.node.lastError ? `；上次同步出错：${out.node.lastError.message}` : '，稍等几秒后重试'}`;
+        else if (out.relay.fromOthers && out.local.pulledSeq < out.relay.lastSeq) out.reason = `本机已收到 ${out.relay.fromOthers} 条消息，但还没写进你的对话（已写到第 ${out.local.pulledSeq} 条）：点重试会重新同步`;
+        else if (!out.node.running) out.reason = '本机这个共享的同步任务没有运行，重启桌面版后会恢复';
+    }
+    return out;
 }
 
 /** 发起（或拿到已有的）内网共享链接；本对话本身是别人共享过来的副本时，返回主持的链接 */
@@ -1411,6 +1503,6 @@ module.exports = {
     _setIdentityProbe: probe => { identityProbe = probe || defaultIdentityProbe; identity.value = null; identity.at = 0; },
     sessionInfo, ensureHostLink, join, start, stopAll, parseLink,
     peerJoin, peerHeartbeat, peerLog, peerAppend, peerStream, peerLive, peerState, peerHostChanged, peerLeave, peerClosed, peerRemoved, peerPreview,
-    getLan, listMembers, authPeer,
+    getLan, listMembers, authPeer, diagnose,
     _nodes: nodes, _tick: tick, _selfPeerId: selfPeerId
 };

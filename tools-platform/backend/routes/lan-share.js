@@ -35,6 +35,7 @@ router.get('/me', handle(async (req, res) => {
 }));
 router.get('/status', handle(async (req, res) => res.json(await lanShare.availability({ refresh: req.query.refresh === '1' }))));
 router.get('/session/:sessionId', handle(async (req, res) => res.json(await lanShare.sessionInfo({ ...ctx(req), sessionId: req.params.sessionId, refresh: req.query.refresh === '1' }))));
+router.get('/session/:sessionId/diagnose', handle(async (req, res) => res.json(await lanShare.diagnose({ ...ctx(req), sessionId: req.params.sessionId })))); // 共享对话打不开时：探测共享者电脑并说明卡在哪一段
 router.post('/session/:sessionId/link', handle(async (req, res) => res.json({ lan: await lanShare.ensureHostLink({ ...ctx(req), sessionId: req.params.sessionId, title: req.body?.title }) })));
 router.post('/join', handle(async (req, res) => res.json(await lanShare.join({ ...ctx(req), link: req.body?.link }))));
 

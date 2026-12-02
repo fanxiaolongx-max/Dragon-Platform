@@ -1,12 +1,8 @@
 {
   "zh": [
-    "共享对话与历史会话加载失败诊断升级：打开或恢复对话失败并点击「重试」后，直接展示具体失败原因（含共享对话前置同步 /sync 与消息接口的状态码、错误码与网关异常信息），不再只显示笼统提示。",
-    "支持手动展开与复制原始报错详情：会话加载失败卡片下方新增默认折叠的「查看原始请求与响应报错」面板，完整呈现请求路径、耗时、X-Request-Id、响应头与原始返回体，便于快速定位故障。",
-    "优化左侧栏「更多」菜单交互体验：保留鼠标悬停自动展开菜单的动作；当菜单已因悬停展开时再次手动点击「更多」不再误关闭菜单，同时在鼠标从主菜单或子菜单移至无关页面区域或滚动离开时自动隐藏。"
+    "桌面版内网直连的共享对话打不开或是空的时，失败卡片会直接写出卡在哪一段：连不上共享者电脑（超时、拒绝连接、被代理或防火墙拦）、对方已停止共享、身份不被认可、本机已临时接任主持，或消息还没同步过来。原始报错里新增「本机后台 ↔ 共享者电脑」一节，列出共享者地址、探测结果、本机收到的消息数和上次同步错误。"
   ],
   "en": [
-    "Conversation & shared-chat load diagnostics: when opening or resuming a chat fails and you click Retry, the UI now displays the exact failure reason (including both the shared /sync pre-check and messages API status/code) instead of a generic error.",
-    "Expandable raw request & response error details: failure cards now include a collapsed-by-default \"View raw request & response error\" panel with the request URL, latency, X-Request-Id, response headers/body, and one-click copy.",
-    "Sidebar \"More\" menu interaction polish: hover-to-open stays intact, clicking \"More\" while the menu is already open via hover no longer toggles it closed unexpectedly, and moving away from the menu or its submenus to unrelated areas auto-hides it cleanly."
+    "When a desktop LAN shared conversation fails to open or is empty, the error card now says where it is stuck: the sharer's computer is unreachable (timeout, refused, blocked by proxy or firewall), sharing was stopped, this computer is no longer recognised, this computer has taken over as temporary host, or messages have not synced yet. The raw report adds a \"this computer ↔ sharer\" section with the sharer address, probe result, messages received locally and the last sync error."
   ]
 }

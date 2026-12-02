@@ -109,6 +109,16 @@ app.whenReady().then(async () => {
                     }, 200, { 'X-Request-Id': 'req-msg-ok' });
                 }
             }
+            if (u.endsWith('/api/lan-share/session/S_ERR/diagnose')) {
+                return makeResp({
+                    lan: true, shareId: 'sh_err', status: 'active', role: 'peer', memberStatus: 'accepted',
+                    self: { peerId: 'pc_me', url: 'http://10.216.1.5:3030' }, host: { peerId: 'pc_host', url: 'http://10.216.9.9:3030', isSelf: false },
+                    relay: { messages: 0, fromOthers: 0, lastSeq: 0, pulledHostSeq: 0 }, local: { pulledSeq: 0 },
+                    node: { running: true, failures: 3, lastError: { at: '2026-12-02T07:00:00Z', code: 'TimeoutError', message: 'The operation was aborted due to timeout', status: 0 } },
+                    probe: { ok: false, ms: 2500, code: 'TimeoutError', status: 0, message: 'timeout', cause: '' },
+                    reason: '连接共享者电脑超时（http://10.216.9.9:3030）'
+                });
+            }
             if (u.endsWith('/api/shared-conversations/session/S_ERR/live')) {
                 return makeResp({ error: 'skip live in test' }, 503);
             }
@@ -128,8 +138,14 @@ app.whenReady().then(async () => {
     // 1. 首次打开失败：/sync 报 502 + /messages 返回空数组 -> 初次仅显示失败提示与重试按钮，且详情默认折叠
     await evaluate(() => window.DragonClaw.openChat({ id: 'S_ERR', title: '故障共享对话' }));
     await waitFor("document.querySelector('[data-dc-session-retry]')", 'initial retry button');
+    // 内网直连共享：再探测共享者电脑，把卡住的环节写成失败原因，并附在原始报错里
+    await waitFor("document.querySelector('.dc-session-err-lan')?.textContent.includes('10.216.9.9')", 'LAN diagnosis reason');
+    const lanView = await evaluate(() => document.querySelector('.dc-session-err-pre')?.textContent || '');
+    assert.match(lanView, /Step 3 · LAN Direct Share/);
+    assert.match(lanView, /Relay on this computer: 0 messages/);
+    assert.match(lanView, /Last sync error: .*TimeoutError/);
     const firstView = await evaluate(() => ({
-        reasonEl: Boolean(document.querySelector('.dc-session-err-reason')),
+        reasonEl: Boolean(document.querySelector('.dc-session-err-reason:not(.dc-session-err-lan)')),
         detailsExists: Boolean(document.querySelector('.dc-session-err-details')),
         detailsOpen: Boolean(document.querySelector('.dc-session-err-details')?.open),
         preText: document.querySelector('.dc-session-err-pre')?.textContent || ''
