@@ -226,3 +226,73 @@ test('patch edits or removes single slides without resending the deck', async ()
         fs.rmSync(dataDir, { recursive: true, force: true });
     }
 });
+
+test('runtime installer parses the official listing and checksum files', () => {
+    const installer = require('../backend/models/office/runtime-installer');
+    const listing = '<a href="25.8.7/">25.8.7/</a><a href="26.8.3/">26.8.3/</a><a href="26.2.7/">26.2.7/</a><a href="26.8.2/">x</a>';
+    assert.deepEqual(installer.parseVersions(listing), ['26.8.3', '26.8.2', '26.2.7', '25.8.7']);
+    const hash = 'ab'.repeat(32);
+    assert.equal(installer.parseSha256(`${hash.toUpperCase()}  LibreOffice_26.8.3_Win_x86-64.msi\n`, 'LibreOffice_26.8.3_Win_x86-64.msi'), hash);
+    assert.equal(installer.parseSha256('nothing here', 'x.msi'), '');
+});
+
+test('runtime installer downloads, verifies and extracts into the user data dir', async () => {
+    const http = require('node:http');
+    const crypto = require('node:crypto');
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-runtime-'));
+    const prevData = process.env.TOOLS_DATA_DIR;
+    const prevFlag = process.env.OFFICE_RUNTIME_INSTALLER;
+    process.env.TOOLS_DATA_DIR = dataDir;
+    process.env.OFFICE_RUNTIME_INSTALLER = '1';
+    const msi = Buffer.alloc(200000, 7);
+    let sha = crypto.createHash('sha256').update(msi).digest('hex');
+    const server = http.createServer((req, res) => {
+        if (req.url === '/') return res.end('<a href="9.9.9/">9.9.9/</a><a href="9.9.8/">9.9.8/</a>');
+        if (req.url === '/9.9.9/win/x86_64/LibreOffice_9.9.9_Win_x86-64.msi.sha256') return res.end(`${sha}  LibreOffice_9.9.9_Win_x86-64.msi\n`);
+        if (req.url === '/9.9.9/win/x86_64/LibreOffice_9.9.9_Win_x86-64.msi') { res.setHeader('content-length', msi.length); return res.end(msi); }
+        res.statusCode = 404; res.end();
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}/`;
+    const extract = async (_msi, target) => {
+        fs.mkdirSync(path.join(target, 'LibreOffice', 'program'), { recursive: true });
+        fs.writeFileSync(path.join(target, 'LibreOffice', 'program', 'soffice.exe'), '');
+    };
+    const waitDone = async (installer) => {
+        for (let i = 0; i < 200; i++) {
+            const state = installer.getState();
+            if (state.status === 'done' || state.status === 'error') return state;
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        return installer.getState();
+    };
+    try {
+        delete require.cache[require.resolve('../backend/models/office/runtime-installer')];
+        const installer = require('../backend/models/office/runtime-installer');
+        assert.equal(installer.installedSoffice(), '');
+        // 校验和不一致：报错且删除安装包
+        const realSha = sha;
+        sha = 'cd'.repeat(32);
+        installer.install({ base, extract, arch: 'x64' });
+        let state = await waitDone(installer);
+        assert.equal(state.status, 'error');
+        assert.match(state.error, /SHA-256/);
+        assert.equal(fs.existsSync(path.join(dataDir, 'office-runtime', 'downloads', 'LibreOffice_9.9.9_Win_x86-64.msi')), false);
+        sha = realSha;
+        installer.install({ base, extract, arch: 'x64' });
+        state = await waitDone(installer);
+        assert.equal(state.status, 'done', state.error);
+        assert.equal(state.version, '9.9.9');
+        assert.ok(installer.installedSoffice().endsWith(path.join('program', 'soffice.exe')));
+        assert.equal(fs.existsSync(path.join(dataDir, 'office-runtime', 'downloads', 'LibreOffice_9.9.9_Win_x86-64.msi')), false);
+        const render = require('../backend/models/office/render');
+        const prevSoffice = process.env.SOFFICE_PATH;
+        delete process.env.SOFFICE_PATH;
+        try { assert.equal(render.sofficePath(), installer.installedSoffice()); } finally { if (prevSoffice !== undefined) process.env.SOFFICE_PATH = prevSoffice; }
+    } finally {
+        server.close();
+        if (prevData === undefined) delete process.env.TOOLS_DATA_DIR; else process.env.TOOLS_DATA_DIR = prevData;
+        if (prevFlag === undefined) delete process.env.OFFICE_RUNTIME_INSTALLER; else process.env.OFFICE_RUNTIME_INSTALLER = prevFlag;
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});

@@ -1954,7 +1954,11 @@
                     if (/\.(mp4|webm|mov)$/i.test(name)) return cf.chipHtml(file, name);
                     return cf.imageHtml(cf.fileUrl(file), name, cf.fileUrl(file, true), name);
                 }).join('');
-                (belowFold(row) || row).insertAdjacentHTML('afterend', `<div class="dc-tool-images">${thumbnails}</div>`);
+                // 同一个文件反复生成（改版、修页）时只保留最后一次的预览图，避免一屏重复的总览图
+                if (event.previewOf) {
+                    messageEl.querySelectorAll('.dc-tool-images[data-preview-of]').forEach(node => { if (node.dataset.previewOf === event.previewOf) node.remove(); });
+                }
+                (belowFold(row) || row).insertAdjacentHTML('afterend', `<div class="dc-tool-images"${event.previewOf ? ` data-preview-of="${escapeHtml(event.previewOf)}"` : ''}>${thumbnails}</div>`);
                 if (event.ok && (row.dataset.tool === 'generate_image' || row.dataset.tool === 'generate_video')) {
                     const previews = messageEl.dcGeneratedMedia ||= new Set();
                     for (const file of files) previews.add(cf.cleanPath(file));

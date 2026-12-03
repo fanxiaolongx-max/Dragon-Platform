@@ -793,7 +793,7 @@ async function runToolLoop({
                 // 截图、看过的图片：界面在工具行下显示缩略图，点击看大图（随会话记录入库，历史里也能看）
                 const previews = [...new Set([...(outcome.imagePaths || []), ...(outcome.previewPaths || [])])].slice(0, 4);
                 write({ type: 'tool_result', ...eventFields, callId, tool: shown, ok: !outcome.isError, summary: String(outcome.summary || '').slice(0, 200), truncated: Boolean(outcome.truncated), durationMs,
-                    ...(outcome.output ? { output: outcome.output } : {}), ...(artifact ? { artifact } : {}), ...(previews.length ? { images: previews } : {}) });
+                    ...(outcome.output ? { output: outcome.output } : {}), ...(artifact ? { artifact } : {}), ...(previews.length ? { images: previews } : {}), ...(previews.length && outcome.artifactPath ? { previewOf: String(outcome.artifactPath) } : {}) });
             }
             // 任务清单、提问这类不出工具行的调用不计入工具记录（回复末尾的工具摘要、调用次数）
             if (outcome.silent) toolCallCount -= 1;

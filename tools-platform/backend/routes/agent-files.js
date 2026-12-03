@@ -125,6 +125,27 @@ function officePreviewable(ext) {
     return OFFICE_PREVIEW_EXT.has(ext) && require('../models/office/render').status().canPdf;
 }
 
+// Windows 桌面端没有 LibreOffice 时可一键下载到用户目录（只有管理员账号能触发）
+function canInstallRuntime(req) {
+    const installer = require('../models/office/runtime-installer');
+    return installer.supported() && !require('../models/office/render').status().canPdf && (req.user?.role === 'admin' || req.user?.isSuper === true);
+}
+
+router.get('/office-runtime', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ...require('../models/office/runtime-installer').getState(), canInstall: canInstallRuntime(req), canPreview: require('../models/office/render').status().canPdf });
+});
+
+router.post('/office-runtime/install', async (req, res) => {
+    try {
+        if (!canInstallRuntime(req)) {
+            const ready = require('../models/office/render').status().canPdf;
+            return res.status(ready ? 200 : 403).json(ready ? { status: 'done', installed: true, canPreview: true } : { error: '当前账号或环境不能下载预览组件', code: 'OFFICE_RUNTIME_FORBIDDEN' });
+        }
+        res.json(await require('../models/office/runtime-installer').install());
+    } catch (error) { sendError(res, error); }
+});
+
 router.get('/stat', async (req, res) => {
     try {
         const file = await resolveFile(req, req.query.path);
@@ -137,7 +158,7 @@ router.get('/stat', async (req, res) => {
                 transferring: Boolean(progress), received: progress?.received || 0
             });
         }
-        res.json({ name: file.name, size: file.stat.size, mtimeMs: file.stat.mtimeMs, kind: IMAGE_TYPES[file.ext] ? 'image' : AUDIO_TYPES[file.ext] ? 'audio' : 'file', previewable: Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf', officePreview: officePreviewable(file.ext) });
+        res.json({ name: file.name, size: file.stat.size, mtimeMs: file.stat.mtimeMs, kind: IMAGE_TYPES[file.ext] ? 'image' : AUDIO_TYPES[file.ext] ? 'audio' : 'file', previewable: Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf', officePreview: officePreviewable(file.ext), officeInstall: OFFICE_PREVIEW_EXT.has(file.ext) && canInstallRuntime(req) });
     } catch (error) { sendError(res, error); }
 });
 

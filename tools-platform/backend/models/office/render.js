@@ -29,6 +29,8 @@ function findOnPath(name) {
 
 function sofficePath() {
     if (process.env.SOFFICE_PATH && fs.existsSync(process.env.SOFFICE_PATH)) return process.env.SOFFICE_PATH;
+    const downloaded = require('./runtime-installer').installedSoffice(); // 桌面端一键下载到用户目录的
+    if (downloaded) return downloaded;
     const candidates = process.platform === 'darwin'
         ? ['/Applications/LibreOffice.app/Contents/MacOS/soffice', path.join(os.homedir(), 'Applications/LibreOffice.app/Contents/MacOS/soffice')]
         : process.platform === 'win32'
@@ -80,11 +82,17 @@ function status() {
     return statusCache;
 }
 
+function resetStatus() { statusCache = null; }
+
 function unavailableHint() {
     const s = status();
     const missing = [!s.soffice && 'LibreOffice', !s.raster && 'Poppler（pdftoppm）'].filter(Boolean).join('、');
     if (!missing) return '';
-    const how = !s.soffice ? '安装 LibreOffice（免费，https://www.libreoffice.org/download/）后即可预览，无需重启。' : '';
+    const how = !s.soffice
+        ? (require('./runtime-installer').supported()
+            ? '用户点开文件卡片，在预览面板点「一键下载预览组件」即可（仅需一次），之后就能预览和自查。'
+            : '安装 LibreOffice（免费，https://www.libreoffice.org/download/）后即可预览，无需重启。')
+        : '';
     return `本机未安装 ${missing}，暂时无法渲染预览图；文件已正常生成，可下载用 Office 打开。${how}`;
 }
 
@@ -381,4 +389,4 @@ async function checkFormulas(xlsxFile) {
     }
 }
 
-module.exports = { status, unavailableHint, convert, renderPreview, cachedPdf, checkFormulas, contactSheet, baseDir };
+module.exports = { status, resetStatus, sofficePath, unavailableHint, convert, renderPreview, cachedPdf, checkFormulas, contactSheet, baseDir };
