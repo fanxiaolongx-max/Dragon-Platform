@@ -2,11 +2,12 @@ const { app, BrowserWindow, dialog, ipcMain, session, shell, Tray, Menu, nativeI
 const path = require('path');
 const fs = require('fs');
 const util = require('util');
+const WINDOWS_APP_ID = 'com.toolsplatform.app';
 const userDataPath = app.getPath('userData');
 // Keep existing userData folder for backwards compatibility while setting OS/native UI name to Dragon Claw.
 app.setPath('userData', userDataPath);
 app.setName('Dragon Claw');
-if (process.platform === 'win32') app.setAppUserModelId('com.toolsplatform.app');
+if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID);
 const electronLogRoot = path.join(userDataPath, 'logs');
 
 // 绿色版自动更新的最后一步：新版先等旧版进程全部退出，再把自己换到原 EXE 的位置（必须在单实例锁之前）
@@ -179,8 +180,21 @@ function getAppIconPath() {
     if (process.platform !== 'win32') {
         return resolver('icon.ico');
     }
-    const filename = isPortableWindows ? 'icon-windows-portable.ico' : 'icon-windows.ico';
+    const filename = isPortableWindows || isExtractedPortable ? 'icon-windows-portable.ico' : 'icon-windows.ico';
     return resolver(filename);
+}
+
+function configurePortableTaskbar(window) {
+    if (!isPortableWindows && !isExtractedPortable) return;
+    const launcher = isPortableWindows ? portableExePath : portableHelpers.rememberedPortableExe(userDataPath);
+    if (!launcher || !path.isAbsolute(launcher) || !fs.existsSync(launcher)) return;
+    // The taskbar can persist the launcher path across portable extraction directories.
+    window.setAppDetails({
+        appId: WINDOWS_APP_ID,
+        appIconPath: launcher,
+        relaunchCommand: `"${launcher}"`,
+        relaunchDisplayName: app.getName()
+    });
 }
 
 function getLogDay(date = new Date()) {
@@ -2520,6 +2534,7 @@ app.on('before-quit', () => {
 // 卡顿诊断：窗口页面无响应、主进程（内置后端也在这里）事件循环被占住时写日志，
 // 只记路径和时长，不记查询参数（里面可能有导入会话 token）。
 app.on('browser-window-created', (_event, win) => {
+    configurePortableTaskbar(win);
     let since = 0;
     const where = () => { try { return new URL(win.webContents.getURL()).pathname; } catch { return ''; } };
     win.on('unresponsive', () => { since = Date.now(); console.warn(`[Electron] Window unresponsive: ${where()}`); });

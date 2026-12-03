@@ -8,14 +8,14 @@ const acorn = require('acorn');
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'electron-main.js'), 'utf8');
 const ast = acorn.parse(source, { ecmaVersion: 'latest' });
-const functionNames = new Set(['getAppIconPath', 'createTray', 'focusPendingAppWindow']);
+const functionNames = new Set(['getAppIconPath', 'configurePortableTaskbar', 'createTray', 'focusPendingAppWindow']);
 const isolatedSource = ast.body.filter((node) => {
     if (node.type === 'FunctionDeclaration') return functionNames.has(node.id.name);
     const call = node.type === 'ExpressionStatement' && node.expression;
     return call && call.type === 'CallExpression'
         && call.callee.type === 'MemberExpression'
         && call.callee.object.name === 'app' && call.callee.property.name === 'on'
-        && ['activate', 'second-instance'].includes(call.arguments[0].value);
+        && ['activate', 'second-instance', 'browser-window-created'].includes(call.arguments[0].value);
 }).map((node) => source.slice(node.start, node.end)).join('\n');
 
 function createRuntime(platform = 'darwin', portable = false) {
@@ -28,12 +28,16 @@ function createRuntime(platform = 'darwin', portable = false) {
         __dirname: root,
         process: { platform },
         isPortableWindows: portable,
+        isExtractedPortable: false,
+        WINDOWS_APP_ID: 'com.toolsplatform.app',
+        userDataPath: root,
+        fs: { existsSync: () => false },
         localPort: null,
         licenseWindow: null,
         startupWindow: null,
         tray: null,
         console: { log() {}, warn() {} },
-        app: { on(name, callback) { events.set(name, callback); } },
+        app: { on(name, callback) { events.set(name, callback); }, getName: () => 'Dragon Claw' },
         openAppPath(target) { opened.push(target); },
         refreshTrayMenu() { context.tray.menuInstalled = true; },
         nativeImage: {
@@ -88,6 +92,38 @@ for (const portable of [false, true]) {
         assert.deepEqual(runtime.opened, ['/', '/']);
     });
 }
+
+test('the portable taskbar button uses an existing original launcher for its icon and relaunch command', () => {
+    const launcher = path.join(root, '下载', 'Dragon Claw Portable.exe');
+    const details = [];
+    const window = { on() {}, setAppDetails: options => details.push({ ...options }) };
+    const expected = {
+        appId: 'com.toolsplatform.app',
+        appIconPath: launcher,
+        relaunchCommand: `"${launcher}"`,
+        relaunchDisplayName: 'Dragon Claw'
+    };
+
+    const portable = createRuntime('win32', true);
+    portable.context.portableExePath = launcher;
+    portable.context.fs.existsSync = file => file === launcher;
+    portable.events.get('browser-window-created')(null, window);
+    assert.deepEqual(details, [expected]);
+
+    const extracted = createRuntime('win32');
+    extracted.context.isExtractedPortable = true;
+    extracted.context.portableHelpers = { rememberedPortableExe: () => launcher };
+    extracted.context.fs.existsSync = file => file === launcher;
+    extracted.events.get('browser-window-created')(null, window);
+    assert.deepEqual(details, [expected, expected]);
+    assert.equal(extracted.context.getAppIconPath(), path.join(root, 'frontend/assets/icon-windows-portable.ico'));
+
+    extracted.context.fs.existsSync = () => false;
+    extracted.events.get('browser-window-created')(null, window);
+    createRuntime('win32').events.get('browser-window-created')(null, window);
+    createRuntime().events.get('browser-window-created')(null, window);
+    assert.equal(details.length, 2);
+});
 
 test('Dock activation restores the license window before opening the main application', () => {
     const runtime = createRuntime();

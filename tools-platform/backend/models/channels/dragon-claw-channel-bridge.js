@@ -509,6 +509,18 @@ async function runTurnInner({ channel, account, senderName = '', conversation, t
             await replyDirectly({ channel, user, sessionId, text, reply: confirmed, account, conversation, onEvent });
             return;
         }
+        if (channel === 'weixin') {
+            const expression = String(text).trim().normalize('NFKC').replace(/[=?]$/, '').trim();
+            // 仅匹配完整的二元算式，带文字的解释请求或追问仍交给模型。
+            if (/^[+-]?\d{1,7}\s*[-+*/×÷]\s*[+-]?\d{1,7}$/.test(expression)) {
+                const result = require('../agent-toolkit').calculate({ expression });
+                const answer = result.content.split(' = ')[1];
+                if (!result.isError && Number.isFinite(Number(answer))) {
+                    await replyDirectly({ channel, user, sessionId, text, reply: answer, account, conversation, onEvent });
+                    return;
+                }
+            }
+        }
         const handled = await require('./channel-schedule-commands').handle({ channel, conversation, actor: account, toolSessionId, text, aiSessionId: sessionId, modelId, onEvent });
         if (handled) return;
         const tacIntent = require('../dragon-tac/commands').intent(text);

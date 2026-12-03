@@ -358,13 +358,26 @@ const DEFINITIONS = [
         }
     },
     {
-        name: 'unzip_file',
-        kind: 'write',
-        description: '把 .zip 解压到工作目录（默认解压到同名目录）。已有同名文件时报错，除非 overwrite=true；压缩包里跳出目标目录的路径会被拒绝。',
+        name: 'inspect_zip',
+        kind: 'read',
+        description: '只读列出 ZIP 内的文件，优先用于「看看这个压缩包」。无需解压或运行命令；每页最多 50 个文件，按 nextOffset 继续。',
         parameters: {
             type: 'object',
             properties: {
-                path: { type: 'string', description: '.zip 文件路径' },
+                path: { type: 'string', description: '工作目录相对路径（用 / 分隔，保留中文和空格）或本人对话附件的完整路径' },
+                offset: { type: 'integer', description: '从上一页返回的 nextOffset 继续，首页可省略' }
+            },
+            required: ['path']
+        }
+    },
+    {
+        name: 'unzip_file',
+        kind: 'write',
+        description: '需要解压 ZIP 时用本工具（Windows 无需 PowerShell）；只看文件清单用 inspect_zip。默认解压到同名目录，不覆盖已有文件。',
+        parameters: {
+            type: 'object',
+            properties: {
+                path: { type: 'string', description: '直接传入 path，例如 {"path":"资料/项目 2026年12月3日.zip"}。使用 / 分隔，保留原文件名及空格，无需附加命令行引号' },
                 to: { type: 'string', description: '解压到的目录，默认与压缩包同名' },
                 overwrite: { type: 'boolean', description: '覆盖已有文件，默认 false' }
             },
@@ -1253,6 +1266,7 @@ const EXECUTORS = {
     read_document: toolkit.readDocument,
     query_data: toolkit.queryData,
     diff_files: toolkit.diffFiles,
+    inspect_zip: toolkit.inspectZip,
     zip_files: async (ctx, args) => {
         const { changeEntry, ...result } = await toolkit.zipFiles(ctx, args);
         return { ...result, change: changeEntry ? summarizeEntry(changeEntry) : null };

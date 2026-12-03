@@ -133,7 +133,7 @@ test('office skills auto-attach for document requests only', () => {
 });
 
 test('create tools refuse to overwrite files this conversation did not produce', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-guard-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'office-guard-')));
     try {
         fs.writeFileSync(path.join(root, 'existing.pptx'), 'x');
         const { AgentChangeLog } = require('../backend/models/agent-change-log');
@@ -156,8 +156,8 @@ test('rendering picks Poppler or the desktop pdf.js rasterizer and degrades with
 });
 
 test('large decks and documents can be built in batches with append', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-append-'));
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-append-data-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'office-append-')));
+    const dataDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'office-append-data-')));
     const previous = process.env.TOOLS_DATA_DIR;
     process.env.TOOLS_DATA_DIR = dataDir;
     try {
@@ -205,8 +205,8 @@ test('arguments cut off mid-JSON are recognised as truncated even without finish
 });
 
 test('patch edits or removes single slides without resending the deck', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-patch-'));
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-patch-data-'));
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'office-patch-')));
+    const dataDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'office-patch-data-')));
     const previous = process.env.TOOLS_DATA_DIR;
     process.env.TOOLS_DATA_DIR = dataDir;
     try {

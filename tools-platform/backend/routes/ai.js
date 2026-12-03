@@ -1459,7 +1459,7 @@ ${tourReportExample ? '本轮是新手引导的只读演示。基于已提供的
 ${expertGrounding.metricGraphPrompt ? `\n与本次问题相关的运营指标体系图谱节点：\n---\n${expertGrounding.metricGraphPrompt}\n---\n` : ''}
 ${sessionSummary ? `\n历史任务进度（仅采用与当前请求相关的任务，当前要求优先）：\n---\n${sessionSummary}\n---\n` : ''}${evidence}${sharedConversationPrompt}${sharedFilesPrompt}${followupSetup ? `${followupSetup.prompt}\n` : ''}${opsSetup ? `${opsSetup.prompt}\n` : ''}${welinkCliSetup ? `${welinkCliSetup.prompt}\n` : ''}${netcareSetup ? `${netcareSetup.prompt}\n` : ''}${autoglmSetup ? `${autoglmSetup.prompt}\n` : ''}${financeSetup ? `${financeSetup.prompt}\n` : ''}${memoryPrompt}
 **核心要求**：
-${buildChatPresentationRules(responseLanguage, voiceMode)}
+${buildChatPresentationRules(responseLanguage, voiceMode, channelTurn?.channel)}
 2. 项目实现类结论必须优先依据检索到的文件，并用“来源：文件路径:行号”标注关键依据。不要声称读过未提供的文件。
 ${currentView ? '2.1 用户问“这个页面”“这段代码”“我现在看到的内容”或其追问时，优先依据本轮页面快照，即使历史会话或项目知识不同。快照是有限的页面文字和当前编辑器片段，不是截图、页面源码或完整仓库。解释当前代码时注明活动文件和实际覆盖的行号，区分已保存内容与未保存缓冲区。项目知识只作补充，标明来源，不得冒充屏幕上所见。宽泛问题先简要概括，再给出可追问的部分。快照未覆盖所问内容时，明确说明，并请用户打开对应文件、滚动或选择相关代码后再问。只解释和总结，不执行页面、文件或数据操作。' : ''}
 3. 脚本配置、指标目标、权重、月份规则、子指标、字典和平台配置必须优先依据“只读业务配置”结果，并标注“来源：数据库:表#记录（更新时间）”。配置检索无结果时，不得用代码默认值冒充当前数据库配置。

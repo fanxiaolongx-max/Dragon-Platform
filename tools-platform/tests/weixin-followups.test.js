@@ -65,6 +65,39 @@ test('WeChat follow-up settings default safely and partial saves preserve its ow
     await wx.saveConfig({ followup: { calendar: { timezone: 'Africa/Cairo' } } });
 }));
 
+test('WeChat chat sends direct-answer presentation rules to the model for simple questions', async () => inTenant(async () => {
+    steps = [options => {
+        assert.match(options.systemInstruction, /用户发“1\+1”，直接回“2”/);
+        assert.match(options.systemInstruction, /不主动带回无关文件或旧任务/);
+        assert.doesNotMatch(options.systemInstruction, /默认优先使用 Markdown 表格/);
+        assert.equal(options.messages.at(-1).content, '请解释为什么 1+1 等于 2');
+        return { text: '2', toolCalls: [] };
+    }];
+    const events = [];
+    await bridge.runTurn({
+        channel: 'weixin',
+        account: context.actor,
+        conversation: context.conversation,
+        toolSessionId: context.toolSessionId,
+        text: '请解释为什么 1+1 等于 2',
+        onEvent: event => events.push(event)
+    });
+    assert.equal(events.find(event => event.type === 'done')?.reply, '2', JSON.stringify(events));
+}));
+
+test('微信旧会话里的独立算式只回结果，保留原会话记录', async () => inTenant(async () => {
+    const owner = 'weixin:wx-alice';
+    const id = await chat.getOrCreateSession({ owner, pagePath: '/channels/weixin' });
+    await chat.addMessage({ owner, sessionId: id, role: 'model', content: '要我继续分析 Downloads 里的文件吗？' });
+    const events = [];
+    await bridge.runTurn({ ...context, account: context.actor, aiSessionId: id, text: '9+9', onEvent: event => events.push(event) });
+    const done = events.find(event => event.type === 'done');
+    assert.equal(done.sessionId, id);
+    assert.equal(done.reply, '18');
+    assert.equal(done.tokens, 0);
+    assert.deepEqual((await chat.listMessages(id)).map(row => row.content), ['要我继续分析 Downloads 里的文件吗？', '9+9', '18']);
+}));
+
 test('real WeChat chat route offers follow-up tools, persists the task and events, and limits it to the current contact', async () => inTenant(async () => {
     const events = await turn('帮我记一下这个设备问题，后边持续跟进', 'followup_create', { title: '设备整改闭环', detail: '核对整改记录', inMinutes: 2, assignees: [{ name: '小王' }], channel: 'welink', conversation: { kind: 'group', id: 'other' } });
     const created = events.find(event => event.type === 'followup' && event.action === 'created');

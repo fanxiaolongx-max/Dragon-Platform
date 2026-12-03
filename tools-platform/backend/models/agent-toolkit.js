@@ -461,14 +461,30 @@ async function zipFiles(ctx, args = {}) {
     };
 }
 
-async function planUnzip(ctx, args = {}) {
-    const file = await resolveFile(ctx, args.path);
+async function loadZip(ctx, filePath) {
+    const file = await resolveFile(ctx, filePath);
     if (file.ext !== 'zip') throw toolError('AGENT_FORMAT', '只支持 .zip');
-    const targetRel = args.to || path.join(path.dirname(file.display), path.basename(file.display, '.zip'));
-    const targetAbs = guard.resolveInsideRoot(ctx.root, targetRel);
     const zip = await JSZip.loadAsync(await fsp.readFile(file.abs));
     const files = Object.values(zip.files).filter(item => !item.dir && !/^__MACOSX\//.test(item.name));
     if (files.length > LIMITS.zipFiles) throw toolError('AGENT_TOO_LARGE', `压缩包里有 ${files.length} 个文件，超过 ${LIMITS.zipFiles}`);
+    return { file, files };
+}
+
+async function inspectZip(ctx, args = {}) {
+    const { file, files } = await loadZip(ctx, args.path);
+    const offset = Math.max(0, Math.trunc(Number(args.offset) || 0));
+    const entries = files.slice(offset, offset + 50).map(item => item.unsafeOriginalName ?? item.name);
+    const nextOffset = offset + entries.length < files.length ? offset + entries.length : null;
+    return {
+        content: JSON.stringify({ archive: file.display, fileCount: files.length, entries, nextOffset }),
+        summary: `${file.display} · ${files.length} 个文件`
+    };
+}
+
+async function planUnzip(ctx, args = {}) {
+    const { file, files } = await loadZip(ctx, args.path);
+    const targetRel = args.to || path.join(path.dirname(file.display), path.parse(file.display).name);
+    const targetAbs = guard.resolveInsideRoot(ctx.root, targetRel);
     const items = files.map(item => {
         // JSZip 会把 ../ 规整掉；原始路径带 ../ 或是绝对路径的压缩包一律拒绝，不悄悄改写
         const original = String(item.unsafeOriginalName || item.name);
@@ -479,7 +495,7 @@ async function planUnzip(ctx, args = {}) {
         return { item, abs, display: guard.toDisplayPath(ctx.root, abs), exists: fs.existsSync(abs) };
     });
     const conflicts = items.filter(entry => entry.exists);
-    if (conflicts.length && args.overwrite !== true) throw toolError('AGENT_EXISTS', `目标里已有 ${conflicts.length} 个同名文件（如 ${conflicts.slice(0, 3).map(entry => entry.display).join('、')}）；覆盖需要 overwrite=true`);
+    if (conflicts.length && args.overwrite !== true) throw toolError('AGENT_EXISTS', `目标里已有 ${conflicts.length} 个同名文件（如 ${conflicts.slice(0, 3).map(entry => entry.display).join('、')}）。可用 to 指定其他目录；确认需要覆盖时再传 overwrite=true。`);
     return { file, targetDisplay: guard.toDisplayPath(ctx.root, targetAbs), items, conflicts: conflicts.length };
 }
 
@@ -493,7 +509,7 @@ async function unzipFile(ctx, args = {}) {
         if (total > LIMITS.unzipBytes) throw toolError('AGENT_TOO_LARGE', `解压后超过 ${LIMITS.unzipBytes / 1024 / 1024}MB，已停止（已写出部分文件）`);
         ctx.changeLog?.snapshotBefore(entry.display, entry.abs);
         await fsp.mkdir(path.dirname(entry.abs), { recursive: true });
-        await fsp.writeFile(entry.abs, buffer);
+        await fsp.writeFile(entry.abs, buffer, { flag: args.overwrite === true ? 'w' : 'wx' });
         const change = ctx.changeLog?.recordAfter(entry.display);
         if (change) changes.push(change);
     }
@@ -504,4 +520,4 @@ async function unzipFile(ctx, args = {}) {
     };
 }
 
-module.exports = { LIMITS, calculate, readDocument, queryData, diffFiles, zipFiles, planZip, unzipFile, planUnzip, assertReadOnlySql, parseDelimited };
+module.exports = { LIMITS, calculate, readDocument, queryData, diffFiles, zipFiles, planZip, inspectZip, unzipFile, planUnzip, assertReadOnlySql, parseDelimited };

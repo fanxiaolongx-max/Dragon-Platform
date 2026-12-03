@@ -19,7 +19,7 @@ const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '__pycache__', '.venv', 'venv', '.next']);
 const SANDBOX_TOOL_NAMES = new Set([
     'list_directory', 'read_file', 'search', 'write_file', 'edit_file', 'multi_edit',
-    'delete_path', 'rename_path', 'zip_files', 'unzip_file', 'read_document', 'query_data',
+    'delete_path', 'rename_path', 'zip_files', 'inspect_zip', 'unzip_file', 'read_document', 'query_data',
     'diff_files', 'run_command'
 ]);
 

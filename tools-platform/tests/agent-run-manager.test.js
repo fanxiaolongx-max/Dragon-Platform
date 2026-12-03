@@ -91,6 +91,35 @@ test('ask mode blocks on approval, allow executes, and "always" skips later prom
     session.changeLog.revert('README.md');
 });
 
+test('ZIP requests start with archive tools and retry malformed arguments without running a shell', async () => {
+    const filename = 'DPI-Skills 2026年12月3日.ZIP';
+    const zip = new (require('../backend/node_modules/jszip'))();
+    zip.file('说明/SKILL.md', '# DPI Skills');
+    fs.writeFileSync(path.join(root, filename), await zip.generateAsync({ type: 'nodebuffer' }));
+    const session = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'ask' });
+    const client = scriptedClient([
+        { toolCalls: [{ id: 'bad', name: 'inspect_zip', args: `{"path":"${filename}"` }] },
+        { toolCalls: [{ id: 'good', name: 'inspect_zip', args: { path: filename } }] },
+        { text: '包内有说明/SKILL.md。' }
+    ]);
+    const { events, write } = collector();
+    const result = await manager.runAgentTurn({
+        session, client, systemInstruction: 'sys', write,
+        historyMessages: [{ role: 'user', content: `看看这个 ${filename}` }]
+    });
+    assert.equal(result.text, '包内有说明/SKILL.md。');
+    assert.ok(client.calls[0].tools.some(tool => tool.name === 'inspect_zip'));
+    assert.ok(client.calls[0].tools.some(tool => tool.name === 'unzip_file'));
+    const failed = client.calls[1].messages.at(-1).toolResults[0];
+    assert.equal(failed.isError, true);
+    assert.match(failed.content, /重新调用 inspect_zip.*\{"path":/);
+    const inspected = client.calls[2].messages.at(-1).toolResults[0];
+    assert.equal(inspected.isError, false);
+    assert.deepEqual(JSON.parse(inspected.content).entries, ['说明/SKILL.md']);
+    assert.equal(events.some(event => event.type === 'approval'), false);
+    assert.equal(fs.existsSync(path.join(root, path.parse(filename).name)), false);
+});
+
 test('denied and out-of-root operations become tool errors; full mode never prompts', async () => {
     const session = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'ask' });
     const client = scriptedClient([

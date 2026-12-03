@@ -1081,6 +1081,9 @@ async function runAgentTurn({ session, user, client, systemInstruction, historyM
         sharedCapabilities,
         onSkillGrantRequired: skill => write({ type: 'skill_grant_prompt', skill }) });
     if (extraToolsets.length) await registry.runMeta({ name: 'tool_search', args: { select: extraToolsets.map(set => set.id) } });
+    if (/\.zip\b/i.test(currentUser?.content || '')) {
+        await registry.runMeta({ name: 'tool_search', args: { select: ['inspect_zip', 'unzip_file'] } });
+    }
     if (require('./agent-memory-repository').memoryRequest(currentUser?.content)) {
         await registry.runMeta({ name: 'tool_search', args: { select: ['memory'] } });
     }

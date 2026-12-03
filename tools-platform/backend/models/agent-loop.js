@@ -740,7 +740,10 @@ async function runToolLoop({
             try { requireToolArgs(call.args); }
             catch (error) {
                 const officeHint = { create_presentation: '分批生成：这次只传前 5–6 页 slides，之后用同一 path、append=true 每次追加 4–6 页，直到完成', create_document: '分批生成：这次只写前一两章 markdown，之后用同一 path、append=true 逐章追加', create_spreadsheet: '减少一次传入的行数：明细数据很多时先写入 CSV 文件，或只放汇总行' }[call.name];
-                outcome = truncatedArgs && officeHint
+                const zipHint = call.name === 'inspect_zip' || call.name === 'unzip_file';
+                outcome = zipHint
+                    ? { content: `错误（${error.code}）：未执行本次操作。请重新调用 ${call.name}，直接传 JSON 对象，例如 {"path":"资料/项目 2026年12月3日.zip"}。用实际路径，保留原文件名和空格，路径用 / 分隔，无需 _raw 或命令行引号。`, summary: 'ZIP 工具参数不是有效的 JSON 对象', isError: true }
+                    : truncatedArgs && officeHint
                     ? { content: `错误（AGENT_TOOL_ARGS_TRUNCATED）：工具参数太长，超出了模型单次输出上限，在中途被截断，未执行本次操作。不要原样重试（一次传完一样会被截断），请${officeHint}。思考阶段也尽量简短，把输出额度留给参数。`, summary: '工具参数超出单次输出上限被截断', isError: true }
                     : truncatedArgs
                     ? { content: `错误（AGENT_TOOL_ARGS_TRUNCATED）：工具参数太长，超出了模型单次输出上限，在中途被截断，未执行本次操作。不要原样重试（换个写法也一样会被截断）：长内容先分几次写入工作目录的文件（write_file 写第一段，之后用 edit_file / 追加写入后续段落），再用文件路径提交${call.name === 'save_skill' ? '——save_skill 直接传 {"path":"草稿文件相对路径","reason":"…"}，不用传 markdown' : ''}。`, summary: '工具参数超出单次输出上限被截断', isError: true }

@@ -125,6 +125,12 @@ test('multi_edit applies every edit or none; diff, zip and unzip stay inside the
     assert.equal(unzipped.changes.length, 1);
     assert.equal((await toolsService.execute(ctx(), 'unzip_file', { path: 'out/pkg.zip', to: 'restored' })).isError, true, 'existing files need overwrite');
 
+    const chinesePath = 'out/项目 [样例].ZIP';
+    fs.copyFileSync(path.join(root, 'out/pkg.zip'), path.join(root, chinesePath));
+    const chineseZip = await toolsService.execute(ctx(), 'unzip_file', { path: chinesePath });
+    assert.equal(chineseZip.isError, undefined);
+    assert.equal(fs.readFileSync(path.join(root, 'out/项目 [样例]/pkg/index.js'), 'utf8'), 'module.exports = 1;\n');
+
     const evil = new JSZip();
     evil.file('../escape.txt', 'boom');
     fs.writeFileSync(path.join(root, 'evil.zip'), await evil.generateAsync({ type: 'nodebuffer' }));
@@ -199,29 +205,42 @@ test('without a folder, the files preset reads the owner\'s attachments by full 
     const filesAgent = require('../backend/models/ai-files-agent');
     const saved = await artifacts.saveUpload('default::alice', { originalname: 'sales.csv', buffer: Buffer.from('region,amount\nEast,10\nEast,5\nSouth,7\n') });
     const other = await artifacts.saveUpload('default::bob', { originalname: 'secret.csv', buffer: Buffer.from('a\n1\n') });
+    const zip = new JSZip();
+    for (let index = 0; index < 51; index++) zip.file(`说明/第${index}页.md`, '# 示例');
+    const zipBuffer = await zip.generateAsync({ type: 'nodebuffer' });
+    const archive = await artifacts.saveUpload('default::alice', { originalname: '资料 包.zip', buffer: zipBuffer });
+    const foreignArchive = await artifacts.saveUpload('default::bob', { originalname: '其他.zip', buffer: zipBuffer });
     const requests = [];
     const replies = [
         () => ({ toolCalls: [
             { id: 'q', name: 'query_data', args: { path: saved.path, sql: 'SELECT region, SUM(amount) AS total FROM data GROUP BY 1 ORDER BY 1' } },
             { id: 'b', name: 'read_file', args: { path: other.path } },
             { id: 'r', name: 'read_document', args: { path: 'sales.csv' } },
-            { id: 'w', name: 'write_file', args: { path: saved.path, content: 'x' } }
+            { id: 'w', name: 'write_file', args: { path: saved.path, content: 'x' } },
+            { id: 'z', name: 'inspect_zip', args: { path: archive.path } },
+            { id: 'f', name: 'inspect_zip', args: { path: foreignArchive.path } }
         ] }),
+        options => ({ toolCalls: [{ id: 'next', name: 'inspect_zip', args: { path: archive.path, offset: JSON.parse(options.messages.at(-1).toolResults[4].content).nextOffset } }] }),
         () => ({ text: 'East 15，South 7。' })
     ];
     const result = await filesAgent.runTurn({
-        client: { generateText: async options => { requests.push(options); return replies.shift()(); } }, systemInstruction: 'sys',
+        client: { generateText: async options => { requests.push({ ...options, messages: [...options.messages] }); return replies.shift()(options); } }, systemInstruction: 'sys',
         messages: [{ role: 'user', content: `汇总一下\n\n📎 附件：\n- [sales.csv](<${saved.path}>)` }],
-        ctx: { owner: 'default::alice', uploads: [saved.path], sensitiveValues: [] }
+        ctx: { owner: 'default::alice', uploads: [saved.path, archive.path], sensitiveValues: [] }
     });
     assert.equal(result.text, 'East 15，South 7。');
     assert.match(requests[0].systemInstruction, /对话附件[\s\S]*sales\.csv（1 KB）/);
-    assert.deepEqual(requests[0].tools.map(tool => tool.name).filter(name => !['update_plan', 'ask_user', 'calculate'].includes(name)).sort(), ['diff_files', 'query_data', 'read_document', 'read_file']);
-    const [query, foreign, relative, write] = requests[1].messages.at(-1).toolResults;
+    assert.deepEqual(requests[0].tools.map(tool => tool.name).filter(name => !['update_plan', 'ask_user', 'calculate'].includes(name)).sort(), ['diff_files', 'inspect_zip', 'query_data', 'read_document', 'read_file']);
+    const [query, foreign, relative, write, inspected, foreignZip] = requests[1].messages.at(-1).toolResults;
     assert.match(query.content, /East\t15\nSouth\t7/);
     assert.equal(foreign.isError, true, 'another account\'s upload is refused');
     assert.equal(relative.isError, true, 'without a folder only full attachment paths work');
     assert.equal(write.isError, true);
+    assert.equal(JSON.parse(inspected.content).entries.length, 50);
+    assert.equal(foreignZip.isError, true);
+    const lastPage = JSON.parse(requests[2].messages.at(-1).toolResults[0].content);
+    assert.deepEqual(lastPage.entries, ['说明/第50页.md']);
+    assert.equal(lastPage.nextOffset, null);
     assert.equal(fs.readFileSync(saved.path, 'utf8'), 'region,amount\nEast,10\nEast,5\nSouth,7\n');
     assert.equal(filesAgent.toolset({ owner: 'default::alice', uploads: [] }), null);
 });
