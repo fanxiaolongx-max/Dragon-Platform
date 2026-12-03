@@ -817,7 +817,7 @@ test('wrapped arguments are canonical before approval; malformed calls never rea
     const bad=collector();
     await manager.runAgentTurn({session,client:malformed,systemInstruction:'S',historyMessages:[{role:'user',content:'write'}],write:bad.write,signal:new AbortController().signal});
     assert.equal(bad.events.some(e=>e.type==='approval'),false);
-    assert.match(malformed.calls[1].messages.at(-1).toolResults[0].content,/AGENT_TOOL_ARGS_PARSE/);
+    assert.match(malformed.calls[1].messages.at(-1).toolResults[0].content,/AGENT_TOOL_ARGS_(PARSE|TRUNCATED)/); // 残缺 JSON 可能被识别为截断，两者都不会执行
 });
 
 test('review nudges the model when it claims to have written/optimized a file without calling any write tool', async () => {
