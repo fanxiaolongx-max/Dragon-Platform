@@ -144,3 +144,13 @@ test('create tools refuse to overwrite files this conversation did not produce',
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
+
+test('rendering picks Poppler or the desktop pdf.js rasterizer and degrades with an install hint', () => {
+    const raster = require('../backend/models/office/electron-raster');
+    const render = require('../backend/models/office/render');
+    assert.equal(raster.supported(), false, 'plain Node (server) never uses the Electron rasterizer');
+    const status = render.status();
+    assert.ok(['poppler', 'electron', ''].includes(status.raster));
+    assert.equal(status.available, Boolean(status.soffice && status.raster));
+    if (!status.soffice) assert.match(render.unavailableHint(), /LibreOffice/);
+});

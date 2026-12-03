@@ -1,16 +1,8 @@
 {
   "zh": [
-    "Dragon Claw 可以直接做 PPT、Word 和 Excel：说一句“帮我做个年度复盘的 PPT”“把纪要整理成 Word”“生成一个销售汇总 Excel”，就会自动用上「制作PPT」「写Word文档」「做Excel表格」技能，交付可编辑的原生文件。",
-    "PPT 内置 6 套主题（商务蓝、暗色科技、清新、暖色、中国红、极简）和 14 种版式（封面、目录、大数字、图表、卡片、时间轴、流程、对比、表格等），字号随内容自动适配，不溢出版面。",
-    "生成后自动渲染带页码的总览图，AI 会逐页检查文字溢出、空页和重叠并自行修正；Excel 生成后会重算公式，发现 #DIV/0!、#REF! 等错误会提醒修复。",
-    "Word 支持封面、自动目录、页眉页脚页码、表格、提示框、代码块和正式公文样式；Excel 支持金额/百分比/日期格式、合计行、条件格式、下拉选项和填报模板。",
-    "对话里的 PPT、Word、Excel 文件卡片点开即可在侧栏预览（转为 PDF 显示，首次约 2 秒，之后秒开）；可在对话中设置团队品牌（主色、Logo、页脚），也可从胶片素材库插入企业标准页。"
+    "Windows 桌面端（含绿色版）同样可以生成 PPT、Word、Excel；本机装有 LibreOffice 即可预览和自查（不再需要 Poppler，用桌面端内置浏览器内核出图），支持识别常规安装、按用户安装和便携版 LibreOffice；未安装时预览处给出免费下载链接，装好后无需重启。"
   ],
   "en": [
-    "Dragon Claw now makes PowerPoint, Word and Excel files directly: ask for “a year-in-review deck”, “turn the minutes into a Word doc” or “a sales summary spreadsheet” and the Make slides, Write Word documents or Build Excel sheets skill loads automatically and delivers editable native files.",
-    "Slides come with 6 themes (business blue, dark tech, fresh, warm, red, minimal) and 14 layouts (cover, agenda, big numbers, charts, cards, timeline, process, comparison, table and more), with font sizes fitted to the content so nothing overflows.",
-    "After generating, a page-numbered overview is rendered and the AI checks every page for overflow, empty pages and overlaps and fixes them itself; spreadsheets are recalculated and formula errors such as #DIV/0! or #REF! are flagged for fixing.",
-    "Word documents get a cover, automatic contents, header/footer page numbers, tables, callouts, code blocks and a formal style; Excel sheets get currency/percent/date formats, total rows, conditional formatting, drop-down options and fill-in templates.",
-    "PowerPoint, Word and Excel file cards in chat open a side-panel preview (shown as PDF, about 2 seconds the first time and instant after); a team brand (colors, logo, footer) can be set in chat, and standard company slides can be inserted from the slide library."
+    "The Windows desktop app (including the portable build) also creates PowerPoint, Word and Excel files; with LibreOffice installed it previews and self-checks them (no Poppler needed, pages are rendered by the desktop app's built-in browser engine), finding standard, per-user and portable LibreOffice installs; without it, the preview offers a free download link and works right after installing, no restart needed."
   ]
 }

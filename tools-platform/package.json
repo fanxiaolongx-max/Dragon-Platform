@@ -90,6 +90,9 @@
       "!backend/data/desktop-license-signing-key.json",
       "!backend/data/desktop-license-registry.json",
       "!backend/views/desktop-license-admin.html",
+      "!node_modules/pdfjs-dist/{legacy,web,image_decoders,types}/**/*",
+      "!node_modules/pdfjs-dist/**/*.map",
+      "!node_modules/pdfjs-dist/build/{pdf.js,pdf.worker.js,pdf.sandbox.js,pdf.sandbox.min.js,pdf.worker.entry.js}",
       "!dist/**/*",
       "!iosapp/**/*",
       "package.json"
@@ -176,6 +179,7 @@
     "jpeg-js": "^0.4.4",
     "jszip": "^3.10.1",
     "multer": "^1.4.5-lts.1",
+    "pdfjs-dist": "^3.11.174",
     "pngjs": "^7.0.0",
     "pptxgenjs": "^4.0.1",
     "sqlite3": "^6.0.1",

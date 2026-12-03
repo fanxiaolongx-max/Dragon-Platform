@@ -10,6 +10,7 @@ const { promisify } = require('util');
 const { pathToFileURL } = require('url');
 const JSZip = require('jszip');
 const { PNG } = require('pngjs');
+const electronRaster = require('./electron-raster');
 
 const execFileAsync = promisify(execFile);
 
@@ -31,9 +32,28 @@ function sofficePath() {
     const candidates = process.platform === 'darwin'
         ? ['/Applications/LibreOffice.app/Contents/MacOS/soffice', path.join(os.homedir(), 'Applications/LibreOffice.app/Contents/MacOS/soffice')]
         : process.platform === 'win32'
-            ? [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)']].filter(Boolean).map(dir => path.join(dir, 'LibreOffice', 'program', 'soffice.exe'))
+            ? windowsCandidates()
             : ['/usr/bin/soffice', '/usr/lib/libreoffice/program/soffice', '/opt/libreoffice/program/soffice'];
     return candidates.find(file => fs.existsSync(file)) || findOnPath(process.platform === 'win32' ? 'soffice.exe' : 'soffice');
+}
+
+// Windows：常规安装（含按用户安装）、PortableApps 便携版，以及放在绿色版 exe 旁边的 LibreOffice 便携版
+function windowsCandidates() {
+    const roots = [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.ProgramW6432, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')].filter(Boolean);
+    const list = [];
+    for (const root of roots) {
+        list.push(path.join(root, 'LibreOffice', 'program', 'soffice.exe'));
+        try {
+            for (const name of fs.readdirSync(root)) if (/^LibreOffice/i.test(name)) list.push(path.join(root, name, 'program', 'soffice.exe'));
+        } catch (_error) { /* 目录不可读 */ }
+    }
+    const nearby = [process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(process.execPath)].filter(Boolean);
+    for (const dir of nearby) {
+        list.push(path.join(dir, 'LibreOfficePortable', 'App', 'libreoffice', 'program', 'soffice.exe'));
+        list.push(path.join(dir, 'LibreOffice', 'program', 'soffice.exe'));
+    }
+    for (const drive of ['C:', 'D:', 'E:']) list.push(path.join(drive + path.sep, 'PortableApps', 'LibreOfficePortable', 'App', 'libreoffice', 'program', 'soffice.exe'));
+    return list;
 }
 
 function popplerPath(name) {
@@ -52,15 +72,20 @@ function status() {
     if (!statusCache || Date.now() - statusCache.at > 60 * 1000) {
         const soffice = sofficePath();
         const pdftoppm = popplerPath('pdftoppm');
-        statusCache = { at: Date.now(), soffice, pdftoppm, available: Boolean(soffice && pdftoppm), canPdf: Boolean(soffice) };
+        // 没有 Poppler 时，桌面端用 Electron 内置的 Chromium + pdf.js 出图
+        const preferElectron = process.env.OFFICE_RASTER === 'electron' && electronRaster.supported();
+        const raster = pdftoppm && !preferElectron ? 'poppler' : (electronRaster.supported() ? 'electron' : '');
+        statusCache = { at: Date.now(), soffice, pdftoppm, raster, available: Boolean(soffice && raster), canPdf: Boolean(soffice) };
     }
     return statusCache;
 }
 
 function unavailableHint() {
     const s = status();
-    const missing = [!s.soffice && 'LibreOffice', !s.pdftoppm && 'Poppler（pdftoppm）'].filter(Boolean).join('、');
-    return missing ? `本机未安装 ${missing}，暂时无法渲染预览图；文件已正常生成，可下载用 Office 打开。` : '';
+    const missing = [!s.soffice && 'LibreOffice', !s.raster && 'Poppler（pdftoppm）'].filter(Boolean).join('、');
+    if (!missing) return '';
+    const how = !s.soffice ? '安装 LibreOffice（免费，https://www.libreoffice.org/download/）后即可预览，无需重启。' : '';
+    return `本机未安装 ${missing}，暂时无法渲染预览图；文件已正常生成，可下载用 Office 打开。${how}`;
 }
 
 // macOS 上无界面的 LibreOffice 通过 fontconfig 找字体，不显式列出系统字体目录时只认得自带的几款英文字体，中文全成方框。
@@ -168,6 +193,7 @@ async function convert(source, format, { timeoutMs = 120000 } = {}) {
 }
 
 async function pdfPages(pdf) {
+    if (status().raster === 'electron') return electronRaster.pageCount(pdf).catch(() => 0);
     const pdfinfo = popplerPath('pdfinfo');
     if (!pdfinfo) return 0;
     try {
@@ -178,7 +204,8 @@ async function pdfPages(pdf) {
 
 /** PDF 指定页转 PNG：scaleTo 是长边像素 */
 async function pdfToPngs(pdf, outDir, { first = 1, last = 0, scaleTo = 480 } = {}) {
-    const { pdftoppm } = status();
+    const { pdftoppm, raster } = status();
+    if (raster === 'electron') return electronRaster.toPngs(pdf, outDir, { first, last, scaleTo });
     if (!pdftoppm) return [];
     const prefix = path.join(outDir, 'page');
     const args = ['-png', '-scale-to', String(scaleTo), '-f', String(first)];

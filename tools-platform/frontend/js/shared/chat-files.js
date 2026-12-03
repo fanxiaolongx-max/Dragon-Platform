@@ -23,7 +23,7 @@
             prev: '上一张', next: '下一张', reset: '原始大小', preview: '点击放大',
             filePreview: '文件预览', loading: '正在读取…',
             unsupported: '此类型暂不支持内嵌预览，请下载查看', tooLarge: '文件超过 5 MB，请下载查看',
-            officeConverting: '正在生成预览…', officeUnavailable: '本机未安装 LibreOffice，暂不能在线预览 Office 文件，请下载查看',
+            officeConverting: '正在生成预览…', officeUnavailable: '预览 Office 文件需要本机安装免费的 LibreOffice，装好后重新点开即可预览，无需重启。现在也可以直接下载用 Office 打开。', officeInstall: '下载 LibreOffice',
             resize: '拖动调整预览宽度（方向键微调）',
             tabPreview: '预览', tabCode: '源码', tabDiff: '对比',
             diffEmpty: '当前文件与基准版本一致，暂无改动差异',
@@ -36,7 +36,7 @@
             prev: 'Previous', next: 'Next', reset: 'Reset zoom', preview: 'Click to zoom',
             filePreview: 'File preview', loading: 'Loading…',
             unsupported: 'Preview is unavailable for this file type. Download to view it.', tooLarge: 'File exceeds 5 MB. Download to view it.',
-            officeConverting: 'Preparing preview…', officeUnavailable: 'LibreOffice is not installed on this computer, so Office files cannot be previewed. Download to view it.',
+            officeConverting: 'Preparing preview…', officeUnavailable: 'Previewing Office files needs the free LibreOffice on this computer. Install it and open the file again, no restart needed. You can also download the file and open it in Office.', officeInstall: 'Get LibreOffice',
             resize: 'Drag to resize preview (arrow keys to adjust)',
             tabPreview: 'Preview', tabCode: 'Source', tabDiff: 'Diff',
             diffEmpty: 'No changes against baseline.',
@@ -634,7 +634,17 @@
             const ext = extOf(filePath);
             // PPT / Word / Excel：服务端用 LibreOffice 转成 PDF 再预览
             if (OFFICE_EXT.has(ext)) {
-                if (!info.officePreview) { body.textContent = t('officeUnavailable'); return; }
+                if (!info.officePreview) {
+                    body.textContent = t('officeUnavailable');
+                    const link = document.createElement('a');
+                    link.href = 'https://www.libreoffice.org/download/download-libreoffice/';
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.textContent = t('officeInstall');
+                    link.style.cssText = 'display:inline-block;margin-top:10px;';
+                    body.append(document.createElement('br'), link);
+                    return;
+                }
                 body.textContent = t('officeConverting');
                 const response = await fetch(`/api/agent-files/office-pdf?path=${encodeURIComponent(cleanPath(filePath))}`, { credentials: 'same-origin', headers: authHeaders(), signal: current.controller.signal });
                 if (!response.ok) {
