@@ -55,6 +55,10 @@ let navReloginPrompted = false;
 
 async function promptNavRelogin() {
     if (navReloginPrompted) return;
+    // 嵌在侧栏右侧的页面不自己弹「重新登录」，外层主页面会检测到同样的状态并提示一次
+    try {
+        if (window.top && window.top !== window.self && window.top.location.origin === window.location.origin) return;
+    } catch (_) { /* 跨域嵌入读不到 top，照常提示 */ }
     navReloginPrompted = true;
     const confirmed = await showPlatformConfirm({
         title: navT('nav.relogin.title'),
@@ -95,7 +99,11 @@ async function syncNavUserSession() {
                 pathname === '/terms' || pathname === '/terms.html' ||
                 pathname === '/cinema' || pathname === '/cinema.html';
             if (!isPublicPage) {
-                window.location.replace('/login.html');
+                let loginWindow = window; // 嵌在侧栏右侧时整窗口去登录，不在右侧嵌登录页
+                try {
+                    if (window.top && window.top !== window.self && window.top.location.origin === window.location.origin) loginWindow = window.top;
+                } catch (_) { /* 跨域嵌入读不到 top */ }
+                loginWindow.location.replace('/login.html');
             }
         }
     } catch (_) {}

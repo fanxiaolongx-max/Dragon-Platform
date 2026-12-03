@@ -192,6 +192,21 @@ async function maintainFtsIndex(filePath) {
             return;
         }
 
+        // 只是尾部缺了一段（同步期间新到的消息）：补齐即可，不必整表重建
+        if (ftsCount > 0 && ftsCount < messageCount) {
+            const tail = await getOn(connection, 'SELECT COALESCE(MAX(message_id),0) AS last_id FROM chat_messages_fts');
+            const lastId = Number(tail && tail.last_id || 0);
+            const missing = await getOn(connection, 'SELECT COUNT(*) AS n FROM chat_messages WHERE id>?', [lastId]);
+            if (ftsCount + Number(missing && missing.n || 0) === messageCount) {
+                await runOn(connection, `INSERT INTO chat_messages_fts(message_id,conversation_id,sender_name,sender_id,content)
+                    SELECT id,conversation_id,sender_name,sender_id,content FROM chat_messages WHERE id>? ORDER BY id`, [lastId]);
+                ftsByPath.set(filePath, true);
+                setMaintenance(filePath, 'ready', 100, `全文索引已补齐（${messageCount} 条）`, { active: false, messageCount, ftsCount: messageCount });
+                console.log(`[chat-history] Background index tail filled in ${Date.now() - startedAt}ms`);
+                return;
+            }
+        }
+
         ftsByPath.set(filePath, false);
         setMaintenance(filePath, 'rebuilding', 10, `发现索引不完整，正在自动重建（0/${messageCount}）`, {
             active: true, messageCount, ftsCount
@@ -205,10 +220,12 @@ async function maintainFtsIndex(filePath) {
             content,
             tokenize='trigram'
         )`);
-        const maxId = Number(counts && counts.max_message_id || 0);
+        let maxId = Number(counts && counts.max_message_id || 0);
         const batchSize = 5000;
         let cursor = 0;
         while (cursor < maxId) {
+            // 微信增量同步进行中就先让路：两个连接同时写同一个库会互相 SQLITE_BUSY
+            while (bulkImportPaths.has(filePath)) await new Promise(resolve => setTimeout(resolve, 500));
             const upper = Math.min(maxId, cursor + batchSize);
             await runOn(connection, `INSERT INTO chat_messages_fts(message_id,conversation_id,sender_name,sender_id,content)
                 SELECT id,conversation_id,sender_name,sender_id,content FROM chat_messages
@@ -219,6 +236,11 @@ async function maintainFtsIndex(filePath) {
                 active: true, messageCount, previousFtsCount: ftsCount
             });
             await new Promise(resolve => setImmediate(resolve));
+            if (cursor >= maxId) {
+                // 重建期间同步进来的新消息也一并补上，避免因为差几条又整表重建
+                const latest = await getOn(connection, 'SELECT COALESCE(MAX(id),0) AS max_id FROM chat_messages');
+                maxId = Math.max(maxId, Number(latest && latest.max_id || 0));
+            }
         }
         const finalCounts = await getOn(connection, `SELECT
             (SELECT COUNT(*) FROM chat_messages) AS message_count,
@@ -229,6 +251,8 @@ async function maintainFtsIndex(filePath) {
             complete ? `全文索引已自动修复（${finalCounts.message_count} 条）` : '重建期间数据发生变化，稍后将再次核对',
             { active: false, messageCount: Number(finalCounts.message_count), ftsCount: Number(finalCounts.fts_count) });
         console.log(`[chat-history] Background index rebuild finished in ${Date.now() - startedAt}ms; complete=${complete}`);
+        // 大批量写入后 WAL 会涨到 GB 级，收尾时截断一次，后续读不用再扫大 WAL
+        await runOn(connection, 'PRAGMA wal_checkpoint(TRUNCATE)').catch(() => {});
         if (!complete) scheduleFtsMaintenance(filePath, 30000);
     } catch (error) {
         ftsByPath.set(filePath, false);
@@ -1015,34 +1039,43 @@ async function getConversation(conversationId, userId) {
     return row;
 }
 
+// 按 (message_time, id) 排序：微信等外部源按库分批写入，id 顺序≠时间顺序（老库可能后写入）。
+// 分页游标仍是消息 id，先查出它的 (time,id) 再做行值比较，走 (conversation_id,message_time,id) 索引。
+const MESSAGE_FIELDS = `m.id,m.stable_key,m.sender_name,m.sender_id,m.message_time,m.content,
+    CASE WHEN f.message_stable_key IS NULL THEN 0 ELSE 1 END AS favorite
+    FROM chat_messages m LEFT JOIN chat_favorites f
+        ON f.message_stable_key=m.stable_key AND f.user_id=?`;
+
+async function messageAnchor(conversationId, messageId) {
+    return get('SELECT id, message_time AS t FROM chat_messages WHERE conversation_id=? AND id=?', [conversationId, messageId]);
+}
+
 async function listMessages(conversationId, userId, options = {}) {
     await ensureReady();
     const limit = parsePositiveInt(options.limit, 80, 200);
+    const timeKey = 'm.message_time'; // NOT NULL，直接用列才能走索引
     const around = Number.parseInt(options.around, 10);
     if (Number.isFinite(around) && around > 0) {
-        const before = await all(`SELECT m.id,m.stable_key,m.sender_name,m.sender_id,m.message_time,m.content,
-            CASE WHEN f.message_stable_key IS NULL THEN 0 ELSE 1 END AS favorite
-            FROM chat_messages m LEFT JOIN chat_favorites f
-                ON f.message_stable_key=m.stable_key AND f.user_id=?
-            WHERE m.conversation_id=? AND m.id<=? ORDER BY m.id DESC LIMIT 20`, [userId, conversationId, around]);
-        const after = await all(`SELECT m.id,m.stable_key,m.sender_name,m.sender_id,m.message_time,m.content,
-            CASE WHEN f.message_stable_key IS NULL THEN 0 ELSE 1 END AS favorite
-            FROM chat_messages m LEFT JOIN chat_favorites f
-                ON f.message_stable_key=m.stable_key AND f.user_id=?
-            WHERE m.conversation_id=? AND m.id>? ORDER BY m.id LIMIT 20`, [userId, conversationId, around]);
+        const anchor = await messageAnchor(conversationId, around);
+        if (!anchor) return { items: [], nextBefore: null, hasMore: false, focusId: around };
+        const before = await all(`SELECT ${MESSAGE_FIELDS}
+            WHERE m.conversation_id=? AND (${timeKey}<? OR (${timeKey}=? AND m.id<=?))
+            ORDER BY ${timeKey} DESC, m.id DESC LIMIT 20`, [userId, conversationId, anchor.t, anchor.t, anchor.id]);
+        const after = await all(`SELECT ${MESSAGE_FIELDS}
+            WHERE m.conversation_id=? AND (${timeKey}>? OR (${timeKey}=? AND m.id>?))
+            ORDER BY ${timeKey}, m.id LIMIT 20`, [userId, conversationId, anchor.t, anchor.t, anchor.id]);
         return { items: [...before.reverse(), ...after], nextBefore: null, hasMore: false, focusId: around };
     }
     const conditions = ['m.conversation_id=?'];
     const params = [userId, conversationId];
     if (options.before) {
-        conditions.push('m.id<?');
-        params.push(Number(options.before));
+        const anchor = await messageAnchor(conversationId, Number(options.before));
+        if (!anchor) return { items: [], nextBefore: null, hasMore: false };
+        conditions.push(`(${timeKey}<? OR (${timeKey}=? AND m.id<?))`);
+        params.push(anchor.t, anchor.t, anchor.id);
     }
-    const rows = await all(`SELECT m.id,m.stable_key,m.sender_name,m.sender_id,m.message_time,m.content,
-        CASE WHEN f.message_stable_key IS NULL THEN 0 ELSE 1 END AS favorite
-        FROM chat_messages m LEFT JOIN chat_favorites f
-            ON f.message_stable_key=m.stable_key AND f.user_id=?
-        WHERE ${conditions.join(' AND ')} ORDER BY m.id DESC LIMIT ?`, [...params, limit + 1]);
+    const rows = await all(`SELECT ${MESSAGE_FIELDS}
+        WHERE ${conditions.join(' AND ')} ORDER BY ${timeKey} DESC, m.id DESC LIMIT ?`, [...params, limit + 1]);
     const hasMore = rows.length > limit;
     const items = rows.slice(0, limit).reverse();
     return { items, nextBefore: hasMore && items.length ? items[0].id : null, hasMore };
@@ -1283,15 +1316,30 @@ async function buildRelationshipGraph(userId, options = {}) {
     }
 
     setOperation(filePath, 'relationship-graph', 'conversations', 25, '正在筛选与我相关的会话', { active: true });
-    const conversations = await all(`SELECT c.id,c.display_name,c.conversation_type,c.message_count,
+    const candidateLimit = Math.min(480, Math.max(conversationLimit * 3, 240));
+    const perConversationLimit = parsePositiveInt(options.perConversationLimit, 60, 200);
+    const candidateRows = await all(`SELECT c.id,c.display_name,c.conversation_type,c.message_count,
             c.participant_count,c.first_message_time,c.last_message_time
         FROM chat_conversations c
         JOIN (SELECT DISTINCT conversation_id FROM chat_messages WHERE sender_id=?) mine
           ON mine.conversation_id=c.id
         WHERE c.conversation_type IN ('single','group','discussion')
-        ORDER BY c.message_count DESC,c.last_message_time DESC
-        LIMIT ?`, [mySenderId, conversationLimit]);
-    if (!conversations.length) {
+        ORDER BY c.last_message_time DESC, c.message_count DESC
+        LIMIT ?`, [mySenderId, candidateLimit]);
+    const volumeRows = await all(`SELECT c.id,c.display_name,c.conversation_type,c.message_count,
+            c.participant_count,c.first_message_time,c.last_message_time
+        FROM chat_conversations c
+        JOIN (SELECT DISTINCT conversation_id FROM chat_messages WHERE sender_id=?) mine
+          ON mine.conversation_id=c.id
+        WHERE c.conversation_type IN ('single','group','discussion')
+        ORDER BY c.message_count DESC, c.last_message_time DESC
+        LIMIT ?`, [mySenderId, Math.min(200, candidateLimit)]);
+    const mergedCandidates = new Map();
+    for (const row of [...candidateRows, ...volumeRows]) {
+        if (!mergedCandidates.has(row.id)) mergedCandidates.set(row.id, row);
+    }
+    const allCandidates = [...mergedCandidates.values()];
+    if (!allCandidates.length) {
         return {
             mode: 'chat', configured: true, mySenderId, nodes: [root], edges: [],
             stats: { conversations: 0, people: 0, messages: 0, single: 0, group: 0, discussion: 0 },
@@ -1299,20 +1347,53 @@ async function buildRelationshipGraph(userId, options = {}) {
         };
     }
 
+    const parseTimeMs = value => {
+        const ms = Date.parse(String(value || '').replace(' ', 'T'));
+        return Number.isFinite(ms) ? ms : 0;
+    };
+    const latestMs = Math.max(0, ...allCandidates.map(item => parseTimeMs(item.last_message_time)));
+    const scoredCandidates = allCandidates.map(item => {
+        const messageCount = Number(item.message_count) || 0;
+        const msgMs = parseTimeMs(item.last_message_time);
+        const daysSince = latestMs > 0 && msgMs > 0 ? Math.max(0, (latestMs - msgMs) / 86400000) : 365;
+        const recencyBoost = 1 / (1 + daysSince / 30);
+        const rankScore = Math.log1p(messageCount) * (0.4 + 0.6 * recencyBoost);
+        return { ...item, _rankScore: rankScore, _recencyBoost: recencyBoost };
+    }).sort((a, b) => (b._rankScore - a._rankScore)
+        || (Number(b.message_count) || 0) - (Number(a.message_count) || 0)
+        || String(b.last_message_time || '').localeCompare(String(a.last_message_time || '')));
+    const conversations = scoredCandidates.slice(0, conversationLimit);
+
     const conversationIds = conversations.map(item => item.id);
     setOperation(filePath, 'relationship-graph', 'participants', 55, '正在统计会话参与人和发言频度', { active: true });
-    const participants = await all(`SELECT m.conversation_id,MAX(m.sender_id) AS sender_id,
-            COALESCE(MAX(NULLIF(d.sender_name,'')),MAX(m.sender_name)) AS sender_name,
-            COUNT(*) AS message_count,MIN(m.message_time) AS first_message_time,MAX(m.message_time) AS last_message_time
-        FROM chat_messages m
-        LEFT JOIN chat_person_directory d ON d.sender_id=m.sender_id AND m.sender_id<>''
-        WHERE m.conversation_id IN (${placeholders(conversationIds.length)})
-          AND NOT (m.sender_id=? AND m.sender_id<>'')
-          AND (m.sender_id<>'' OR m.sender_name<>'')
-        GROUP BY m.conversation_id,CASE WHEN m.sender_id<>'' THEN 'id:'||m.sender_id ELSE 'name:'||m.sender_name END
-        ORDER BY message_count DESC`, [...conversationIds, mySenderId]);
+    const [participants, distinctPeopleRow] = await Promise.all([
+        all(`WITH ranked_participants AS (
+                SELECT m.conversation_id,MAX(m.sender_id) AS sender_id,
+                    COALESCE(MAX(NULLIF(d.sender_name,'')),MAX(m.sender_name)) AS sender_name,
+                    COUNT(*) AS message_count,MIN(m.message_time) AS first_message_time,MAX(m.message_time) AS last_message_time,
+                    ROW_NUMBER() OVER (PARTITION BY m.conversation_id ORDER BY COUNT(*) DESC, MAX(m.message_time) DESC) AS rn
+                FROM chat_messages m
+                LEFT JOIN chat_person_directory d ON d.sender_id=m.sender_id AND m.sender_id<>''
+                WHERE m.conversation_id IN (${placeholders(conversationIds.length)})
+                  AND NOT (m.sender_id=? AND m.sender_id<>'')
+                  AND (m.sender_id<>'' OR m.sender_name<>'')
+                GROUP BY m.conversation_id,CASE WHEN m.sender_id<>'' THEN 'id:'||m.sender_id ELSE 'name:'||m.sender_name END
+            )
+            SELECT conversation_id,sender_id,sender_name,message_count,first_message_time,last_message_time
+            FROM ranked_participants
+            WHERE rn <= ?
+            ORDER BY message_count DESC`, [...conversationIds, mySenderId, perConversationLimit]),
+        get(`SELECT COUNT(*) AS total FROM (
+                SELECT 1
+                FROM chat_messages m
+                WHERE m.conversation_id IN (${placeholders(conversationIds.length)})
+                  AND NOT (m.sender_id=? AND m.sender_id<>'')
+                  AND (m.sender_id<>'' OR m.sender_name<>'')
+                GROUP BY CASE WHEN m.sender_id<>'' THEN 'id:'||m.sender_id ELSE 'name:'||m.sender_name END
+            )`, [...conversationIds, mySenderId])
+    ]);
     setOperation(filePath, 'relationship-graph', 'building', 84, '正在生成关系节点与连线', { active: true });
-    const maxConversationMessages = Math.max(1, ...conversations.map(item => Number(item.message_count) || 0));
+    const maxConversationRank = Math.max(0.0001, ...conversations.map(item => item._rankScore || 0));
     const maxParticipantMessages = Math.max(1, ...participants.map(item => Number(item.message_count) || 0));
     const people = new Map();
     const nodes = [root];
@@ -1320,7 +1401,7 @@ async function buildRelationshipGraph(userId, options = {}) {
 
     conversations.forEach(conversation => {
         const messageCount = Number(conversation.message_count) || 0;
-        const activity = Math.log1p(messageCount) / Math.log1p(maxConversationMessages);
+        const activity = Math.max(0.05, Math.min(1, (conversation._rankScore || 0) / maxConversationRank));
         const nodeId = `chat-conversation:${conversation.id}`;
         nodes.push({
             id: nodeId,
@@ -1334,6 +1415,8 @@ async function buildRelationshipGraph(userId, options = {}) {
             participantCount: Number(conversation.participant_count) || 0,
             firstMessageTime: conversation.first_message_time,
             lastMessageTime: conversation.last_message_time,
+            recencyScore: Number((conversation._recencyBoost || 0).toFixed(4)),
+            rankScore: Number((conversation._rankScore || 0).toFixed(4)),
             activity,
             size: 7 + activity * 7
         });
@@ -1391,7 +1474,7 @@ async function buildRelationshipGraph(userId, options = {}) {
         edges,
         stats: {
             conversations: conversations.length,
-            people: people.size,
+            people: Math.max(people.size, Number(distinctPeopleRow?.total) || 0),
             messages: conversations.reduce((sum, item) => sum + (Number(item.message_count) || 0), 0),
             ...typeCounts
         },
@@ -1405,7 +1488,7 @@ async function getRelationshipGraph(userId, options = {}) {
     setOperation(filePath, 'relationship-graph', 'settings', 8, '正在读取我的工号设置', { active: true });
     try {
         const settings = await getUserSettings(userId);
-        const cacheKey = `graph:${digest(JSON.stringify([userId, settings.my_sender_id || '', parsePositiveInt(options.limit, 120, 300)])).slice(0, 40)}`;
+        const cacheKey = `graph:${digest(JSON.stringify(['v2', userId, settings.my_sender_id || '', parsePositiveInt(options.limit, 120, 300), parsePositiveInt(options.perConversationLimit, 60, 200)])).slice(0, 40)}`;
         const result = await cachedAnalyticsResult(cacheKey, () => buildRelationshipGraph(userId, options));
         finishOperation(filePath, 'relationship-graph', '聊天关系图数据已生成');
         return result;
@@ -1958,6 +2041,15 @@ async function finalizeExternalAppend() {
     if (!isFtsAvailable()) scheduleFtsMaintenance(dbPath(), 1000);
 }
 
+// 只返回当前数据集里真实存在的 stable_key（媒体接口用它确认消息属于本人私有库）
+async function existingStableKeys(keys) {
+    await ensureReady();
+    const list = [...new Set((keys || []).filter(key => typeof key === 'string' && key.length < 200))].slice(0, 200);
+    if (!list.length) return new Set();
+    const rows = await all(`SELECT stable_key FROM chat_messages WHERE stable_key IN (${list.map(() => '?').join(',')})`, list);
+    return new Set(rows.map(row => row.stable_key));
+}
+
 async function dropCurrentDatasetFile() {
     if (currentDataset() !== 'wechat') throw new Error('只能删除私有数据集');
     const filePath = dbPath();
@@ -1977,6 +2069,7 @@ module.exports = {
     classifyConversation,
     currentDataset,
     dropCurrentDatasetFile,
+    existingStableKeys,
     finalizeExternalAppend,
     getSyncCursors,
     getSyncMeta,

@@ -69,13 +69,22 @@ test('chat history center is a valid bundled platform-only HTML tool', () => {
     assert.match(css, /group-name-link\{display:block;width:100%;max-width:100%;overflow:hidden;text-overflow:ellipsis/);
     assert.match(css, /resizable-table td\{min-width:0;overflow:hidden;text-overflow:ellipsis/);
 
-    // Verify elegant delete source dialog and prompt removal
+    // Verify elegant delete source dialog and zero native browser alerts/confirms/prompts
     assert.match(html, /id="deleteSourceDialog"/);
     assert.match(html, /id="confirmDeleteSourceBtn"/);
+    assert.match(html, /id="appConfirmDialog"/);
+    assert.match(html, /id="okAppConfirmBtn"/);
+    assert.match(html, /id="cancelAppConfirmBtn"/);
     assert.match(js, /openDeleteSourceDialog/);
-    assert.doesNotMatch(js, /window\.prompt/);
+    assert.match(js, /openConfirmDialog/);
+    assert.doesNotMatch(js, /window\.(?:prompt|confirm|alert)/);
     assert.match(css, /\.confirm-dialog/);
+    assert.match(css, /\.app-confirm-dialog/);
+    assert.match(css, /\.app-confirm-panel/);
     assert.match(css, /\.btn-danger/);
+    const i18n = JSON.parse(fs.readFileSync(path.join(sourceDir, 'chat-history-center/.i18n.json'), 'utf8'));
+    assert.equal(i18n['开启「我的微信」'], 'Enable "My WeChat"');
+    assert.equal(i18n['立即开启'], 'Enable Now');
 });
 
 test('chat history center conversation list supports drag resizing and width memory', () => {

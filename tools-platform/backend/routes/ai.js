@@ -1240,7 +1240,7 @@ async function handleChatRequest(req, res) {
                 const channelConfig = await require(channelTurn.channel === 'weixin' ? '../models/channels/weixin-config-repository' : '../models/channels/welink-config-repository').getConfig();
                 if (channelConfig.followup.enabled) {
                     const calendar = channelConfig.followup.calendar;
-                    const ctx = { channel: channelTurn.channel, conversation: channelTurn.conversation, toolSessionId: channelTurn.toolSessionId || '', aiSessionId: savedSessionId || '', actor: channelTurn.actor || '', userText: String(lastMessage.content || '').slice(0, 6000) };
+                    const ctx = { channel: channelTurn.channel, conversation: channelTurn.conversation, toolSessionId: channelTurn.toolSessionId || '', aiSessionId: savedSessionId || '', actor: channelTurn.actor || '', actorName: channelTurn.actorName || '', isSuperAdminSender: Boolean(channelTurn.isSuperAdmin || channelTurn.isSuperAdminSender), userText: String(lastMessage.content || '').slice(0, 6000) };
                     followupSetup = { ctx, calendar, prompt: await followupAgent.buildPrompt(ctx, calendar) };
                 }
             } catch (followupError) {
@@ -1429,6 +1429,12 @@ async function handleChatRequest(req, res) {
             const scopeRule = homeAgent
                 ? `8. 不要声称自己只专注于本平台：与平台无关的问题，直接以通用助手身份完整、专业地回答，不必引用项目知识。只有问题涉及本平台时才使用上面的项目知识、业务配置和数据结果。推荐或提到平台工具时，使用 Markdown 链接 [工具名](路径)，路径只能取自“平台工具目录”，不得编造路径。用户描述需求时先想平台有没有对应的工具；有 find_platform_tools / read_tool_guide 时，用它们查更准确的匹配和使用说明再回答怎么用。`
                 : `8. 如果用户的提问超出系统功能范畴，礼貌说明你专注于本工具中台。`;
+            const channelGroupRestricted = Boolean(channelTurn && channelTurn.conversation?.kind === 'group' && !isChannelSuperAdmin);
+            const channelGroupPermissionRule = channelGroupRestricted
+                ? (channelTurn.isSuperAdminSender
+                    ? '7. 当前在多人协作群聊中，聚焦进度跟进（followup_*）、聊天回顾与只读查询，不要在群内罗列或兜售数据库增删改、主机命令执行、抓取脚本改动等管理员高危特权。'
+                    : '7. 当前在多人协作群聊中（非超级管理员），仅协助跟进任务、进度填报、本群记录回顾与只读查询；未授权成员不可修改全局/数据库/跨会话数据。')
+                : '';
             const now = new Date();
             const currentDateTime = `${now.toLocaleDateString('sv-SE')} ${now.toLocaleTimeString('zh-CN', { hour12: false })}（${Intl.DateTimeFormat().resolvedOptions().timeZone || 'local'}）`;
             return `${identityPrompt}
@@ -1474,7 +1480,7 @@ ${currentView ? '2.1 用户问“这个页面”“这段代码”“我现在�
 4.9 用户询问某个平台工具里的数据（人次、数量、金额、记录、趋势等）时，必须依据“平台工具业务数据”作答，并写明工具名、快照名或数据来源、数据期间。快照摘要（如 totalTransactions）和“表内合计行”是工具自身算出的口径，回答总数时优先采用；按日/按字段的统计只是辅助拆解，二者不一致时说明差异而不是自行改算。用户要的时间段没有对应快照时，明确说“没有覆盖该期间的数据”，并列出已有快照的期间；工具没有可读数据时如实说明，可建议打开工具导入后保存快照。不得编造任何数值。
 5. 历史报表使用入库时保存的得分和计分状态，不得用当前目标或计分规则重算。
 6. 把事实、基于数据的解读和可能原因分开。没有证据的原因必须标记为“可能”或“建议进一步核查”。
-${agentMode ? ((agentSession.readOnly || (!canEditWorkspaceFiles && !canMutateInWorkspace)) ? '7. 当前账号只读，没有修改平台业务数据或本地文件的权限。' : `7. 当前管理员${canMutateInWorkspace ? '可通过数据库工具对当前租户和所选项目的业务数据增删改查' : '当前未开放数据库写入工具'}${canEditWorkspaceFiles ? '，并可通过文件工具修改工作目录' : ''}；遵循工作区权限模式。只有工具返回提交成功后才能声称数据已修改；修改后重新查询验证，写入前的检索摘要不能作为修改后状态。凭据与平台控制面数据不开放。`) : databaseMode ? (canMutateDatabase ? '7. 当前管理员可通过数据库工具直接对当前租户的平台业务数据增删改查，无需选择工作目录。按用户明确要求执行修改，提交成功后重新查询验证。凭据与平台控制面数据不开放。' : canQueryDatabase ? '7. 当前管理员可只读查询当前租户的平台业务数据库（数据库写入未开放），不得声称已修改、删除或入库任何数据。' : '7. 当前未开放数据库工具，你没有修改业务数据的权限，不得声称已修改、删除或入库任何数据。') : opsSetup ? '7. 你没有修改业务数据的权限；唯一例外是用 ops_* 工具管理自动化运营（运营群组、计划、草稿、运营规范），只有工具返回成功后才能说已保存或已发送。' : followupSetup ? '7. 你没有修改业务数据的权限；唯一例外是用 followup_* 工具保存本会话的跟进任务，只有工具返回成功后才能说已记录。' : voiceCreatorSetup ? '7. 你没有修改业务数据的权限；唯一例外是用 voice_creator_* 工具进行高拟真语音合成与声音创作。' : '7. 你没有修改业务数据的权限，不得声称已修改、删除或入库任何数据。'}
+${agentMode ? (channelGroupRestricted ? channelGroupPermissionRule : ((agentSession.readOnly || (!canEditWorkspaceFiles && !canMutateInWorkspace)) ? '7. 当前账号只读，没有修改平台业务数据或本地文件的权限。' : `7. 当前管理员${canMutateInWorkspace ? '可通过数据库工具对当前租户和所选项目的业务数据增删改查' : '当前未开放数据库写入工具'}${canEditWorkspaceFiles ? '，并可通过文件工具修改工作目录' : ''}；遵循工作区权限模式。只有工具返回提交成功后才能声称数据已修改；修改后重新查询验证，写入前的检索摘要不能作为修改后状态。凭据与平台控制面数据不开放。`)) : databaseMode ? (canMutateDatabase ? '7. 当前管理员可通过数据库工具直接对当前租户的平台业务数据增删改查，无需选择工作目录。按用户明确要求执行修改，提交成功后重新查询验证。凭据与平台控制面数据不开放。' : canQueryDatabase ? '7. 当前管理员可只读查询当前租户的平台业务数据库（数据库写入未开放），不得声称已修改、删除或入库任何数据。' : '7. 当前未开放数据库工具，你没有修改业务数据的权限，不得声称已修改、删除或入库任何数据。') : opsSetup ? '7. 你没有修改业务数据的权限；唯一例外是用 ops_* 工具管理自动化运营（运营群组、计划、草稿、运营规范），只有工具返回成功后才能说已保存或已发送。' : followupSetup ? '7. 你没有修改业务数据的权限；唯一例外是用 followup_* 工具保存本会话的跟进任务，只有工具返回成功后才能说已记录。' : voiceCreatorSetup ? '7. 你没有修改业务数据的权限；唯一例外是用 voice_creator_* 工具进行高拟真语音合成与声音创作。' : '7. 你没有修改业务数据的权限，不得声称已修改、删除或入库任何数据。'}
 ${scopeRule}
 ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.systemPrompt}` : ''}${voiceMode ? '\n**实时语音回复要求（最高优先级）**：直奔主题、简短干练、口语化表达；禁止客套寒暄、禁止反问收尾、禁止 Markdown 表格或符号。' : ''}`;
         };
@@ -1971,8 +1977,9 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             }
         }
 
+        const channelReplyText = channelTurn ? redactText(String(result?.text || ''), { secrets: sensitiveValues }) : responseText;
         const responsePayload = {
-            reply: responseText,
+            reply: channelReplyText,
             ...(skillReferenceAudit?.unknownIds.length ? { skillReferenceAudit: { unknownIds: skillReferenceAudit.unknownIds } } : {}),
             ...(analysisResult ? { codeAnalysisAttempts: analysisResult.attempts } : {}),
             tokens: totalTokens,

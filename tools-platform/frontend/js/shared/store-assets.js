@@ -31,7 +31,7 @@
                 const timer = setTimeout(() => reject(new Error('登录页加载超时 / Login page load timed out')), 20000);
                 frame.onload = () => { clearTimeout(timer); resolve(); };
                 frame.onerror = () => { clearTimeout(timer); reject(new Error('无法加载登录页 / Login page could not load')); };
-                frame.src = '/login.html'; document.body.appendChild(frame);
+                frame.src = '/login.html?capture=1'; document.body.appendChild(frame);
             });
             const doc = frame.contentDocument, view = frame.contentWindow;
             if (!doc?.querySelector('.login-wrapper')) throw new Error('未加载到平台登录页 / Platform login page not found');

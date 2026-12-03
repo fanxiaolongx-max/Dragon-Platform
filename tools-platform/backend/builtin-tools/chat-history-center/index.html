@@ -9,6 +9,8 @@
         try {
             var t = localStorage.getItem('chat_history_theme') || 'system';
             var isDark = t === 'dark' || (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            // 平台固定工具为浅色时不先加暗色类，避免加载瞬间闪一下暗色
+            if (document.documentElement.dataset.platformTheme === 'light') isDark = false;
             if (isDark) document.documentElement.classList.add('dark-theme');
             document.documentElement.setAttribute('data-theme', t);
             var savedWidth = Number(localStorage.getItem('chat_history_conv_pane_width_v1'));
@@ -18,7 +20,8 @@
         } catch(e) {}
     })();
     </script>
-    <link rel="stylesheet" href="./chat-viewer.css?v=20260908-01">
+    <link rel="stylesheet" href="./chat-viewer.css?v=20261203-02">
+    <link rel="stylesheet" href="./chat-viewer-v2.css?v=20261203-03">
 </head>
 <body>
 <div id="toast" class="toast" role="status"></div>
@@ -125,6 +128,7 @@
                     <button id="loadOlderMessages" class="load-older" hidden>↑ 加载更早记录</button>
                     <div id="messageList"></div>
                 </div>
+                <button id="jumpToLatest" class="jump-latest" type="button" title="回到最新消息" aria-label="回到最新消息">↓</button>
             </div>
         </section>
 
@@ -435,6 +439,37 @@
     </div>
 </dialog>
 
+<dialog id="appConfirmDialog" class="confirm-dialog app-confirm-dialog" aria-labelledby="appConfirmTitle">
+    <div class="dialog-head app-confirm-head">
+        <div class="app-confirm-title-wrap">
+            <span id="appConfirmIcon" class="app-confirm-icon" aria-hidden="true">💬</span>
+            <div class="app-confirm-heading">
+                <strong id="appConfirmTitle">确认操作</strong>
+                <span id="appConfirmBadge" class="app-confirm-badge" hidden></span>
+            </div>
+        </div>
+        <button id="closeAppConfirmDialog" class="icon-btn" type="button" title="关闭 (Esc)">×</button>
+    </div>
+    <div class="dialog-body app-confirm-body">
+        <div id="appConfirmLead" class="app-confirm-lead"></div>
+        <div id="appConfirmPanel" class="app-confirm-panel" hidden>
+            <ul id="appConfirmPoints" class="app-confirm-points"></ul>
+        </div>
+        <div id="appConfirmPreview" class="confirm-target-card app-confirm-preview" hidden>
+            <div class="confirm-target-headline">
+                <span id="appConfirmPreviewTag" class="type-badge" hidden></span>
+                <strong id="appConfirmPreviewTitle" class="confirm-target-name" data-tools-i18n-ignore="1"></strong>
+            </div>
+            <div id="appConfirmPreviewMeta" class="confirm-target-meta" data-tools-i18n-ignore="1" hidden></div>
+        </div>
+        <div id="appConfirmNote" class="app-confirm-note" hidden></div>
+    </div>
+    <div class="dialog-foot">
+        <button id="cancelAppConfirmBtn" class="btn" type="button">取消</button>
+        <button id="okAppConfirmBtn" class="btn btn-primary" type="button">确定</button>
+    </div>
+</dialog>
+
 <div id="tableFilterPopover" class="table-filter-popover" hidden>
     <div class="table-filter-title"><strong id="tableFilterTitle">筛选</strong><button id="closeTableFilter" class="icon-btn-small" type="button">×</button></div>
     <input id="tableFilterSearch" class="control" placeholder="搜索可选值…">
@@ -562,6 +597,6 @@
 <script src="/js/shared/api.js"></script>
 <script src="/js/shared/xlsx.full.min.js"></script>
 <script src="./chat-test-data.js?v=20260901-4"></script>
-<script src="./chat-viewer.js?v=20261203-01"></script>
+<script src="./chat-viewer.js?v=20261203-03"></script>
 </body>
 </html>

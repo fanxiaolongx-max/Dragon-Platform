@@ -33,7 +33,7 @@ function browser(empty = false) {
 
 test('default loads a dedicated login page at 1280x800, clears credentials and removes the frame', async () => {
     const state = browser(); await state.window.ToolsStoreAssets.form([]);
-    assert.equal(state.frame.src, '/login.html');
+    assert.equal(state.frame.src, '/login.html?capture=1'); // 截图框豁免登录页的「跳出框架」逻辑
     assert.equal(state.capture.length, 1); assert.equal(state.removed(), true); assert.equal(state.cleared(), true);
     assert.equal(state.entries[0][2], 'login-page.png');
     assert.equal(state.capture[0].options.width, 1280); assert.equal(state.capture[0].options.y, 0);
@@ -52,4 +52,12 @@ test('selected product screenshots bypass page capture; invalid files stop befor
     await assert.rejects(state.window.ToolsStoreAssets.form(Array(6).fill(file)), /5/);
     await assert.rejects(state.window.ToolsStoreAssets.form([{ ...file, type: 'image/svg+xml' }]), /PNG\/JPEG/);
     await assert.rejects(state.window.ToolsStoreAssets.form([{ ...file, size: 11 * 1024 * 1024 }]), /10 MB/);
+});
+
+test('login page escapes same-origin frames except the store screenshot frame', () => {
+    const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '../frontend/pages/login.html'), 'utf8');
+    const guard = html.slice(0, html.indexOf('</head>'));
+    assert.match(guard, /window\.top === window\.self/);
+    assert.match(guard, /capture=1/);
+    assert.match(guard, /topLocation\.replace\(/);
 });

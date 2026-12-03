@@ -8,8 +8,10 @@ const { run, get, all, getDatabase } = require('../app-db');
 const schedule = require('./followup-schedule');
 
 const STATUSES = ['open', 'paused', 'done', 'cancelled'];
+const TASK_TYPES = ['one_off', 'collector', 'digest'];
 const EVENT_TYPES = ['created', 'updated', 'progress', 'reminded', 'remind_failed', 'paused', 'resumed', 'done', 'cancelled', 'reopened', 'limit'];
 const MAX_ASSIGNEES = 20;
+const MAX_COLLECTOR_ITEMS = 100;
 const DEFAULT_MAX_REMINDERS = 30;
 const initializations = new WeakMap();
 
@@ -95,6 +97,12 @@ async function ensureSchema() {
             await run('CREATE UNIQUE INDEX IF NOT EXISTS idx_channel_segments_ai ON channel_conversation_segments(channel, ai_session_id)');
             await run('CREATE INDEX IF NOT EXISTS idx_channel_segments_conv ON channel_conversation_segments(channel, conv_kind, conv_id, started_at)');
             await addColumnIfMissing('channel_followups', 'last_reminder_text', 'TEXT');
+            await addColumnIfMissing('channel_followups', 'task_type', "TEXT NOT NULL DEFAULT 'one_off'");
+            await addColumnIfMissing('channel_followups', 'schedule_spec_json', 'TEXT');
+            await addColumnIfMissing('channel_followups', 'at_all', 'INTEGER NOT NULL DEFAULT 0');
+            await addColumnIfMissing('channel_followups', 'deliver_to_json', 'TEXT');
+            await addColumnIfMissing('channel_followups', 'source_followup_id', 'TEXT');
+            await addColumnIfMissing('channel_followups', 'items_json', 'TEXT');
             await backfillSegments();
         })();
         initializations.set(connection, pending);
@@ -288,11 +296,17 @@ function mapTask(row) {
         creator: row.creator || '',
         assignees: parseJson(row.assignees_json, []),
         urgency: row.urgency,
+        taskType: TASK_TYPES.includes(row.task_type) ? row.task_type : 'one_off',
         scheduleMode: row.schedule_mode,
         intervalMinutes: row.interval_minutes,
         randomMinMinutes: row.random_min_minutes,
         randomMaxMinutes: row.random_max_minutes,
         allowOffHours: row.allow_off_hours == null ? null : Boolean(row.allow_off_hours),
+        scheduleSpec: parseJson(row.schedule_spec_json, null),
+        atAll: Boolean(row.at_all),
+        deliverTo: parseJson(row.deliver_to_json, null),
+        sourceFollowupId: row.source_followup_id || '',
+        items: parseJson(row.items_json, []),
         nextRemindAt: row.next_remind_at || null,
         nextRemindNote: row.next_remind_note || '',
         lastRemindedAt: row.last_reminded_at || null,
@@ -309,7 +323,7 @@ function mapTask(row) {
         updatedAt: row.updated_at
     };
     task.frequency = schedule.describeInterval(task);
-    task.stage = task.status === 'done' || task.status === 'cancelled' ? 'end' : (task.remindCount > 0 || task.progress ? 'active' : 'start');
+    task.stage = task.status === 'done' || task.status === 'cancelled' ? 'end' : (task.remindCount > 0 || task.progress || task.items.length ? 'active' : 'start');
     return task;
 }
 
@@ -328,6 +342,54 @@ function normalizeAssignees(list) {
         .slice(0, MAX_ASSIGNEES);
 }
 
+function normalizeTaskType(value, fallback = 'one_off') {
+    return TASK_TYPES.includes(value) ? value : fallback;
+}
+
+function normalizeDeliverTo(target) {
+    if (!target || typeof target !== 'object') return null;
+    const kind = target.kind === 'user' || target.kind === 'group' ? target.kind : '';
+    const id = clip(String(target.id || '').trim(), 200);
+    if (!kind || !id) return null;
+    const name = clip(String(target.name || '').trim(), 80);
+    return name ? { kind, id, name } : { kind, id };
+}
+
+function normalizeRiskText(value) {
+    const text = String(value ?? '').trim();
+    if (!text) return '';
+    if (/^(?:无|暂无|无风险|没有|none|no\s*risk)$/i.test(text)) return '无风险';
+    return text.slice(0, 500);
+}
+
+function normalizeCollectorItem(input = {}, prev = null, { actor = '', actorName = '', calendar, at = now() } = {}) {
+    const incomingName = String(input.projectName || input.project || input.name || '').trim().slice(0, 120);
+    const projectName = prev?.projectName || incomingName;
+    if (!projectName) throw serviceError('FOLLOWUP_ITEM_PROJECT_REQUIRED', '缺少项目名称');
+    const key = projectName.toLowerCase();
+    const progress = input.progress !== undefined && String(input.progress).trim()
+        ? String(input.progress).trim().slice(0, 200)
+        : (prev?.progress || '');
+    const risk = input.risk !== undefined && String(input.risk).trim()
+        ? normalizeRiskText(input.risk)
+        : (prev?.risk || '');
+    const scope = input.scope !== undefined && String(input.scope).trim()
+        ? String(input.scope).trim().slice(0, 500)
+        : (prev?.scope || '');
+    const ownerAccount = String(input.ownerAccount || prev?.ownerAccount || actor || '').trim().slice(0, 80);
+    const ownerName = String(input.ownerName || prev?.ownerName || actorName || '').trim().slice(0, 60);
+    const submittedByAccount = String(actor || prev?.submittedByAccount || '').trim().slice(0, 80);
+    const submittedBy = String(actorName || actor || prev?.submittedBy || '').trim().slice(0, 60);
+    const note = input.note !== undefined ? String(input.note).trim().slice(0, 300) : (prev?.note || '');
+    const updatedDate = schedule.formatDateInZone(new Date(at), calendar);
+    return { key, projectName, progress, risk, scope, ownerName, ownerAccount, submittedBy, submittedByAccount, note, updatedAt: at, updatedDate };
+}
+
+function summarizeCollectorItems(items = []) {
+    if (!Array.isArray(items) || !items.length) return '';
+    return `共 ${items.length} 项：${items.map(item => `${item.projectName}(${item.progress || '未填'}${item.risk ? `·${item.risk}` : ''})`).join('；')}`.slice(0, 2000);
+}
+
 function normalizeSchedule(input = {}, current = {}) {
     const urgency = schedule.URGENCIES.includes(input.urgency) ? input.urgency : (current.urgency || 'normal');
     const scheduleMode = schedule.MODES.includes(input.scheduleMode) ? input.scheduleMode : (current.scheduleMode || 'auto');
@@ -336,13 +398,17 @@ function normalizeSchedule(input = {}, current = {}) {
     const randomMinMinutes = int(input.randomMinMinutes, current.randomMinMinutes ?? null);
     const randomMaxMinutes = int(input.randomMaxMinutes, current.randomMaxMinutes ?? null);
     const allowOffHours = input.allowOffHours === undefined ? (current.allowOffHours ?? null) : (input.allowOffHours == null ? null : Boolean(input.allowOffHours));
+    const scheduleSpec = input.scheduleSpec === undefined
+        ? (current.scheduleSpec || null)
+        : (input.scheduleSpec == null ? null : schedule.normalizeScheduleSpec(input.scheduleSpec));
     return {
         urgency,
-        scheduleMode: scheduleMode === 'interval' && !intervalMinutes ? 'auto' : scheduleMode,
+        scheduleMode: scheduleMode === 'interval' && !intervalMinutes && !scheduleSpec ? 'auto' : scheduleMode,
         intervalMinutes: intervalMinutes ? Math.min(Math.max(intervalMinutes, 15), 60 * 24 * 30) : null,
         randomMinMinutes,
         randomMaxMinutes,
-        allowOffHours
+        allowOffHours,
+        scheduleSpec
     };
 }
 
@@ -375,8 +441,16 @@ async function createTask(input, ctx, calendar) {
     if (!title) throw serviceError('FOLLOWUP_TITLE_REQUIRED', '跟进任务需要标题');
     if (!ctx?.conversation?.kind || !ctx.conversation.id) throw serviceError('FOLLOWUP_CONVERSATION_REQUIRED', '缺少任务所属的会话');
     if (ctx.channel === 'weixin' && ctx.conversation.kind !== 'user') throw serviceError('FOLLOWUP_TARGET_UNSUPPORTED', '微信跟进任务仅支持当前单聊');
+    const taskType = normalizeTaskType(input.taskType);
     const plan = normalizeSchedule(input);
+    const atAll = ctx.channel !== 'weixin' && Boolean(input.atAll);
+    const deliverTo = ctx.channel === 'weixin' ? null : normalizeDeliverTo(input.deliverTo);
+    const sourceFollowupId = clip(String(input.sourceFollowupId || '').trim(), 120);
     const createdAt = new Date();
+    const at = createdAt.toISOString();
+    const initialItems = Array.isArray(input.items)
+        ? input.items.slice(0, MAX_COLLECTOR_ITEMS).map(item => normalizeCollectorItem(item, null, { actor: ctx.actor, actorName: ctx.actorName, calendar, at }))
+        : [];
     let first = null;
     const inMin = Number(input.inMinutes);
     if (Number.isFinite(inMin) && inMin > 0) {
@@ -384,19 +458,25 @@ async function createTask(input, ctx, calendar) {
     } else {
         first = parseFuture(input.firstRemindAt, createdAt, calendar);
     }
-    const nextRemindAt = (first || schedule.nextReminder(plan, createdAt, calendar)).toISOString();
+    const minLeadMinutes = input.startToday ? 1 : (taskType === 'digest' ? 30 : 10);
+    const nextRemindAt = (first || schedule.nextReminder(plan, createdAt, calendar, undefined, { minLeadMinutes })).toISOString();
     const id = newId();
-    const at = createdAt.toISOString();
-    const maxReminders = Number.isInteger(Number(input.maxReminders)) && Number(input.maxReminders) >= 0 ? Math.min(Number(input.maxReminders), 500) : DEFAULT_MAX_REMINDERS;
+    const defaultMax = taskType === 'collector' || taskType === 'digest' ? 0 : DEFAULT_MAX_REMINDERS;
+    const maxReminders = input.maxReminders !== undefined && Number.isInteger(Number(input.maxReminders)) && Number(input.maxReminders) >= 0
+        ? Math.min(Number(input.maxReminders), 500)
+        : defaultMax;
+    const initialProgress = clip(input.progress, 2000) || (initialItems.length ? summarizeCollectorItems(initialItems) : null);
     await run(`INSERT INTO channel_followups (id, channel, conv_kind, conv_id, tool_session_id, ai_session_id, title, detail, source_text, creator, assignees_json,
-        urgency, schedule_mode, interval_minutes, random_min_minutes, random_max_minutes, allow_off_hours, next_remind_at, next_remind_note, max_reminders, due_at,
-        status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
+        urgency, task_type, schedule_mode, interval_minutes, random_min_minutes, random_max_minutes, allow_off_hours, schedule_spec_json, at_all, deliver_to_json, source_followup_id, items_json,
+        next_remind_at, next_remind_note, max_reminders, due_at, progress, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
     [id, ctx.channel || 'welink', ctx.conversation.kind, clip(ctx.conversation.id, 200), clip(ctx.toolSessionId, 200), clip(ctx.aiSessionId, 120), title,
         clip(input.detail, 6000), clip(input.sourceText, 6000), clip(input.creator || ctx.actor, 120), JSON.stringify(normalizeAssignees(input.assignees)),
-        plan.urgency, plan.scheduleMode, plan.intervalMinutes, plan.randomMinMinutes, plan.randomMaxMinutes, plan.allowOffHours == null ? null : (plan.allowOffHours ? 1 : 0),
-        nextRemindAt, clip(input.nextRemindNote, 500), maxReminders, parseDate(input.dueAt, calendar), at, at]);
-    await addEvent(id, 'created', { actor: ctx.actor, note: title, meta: { urgency: plan.urgency, nextRemindAt } });
+        plan.urgency, taskType, plan.scheduleMode, plan.intervalMinutes, plan.randomMinMinutes, plan.randomMaxMinutes, plan.allowOffHours == null ? null : (plan.allowOffHours ? 1 : 0),
+        plan.scheduleSpec ? JSON.stringify(plan.scheduleSpec) : null, atAll ? 1 : 0, deliverTo ? JSON.stringify(deliverTo) : null, sourceFollowupId || null,
+        initialItems.length ? JSON.stringify(initialItems) : null,
+        nextRemindAt, clip(input.nextRemindNote, 500), maxReminders, parseDate(input.dueAt, calendar), initialProgress, at, at]);
+    await addEvent(id, 'created', { actor: ctx.actor, note: title, meta: { urgency: plan.urgency, taskType, nextRemindAt } });
     return getTask(id);
 }
 
@@ -430,7 +510,17 @@ async function updateTask(id, patch = {}, { actor = '', calendar } = {}) {
     if (patch.nextRemindNote !== undefined) set('next_remind_note', clip(patch.nextRemindNote, 500));
     if (patch.dueAt !== undefined) set('due_at', parseDate(patch.dueAt, calendar));
     if (patch.progress !== undefined && String(patch.progress).trim()) set('progress', clip(String(patch.progress).trim(), 2000));
-    const scheduleKeys = ['urgency', 'scheduleMode', 'intervalMinutes', 'randomMinMinutes', 'randomMaxMinutes', 'allowOffHours'];
+    if (patch.taskType !== undefined && TASK_TYPES.includes(patch.taskType)) set('task_type', patch.taskType);
+    if (patch.atAll !== undefined) set('at_all', task.channel !== 'weixin' && patch.atAll ? 1 : 0);
+    if (patch.deliverTo !== undefined) {
+        const dt = task.channel === 'weixin' ? null : normalizeDeliverTo(patch.deliverTo);
+        set('deliver_to_json', dt ? JSON.stringify(dt) : null);
+    }
+    if (patch.sourceFollowupId !== undefined) set('source_followup_id', clip(String(patch.sourceFollowupId || '').trim(), 120) || null);
+    if (patch.maxReminders !== undefined && Number.isInteger(Number(patch.maxReminders)) && Number(patch.maxReminders) >= 0) {
+        set('max_reminders', Math.min(Number(patch.maxReminders), 500));
+    }
+    const scheduleKeys = ['urgency', 'scheduleMode', 'intervalMinutes', 'randomMinMinutes', 'randomMaxMinutes', 'allowOffHours', 'scheduleSpec'];
     let nextRemindAt = null;
     if (scheduleKeys.some(key => patch[key] !== undefined)) {
         const plan = normalizeSchedule(patch, task);
@@ -440,7 +530,10 @@ async function updateTask(id, patch = {}, { actor = '', calendar } = {}) {
         set('random_min_minutes', plan.randomMinMinutes);
         set('random_max_minutes', plan.randomMaxMinutes);
         set('allow_off_hours', plan.allowOffHours == null ? null : (plan.allowOffHours ? 1 : 0));
-        if (task.status === 'open') nextRemindAt = schedule.nextReminder(plan, new Date(), calendar).toISOString();
+        set('schedule_spec_json', plan.scheduleSpec ? JSON.stringify(plan.scheduleSpec) : null);
+        if (task.status === 'open') {
+            nextRemindAt = schedule.nextReminder(plan, new Date(), calendar, undefined, { minLeadMinutes: patch.startToday ? 1 : 5 }).toISOString();
+        }
     }
     const inMin = Number(patch.inMinutes);
     if (Number.isFinite(inMin) && inMin > 0 && task.status === 'open') {
@@ -458,8 +551,29 @@ async function updateTask(id, patch = {}, { actor = '', calendar } = {}) {
     return getTask(id);
 }
 
+/** 结构化采集台账登记：按 projectName(忽略大小写) 去重覆盖，自动继承首次 Scope 并生成进展摘要。 */
+async function recordCollectorItem(id, itemInput = {}, { actor = '', actorName = '', calendar } = {}) {
+    const task = await getTask(id);
+    if (!task) throw serviceError('FOLLOWUP_NOT_FOUND', '跟进任务不存在', 404);
+    const items = Array.isArray(task.items) ? task.items.map(it => ({ ...it })) : [];
+    const probeKey = String(itemInput.projectName || itemInput.project || itemInput.name || '').trim().toLowerCase();
+    const idx = items.findIndex(it => it.key === probeKey);
+    const prev = idx >= 0 ? items[idx] : null;
+    const at = now();
+    const record = normalizeCollectorItem(itemInput, prev, { actor, actorName, calendar, at });
+    if (idx >= 0) items[idx] = record;
+    else if (items.length < MAX_COLLECTOR_ITEMS) items.push(record);
+    else throw serviceError('FOLLOWUP_ITEMS_LIMIT', `采集台账最多支持 ${MAX_COLLECTOR_ITEMS} 个项目`);
+    const summary = summarizeCollectorItems(items);
+    await run('UPDATE channel_followups SET items_json = ?, progress = ?, updated_at = ? WHERE id = ?',
+        [JSON.stringify(items), summary, at, id]);
+    const note = `${record.projectName}：进度 ${record.progress || '未填'}｜风险 ${record.risk || '未填写'}${record.scope ? `｜Scope ${record.scope}` : ''}`;
+    await addEvent(id, 'progress', { actor: actorName || actor, note, meta: { item: record, isUpdate: Boolean(prev) } });
+    return { task: await getTask(id), item: record, isNew: !prev };
+}
+
 function describePatch(patch) {
-    const labels = { title: '标题', detail: '详情', assignees: '提醒人', urgency: '紧急度', scheduleMode: '频率', intervalMinutes: '间隔', randomMinMinutes: '随机下限', randomMaxMinutes: '随机上限', allowOffHours: '非工作日', nextRemindAt: '下次提醒时间', nextRemindNote: '下次跟进内容', dueAt: '截止时间', progress: '进度' };
+    const labels = { title: '标题', detail: '详情', assignees: '提醒人', urgency: '紧急度', taskType: '类型', scheduleMode: '频率', scheduleSpec: '固定日程', atAll: '@所有人', deliverTo: '推送目标', intervalMinutes: '间隔', randomMinMinutes: '随机下限', randomMaxMinutes: '随机上限', allowOffHours: '非工作日', nextRemindAt: '下次提醒时间', nextRemindNote: '下次跟进内容', dueAt: '截止时间', progress: '进度' };
     const changed = Object.keys(patch).filter(key => labels[key]).map(key => labels[key]);
     const progress = patch.progress ? `；进度：${String(patch.progress).slice(0, 300)}` : '';
     return `更新了${changed.join('、') || '任务'}${progress}`;
@@ -539,6 +653,7 @@ async function recordReminder(id, { text, sent, error, retryAt, count, limitReac
 
 module.exports = {
     STATUSES,
+    TASK_TYPES,
     ensureSchema,
     addSegment,
     listSegments,
@@ -547,6 +662,7 @@ module.exports = {
     listThreadMessages,
     createTask,
     updateTask,
+    recordCollectorItem,
     setStatus,
     getTask,
     listTasks,
@@ -554,5 +670,6 @@ module.exports = {
     listDue,
     claimReminder,
     recordReminder,
-    normalizeAssignees
+    normalizeAssignees,
+    normalizeRiskText
 };

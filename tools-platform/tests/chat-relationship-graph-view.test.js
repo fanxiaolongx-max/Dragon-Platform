@@ -28,10 +28,19 @@ test('chat relationship overview creates a separate person node for each convers
 });
 
 test('chat relationship overview limits high-volume recent conversations with an adjustable slider', () => {
-    assert.match(graphSource, /chatConversationLimit:20/);
+    assert.match(graphSource, /chatConversationLimit:40/);
     assert.match(graphSource, /id="aiKgChatLimit" type="range"/);
     assert.match(graphSource, /Number\(right\.messageCount\).*Number\(left\.messageCount\)/);
     assert.match(graphSource, /right\.lastMessageTime.*localeCompare/);
     assert.match(graphSource, /rankedConversations\.slice\(0, chatConversationLimit/);
     assert.match(graphSource, /scheduleChatLimitRender/);
+});
+
+test('chat relationship graph caps per-group overview members, guards physics, and skips dense edge shadows', () => {
+    assert.match(graphSource, /perGroupMemberCap =/);
+    assert.match(graphSource, /type: 'chatMoreMembers'/);
+    assert.match(graphSource, /distanceSq = Math\.max\(24, rawDistanceSq\)/);
+    assert.match(graphSource, /maxWorldExtent/);
+    assert.match(graphSource, /denseScene = state\.edges\.length > 220/);
+    assert.match(graphSource, /const screenMap = new Map\(\)/);
 });

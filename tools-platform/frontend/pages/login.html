@@ -7,6 +7,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>登录 - Dragon Claw</title>
     <script>
+        // 登录页只在整个窗口打开：被平台自己的页面嵌在框里（侧栏右侧的工具、设置面板等）时，
+        // 说明登录态失效了，整页跳去登录，不在右侧嵌一个登录框。?capture=1 是商店素材截图用的隐藏框，保持原样。
+        (function () {
+            try {
+                if (window.top === window.self || /[?&]capture=1(?:&|$)/.test(window.location.search)) return;
+                var topLocation = window.top.location;
+                if (topLocation.origin !== window.location.origin) return;
+                document.documentElement.style.visibility = 'hidden';
+                topLocation.replace(window.location.pathname + window.location.search + window.location.hash);
+            } catch (e) { /* 跨域嵌入时读不到 top，保持原样 */ }
+        })();
+    </script>
+    <script>
         // 登录页使用固定布局；首页布局不再有版本偏好。
         (function () {
             var root = document.documentElement;

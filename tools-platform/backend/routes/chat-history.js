@@ -75,6 +75,40 @@ router.use((req, res, next) => {
     runWithTenant(target.tenantId, () => repo.runWithDataset(target.filePath, next));
 });
 
+// 「我的微信」图片/视频/文件/语音：只在私有数据集里可用，消息必须属于当前账号的私有库
+function requireWechatDataset(req, res, next) {
+    if (repo.currentDataset() !== 'wechat') return res.status(404).json({ error: '仅「我的微信」数据集支持查看媒体' });
+    next();
+}
+
+router.post('/media/resolve', requireWechatDataset, asyncRoute(async (req, res) => {
+    const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys.slice(0, 80) : [];
+    const owned = await repo.existingStableKeys(keys.filter(key => /^wechat:message_\d+\.db\/Msg_[0-9a-f]{32}:\d+$/.test(key)));
+    const resolved = owned.size ? await wechatSync.resolveMedia([...owned]) : {};
+    const items = {};
+    for (const key of owned) items[key] = wechatSync.publicMedia(resolved[key]);
+    res.set('Cache-Control', 'no-store');
+    res.json({ items });
+}));
+
+router.get('/media/raw', requireWechatDataset, asyncRoute(async (req, res) => {
+    const key = String(req.query.key || '');
+    const part = ['view', 'file', 'voice'].includes(req.query.part) ? req.query.part : 'view';
+    if (!(await repo.existingStableKeys([key])).has(key)) return res.status(404).json({ error: '消息不存在' });
+    const target = await wechatSync.mediaFile(key, part);
+    if (!target) return res.status(404).json({ error: '本机没有这个文件' });
+    res.set('Cache-Control', 'private, max-age=86400');
+    if (part === 'file' && req.query.download === '1') return res.download(target.path, target.name, { dotfiles: 'allow' });
+    res.sendFile(target.path, { dotfiles: 'allow' });
+}));
+
+router.get('/media/avatar', requireWechatDataset, asyncRoute(async (req, res) => {
+    const data = await wechatSync.avatar(String(req.query.u || ''));
+    res.set('Cache-Control', data ? 'private, max-age=21600' : 'private, max-age=1800');
+    if (!data) return res.status(404).end();
+    res.type('jpeg').send(data);
+}));
+
 // This endpoint deliberately does not call ensureReady(). It must stay responsive
 // while a long SQLite initialization or analytics query is still running.
 router.get('/status', (_req, res) => {

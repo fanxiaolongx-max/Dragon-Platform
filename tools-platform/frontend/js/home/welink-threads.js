@@ -28,6 +28,7 @@
             stageStart: '开始', stageActive: '进行', stageEnd: '结束', cancelledEnd: '已取消', details: '跟进详情',
             status_open: '跟进中', status_paused: '已暂停', status_done: '已完成', status_cancelled: '已取消',
             urgency_low: '低', urgency_normal: '普通', urgency_high: '高', urgency_urgent: '紧急',
+            type_collector: '周期收集', type_digest: '定时汇报', atAllLabel: '@所有人', deliverTo: '投递目标', collectorItems: '台账条目',
             remindWho: '提醒', everyone: '群内相关人', currentWeChat: '当前微信单聊', relatedPeople: '相关人', frequency: '频率', urgency: '紧急度', nextRemind: '下次提醒', nextNote: '跟进内容', reminded: '已提醒 {n} 次', lastReminded: '上次 {time}',
             progress: '最新进展', noProgress: '暂无更新', closed: '关闭', closedBy: '{time} · {who}', due: '截止', creator: '提出人', detail: '任务详情', timeline: '跟进记录',
             done: '完成', pause: '暂停', resume: '恢复', reopen: '重新打开', cancel: '取消任务', remindNow: '立即提醒', confirmRemind: '立即在 {ch} 中发送一次提醒？', confirmRemindTitle: '立即提醒',
@@ -52,6 +53,7 @@
             stageStart: 'Start', stageActive: 'In progress', stageEnd: 'Done', cancelledEnd: 'Cancelled', details: 'Details',
             status_open: 'Open', status_paused: 'Paused', status_done: 'Done', status_cancelled: 'Cancelled',
             urgency_low: 'Low', urgency_normal: 'Normal', urgency_high: 'High', urgency_urgent: 'Urgent',
+            type_collector: 'Collector', type_digest: 'Digest report', atAllLabel: '@All', deliverTo: 'Deliver to', collectorItems: 'Collected items',
             remindWho: 'Remind', everyone: 'Group members', currentWeChat: 'This WeChat contact', relatedPeople: 'People involved', frequency: 'Frequency', urgency: 'Urgency', nextRemind: 'Next reminder', nextNote: 'Ask about', reminded: 'Reminded {n}×', lastReminded: 'last {time}',
             progress: 'Latest progress', noProgress: 'No update yet', closed: 'Closed', closedBy: '{time} · {who}', due: 'Due', creator: 'Raised by', detail: 'Task details', timeline: 'Follow-up log',
             done: 'Done', pause: 'Pause', resume: 'Resume', reopen: 'Reopen', cancel: 'Cancel task', remindNow: 'Remind now', confirmRemind: 'Send a reminder in {ch} now?', confirmRemindTitle: 'Remind now',
@@ -1590,6 +1592,7 @@
     function assignees(task) {
         const prefix = state.active?.channel === 'weixin' ? '' : '@';
         const list = (task.assignees || []).map(item => `<span class="wl-person" title="${escapeHtml(item.account || '')}">${prefix}${escapeHtml(item.name || item.account)}</span>`);
+        if (task.atAll && state.active?.channel !== 'weixin') list.unshift(`<span class="wl-person">${escapeHtml(tx('atAllLabel'))}</span>`);
         return list.length ? list.join('') : `<span class="wl-muted">${escapeHtml(tx('everyone'))}</span>`;
     }
 
@@ -1619,6 +1622,7 @@
             [tx('remindWho'), state.active.channel === 'weixin' ? escapeHtml(tx('currentWeChat')) : assignees(task)],
             state.active.channel === 'weixin' && task.assignees?.length ? [tx('relatedPeople'), assignees(task)] : null,
             [tx('frequency'), `${escapeHtml(task.frequency)}<span class="wl-urgency-tag is-${task.urgency}">${escapeHtml(tx(`urgency_${task.urgency}`))}</span>`],
+            task.deliverTo?.id ? [tx('deliverTo'), escapeHtml(`${task.deliverTo.name || task.deliverTo.id}${task.deliverTo.kind === 'user' ? ` (${tx('person')})` : ''}`)] : null,
             task.status === 'open' && task.nextRemindAt ? [tx('nextRemind'), `<b>${escapeHtml(formatTime(task.nextRemindAt, true))}</b>${task.nextRemindNote ? `<span class="wl-note">${escapeHtml(task.nextRemindNote)}</span>` : ''}`] : null,
             task.remindCount ? ['', `<span class="wl-muted">${escapeHtml(tx('reminded', { n: task.remindCount }))}${task.lastRemindedAt ? ` · ${escapeHtml(tx('lastReminded', { time: formatTime(task.lastRemindedAt) }))}` : ''}</span>`] : null,
             task.dueAt ? [tx('due'), escapeHtml(formatTime(task.dueAt, true))] : null,
@@ -1626,14 +1630,18 @@
             closed ? [tx('closed'), `${escapeHtml(tx('closedBy', { time: formatTime(task.closedAt), who: actorText(task.closedBy) || '—' }))}${task.closeNote ? `<span class="wl-note">${escapeHtml(task.closeNote)}</span>` : ''}`] : null,
             task.creator ? [tx('creator'), escapeHtml(actorText(task.creator))] : null
         ].filter(Boolean);
+        const typeTag = task.taskType && task.taskType !== 'one_off' ? `<span class="wl-urgency-tag">${escapeHtml(tx(`type_${task.taskType}`))}</span>` : '';
+        const collectedItems = Array.isArray(task.items) ? task.items : [];
         const events = (task.events || []).slice().reverse();
         return `<details class="wl-task is-${task.status}${state.highlight === task.id ? ' is-highlight' : ''}" data-wl-card="${escapeHtml(task.id)}"${task.status === 'open' || state.highlight === task.id ? ' open' : ''}>
             <summary>
                 <span class="wl-mini" aria-hidden="true">${[0, 1, 2].map(index => `<i class="${index <= stage ? 'is-on' : ''}"></i>`).join('')}</span>
                 <span class="wl-task-title">${escapeHtml(task.title)}</span>
+                ${typeTag}
                 <span class="wl-status is-${task.status}">${escapeHtml(tx(`status_${task.status}`))}</span>
             </summary>
             <dl class="wl-rows">${rows.map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${value}</dd>`).join('')}</dl>
+            ${collectedItems.length ? `<details class="wl-sub" open><summary>${escapeHtml(tx('collectorItems'))} · ${collectedItems.length}</summary><div class="wl-detail">${collectedItems.map(it => `<p>• <b>${escapeHtml(it.projectName)}</b>：${escapeHtml(it.progress || '—')}｜${escapeHtml(it.risk || '—')}${it.scope ? `｜${escapeHtml(it.scope)}` : ''}（${escapeHtml(it.ownerName || it.ownerAccount || '—')} · ${escapeHtml(it.updatedDate || '')}）</p>`).join('')}</div></details>` : ''}
             ${task.detail ? `<details class="wl-sub"><summary>${escapeHtml(tx('detail'))}</summary><div class="wl-detail">${state.api ? state.api.renderMarkdown(task.detail) : escapeHtml(task.detail)}</div></details>` : ''}
             ${events.length ? `<details class="wl-sub"${closed ? ' open' : ''}><summary>${escapeHtml(tx('timeline'))} · ${events.length}</summary><ol class="wl-timeline">${events.map(event => `<li class="is-${escapeHtml(event.type)}"><i></i><div><b>${escapeHtml(eventLabel(event))}</b><time>${escapeHtml(formatTime(event.createdAt))}</time>${event.actor ? `<span class="wl-muted"> · ${escapeHtml(actorText(event.actor))}</span>` : ''}${event.note && event.type !== 'created' ? `<p>${escapeHtml(event.note)}</p>` : ''}</div></li>`).join('')}</ol></details>` : ''}
             ${actions ? `<div class="wl-actions" data-wl-task-id="${escapeHtml(task.id)}">${actions}</div>` : ''}

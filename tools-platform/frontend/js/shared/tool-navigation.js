@@ -179,3 +179,46 @@
     }
     scan(document);
 })();
+
+/* 登录态失效时整个窗口去登录页。
+   很多页面和组件直接用 fetch 调平台接口，401 只会当成普通错误弹出来；嵌在侧栏右侧时还会在右侧出现登录页。
+   这里统一兜底：本站 /api/ 返回平台鉴权失败（AUTH_REQUIRED / AUTH_EXPIRED）且本地原本有登录记录时，最外层窗口跳登录页。 */
+(function () {
+    'use strict';
+    if (window.__toolsAuthWatch || typeof window.fetch !== 'function') return;
+    window.__toolsAuthWatch = true;
+    const PUBLIC_PAGES = /^\/(?:login|pages\/login|privacy|terms|cinema|pages\/cinema|pages\/startup|startup|pages\/project-evolution|project-evolution|pages\/desktop-license-activation|desktop-license-activation)(?:\.html)?$/;
+    const AUTH_CODES = new Set(['AUTH_REQUIRED', 'AUTH_EXPIRED']);
+    let redirecting = false;
+
+    function loginWindow() {
+        try {
+            if (window.top !== window.self && window.top.location.origin === window.location.origin) return window.top;
+        } catch (_) { /* 跨域嵌入读不到 top */ }
+        return window;
+    }
+    function hadSession() {
+        try { return Boolean(localStorage.getItem('tools_token') || localStorage.getItem('tools_user')); } catch (_) { return false; }
+    }
+    function goLogin() {
+        const target = loginWindow();
+        if (redirecting || PUBLIC_PAGES.test(target.location.pathname) || PUBLIC_PAGES.test(window.location.pathname)) return;
+        redirecting = true;
+        target.location.replace('/login.html');
+    }
+
+    const originalFetch = window.fetch;
+    window.fetch = function (input, init) {
+        return originalFetch.apply(this, arguments).then(response => {
+            if (response && response.status === 401 && hadSession()) {
+                try {
+                    const url = new URL(typeof input === 'string' ? input : (input && input.url) || '', window.location.href);
+                    if (url.origin === window.location.origin && url.pathname.startsWith('/api/') && !/^\/api\/auth\/(?:login|logout)\b/.test(url.pathname)) {
+                        response.clone().json().then(body => { if (body && AUTH_CODES.has(body.code)) goLogin(); }).catch(() => {});
+                    }
+                } catch (_) { /* 解析不了的地址不处理 */ }
+            }
+            return response;
+        });
+    };
+})();

@@ -869,14 +869,13 @@
             empty.innerHTML = '<span>🗂️</span><h2>暂无会话</h2><p>调整筛选条件或导入聊天记录。</p>';
             host.append(empty);
         }
-        state.conversations.forEach(item => {
+        state.conversations.forEach((item, index) => {
             const button = document.createElement('button');
             button.className = `conversation-item${state.activeConversation && state.activeConversation.id === item.id ? ' active' : ''}`;
             button.dataset.id = item.id;
             button.type = 'button';
-            const avatar = document.createElement('span');
-            avatar.className = 'conv-avatar';
-            avatar.textContent = (item.display_name || '?').slice(0, 1).toUpperCase();
+            const avatar = makeAvatar(item.display_name, wechatUsername(item.relative_path), 'conv-avatar');
+            if (index < 24) button.style.setProperty('--i', index);
             const body = document.createElement('span');
             body.className = 'conv-body';
             const top = document.createElement('span');
@@ -930,11 +929,15 @@
         $('chatWorkspace').hidden = false;
         document.body.classList.add('has-chat');
         $('chatName').textContent = conversation.display_name;
-        $('chatAvatar').textContent = (conversation.display_name || '?').slice(0, 1).toUpperCase();
+        if ($('chatAvatar').dataset.for !== conversation.id) {
+            $('chatAvatar').dataset.for = conversation.id;
+            $('chatAvatar').replaceChildren(makeAvatar(conversation.display_name, wechatUsername(conversation.relative_path), 'fill'));
+        }
         $('chatMeta').textContent = `${typeLabels[conversation.conversation_type] || '其他'} · ${formatNumber(conversation.message_count)} 条消息 · ${formatNumber(conversation.participant_count)} 人`;
         $('pinButton').classList.toggle('active', Boolean(conversation.pinned));
         $('loadOlderMessages').hidden = !hasMore;
         renderMessages(state.messages, fromSearch && state.lastSearch ? state.lastSearch.keyword : '', focusId);
+        if (updateScroll && !focusId) playMessageEntrance();
         renderConversationDetail(conversation);
         document.querySelectorAll('.conversation-item').forEach(el => {
             const isTarget = el.dataset.id === id;
@@ -1020,7 +1023,8 @@
             document.body.classList.add('has-chat');
             if (convSummary) {
                 $('chatName').textContent = convSummary.display_name;
-                $('chatAvatar').textContent = (convSummary.display_name || '?').slice(0, 1).toUpperCase();
+                $('chatAvatar').dataset.for = convSummary.id;
+                $('chatAvatar').replaceChildren(makeAvatar(convSummary.display_name, wechatUsername(convSummary.relative_path), 'fill'));
                 $('chatMeta').textContent = `${typeLabels[convSummary.conversation_type] || '其他'} · ${formatNumber(convSummary.message_count)} 条消息`;
             }
             try {
@@ -1032,11 +1036,75 @@
         }
     }
 
+    // ---------- 头像、表情、消息分组 ----------
+    const WECHAT_EMOJI = {
+        微笑: '🙂', 撇嘴: '😕', 色: '😍', 发呆: '😳', 得意: '😎', 流泪: '😭', 害羞: '😊', 闭嘴: '🤐', 睡: '😴', 大哭: '😭',
+        尴尬: '😅', 发怒: '😡', 调皮: '😜', 呲牙: '😁', 惊讶: '😲', 难过: '🙁', 囧: '😓', 抓狂: '😫', 吐: '🤮', 偷笑: '🤭',
+        愉快: '😊', 白眼: '🙄', 傲慢: '😤', 困: '😪', 惊恐: '😱', 憨笑: '😄', 悠闲: '😌', 咒骂: '🤬', 疑问: '❓', 嘘: '🤫',
+        晕: '😵', 衰: '😩', 骷髅: '💀', 敲打: '🔨', 再见: '👋', 擦汗: '😓', 抠鼻: '🤏', 鼓掌: '👏', 坏笑: '😏', 右哼哼: '😤',
+        鄙视: '😒', 委屈: '🥺', 快哭了: '🥲', 阴险: '😈', 亲亲: '😘', 可怜: '🥺', 笑脸: '😄', 生病: '😷', 脸红: '😳', 破涕为笑: '😂',
+        恐惧: '😨', 失望: '😞', 无语: '😑', 嘿哈: '🤗', 捂脸: '🤦', 奸笑: '😏', 机智: '🤓', 皱眉: '😟', 耶: '✌️', 吃瓜: '🍉',
+        加油: '💪', 汗: '😓', 天啊: '😱', Emm: '🤔', 社会社会: '😎', 旺柴: '🐶', 好的: '👌', 打脸: '🤕', 哇: '🤩', 翻白眼: '🙄',
+        666: '👍', 让我看看: '👀', 叹气: '😮‍💨', 苦涩: '😣', 裂开: '💔', 嘴唇: '💋', 爱心: '❤️', 心碎: '💔', 拥抱: '🤗', 强: '👍',
+        弱: '👎', 握手: '🤝', 胜利: '✌️', 抱拳: '🙏', 勾引: '👉', 拳头: '👊', OK: '👌', 合十: '🙏', 啤酒: '🍺', 咖啡: '☕',
+        蛋糕: '🎂', 玫瑰: '🌹', 凋谢: '🥀', 菜刀: '🔪', 炸弹: '💣', 便便: '💩', 月亮: '🌙', 太阳: '☀️', 庆祝: '🎉', 礼物: '🎁',
+        红包: '🧧', 發: '🀄', 福: '🧧', 烟花: '🎆', 爆竹: '🧨', 猪头: '🐷', 跳跳: '💃', 发抖: '🥶', 转圈: '💫', 好笑: '🤣', 叹: '😮‍💨'
+    };
+    function emojify(text) {
+        return String(text || '').replace(/\[([^[\]\n]{1,4})\]/g, (match, key) => WECHAT_EMOJI[key] || match);
+    }
+    function hueOf(text) {
+        let hash = 0;
+        for (const char of String(text || '?')) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+        return hash % 360;
+    }
+    function wechatUsername(value) {
+        const match = String(value || '').match(/^(?:wechat\/)?([A-Za-z0-9_@.-]{2,80})$/);
+        return match ? match[1] : '';
+    }
+    function makeAvatar(name, username, extraClass = '') {
+        const el = document.createElement('span');
+        el.className = `ava ${extraClass}`.trim();
+        el.style.setProperty('--h', hueOf(username || name));
+        el.textContent = (String(name || '?').trim() || '?').slice(0, 1).toUpperCase();
+        if (dataset === 'wechat' && username) {
+            const img = new Image();
+            img.alt = '';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.onload = () => el.classList.add('has-img');
+            img.onerror = () => img.remove();
+            img.src = withDataset(`/api/chat-history/media/avatar?u=${encodeURIComponent(username)}`);
+            el.append(img);
+        }
+        return el;
+    }
+    function minutesOf(value) {
+        const time = Date.parse(String(value || '').replace(' ', 'T'));
+        return Number.isFinite(time) ? time / 60000 : NaN;
+    }
+    function mediaKindOf(item) {
+        if (dataset !== 'wechat' || !/^wechat:message_\d+\.db\//.test(String(item.stable_key || ''))) return null;
+        const content = String(item.content || '');
+        if (content === '[图片]') return { kind: 'image' };
+        if (content === '[视频]') return { kind: 'video' };
+        let match = content.match(/^\[语音(?:，约 ([\d.]+) 秒)?\]$/);
+        if (match) return { kind: 'voice', seconds: match[1] ? Number(match[1]) : null };
+        match = content.match(/^\[文件\] ([\s\S]+)$/);
+        if (match) return { kind: 'file', name: match[1].trim() };
+        return null;
+    }
+    function isSystemMessage(item) {
+        return item.sender_name === '系统消息' || /^\[系统消息\]/.test(String(item.content || ''));
+    }
+
     function renderMessages(items, keyword = '', focusId = null) {
         const host = $('messageList');
         host.replaceChildren();
+        const isGroup = state.activeConversation && state.activeConversation.conversation_type !== 'single';
         let lastDay = '';
-        items.forEach(item => {
+        let prev = null;
+        items.forEach((item, index) => {
             const day = String(item.message_time || '').slice(0, 10);
             if (day !== lastDay) {
                 const separator = document.createElement('div');
@@ -1046,21 +1114,64 @@
                 separator.append(label);
                 host.append(separator);
                 lastDay = day;
+                prev = null;
+            }
+            if (isSystemMessage(item)) {
+                const row = document.createElement('div');
+                row.className = 'message-row system';
+                row.dataset.messageId = item.id;
+                const pill = document.createElement('span');
+                pill.className = 'system-pill';
+                appendHighlighted(pill, String(item.content || '').replace(/^\[系统消息\]\s*/, ''), keyword);
+                row.append(pill);
+                host.append(row);
+                prev = null;
+                return;
             }
             const mine = state.settings.mySenderId && String(item.sender_id) === String(state.settings.mySenderId);
+            const senderKey = `${item.sender_id || ''}|${item.sender_name || ''}`;
+            const continued = prev && prev.senderKey === senderKey && minutesOf(item.message_time) - prev.minutes <= 3;
+            const next = items[index + 1];
+            const nextContinues = next && !isSystemMessage(next) && String(next.message_time || '').slice(0, 10) === day
+                && `${next.sender_id || ''}|${next.sender_name || ''}` === senderKey && minutesOf(next.message_time) - minutesOf(item.message_time) <= 3;
             const row = document.createElement('div');
-            row.className = `message-row ${mine ? 'mine' : 'other'}`;
+            row.className = `message-row ${mine ? 'mine' : 'other'}${continued ? ' cont' : ' first'}${nextContinues ? '' : ' tail'}`;
             row.dataset.messageId = item.id;
-            const meta = document.createElement('div');
-            meta.className = 'message-meta';
-            meta.textContent = `${mine ? '我' : (item.sender_name || item.sender_id || '未知')} · ${String(item.message_time || '').slice(11, 16)}`;
+            const slot = document.createElement('div');
+            slot.className = 'ava-slot';
+            if (!continued) slot.append(makeAvatar(mine ? '我' : (item.sender_name || item.sender_id), wechatUsername(item.sender_id)));
+            const column = document.createElement('div');
+            column.className = 'msg-col';
+            if (!continued) {
+                const meta = document.createElement('div');
+                meta.className = 'message-meta';
+                const timeText = String(item.message_time || '').slice(11, 16);
+                if (isGroup && !mine) {
+                    const name = document.createElement('b');
+                    name.textContent = item.sender_name || item.sender_id || '未知';
+                    meta.append(name, document.createTextNode(` ${timeText}`));
+                } else {
+                    meta.textContent = timeText;
+                }
+                column.append(meta);
+            }
             const wrap = document.createElement('div');
             wrap.className = 'bubble-wrap';
+            wrap.title = String(item.message_time || '');
+            const media = mediaKindOf(item);
             const bubble = document.createElement('div');
             bubble.className = 'bubble';
-            if (Number(item.id) === Number(focusId)) bubble.style.boxShadow = '0 0 0 3px #e7b62e';
-            appendHighlighted(bubble, item.content, keyword);
-            bubble.title = '右键复制消息';
+            if (media) {
+                bubble.classList.add('media-bubble', `media-${media.kind}`);
+                bubble.append(buildMediaCard(item, media));
+            } else if (keyword) {
+                appendHighlighted(bubble, item.content, keyword);
+            } else {
+                const text = emojify(item.content);
+                bubble.textContent = text;
+                if (/^\s*(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(text)) bubble.classList.add('emoji-only');
+            }
+            if (Number(item.id) === Number(focusId)) bubble.classList.add('focus-hit');
             bubble.addEventListener('contextmenu', async event => {
                 event.preventDefault();
                 try {
@@ -1075,17 +1186,22 @@
             favorite.textContent = item.favorite ? '★' : '☆';
             favorite.title = item.favorite ? '取消收藏' : '收藏';
             favorite.addEventListener('click', async () => {
-                const next = !Boolean(item.favorite);
+                const nextFavorite = !Boolean(item.favorite);
                 try {
-                    await API.put(`/api/chat-history/favorites/${encodeURIComponent(item.stable_key)}`, { favorite: next });
-                    item.favorite = next ? 1 : 0;
-                    favorite.classList.toggle('active', next);
-                    favorite.textContent = next ? '★' : '☆';
+                    await API.put(`/api/chat-history/favorites/${encodeURIComponent(item.stable_key)}`, { favorite: nextFavorite });
+                    item.favorite = nextFavorite ? 1 : 0;
+                    favorite.classList.toggle('active', nextFavorite);
+                    favorite.textContent = nextFavorite ? '★' : '☆';
+                    favorite.classList.remove('pop');
+                    void favorite.offsetWidth;
+                    favorite.classList.add('pop');
                 } catch (error) { showToast(error.message, true); }
             });
             wrap.append(bubble, favorite);
-            row.append(meta, wrap);
+            column.append(wrap);
+            row.append(slot, column);
             host.append(row);
+            prev = { senderKey, minutes: minutesOf(item.message_time) };
         });
         if (!items.length) {
             const empty = document.createElement('div');
@@ -1093,6 +1209,216 @@
             empty.innerHTML = '<span>🔎</span><h2>没有匹配的消息</h2>';
             host.append(empty);
         }
+        observeMediaCards(host);
+    }
+
+    // 打开会话时最后一屏消息依次浮现；加载更早记录、实时刷新时不重复播放
+    function playMessageEntrance() {
+        const rows = [...$('messageList').querySelectorAll('.message-row')].slice(-14);
+        rows.forEach((row, index) => {
+            row.style.setProperty('--i', index);
+            row.classList.remove('enter');
+            void row.offsetWidth;
+            row.classList.add('enter');
+        });
+    }
+
+    // ---------- 图片 / 视频 / 语音 / 文件 ----------
+    const mediaState = { info: new Map(), queue: new Set(), timer: null, observer: null };
+    function mediaUrl(key, part, download = false) {
+        return withDataset(`/api/chat-history/media/raw?key=${encodeURIComponent(key)}&part=${part}${download ? '&download=1' : ''}`);
+    }
+    function fileIcon(name) {
+        const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+        const map = { pdf: ['PDF', '#e5484d'], doc: ['DOC', '#2f6fde'], docx: ['DOC', '#2f6fde'], xls: ['XLS', '#1f9d55'], xlsx: ['XLS', '#1f9d55'], csv: ['CSV', '#1f9d55'],
+            ppt: ['PPT', '#e8730c'], pptx: ['PPT', '#e8730c'], zip: ['ZIP', '#8b5cf6'], rar: ['RAR', '#8b5cf6'], '7z': ['7Z', '#8b5cf6'],
+            txt: ['TXT', '#64748b'], jpg: ['IMG', '#0ea5e9'], jpeg: ['IMG', '#0ea5e9'], png: ['IMG', '#0ea5e9'], mp4: ['MP4', '#db2777'], mp3: ['MP3', '#db2777'],
+            apk: ['APK', '#16a34a'], dmg: ['DMG', '#475569'], exe: ['EXE', '#475569'] };
+        return map[ext] || [ext ? ext.slice(0, 4).toUpperCase() : 'FILE', '#64748b'];
+    }
+    function buildMediaCard(item, media) {
+        const card = document.createElement('div');
+        card.className = `media-card is-loading kind-${media.kind}`;
+        card.dataset.mediaKey = item.stable_key;
+        card.dataset.mediaKind = media.kind;
+        if (media.kind === 'image') {
+            card.innerHTML = '<div class="media-skeleton"><span>🖼️</span></div>';
+        } else if (media.kind === 'video') {
+            card.innerHTML = '<div class="media-skeleton video"><span class="play-glyph">▶</span></div>';
+        } else if (media.kind === 'voice') {
+            const seconds = media.seconds || 0;
+            const bars = Array.from({ length: Math.max(6, Math.min(26, Math.round(6 + seconds * 1.2))) }, (_, i) => `<i style="--b:${(Math.sin(i * 1.7) + 1.4) * 0.38}"></i>`).join('');
+            card.innerHTML = `<button class="voice-play" type="button" aria-label="播放语音">▶</button><span class="voice-wave">${bars}</span><span class="voice-len">${seconds ? `${Math.round(seconds)}″` : ''}</span>`;
+        } else {
+            const [label, color] = fileIcon(media.name);
+            card.innerHTML = `<span class="file-icon" style="--c:${color}">${label}</span><span class="file-body"><b></b><small>正在查找文件…</small></span>`;
+            card.querySelector('.file-body b').textContent = media.name || '文件';
+        }
+        return card;
+    }
+    function observeMediaCards(host) {
+        if (dataset !== 'wechat') return;
+        if (!mediaState.observer) {
+            mediaState.observer = new IntersectionObserver(entries => {
+                entries.forEach(entry => {
+                    if (!entry.isIntersecting) return;
+                    mediaState.observer.unobserve(entry.target);
+                    queueMediaResolve(entry.target.dataset.mediaKey);
+                });
+            }, { root: $('messageScroller'), rootMargin: '600px 0px' });
+        }
+        host.querySelectorAll('.media-card[data-media-key]').forEach(card => {
+            const known = mediaState.info.get(card.dataset.mediaKey);
+            if (known) fillMediaCard(card, known);
+            else mediaState.observer.observe(card);
+        });
+    }
+    function queueMediaResolve(key) {
+        if (!key) return;
+        mediaState.queue.add(key);
+        clearTimeout(mediaState.timer);
+        mediaState.timer = setTimeout(flushMediaQueue, 120);
+    }
+    async function flushMediaQueue() {
+        const keys = [...mediaState.queue].slice(0, 40);
+        keys.forEach(key => mediaState.queue.delete(key));
+        if (!keys.length) return;
+        try {
+            const data = await API.post('/api/chat-history/media/resolve', { keys });
+            keys.forEach(key => {
+                const info = (data.items || {})[key] || { error: '暂时无法读取' };
+                mediaState.info.set(key, info);
+                document.querySelectorAll(`.media-card[data-media-key="${CSS.escape(key)}"]`).forEach(card => fillMediaCard(card, info));
+            });
+        } catch (_error) {
+            keys.forEach(key => document.querySelectorAll(`.media-card[data-media-key="${CSS.escape(key)}"]`).forEach(card => fillMediaCard(card, { error: '暂时无法读取' })));
+        }
+        if (mediaState.queue.size) mediaState.timer = setTimeout(flushMediaQueue, 60);
+    }
+    function mediaNote(card, text) {
+        const note = document.createElement('span');
+        note.className = 'media-note';
+        note.textContent = text;
+        card.append(note);
+    }
+    function fillMediaCard(card, info) {
+        if (card.dataset.filled) return;
+        card.dataset.filled = '1';
+        card.classList.remove('is-loading');
+        const key = card.dataset.mediaKey;
+        const kind = card.dataset.mediaKind;
+        if (kind === 'image') {
+            if (!info.hasView) {
+                card.classList.add('is-missing');
+                card.innerHTML = '<div class="media-missing"><span>🖼️</span><small></small></div>';
+                card.querySelector('small').textContent = info.error || '本机没有这张图片，在微信里点开后会自动出现';
+                return;
+            }
+            const img = new Image();
+            img.alt = '图片';
+            img.decoding = 'async';
+            img.onload = () => card.classList.add('is-ready');
+            img.onerror = () => { card.classList.add('is-missing'); card.innerHTML = '<div class="media-missing"><span>🖼️</span><small>图片解码失败</small></div>'; };
+            img.src = mediaUrl(key, 'view');
+            card.replaceChildren(img);
+            if (info.thumbOnly) mediaNote(card, '缩略图');
+            card.addEventListener('click', () => openLightbox({ type: 'image', src: img.src, note: info.thumbOnly ? '本机只有缩略图，在微信里点开原图后这里会变清晰' : '' }));
+            return;
+        }
+        if (kind === 'video') {
+            card.replaceChildren();
+            if (info.hasView) {
+                const img = new Image();
+                img.alt = '视频封面';
+                img.onload = () => card.classList.add('is-ready');
+                img.src = mediaUrl(key, 'view');
+                card.append(img);
+            } else {
+                card.classList.add('is-missing');
+                card.innerHTML = '<div class="media-missing"><span>🎬</span></div>';
+            }
+            const play = document.createElement('span');
+            play.className = 'play-glyph';
+            play.textContent = '▶';
+            card.append(play);
+            if (info.hasFile) {
+                card.addEventListener('click', () => openLightbox({ type: 'video', src: mediaUrl(key, 'file') }));
+            } else {
+                mediaNote(card, info.error || '视频未下载');
+            }
+            return;
+        }
+        if (kind === 'voice') {
+            const button = card.querySelector('.voice-play');
+            if (!info.hasVoice) {
+                card.classList.add('is-missing');
+                button.disabled = true;
+                button.title = info.error || '本机没有这条语音';
+                return;
+            }
+            let audio = null;
+            button.addEventListener('click', () => {
+                if (!audio) {
+                    audio = new Audio(mediaUrl(key, 'voice'));
+                    audio.addEventListener('ended', () => card.classList.remove('is-playing'));
+                    audio.addEventListener('pause', () => card.classList.remove('is-playing'));
+                    audio.addEventListener('play', () => card.classList.add('is-playing'));
+                }
+                document.querySelectorAll('.media-card.is-playing').forEach(other => { if (other !== card) other.dispatchEvent(new Event('stop-voice')); });
+                if (audio.paused) audio.play().catch(() => showToast('语音播放失败', true)); else audio.pause();
+            });
+            card.addEventListener('stop-voice', () => audio && audio.pause());
+            return;
+        }
+        const small = card.querySelector('small');
+        if (info.name) card.querySelector('.file-body b').textContent = info.name;
+        if (info.hasFile) {
+            small.textContent = `${info.sizeText || ''} · 点击下载`.replace(/^ · /, '');
+            card.classList.add('is-ready');
+            card.addEventListener('click', () => { window.location.href = mediaUrl(key, 'file', true); });
+        } else {
+            card.classList.add('is-missing');
+            small.textContent = `${info.sizeText ? `${info.sizeText} · ` : ''}${info.error || '未下载，在微信里点开后可下载'}`;
+        }
+    }
+
+    function openLightbox({ type, src, note = '' }) {
+        const box = document.createElement('div');
+        box.className = 'lightbox';
+        const media = type === 'video' ? document.createElement('video') : new Image();
+        media.className = 'lightbox-media';
+        if (type === 'video') { media.controls = true; media.autoplay = true; media.playsInline = true; }
+        media.src = src;
+        const close = document.createElement('button');
+        close.className = 'lightbox-close';
+        close.type = 'button';
+        close.textContent = '×';
+        box.append(media, close);
+        if (note) {
+            const tip = document.createElement('div');
+            tip.className = 'lightbox-note';
+            tip.textContent = note;
+            box.append(tip);
+        }
+        if (type === 'image') {
+            const download = document.createElement('a');
+            download.className = 'lightbox-download';
+            download.href = src;
+            download.download = 'wechat-image';
+            download.textContent = '下载';
+            box.append(download);
+        }
+        const dismiss = () => {
+            box.classList.add('closing');
+            if (type === 'video') media.pause();
+            setTimeout(() => box.remove(), 180);
+            document.removeEventListener('keydown', onKey);
+        };
+        const onKey = event => { if (event.key === 'Escape') dismiss(); };
+        box.addEventListener('click', event => { if (event.target === box || event.target === close) dismiss(); });
+        document.addEventListener('keydown', onKey);
+        document.body.append(box);
+        requestAnimationFrame(() => box.classList.add('open'));
     }
 
     async function loadOlderMessages() {
@@ -2047,8 +2373,166 @@
         $('importLog').scrollTop = $('importLog').scrollHeight;
     }
 
+    let activeConfirmDialog = null;
+
+    function openConfirmDialog({
+        tone = 'info',
+        icon = '💬',
+        title = '确认操作',
+        badge = '',
+        lead = '',
+        items = [],
+        preview = null,
+        note = '',
+        cancelText = '取消',
+        confirmText = '确定'
+    } = {}) {
+        const dialog = $('appConfirmDialog');
+        if (!dialog) return Promise.resolve(false);
+        if (activeConfirmDialog) activeConfirmDialog(false);
+
+        const previousFocus = document.activeElement;
+        dialog.dataset.tone = tone;
+        $('appConfirmIcon').textContent = icon;
+        $('appConfirmTitle').textContent = title;
+
+        const badgeEl = $('appConfirmBadge');
+        badgeEl.textContent = badge;
+        badgeEl.hidden = !badge;
+
+        const leadEl = $('appConfirmLead');
+        leadEl.textContent = lead;
+        leadEl.hidden = !lead;
+
+        const panelEl = $('appConfirmPanel');
+        const pointsEl = $('appConfirmPoints');
+        pointsEl.replaceChildren();
+        if (Array.isArray(items) && items.length) {
+            items.forEach(item => {
+                const li = document.createElement('li');
+                li.className = 'app-confirm-point';
+                const iconSpan = document.createElement('span');
+                iconSpan.className = 'app-confirm-point-icon';
+                iconSpan.setAttribute('aria-hidden', 'true');
+                iconSpan.textContent = item.icon || '•';
+                const textDiv = document.createElement('div');
+                textDiv.className = 'app-confirm-point-text';
+                if (item.label) {
+                    const strong = document.createElement('strong');
+                    strong.textContent = `${item.label}：`;
+                    textDiv.append(strong);
+                }
+                const span = document.createElement('span');
+                span.textContent = item.text || '';
+                textDiv.append(span);
+                li.append(iconSpan, textDiv);
+                pointsEl.append(li);
+            });
+            panelEl.hidden = false;
+        } else {
+            panelEl.hidden = true;
+        }
+
+        const previewEl = $('appConfirmPreview');
+        if (preview && (preview.title || preview.meta)) {
+            const tagEl = $('appConfirmPreviewTag');
+            tagEl.textContent = preview.tag || '';
+            tagEl.hidden = !preview.tag;
+            $('appConfirmPreviewTitle').textContent = preview.title || '';
+            const metaEl = $('appConfirmPreviewMeta');
+            metaEl.replaceChildren();
+            if (preview.meta) {
+                const code = document.createElement('code');
+                code.textContent = preview.meta;
+                metaEl.append(code);
+                metaEl.hidden = false;
+            } else {
+                metaEl.hidden = true;
+            }
+            previewEl.hidden = false;
+        } else {
+            previewEl.hidden = true;
+        }
+
+        const noteEl = $('appConfirmNote');
+        noteEl.textContent = note;
+        noteEl.hidden = !note;
+
+        const cancelBtn = $('cancelAppConfirmBtn');
+        const okBtn = $('okAppConfirmBtn');
+        const closeBtn = $('closeAppConfirmDialog');
+        cancelBtn.textContent = cancelText;
+        okBtn.textContent = confirmText;
+        okBtn.className = `btn ${tone === 'danger' ? 'btn-danger' : 'btn-primary'}`;
+
+        return new Promise(resolve => {
+            let settled = false;
+            let backdropPointerDown = false;
+            const cleanup = () => {
+                okBtn.removeEventListener('click', onOk);
+                cancelBtn.removeEventListener('click', onCancel);
+                closeBtn?.removeEventListener('click', onCancel);
+                dialog.removeEventListener('pointerdown', onPointerDown);
+                dialog.removeEventListener('click', onBackdropClick);
+                dialog.removeEventListener('cancel', onDialogCancel);
+                dialog.removeEventListener('close', onDialogClose);
+            };
+            const finish = result => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                if (activeConfirmDialog === finish) activeConfirmDialog = null;
+                if (dialog.open) dialog.close();
+                if (previousFocus instanceof HTMLElement && document.contains(previousFocus)) {
+                    previousFocus.focus();
+                }
+                resolve(Boolean(result));
+            };
+            const onOk = () => finish(true);
+            const onCancel = () => finish(false);
+            const onPointerDown = event => { backdropPointerDown = event.target === dialog; };
+            const onBackdropClick = event => {
+                if (backdropPointerDown && event.target === dialog) finish(false);
+                backdropPointerDown = false;
+            };
+            const onDialogCancel = event => {
+                event.preventDefault();
+                finish(false);
+            };
+            const onDialogClose = () => finish(false);
+
+            activeConfirmDialog = finish;
+            okBtn.addEventListener('click', onOk);
+            cancelBtn.addEventListener('click', onCancel);
+            closeBtn?.addEventListener('click', onCancel);
+            dialog.addEventListener('pointerdown', onPointerDown);
+            dialog.addEventListener('click', onBackdropClick);
+            dialog.addEventListener('cancel', onDialogCancel);
+            dialog.addEventListener('close', onDialogClose);
+
+            if (dialog.open) dialog.close();
+            dialog.showModal();
+            requestAnimationFrame(() => {
+                (tone === 'danger' ? cancelBtn : okBtn).focus();
+            });
+        });
+    }
+
     async function clearTestData() {
-        const confirmed = window.confirm('确认要清空所有一键导入的测试聊天数据吗？\n\n- 删除已标记的测试数据及可安全识别的旧版测试会话\n- 真实导入的聊天记录将被完整保留\n- 清空后可随时再次一键导入测试数据');
+        const confirmed = await openConfirmDialog({
+            tone: 'danger',
+            icon: '🗑️',
+            title: '清空测试聊天数据',
+            badge: '仅清空测试数据',
+            lead: '确认要清空所有一键导入的测试聊天数据吗？',
+            items: [
+                { icon: '🧹', label: '清理范围', text: '删除已标记的测试数据及可识别的旧版测试会话。' },
+                { icon: '🛡️', label: '保留真实记录', text: '真实导入的聊天记录将完整保留，不受任何影响。' },
+                { icon: '⚡', label: '支持重新生成', text: '清空后可随时再次点击「一键导入测试数据」恢复。' }
+            ],
+            cancelText: '取消',
+            confirmText: '确认清空'
+        });
         if (!confirmed) return;
         setLoading(true, '正在清空测试数据…');
         try {
@@ -2242,7 +2726,22 @@
             remove.type = 'button';
             remove.textContent = '删除';
             remove.addEventListener('click', async () => {
-                if (!window.confirm(`确认删除排除规则“${rule.name}”？`)) return;
+                const confirmed = await openConfirmDialog({
+                    tone: 'danger',
+                    icon: '⚠️',
+                    title: '确认删除排除规则',
+                    badge: '规则移除',
+                    lead: '确认要删除以下脚本误识别排除规则吗？',
+                    preview: {
+                        tag: parserRuleTypeLabel(rule.match_type),
+                        title: rule.name,
+                        meta: rule.pattern
+                    },
+                    note: '规则删除后，需要重新选择原聊天目录导入才会生效。',
+                    cancelText: '取消',
+                    confirmText: '确认删除'
+                });
+                if (!confirmed) return;
                 try {
                     await API.delete(`/api/chat-history/parser-rules/${rule.id}`);
                     await loadParserRules();
@@ -2270,7 +2769,7 @@
         if (status.running) parts.push(`同步中${status.progress && status.progress.inserted ? ` +${status.progress.inserted.toLocaleString()} 条` : '…'}`);
         else parts.push(`${Number(status.messages || 0).toLocaleString()} 条消息`);
         if (status.lastSyncAt && !status.running) parts.push(`同步于 ${new Date(status.lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
-        if (status.lastError) parts.push(`⚠️ ${status.lastError}`);
+        if (status.lastError && !/SQLITE_BUSY|database is locked/i.test(status.lastError)) parts.push(`⚠️ ${status.lastError}`);
         return parts.join(' · ');
     }
 
@@ -2293,14 +2792,32 @@
         });
     }
 
+    let datasetSwitching = false;
     async function switchDataset(next, status) {
-        if (next === dataset) return;
+        if (next === dataset || datasetSwitching) return;
         if (next === 'wechat' && !(status && status.enabled)) {
-            const ok = window.confirm('开启「我的微信」：把本机微信聊天记录（文字消息，图片/语音等显示为占位）导入一个只有你本人能看到的私有库，之后跟随微信实时增量同步。\n\n团队其他成员看不到这份数据，它也不进入全局备份。首次导入在后台进行，可能需要几分钟。是否开启？');
+            const ok = await openConfirmDialog({
+                tone: 'wechat',
+                icon: '🔒',
+                title: '开启「我的微信」',
+                badge: '私有库 · 仅本人可见',
+                lead: '将本机微信聊天记录导入个人私有库，并跟随微信实时增量同步。',
+                items: [
+                    { icon: '💬', label: '导入范围', text: '同步本机微信文字消息（图片、语音等以占位符显示）。' },
+                    { icon: '🛡️', label: '隐私隔离', text: '仅本人账号可见，团队成员不可见，且不进入全局备份。' },
+                    { icon: '⏱️', label: '后台同步', text: '首次导入在后台执行，约需几分钟，期间可正常浏览。' }
+                ],
+                cancelText: '取消',
+                confirmText: '立即开启'
+            });
             if (!ok) return;
+            datasetSwitching = true;
+            setLoading(true, '正在开启「我的微信」…');
             try {
                 await API.post('/api/chat-history/wechat/enable', {});
             } catch (error) {
+                datasetSwitching = false;
+                setLoading(false);
                 showToast(error.message, true);
                 return;
             }
@@ -2321,9 +2838,53 @@
             $('wechatSyncButton').classList.remove('syncing');
             $('wechatSyncButton').textContent = '立即同步';
             await loadConversations(true).catch(() => {});
-            if (status && status.lastError) showToast(status.lastError, true);
+            if (status && status.lastError && !/SQLITE_BUSY|database is locked/i.test(status.lastError)) showToast(status.lastError, true);
+            lastWechatSyncAt = status && status.lastSyncAt || lastWechatSyncAt;
         }, 3000);
     }
+
+    // 「我的微信」后台每 20 秒自动增量同步；页面这边定时看一下，有新消息就刷新列表和当前会话
+    let lastWechatSyncAt = '';
+    async function refreshWechatLive() {
+        if (dataset !== 'wechat' || document.hidden || $('wechatSyncButton').classList.contains('syncing')) return;
+        const status = await API.get('/api/chat-history/wechat/status').catch(() => null);
+        if (!status) return;
+        if (state.user) $('tenantHint').textContent = wechatHint(state.user.username, status);
+        if (!status.lastSyncAt || status.lastSyncAt === lastWechatSyncAt) return;
+        const first = !lastWechatSyncAt;
+        lastWechatSyncAt = status.lastSyncAt;
+        if (first) return;
+        const list = $('conversationList');
+        if (list.scrollTop < 80 && state.conversationOffset <= 40) await loadConversations(true).catch(() => {});
+        const active = state.activeConversation;
+        const scroller = $('messageScroller');
+        const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
+        if (active && atBottom && !state.chatHits.length && $('searchReturnBanner').hidden) {
+            const fresh = await fetchConversationData(active.id).catch(() => null);
+            if (fresh && state.activeConversation && state.activeConversation.id === active.id
+                && fresh.conversation.last_message_time !== active.last_message_time) {
+                applyConversationData(fresh, active.id, null, false);
+            }
+        }
+    }
+    setInterval(() => void refreshWechatLive(), 20000);
+
+    // 往上翻得较远时出现「回到最新」按钮；停在底部时，图片等内容加载撑高后自动保持贴底
+    let stickToBottom = true;
+    $('messageScroller').addEventListener('scroll', () => {
+        const scroller = $('messageScroller');
+        const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+        stickToBottom = distance < 80;
+        $('jumpToLatest').classList.toggle('show', distance > 700);
+    }, { passive: true });
+    new ResizeObserver(() => {
+        const scroller = $('messageScroller');
+        if (stickToBottom && !state.chatHits.length) scroller.scrollTop = scroller.scrollHeight;
+    }).observe($('messageList'));
+    $('jumpToLatest').addEventListener('click', () => {
+        const scroller = $('messageScroller');
+        scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+    });
 
     $('wechatSyncButton').addEventListener('click', async () => {
         try {
@@ -2340,6 +2901,7 @@
             return;
         }
         applyTheme(state.theme);
+        setTimeout(() => document.documentElement.classList.add('cv-ready'), 400);
         if (window.matchMedia) {
             window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
                 if (state.theme === 'system') applyTheme('system');
@@ -2365,6 +2927,7 @@
             $('tenantHint').textContent = dataset === 'wechat'
                 ? wechatHint(user.username, wechat)
                 : `${user.username} · 租户共享数据 · 个人状态独立`;
+            if (dataset === 'wechat' && wechat) lastWechatSyncAt = wechat.lastSyncAt || '';
             if (dataset === 'wechat' && wechat && wechat.running) watchWechatSync();
             $('mySenderId').value = settings.mySenderId || '';
             await loadConversations(true);
@@ -2672,6 +3235,7 @@
 
     window.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
+            if ($('appConfirmDialog')?.open) return;
             const dlg = $('groupAnalysisDialog');
             if (dlg && dlg.open) {
                 dlg.close();

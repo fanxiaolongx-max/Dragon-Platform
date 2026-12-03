@@ -355,17 +355,42 @@ function normalizePushTargets(targets) {
     return configRepo.normalizeTargets(targets).slice(0, MAX_PUSH_TARGETS);
 }
 
+async function tryCliPush(tenantId, target, content, mentions) {
+    if (tenantId !== 'default') return { handled: false };
+    let runner;
+    try { runner = require('./welink-cli-runner'); } catch { return { handled: false }; }
+    if (!runner || !runner.readConfig?.()?.enabled || !runner.tenantAllowed?.(tenantId)) return { handled: false };
+    const auth = await runner.authStatus().catch(() => null);
+    if (!auth?.loggedIn) return { handled: false };
+    if (target.kind === 'group') {
+        const atAll = Boolean(mentions?.atAll);
+        const accounts = Array.isArray(mentions?.accounts) ? [...new Set(mentions.accounts.map(a => String(a || '').trim()).filter(Boolean))] : [];
+        if (!atAll && !accounts.length) return { handled: false };
+        const args = ['im', 'send-to-group', '--group-id', target.id, '--text', content];
+        if (atAll) args.push('--atAll');
+        if (accounts.length) args.push('--atuserList', accounts.join(','));
+        const res = await runner.run(args, { timeoutMs: 15000 }).catch(() => null);
+        return res?.ok ? { handled: true, via: 'welink-cli' } : { handled: false };
+    }
+    if (target.kind === 'user') {
+        const res = await runner.run(['im', 'send-to-user', '--receiver', target.id, '--text', content], { timeoutMs: 15000 }).catch(() => null);
+        return res?.ok ? { handled: true, via: 'welink-cli' } : { handled: false };
+    }
+    return { handled: false };
+}
+
 /**
  * 主动推送：平台公共能力。
  * @param {string} tenantId
  * @param {object} options
- * @param {string} options.text Markdown 文本
+ * @param {string} options.text 文本
  * @param {Array<{kind:'user'|'group', id:string}>} [options.targets] 不传则使用配置的默认推送范围
+ * @param {{atAll?:boolean, accounts?:string[], names?:string[]}} [options.mentions] 群聊真实 @ 通知参数
  * @param {string} [options.trigger] scheduled | webhook | system
  * @param {string} [options.source] 调用方标识（页面/模块），写入日志
  * @returns {Promise<{ok:boolean, sent:number, failed:number, results:Array}>}
  */
-async function push(tenantId = getTenantId(), { text, targets, trigger = 'system', source = '' } = {}) {
+async function push(tenantId = getTenantId(), { text, targets, trigger = 'system', source = '', mentions = null } = {}) {
     const content = String(text || '').trim();
     if (!content) throw serviceError('WELINK_PUSH_EMPTY', '推送内容不能为空');
     if (content.length > MAX_PUSH_CHARS) throw serviceError('WELINK_PUSH_TOO_LONG', `推送内容不能超过 ${MAX_PUSH_CHARS} 字`);
@@ -375,9 +400,7 @@ async function push(tenantId = getTenantId(), { text, targets, trigger = 'system
         if (!finalTargets.length) throw serviceError('WELINK_PUSH_NO_TARGET', '没有推送目标：请传入 targets，或在「频道对接」配置默认推送范围');
         const instance = getInstance(tenantId);
         const outbound = instance.provider?.outbound;
-        if (!instance.runtime || runtimeState(instance).state !== 'ready' || !outbound) {
-            throw serviceError('WELINK_NOT_CONNECTED', 'WeLink 助理未连接，请在「全局设置 › 频道对接」启用并连接', 503);
-        }
+        const runtimeReady = Boolean(instance.runtime && runtimeState(instance).state === 'ready' && outbound);
         const results = [];
         for (const target of finalTargets) {
             const verdict = access.checkTarget(config.access, target);
@@ -390,6 +413,19 @@ async function push(tenantId = getTenantId(), { text, targets, trigger = 'system
             if (!verdict.allowed) {
                 await refuse('denied', access.describeDenial(verdict));
                 continue;
+            }
+            const wantsGroupMentionCli = target.kind === 'group' && Boolean(mentions?.atAll || mentions?.accounts?.length);
+            const needsUserDmFallback = target.kind === 'user' && !stored?.toolSessionId;
+            if (wantsGroupMentionCli || needsUserDmFallback) {
+                const cliPush = await tryCliPush(tenantId, target, content, mentions);
+                if (cliPush.handled) {
+                    results.push({ ...base, ok: true, via: cliPush.via });
+                    await targetsRepo.logMessage(CHANNEL, { direction: 'out', toolSessionId: stored?.toolSessionId || '', kind: target.kind, targetId: target.id, text: content, status: 'ok', trigger, source });
+                    continue;
+                }
+            }
+            if (!runtimeReady) {
+                throw serviceError('WELINK_NOT_CONNECTED', 'WeLink 助理未连接，请在「全局设置 › 频道对接」启用并连接', 503);
             }
             if (!stored?.toolSessionId) {
                 await refuse('error', target.kind === 'group' ? '该群尚未使用过助理，暂无可推送的会话' : '该人员尚未与助理单聊，暂无可推送的会话');

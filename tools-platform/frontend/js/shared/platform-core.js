@@ -2273,7 +2273,11 @@ window.doLogout = async function () {
     sessionStorage.clear();
     try { sessionStorage.setItem('tools_manual_logout', '1'); } catch (_) {}
     document.cookie = 'tools_token=; path=/; max-age=0';
-    window.location.href = '/login.html';
+    let loginWindow = window;
+    try {
+        if (window.top !== window.self && window.top.location.origin === window.location.origin) loginWindow = window.top;
+    } catch (_) { /* 跨域嵌入读不到 top */ }
+    loginWindow.location.href = '/login.html'; // 在右侧嵌入页里退出也是整个窗口退出
 };
 
 // ==========================================

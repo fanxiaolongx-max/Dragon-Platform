@@ -141,6 +141,10 @@ test('chat history imports, searches, preserves personal state and isolates tena
     assert.equal(relationshipGraph.nodes.some(node => node.type === 'chatConversation' && node.conversationType === 'single'), true);
     assert.equal(relationshipGraph.nodes.some(node => node.type === 'chatPerson' && node.senderId === 'zhang001'), true);
     assert.equal(relationshipGraph.edges.some(edge => edge.source === 'chat-root' && edge.activity > 0), true);
+    assert.equal(typeof relationshipGraph.nodes.find(node => node.type === 'chatConversation').rankScore, 'number');
+
+    const cappedGraph = await repo.getRelationshipGraph('alice', { perConversationLimit: 1 });
+    assert.equal(cappedGraph.stats.people, 1, 'stats.people retains distinct participant count under perConversationLimit');
 
     await repo.invalidateAnalyticsCache();
     const uncachedOverview = await repo.getOverviewStats('alice');
@@ -341,6 +345,68 @@ test('chat history imports, searches, preserves personal state and isolates tena
         ));
         assert.equal(columns.some(column => column.name === 'parser_signature'), true);
         assert.equal(columns.some(column => column.name === 'data_kind'), true);
+    });
+
+    await runWithTenant('graph-ranking-and-cap', async () => {
+        const formatTs = ms => {
+            const d = new Date(ms);
+            const pad = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        };
+        const oldLines = ['我(my001) 2023-01-10 09:59:00', '加入历史群'];
+        for (let i = 0; i < 20; i++) {
+            const idx = (i % 6) + 1;
+            oldLines.push(`老成员${idx}(p00${idx}) 2023-01-10 10:${String(i).padStart(2, '0')}:00`);
+            oldLines.push(`历史消息 ${i + 1}`);
+        }
+        const recentBase = Date.now() - 3600_000;
+        const recentSpec = [
+            ['my001', 1],
+            ['u001', 4],
+            ['u002', 2],
+            ['u003', 1],
+            ['u004', 1],
+            ['u005', 1],
+            ['u006', 1]
+        ];
+        const recentLines = [];
+        let seq = 0;
+        for (const [sid, count] of recentSpec) {
+            for (let j = 0; j < count; j++) {
+                recentLines.push(`活跃${sid}(${sid}) ${formatTs(recentBase + seq * 10_000)}`);
+                recentLines.push(`近期消息 ${++seq}`);
+            }
+        }
+        await repo.importTxtFile({
+            filePath: writeChat('old-busy-group.txt', oldLines.join('\n')),
+            relativePath: '聊天记录/群组/历史大群.txt'
+        });
+        await repo.importTxtFile({
+            filePath: writeChat('recent-active-group.txt', recentLines.join('\n')),
+            relativePath: '聊天记录/群组/最近活跃群.txt'
+        });
+        await repo.saveUserSettings('alice', { mySenderId: 'my001' });
+
+        const topOneCapped = await repo.getRelationshipGraph('alice', { limit: 1, perConversationLimit: 3 });
+        const topOneConversations = topOneCapped.nodes.filter(node => node.type === 'chatConversation');
+        assert.equal(topOneConversations.length, 1);
+        assert.equal(topOneConversations[0].label, '最近活跃群');
+        assert.equal(topOneCapped.edges.filter(edge => edge.source.startsWith('chat-conversation:')).length, 3);
+        assert.equal(topOneCapped.nodes.filter(node => node.type === 'chatPerson').length, 3);
+        assert.equal(topOneCapped.nodes.some(node => node.type === 'chatPerson' && node.senderId === 'u001'), true);
+        assert.equal(topOneCapped.stats.conversations, 1);
+        assert.equal(topOneCapped.stats.people, 6);
+
+        const bothCapped = await repo.getRelationshipGraph('alice', { limit: 2, perConversationLimit: 3 });
+        const recentConv = bothCapped.nodes.find(node => node.label === '最近活跃群');
+        const oldConv = bothCapped.nodes.find(node => node.label === '历史大群');
+        assert.ok(recentConv && oldConv);
+        assert.ok(recentConv.rankScore > oldConv.rankScore);
+        assert.equal(bothCapped.stats.people, 12);
+        for (const conv of [recentConv, oldConv]) {
+            const outEdges = bothCapped.edges.filter(edge => edge.source === conv.id);
+            assert.equal(outEdges.length, 3);
+        }
     });
 
     assert.equal((await repo.listConversations('alice')).total, 2);

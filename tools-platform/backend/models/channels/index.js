@@ -24,8 +24,8 @@ function resolveChannel(channel = 'welink') {
 }
 
 /** 主动推送；targets 省略时使用该频道配置的默认推送范围。成功的推送会记入该群/人的对话记录。 */
-async function push({ channel = 'welink', text, targets, trigger, source } = {}) {
-    const result = await resolveChannel(channel).push(getTenantId(), { text, targets, trigger, source });
+async function push({ channel = 'welink', text, targets, trigger, source, mentions } = {}) {
+    const result = await resolveChannel(channel).push(getTenantId(), { text, targets, trigger, source, mentions });
     await require('./channel-push-history').recordResults(channel, String(text || '').trim(), result, { trigger, source });
     return result;
 }

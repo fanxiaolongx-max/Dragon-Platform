@@ -655,7 +655,7 @@ router.patch(`/${CH}/followups/:id`, requireAdmin, handle(async (req, res) => {
         if (!FOLLOWUP_ACTIONS[body.action]) return res.status(400).json({ code: 'FOLLOWUP_ACTION_INVALID', error: '无效的操作' });
         task = await followupsRepo.setStatus(req.params.id, FOLLOWUP_ACTIONS[body.action], { actor, note: String(body.note || '').slice(0, 2000), calendar: followup.calendar });
     } else {
-        const allowed = ['title', 'detail', 'assignees', 'urgency', 'scheduleMode', 'intervalMinutes', 'randomMinMinutes', 'randomMaxMinutes', 'allowOffHours', 'nextRemindAt', 'nextRemindNote', 'dueAt', 'progress'];
+        const allowed = ['title', 'detail', 'assignees', 'taskType', 'scheduleSpec', 'atAll', 'deliverTo', 'sourceFollowupId', 'maxReminders', 'urgency', 'scheduleMode', 'intervalMinutes', 'randomMinMinutes', 'randomMaxMinutes', 'allowOffHours', 'nextRemindAt', 'nextRemindNote', 'dueAt', 'progress'];
         const patch = Object.fromEntries(Object.entries(body).filter(([key]) => allowed.includes(key)));
         task = await followupsRepo.updateTask(req.params.id, patch, { actor, calendar: followup.calendar });
     }

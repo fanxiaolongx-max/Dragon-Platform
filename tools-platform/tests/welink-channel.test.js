@@ -467,3 +467,103 @@ test('推送 API：普通用户仅在开放后可推送到默认范围', async (
         await new Promise(resolve => server.close(resolve));
     }
 });
+
+test('WeLink 群成员自动补全中文名 + @所有人/DM 回退调用 welink-cli', async t => {
+    const cliRunner = require('../backend/models/channels/welink-cli-runner');
+    const providerMod = require('../backend/models/channels/welink-provider');
+    const orig = {
+        readConfig: cliRunner.readConfig,
+        tenantAllowed: cliRunner.tenantAllowed,
+        authStatus: cliRunner.authStatus,
+        run: cliRunner.run
+    };
+    const cliCalls = [];
+    t.after(() => {
+        cliRunner.readConfig = orig.readConfig;
+        cliRunner.tenantAllowed = orig.tenantAllowed;
+        cliRunner.authStatus = orig.authStatus;
+        cliRunner.run = orig.run;
+        providerMod.clearMemberNameCache();
+    });
+    providerMod.clearMemberNameCache();
+    cliRunner.readConfig = () => ({ enabled: true, allowWrite: true });
+    cliRunner.tenantAllowed = () => true;
+    cliRunner.authStatus = async () => ({ loggedIn: true, uid: '00577909' });
+    cliRunner.run = async args => {
+        cliCalls.push(args);
+        if (args[0] === 'im' && args[1] === 'query-group-member') {
+            return {
+                ok: true,
+                code: 0,
+                json: {
+                    members: [
+                        { userAccount: '00577909', userNameCn: '邵氡海' },
+                        { userAccount: 'dwx1545337', userNameCn: '范晓龙' }
+                    ]
+                }
+            };
+        }
+        return { ok: true, code: 0, json: { success: true } };
+    };
+
+    const sdk = createFakeSdk();
+    sdkLoader.setOverride(sdk);
+    service.resetForTests();
+    await runWithTenant('default', () => configRepo.saveConfig({
+        enabled: true,
+        channel: 'GDEClaw',
+        ak: 'ak-123',
+        sk: 'super-secret-sk-value',
+        replyEngine: 'dragon-claw',
+        assistantInfo: { name: 'GDE Claw', nameEn: 'GDE Claw', desc: 'd', descEn: 'd' },
+        access: { users: { mode: 'all', whitelist: [], blacklist: [] }, groups: { mode: 'all', whitelist: [], blacklist: [] } }
+    }));
+    await service.connect('default');
+    const provider = sdk.runtimes.at(-1).options.provider;
+    const grp = await provider.createSession(groupInput({ traceId: 'name-g1', title: '测试群' }));
+
+    aiCalls.length = 0;
+    await collect(await provider.runMessage(groupInput({
+        traceId: 'name-m1',
+        runId: 'name-r1',
+        toolSessionId: grp.toolSessionId,
+        text: '测试',
+        context: { sendUserAccount: 'dwx1545337' }
+    })));
+    assert.ok(cliCalls.some(a => a[0] === 'im' && a[1] === 'query-group-member' && a.includes('group-001')));
+    assert.match(aiCalls.at(-1).body.context, /发送人：范晓龙（账号 dwx1545337）/);
+    assert.match(aiCalls.at(-1).body.context, /严禁使用 Markdown 表格/);
+
+    const fanTarget = await runWithTenant('default', () => targetsRepo.getTarget('welink', 'user', 'dwx1545337'));
+    assert.equal(fanTarget.name, '范晓龙');
+    const shaoTarget = await runWithTenant('default', () => targetsRepo.getTarget('welink', 'user', '00577909'));
+    assert.equal(shaoTarget.name, '邵氡海');
+    assert.equal(shaoTarget.messageCount, 0, '预缓存群其他成员时不虚增消息数');
+
+    const whoami = await collect(await provider.runMessage(groupInput({
+        traceId: 'name-m2',
+        runId: 'name-r2',
+        toolSessionId: grp.toolSessionId,
+        text: '/whoami',
+        context: { sendUserAccount: 'dwx1545337' }
+    })));
+    assert.match(whoami.facts.find(f => f.type === 'text.done').content, /姓名：范晓龙/);
+
+    // 真实 @所有人 + 未单聊 DM 回退走 welink-cli
+    const grpPush = await runWithTenant('default', () => channels.push({
+        channel: 'welink',
+        text: '请提交今日进度',
+        targets: [{ kind: 'group', id: 'group-001' }],
+        mentions: { atAll: true, accounts: ['dwx1545337'] }
+    }));
+    assert.equal(grpPush.sent, 1);
+    assert.ok(cliCalls.some(a => a[0] === 'im' && a[1] === 'send-to-group' && a.includes('--atAll') && a.includes('dwx1545337')));
+
+    const dmPush = await runWithTenant('default', () => channels.push({
+        channel: 'welink',
+        text: '本周二项目汇报',
+        targets: [{ kind: 'user', id: '00577909' }]
+    }));
+    assert.equal(dmPush.sent, 1);
+    assert.ok(cliCalls.some(a => a[0] === 'im' && a[1] === 'send-to-user' && a.includes('00577909')));
+});

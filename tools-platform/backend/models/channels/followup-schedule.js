@@ -5,7 +5,9 @@
 
 const URGENCIES = ['low', 'normal', 'high', 'urgent'];
 const MODES = ['auto', 'interval', 'random'];
+const SPEC_KINDS = ['daily_at', 'weekly_at'];
 const DAY = 1440;
+const WEEKDAY_CN = ['日', '一', '二', '三', '四', '五', '六'];
 
 const DEFAULT_CALENDAR = {
     timezone: 'Africa/Cairo',
@@ -15,6 +17,19 @@ const DEFAULT_CALENDAR = {
     urgentStart: '09:00',
     urgentEnd: '21:00',
     morning: '10:00'
+};
+
+const CALENDAR_PRESETS = {
+    eg: { ...DEFAULT_CALENDAR, workdays: [...DEFAULT_CALENDAR.workdays] },
+    cn: {
+        timezone: 'Asia/Shanghai',
+        workdays: [1, 2, 3, 4, 5],
+        workStart: '09:00',
+        workEnd: '18:00',
+        urgentStart: '09:00',
+        urgentEnd: '21:00',
+        morning: '09:30'
+    }
 };
 
 // AI 未给出频率时，按紧急度决定间隔（分钟）
@@ -144,14 +159,71 @@ function allowsOffHours(task) {
     return task.urgency === 'urgent';
 }
 
+function normalizeTimeStr(value) {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || '').trim());
+    if (!match) return null;
+    const hh = Number(match[1]);
+    const mm = Number(match[2]);
+    if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function normalizeWeekdays(raw) {
+    const arr = Array.isArray(raw) ? raw : (raw !== undefined && raw !== null && raw !== '' ? [raw] : []);
+    return [...new Set(arr.map(item => (Number(item) === 7 ? 0 : Number(item))).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+}
+
+/** 规范化固定时刻 / 按星期几日程规则（daily_at / weekly_at）。 */
+function normalizeScheduleSpec(input) {
+    if (!input || typeof input !== 'object') return null;
+    const time = normalizeTimeStr(input.time || input.dailyAt);
+    if (!time) return null;
+    const weekdays = normalizeWeekdays(input.weekdays !== undefined ? input.weekdays : input.weekday);
+    const kind = SPEC_KINDS.includes(input.kind) ? input.kind : (weekdays.length ? 'weekly_at' : 'daily_at');
+    if (kind === 'weekly_at' && !weekdays.length) return null;
+    const workdaysOnly = input.workdaysOnly === undefined ? true : Boolean(input.workdaysOnly);
+    const timezone = typeof input.timezone === 'string' && input.timezone.trim() && isValidZone(input.timezone.trim()) ? input.timezone.trim() : '';
+    return {
+        kind,
+        time,
+        ...(weekdays.length ? { weekdays } : {}),
+        ...(kind === 'daily_at' ? { workdaysOnly } : {}),
+        ...(timezone ? { timezone } : {})
+    };
+}
+
+/** 根据固定时刻/按星期规则计算下一次触发时刻（保持准确 HH:mm，不退化成上午）。 */
+function findNextSpecOccurrence(specInput, from = new Date(), calendar = DEFAULT_CALENDAR, { minLeadMinutes = 1 } = {}) {
+    const spec = normalizeScheduleSpec(specInput);
+    if (!spec) return null;
+    const cal = normalizeCalendar(calendar);
+    const tz = spec.timezone || cal.timezone;
+    const targetMin = minutesOf(spec.time, '18:00');
+    const parts = zoneParts(from, tz);
+    const allowedDays = spec.kind === 'weekly_at'
+        ? spec.weekdays
+        : (spec.weekdays?.length ? spec.weekdays : (spec.workdaysOnly !== false ? cal.workdays : [0, 1, 2, 3, 4, 5, 6]));
+    const leadMs = Math.max(0, Number(minLeadMinutes) || 0) * 60000;
+    for (let offset = 0; offset <= 15; offset += 1) {
+        const day = addDays(parts, offset);
+        if (!allowedDays.includes(day.weekday)) continue;
+        const candidate = fromZone(day.year, day.month, day.day, targetMin, tz);
+        if (candidate.getTime() - from.getTime() >= leadMs) return candidate;
+    }
+    return new Date(from.getTime() + DAY * 60000);
+}
+
 /**
  * 计算下一次提醒时间。
- * @param {object} task urgency / scheduleMode / intervalMinutes / randomMinMinutes / randomMaxMinutes / allowOffHours
+ * @param {object} task urgency / scheduleMode / intervalMinutes / randomMinMinutes / randomMaxMinutes / allowOffHours / scheduleSpec
  * @param {Date} from 起算时间（创建或上次提醒的时间）
  * @param {object} [calendar]
  * @param {() => number} [random] 随机模式的随机源（测试注入）
+ * @param {object} [options] minLeadMinutes 等扩展参数
  */
-function nextReminder(task, from = new Date(), calendar = DEFAULT_CALENDAR, random = Math.random) {
+function nextReminder(task, from = new Date(), calendar = DEFAULT_CALENDAR, random = Math.random, options = {}) {
+    const specNext = task?.scheduleSpec ? findNextSpecOccurrence(task.scheduleSpec, from, calendar, options) : null;
+    if (specNext) return specNext;
     const offHours = allowsOffHours(task);
     const minutes = intervalFor(task, random);
     if (minutes >= DAY && minutes % DAY === 0 && task.scheduleMode !== 'random') {
@@ -161,11 +233,30 @@ function nextReminder(task, from = new Date(), calendar = DEFAULT_CALENDAR, rand
 }
 
 function describeInterval(task) {
+    const spec = task?.scheduleSpec ? normalizeScheduleSpec(task.scheduleSpec) : null;
+    if (spec) {
+        const tzSuffix = spec.timezone ? `（${spec.timezone}）` : '';
+        if (spec.kind === 'weekly_at') {
+            return `每周${spec.weekdays.map(d => WEEKDAY_CN[d]).join('、')} ${spec.time}${tzSuffix}`;
+        }
+        const daysLabel = spec.weekdays?.length
+            ? `每周${spec.weekdays.map(d => WEEKDAY_CN[d]).join('、')}`
+            : (spec.workdaysOnly !== false ? '每个工作日' : '每天');
+        return `${daysLabel} ${spec.time}${tzSuffix}`;
+    }
     const mode = MODES.includes(task.scheduleMode) ? task.scheduleMode : 'auto';
     if (mode === 'random') return `随机（${task.randomMinMinutes || 60}–${task.randomMaxMinutes || (task.randomMinMinutes || 60) * 3} 分钟）`;
     const minutes = intervalFor(task, () => 0);
     const text = minutes % DAY === 0 ? `每 ${minutes / DAY} 个工作日` : minutes % 60 === 0 ? `每 ${minutes / 60} 小时` : `每 ${minutes} 分钟`;
     return `${mode === 'auto' ? '按紧急度 · ' : ''}${text}${allowsOffHours(task) ? '（含非工作日）' : ''}`;
+}
+
+function formatDateInZone(date = new Date(), calendar = DEFAULT_CALENDAR, timezoneOverride = '') {
+    const cal = normalizeCalendar(calendar);
+    const tz = timezoneOverride && isValidZone(timezoneOverride) ? timezoneOverride : cal.timezone;
+    const parts = zoneParts(date, tz);
+    const pad = v => String(v).padStart(2, '0');
+    return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
 }
 
 function getZoneOffset(date = new Date(), timezone = DEFAULT_CALENDAR.timezone) {
@@ -201,9 +292,13 @@ function describeNow(date = new Date(), calendar = DEFAULT_CALENDAR) {
 module.exports = {
     URGENCIES,
     MODES,
+    SPEC_KINDS,
     DEFAULT_CALENDAR,
+    CALENDAR_PRESETS,
     AUTO_INTERVAL,
     normalizeCalendar,
+    normalizeScheduleSpec,
+    findNextSpecOccurrence,
     zoneParts,
     fromZone,
     alignToWindow,
@@ -211,6 +306,7 @@ module.exports = {
     allowsOffHours,
     describeInterval,
     describeNow,
+    formatDateInZone,
     getZoneOffset,
     formatZoneIso
 };

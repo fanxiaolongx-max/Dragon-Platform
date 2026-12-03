@@ -113,7 +113,11 @@ async function handleResponse(res, requestMeta = {}) {
                 if (value) loginParams.set(key, value);
             });
             const suffix = loginParams.toString() ? `?${loginParams.toString()}` : '';
-            window.location.href = `/login.html${suffix}`;
+            let target = window;
+            try {
+                if (window.top !== window.self && window.top.location.origin === window.location.origin) target = window.top;
+            } catch (_) { /* 跨域嵌入读不到 top */ }
+            target.location.href = `/login.html${suffix}`; // 嵌在侧栏右侧时整窗口去登录
         }
     }
     

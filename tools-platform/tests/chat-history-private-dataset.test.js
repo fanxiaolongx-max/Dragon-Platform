@@ -97,6 +97,37 @@ test('external messages append incrementally, dedupe and stay invisible to the t
     });
 });
 
+test('messages page by time even when older batches are inserted later', async () => {
+    await inPrivate(async () => {
+        await repo.appendExternalMessages(wechatBatch([
+            { conv: 'wxid_friend', key: 'message_0.db/Msg_a:10', senderId: 'me', senderName: '我', time: '2026-11-20 09:00:00', content: '最新' }
+        ], { 'message_0.db/Msg_a': 10 }));
+        // 老库（message_7）后导入：id 更大但时间更早
+        await repo.appendExternalMessages(wechatBatch([
+            { conv: 'wxid_friend', key: 'message_7.db/Msg_a:1', senderId: 'wxid_friend', senderName: '老朋友', time: '2019-02-07 12:00:00', content: '很久以前' },
+            { conv: 'wxid_friend', key: 'message_7.db/Msg_a:2', senderId: 'me', senderName: '我', time: '2019-02-07 12:01:00', content: '很久以前2' }
+        ], { 'message_7.db/Msg_a': 2 }));
+        const conv = (await repo.listConversations(OWNER, {})).items.find(item => item.display_name === '老朋友');
+        const latest = await repo.listMessages(conv.id, OWNER, { limit: 2 });
+        assert.deepEqual(latest.items.map(item => item.content), ['到了', '最新']);
+        assert.equal(latest.hasMore, true);
+        const older = await repo.listMessages(conv.id, OWNER, { limit: 2, before: latest.nextBefore });
+        assert.deepEqual(older.items.map(item => item.content), ['晚上吃饭吗', '好啊']);
+        const oldest = await repo.listMessages(conv.id, OWNER, { limit: 5, before: older.nextBefore });
+        assert.deepEqual(oldest.items.map(item => item.content), ['很久以前', '很久以前2']);
+        assert.equal(oldest.hasMore, false);
+        const around = await repo.listMessages(conv.id, OWNER, { around: older.items[0].id });
+        assert.deepEqual(around.items.map(item => item.content), ['很久以前', '很久以前2', '晚上吃饭吗', '好啊', '到了', '最新']);
+    });
+});
+
+test('media lookups only accept messages that exist in the current dataset', async () => {
+    const own = await inPrivate(() => repo.existingStableKeys(['wechat:message_0.db/Msg_a:1', 'wechat:message_0.db/Msg_a:999', 42]));
+    assert.deepEqual([...own], ['wechat:message_0.db/Msg_a:1']);
+    const team = await inTeam(() => repo.existingStableKeys(['wechat:message_0.db/Msg_a:1']));
+    assert.equal(team.size, 0);
+});
+
 test('dropping the private dataset removes its files', async () => {
     await inPrivate(() => repo.dropCurrentDatasetFile());
     assert.equal(fs.existsSync(privatePath), false);

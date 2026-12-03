@@ -11,6 +11,92 @@ const dragonClawBridge = require('./dragon-claw-channel-bridge');
 const welinkSlashCommandsRepo = require('./welink-slash-commands-repository');
 
 const CHANNEL = 'welink';
+const NAME_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const memberNameCache = new Map();
+const groupMembersLoadedAt = new Map();
+
+function pickMemberName(entry) {
+    if (!entry || typeof entry !== 'object') return '';
+    const candidates = [entry.userNameCn, entry.nameCn, entry.cnName, entry.userNameZh, entry.userName, entry.nickName, entry.displayName, entry.name, entry.userNameEn, entry.enName];
+    for (const val of candidates) {
+        const clean = String(val || '').trim();
+        if (clean) return clean.slice(0, 80);
+    }
+    return '';
+}
+
+function pickMemberAccount(entry) {
+    if (!entry || typeof entry !== 'object') return '';
+    for (const key of ['userAccount', 'account', 'userId', 'corpUserId', 'uid', 'id']) {
+        const clean = String(entry[key] || '').trim();
+        if (clean) return clean.slice(0, 120);
+    }
+    return '';
+}
+
+function extractMemberRows(json) {
+    if (!json) return [];
+    if (Array.isArray(json)) return json;
+    for (const key of ['members', 'list', 'items', 'records', 'users', 'data']) {
+        const val = json[key];
+        if (Array.isArray(val)) return val;
+        if (val && typeof val === 'object') {
+            for (const sub of ['members', 'list', 'items', 'records', 'users']) {
+                if (Array.isArray(val[sub])) return val[sub];
+            }
+        }
+    }
+    return [];
+}
+
+async function resolveWeLinkMemberName({ tenantId = 'default', groupId = '', account = '' } = {}) {
+    const cleanAccount = String(account || '').trim();
+    if (!cleanAccount) return '';
+    const scopeTenant = String(tenantId || 'default');
+    const key = `${scopeTenant}::${cleanAccount.toLowerCase()}`;
+    const cached = memberNameCache.get(key);
+    if (cached && Date.now() - cached.at < NAME_CACHE_TTL_MS) return cached.name;
+    let runner;
+    try { runner = require('./welink-cli-runner'); } catch { return ''; }
+    if (!runner || !runner.readConfig?.()?.enabled || !runner.tenantAllowed?.(scopeTenant)) return '';
+    const auth = await runner.authStatus().catch(() => null);
+    if (!auth?.loggedIn) return '';
+    const withTimeout = (promise, ms = 1500) => Promise.race([promise, new Promise(resolve => setTimeout(() => resolve(null), ms))]);
+    const cleanGroup = String(groupId || '').trim();
+    if (cleanGroup) {
+        const groupKey = `${scopeTenant}::${cleanGroup}`;
+        const lastFetched = groupMembersLoadedAt.get(groupKey) || 0;
+        if (Date.now() - lastFetched >= NAME_CACHE_TTL_MS) {
+            groupMembersLoadedAt.set(groupKey, Date.now());
+            const res = await withTimeout(runner.run(['im', 'query-group-member', '--group-id', cleanGroup], { timeoutMs: 2500 }).catch(() => null));
+            const rows = res?.ok ? extractMemberRows(res.json) : [];
+            for (const row of rows) {
+                const acct = pickMemberAccount(row);
+                const name = pickMemberName(row);
+                if (!acct || !name || name.toLowerCase() === acct.toLowerCase()) continue;
+                memberNameCache.set(`${scopeTenant}::${acct.toLowerCase()}`, { name, at: Date.now() });
+                targetsRepo.touchTarget(CHANNEL, { kind: 'user', id: acct, displayName: name, countMessage: false }).catch(() => {});
+            }
+            const hit = memberNameCache.get(key);
+            if (hit?.name) return hit.name;
+        }
+    }
+    const detail = await withTimeout(runner.run(['contact', 'detail', cleanAccount], { timeoutMs: 2000 }).catch(() => null));
+    const entries = detail?.ok ? extractMemberRows(detail.json) : [];
+    const entry = entries[0] || (detail?.ok && detail.json && typeof detail.json === 'object' ? (detail.json.data || detail.json) : null);
+    const resolved = pickMemberName(entry);
+    if (resolved && resolved.toLowerCase() !== cleanAccount.toLowerCase()) {
+        memberNameCache.set(key, { name: resolved, at: Date.now() });
+        return resolved;
+    }
+    return '';
+}
+
+function clearMemberNameCache() {
+    memberNameCache.clear();
+    groupMembersLoadedAt.clear();
+}
+
 const SLASH_COMMANDS = [
     { command: '/help', description: '查看助理能力与命令' },
     { command: '/new', description: '开启新对话（清空上下文）' },
@@ -174,16 +260,24 @@ class WeLinkProvider {
             ext: input.extParameters ? { platformExtParam: input.extParameters.platformExtParam || null } : null
         });
         stored = await targetsRepo.getSession(this.channel, toolSessionId);
+        const inboundName = String(input.context?.sendUserName || input.context?.senderName || '').trim().slice(0, 80);
         if (conversation.kind === 'group') {
             await targetsRepo.touchTarget(this.channel, { kind: 'group', id: conversation.groupId, displayName: stored?.title || null, toolSessionId });
-            await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, toolSessionId: null });
+            await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, displayName: inboundName || null, toolSessionId: null });
         } else {
-            await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, displayName: this.defaultUserName(conversation.senderAccount), toolSessionId });
+            await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, displayName: inboundName || this.defaultUserName(conversation.senderAccount), toolSessionId });
         }
-        // 发送人称呼：备注优先；账号不可读（微信 ID）时不把它当名字念出来
-        const senderTarget = conversation.senderAccount ? await targetsRepo.getTarget(this.channel, 'user', conversation.senderAccount) : null;
+        // 发送人称呼：备注优先，其次自动通过 welink-cli 补全中文姓名；账号不可读（微信 ID）时不把它当名字念出来
+        let senderTarget = conversation.senderAccount ? await targetsRepo.getTarget(this.channel, 'user', conversation.senderAccount) : null;
+        if (this.channel === 'welink' && conversation.senderAccount && (!senderTarget || senderTarget.name === conversation.senderAccount)) {
+            const lookedUp = await resolveWeLinkMemberName({ tenantId: this.tenantId, groupId: conversation.groupId, account: conversation.senderAccount }).catch(() => '');
+            if (lookedUp) {
+                await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, displayName: lookedUp, countMessage: false });
+                senderTarget = await targetsRepo.getTarget(this.channel, 'user', conversation.senderAccount);
+            }
+        }
         conversation.senderName = senderTarget && senderTarget.name !== conversation.senderAccount ? senderTarget.name : '';
-        conversation.greetName = senderTarget?.alias || (this.accountIsReadable ? conversation.senderAccount : '');
+        conversation.greetName = senderTarget?.alias || (this.accountIsReadable ? (conversation.senderName || conversation.senderAccount) : '');
         this.stats.inbound += 1;
         this.stats.lastInboundAt = new Date().toISOString();
 
@@ -240,16 +334,18 @@ class WeLinkProvider {
             : '';
         // 运营群组：叠加群画像、互动要求与运营话术规范（延迟加载，避免与运营服务循环依赖）
         const opsNote = await require('./ops-service').interactionNote(this.channel, conversationRef.kind, conversationRef.id).catch(() => '');
+        const botName = this.channel === 'welink' ? String(config.assistantInfo?.name || config.channel || 'GDE Claw').trim() : '平台助理';
         await dragonClawBridge.runTurn({
             channel: this.channel,
             account: conversation.senderAccount,
+            senderName: conversation.senderName || '',
             conversation: conversationRef.id ? conversationRef : null,
             toolSessionId,
             text,
             aiSessionId: stored?.aiSessionId || '',
             modelId: config.modelId,
             signal,
-            contextNote: `本次对话来自 ${this.label} ${conversation.kind === 'group' ? '群聊' : '单聊'}，${groupContext}发送人：${conversation.senderName || '未设置备注'}（账号 ${conversation.senderAccount || '未知'}）。${this.accountIsReadable ? '' : '称呼对方时用备注名或直接说「你」，不要在回复里复述账号 ID。'}回复会显示在 ${this.label} 聊天窗口中，请使用简洁的 Markdown；${this.channel === 'welink' ? `可以按用户要求调用实际可用的工具和 Skill（如用户在群里要求回顾/总结本群聊天记录时，直接用当前群聊 ID ${conversation.groupId || ''} 调用 @welink-office 的 welink_query im query-history-message，无需先搜索群），只有工具成功后才能报告完成。` : '不要输出平台内部相对链接以外的可执行内容。'}${opsNote ? `\n\n${opsNote}` : ''}`,
+            contextNote: `本次对话来自 ${this.label} ${conversation.kind === 'group' ? '群聊' : '单聊'}，${groupContext}发送人：${conversation.senderName || '未设置备注'}（账号 ${conversation.senderAccount || '未知'}）。${this.accountIsReadable ? '若已知道发送人真实姓名（非工号），优先称呼对方姓名，不要在台账和正文里优先写原始工号。' : '称呼对方时用备注名或直接说「你」，不要在回复里复述账号 ID。'}${this.channel === 'welink' ? `你的对外名称是「${botName}」，请保持称呼统一，不要自称 Dragon Claw。` : ''}回复会显示在 ${this.label} 聊天窗口中：${this.channel === 'welink' ? '严禁使用 Markdown 表格（|...|）和 # 多级标题（WeLink 会压缩表格文字并裸露 # 符号），请用简洁分段、「• 」要点列表和轻量 Emoji 排版；避免啰嗦自白和无关内部 ID。' : '请使用简洁的 Markdown；'}${this.channel === 'welink' ? `可以按用户要求调用实际可用的工具和 Skill（如用户在群里要求回顾/总结本群聊天记录时，直接用当前群聊 ID ${conversation.groupId || ''} 调用 @welink-office 的 welink_query im query-history-message，无需先搜索群），只有工具成功后才能报告完成。` : '不要输出平台内部相对链接以外的可执行内容。'}${opsNote ? `\n\n${opsNote}` : ''}`,
             onEvent: event => {
                 if (event.type === 'start' && event.sessionId) {
                     if (event.sessionId !== stored?.aiSessionId) targetsRepo.bindAiSession(this.channel, toolSessionId, event.sessionId).catch(() => {});
@@ -318,7 +414,7 @@ class WeLinkProvider {
             const custom = await welinkSlashCommandsRepo.listCommands().catch(() => []);
             const customActive = custom.filter(c => c.status === 'active').map(c => `- \`/${c.name}\` ${c.descZh || c.nameZh}`);
             const allItems = [...SLASH_COMMANDS.map(item => `- \`${item.command}\` ${item.description}`), ...customActive];
-            return ['📖 可用命令：', ...allItems, '', '直接发送文字即可与 Dragon Claw 对话，可询问平台工具、指标与报表数据。'].join('\n');
+            return ['📖 可用命令：', ...allItems, '', '直接发送文字即可与助理对话，可记录跟进任务、收集项目进展或查询指标数据。'].join('\n');
         }
         if (command === '/new') {
             await targetsRepo.bindAiSession(this.channel, toolSessionId, null);
@@ -327,6 +423,7 @@ class WeLinkProvider {
         if (command === '/whoami') {
             return [
                 '🪪 当前会话信息：',
+                ...(conversation.senderName ? [`- 姓名：${conversation.senderName}`] : []),
                 `- 账号：${conversation.senderAccount || '未知'}`,
                 `- 会话类型：${conversation.kind === 'group' ? '群聊' : '单聊'}`,
                 ...(conversation.kind === 'group' ? [`- 群组 ID：${conversation.groupId}`] : []),
@@ -370,4 +467,4 @@ class WeLinkProvider {
     }
 }
 
-module.exports = { WeLinkProvider, FactQueue, SLASH_COMMANDS, CHANNEL };
+module.exports = { WeLinkProvider, FactQueue, SLASH_COMMANDS, CHANNEL, clearMemberNameCache };
