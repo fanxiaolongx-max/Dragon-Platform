@@ -1,12 +1,8 @@
 {
   "zh": [
-    "Windows 桌面端（含绿色版）同样可以生成 PPT、Word、Excel 并预览自查（不需要 Poppler，用桌面端内置浏览器内核出图）。预览组件 LibreOffice 不随安装包分发：第一次预览 Office 文件时，管理员点「一键下载预览组件」即从 LibreOffice 官网下载、按官方 SHA-256 校验后解压到用户数据目录，不装进系统、不影响已装的 Office，支持断点续传，装好立即可用；本机已装 LibreOffice 的会自动识别。",
-    "AI 做 PPT 更稳更好看：页数多时自动分批生成（append 追加），自查后只改有问题的那几页（patch 改页/删页），不再整份重传；模型输出被截断时能准确识别并提示分批。修复要点页字号被误缩小、卡片金额折行压字、折线图每个点都挂长单位、章节页编号重复、目录页长标题折行等排版问题。",
-    "同一个文件在一轮对话里反复生成、修改时，对话中只保留最后一次的预览缩略图，不再堆叠多组。"
+    "AI 模型不再内置：桌面端（含内网环境）不再自带默认的 AI 模型，新用户首次使用时按内网 / 外网的正常引导自行配置模型；已经配置好的模型和对话不受影响。"
   ],
   "en": [
-    "The Windows desktop app (including the portable build) also creates, previews and self-checks PowerPoint, Word and Excel files (no Poppler needed; pages are rendered by the built-in browser engine). The LibreOffice preview component is not bundled: the first time an Office file is previewed, an admin can click “Download preview component” to fetch it from the official LibreOffice site, verify its official SHA-256 and unpack it into the user data folder, with resumable downloads, no system install and no effect on existing Office; an installed LibreOffice is still detected automatically.",
-    "Steadier, better-looking AI slides: long decks are built in batches (append), fixes after the self-check touch only the affected slides (patch to edit or delete pages) instead of resending the whole deck, and model output cut off mid-arguments is now recognised with batching advice. Fixed bullet text being shrunk too small, card amounts wrapping over labels, long units on every line-chart point, duplicated section numbers and long agenda titles wrapping.",
-    "When the same file is generated or revised several times in one reply, only the latest set of preview thumbnails is shown instead of stacking them."
+    "AI models are no longer built in: the desktop app (including on the intranet) no longer ships a default AI model. New users set up their own model through the usual intranet / internet setup guide; models and conversations already configured are unaffected."
   ]
 }

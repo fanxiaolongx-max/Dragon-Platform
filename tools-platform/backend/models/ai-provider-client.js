@@ -2341,9 +2341,7 @@ class AutoSwitchAiClient {
 }
 
 function createClient(settings = {}) {
-    const fallbacks = Array.isArray(settings.fallbackProfiles) ? settings.fallbackProfiles : [];
-    const hasBuiltinFallback = fallbacks.some(item => item && item.isBuiltinFallback);
-    if (fallbacks.length && (settings.autoSwitchEnabled === true || hasBuiltinFallback)) {
+    if (settings.autoSwitchEnabled === true && Array.isArray(settings.fallbackProfiles) && settings.fallbackProfiles.length) {
         return new AutoSwitchAiClient(settings);
     }
     return new AiProviderClient(settings);
