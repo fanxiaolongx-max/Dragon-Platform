@@ -10,6 +10,7 @@
     const LOCAL_PATH_RE = /^(?:file:\/\/)?(?:~\/|\/(?:Volumes|Users|private|tmp|home|var|opt|mnt|srv|data|root|Applications|workspace)\/|[A-Za-z]:[\\/])/;
     const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico'];
     const VIDEO_EXT = ['mp4', 'webm', 'mov'];
+    const OFFICE_EXT = new Set(['pptx', 'ppt', 'docx', 'doc', 'xlsx', 'xls', 'xlsm', 'odt', 'odp', 'ods', 'rtf']);
     const TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'log', 'yaml', 'yml', 'xml', 'sql', 'ndjson', 'html', 'htm', 'py', 'js', 'ts', 'sh', 'ps1', 'css', 'jsx', 'tsx', 'vue', 'svelte', 'toml', 'ini', 'cfg', 'conf', 'c', 'h', 'cpp', 'hpp', 'java', 'kt', 'kts', 'swift', 'rb', 'go', 'rs', 'r', 'lua', 'bash', 'zsh']);
     // 正文里不带链接的裸路径只认常见产出物扩展名，避免把普通文字误判成文件
     const BARE_EXT = [...IMAGE_EXT, ...TEXT_EXT, 'pdf', 'xlsx', 'xls', 'xlsm', 'csv', 'tsv', 'docx', 'doc', 'pptx', 'ppt', 'zip', '7z', 'rar', 'gz', 'tgz', 'html', 'htm', 'md', 'txt', 'json', 'log', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a'];
@@ -22,6 +23,7 @@
             prev: '上一张', next: '下一张', reset: '原始大小', preview: '点击放大',
             filePreview: '文件预览', loading: '正在读取…',
             unsupported: '此类型暂不支持内嵌预览，请下载查看', tooLarge: '文件超过 5 MB，请下载查看',
+            officeConverting: '正在生成预览…', officeUnavailable: '本机未安装 LibreOffice，暂不能在线预览 Office 文件，请下载查看',
             resize: '拖动调整预览宽度（方向键微调）',
             tabPreview: '预览', tabCode: '源码', tabDiff: '对比',
             diffEmpty: '当前文件与基准版本一致，暂无改动差异',
@@ -34,6 +36,7 @@
             prev: 'Previous', next: 'Next', reset: 'Reset zoom', preview: 'Click to zoom',
             filePreview: 'File preview', loading: 'Loading…',
             unsupported: 'Preview is unavailable for this file type. Download to view it.', tooLarge: 'File exceeds 5 MB. Download to view it.',
+            officeConverting: 'Preparing preview…', officeUnavailable: 'LibreOffice is not installed on this computer, so Office files cannot be previewed. Download to view it.',
             resize: 'Drag to resize preview (arrow keys to adjust)',
             tabPreview: 'Preview', tabCode: 'Source', tabDiff: 'Diff',
             diffEmpty: 'No changes against baseline.',
@@ -629,6 +632,24 @@
             if (filePreview !== current) return;
             if (info.error) throw new Error(info.error);
             const ext = extOf(filePath);
+            // PPT / Word / Excel：服务端用 LibreOffice 转成 PDF 再预览
+            if (OFFICE_EXT.has(ext)) {
+                if (!info.officePreview) { body.textContent = t('officeUnavailable'); return; }
+                body.textContent = t('officeConverting');
+                const response = await fetch(`/api/agent-files/office-pdf?path=${encodeURIComponent(cleanPath(filePath))}`, { credentials: 'same-origin', headers: authHeaders(), signal: current.controller.signal });
+                if (!response.ok) {
+                    const detail = await response.json().catch(() => ({}));
+                    throw new Error(detail.error || t('missing'));
+                }
+                const pdf = await response.blob();
+                if (filePreview !== current) return;
+                current.url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+                const frame = document.createElement('iframe');
+                frame.title = baseName(filePath);
+                frame.src = current.url;
+                body.replaceChildren(frame);
+                return;
+            }
             if (!TEXT_EXT.has(ext) && ext !== 'pdf') { body.textContent = t('unsupported'); return; }
             if (info.size > PREVIEW_LIMIT) { body.textContent = t('tooLarge'); return; }
             const response = await fetch(fileUrl(filePath), { credentials: 'same-origin', headers: authHeaders(), signal: current.controller.signal });

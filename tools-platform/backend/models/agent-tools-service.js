@@ -15,6 +15,7 @@ const databaseService = require('./agent-database-service');
 const scriptService = require('./agent-script-service');
 const artifacts = require('./agent-artifacts');
 const toolkit = require('./agent-toolkit');
+const office = require('./office'); // 办公文档：生成 PPT / Word / Excel、渲染预览、团队品牌、素材库
 const memoryRepo = require('./agent-memory-repository');
 
 const LIMITS = {
@@ -387,6 +388,8 @@ const DEFINITIONS = [
     }
 ];
 
+DEFINITIONS.push(...office.DEFINITIONS);
+
 const KIND_BY_NAME = new Map(DEFINITIONS.map(item => [item.name, item.kind]));
 
 // readOnly：普通用户只拿到查看 / 搜索类工具（管理员全部权限，普通用户只读）
@@ -401,6 +404,7 @@ function kindOf(toolName, args = null) {
     // 分类工具的删除动作按删除类审批，新建/改名按普通写入
     if (toolName === 'manage_uiv_category' && args?.action === 'delete') return 'destructive';
     if (toolName === 'memory' && ['list','source'].includes(args?.action)) return 'read';
+    if (office.NAMES.includes(toolName)) return office.kindOf(toolName, args || {});
     return KIND_BY_NAME.get(toolName) || null;
 }
 
@@ -1262,7 +1266,8 @@ const EXECUTORS = {
     rename_path: renamePath,
     run_command: runCommandTracked,
     welink_list_targets: listWeLinkTargets,
-    welink_send_message: sendWeLinkMessage
+    welink_send_message: sendWeLinkMessage,
+    ...Object.fromEntries(office.NAMES.map(name => [name, (ctx, args) => office.execute(ctx, name, args)]))
 };
 
 // ── 频道对接（WeLink）：通过平台公共能力调用，不涉及工作目录 ─────────────
@@ -1331,6 +1336,7 @@ async function buildPreview(ctx, name, args = {}) {
         return { title: '解压', fields: [{ label: '压缩包', value: plan.file.display }, { label: '解压到', value: `${plan.targetDisplay}/` }, { label: '文件', value: `${plan.items.length} 个${plan.conflicts ? `（覆盖 ${plan.conflicts} 个已有文件）` : ''}` }] };
     }
     if (name === 'memory') return memoryRepo.preview(ctx, args);
+    if (office.NAMES.includes(name)) return office.preview(ctx, name, args);
     if (name === 'delete_path') {
         const allowOutside = ctx.permissionMode === 'full' && !ctx.confined;
         const abs = guard.resolveInsideRoot(ctx.root, args.path || '', { allowOutside });

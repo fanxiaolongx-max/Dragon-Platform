@@ -273,6 +273,37 @@ function autoSelect(content, { pagePath = '', extraIds = [], contextMessages = [
         }
     }
 
+    // 办公文档：要做 PPT / Word / Excel 文件时自动带上对应技能（技能会一并加载 office 工具）；
+    // 本会话做过的文档，后续“改第 3 页 / 换个颜色 / 再加一张表”这类短追问保持激活
+    const officeRules = [
+        ['office-pptx', /(?:pptx?|幻灯片|演示文稿|胶片|slides?\b|\bdeck\b|keynote)/i, /(?:做|写|生成|制作|出|整理|转|改|导出|弄|搞|准备|汇报)/],
+        ['office-docx', /(?:\bword\b|docx|\.doc\b|word\s*文档)/i, /(?:做|写|生成|制作|出|整理|转|改|导出|输出|弄|起草)/],
+        ['office-xlsx', /(?:excel|xlsx|电子表格|表格文件)/i, /(?:做|生成|制作|出|整理|转|改|导出|输出|弄|汇总)/]
+    ];
+    const recentOffice = new Set((Array.isArray(contextMessages) ? contextMessages : []).slice(-6).flatMap(item => {
+        const ids = [];
+        try {
+            const events = typeof item?.events === 'string' ? JSON.parse(item.events) : item?.events;
+            if (Array.isArray(events)) events.forEach(event => {
+                if (event?.type === 'skills' && Array.isArray(event.skills)) ids.push(...event.skills.filter(id => /^office-/.test(id)));
+                if (/^create_(presentation|document|spreadsheet)$/.test(String(event?.tool || ''))) ids.push({ create_presentation: 'office-pptx', create_document: 'office-docx', create_spreadsheet: 'office-xlsx' }[event.tool]);
+            });
+        } catch (_) { /* 历史事件解析失败时不保持 */ }
+        if (Array.isArray(item?.toolCalls)) item.toolCalls.forEach(call => {
+            const id = { create_presentation: 'office-pptx', create_document: 'office-docx', create_spreadsheet: 'office-xlsx' }[String(call?.name || '')];
+            if (id) ids.push(id);
+        });
+        return ids;
+    }));
+    // 说的是“做成技能 / 完善技能”时不挂办公技能，避免和 create-skill / improve-skill 抢
+    const aboutSkill = /(?:\bskills?\b|技能)/i.test(text);
+    for (const [id, noun, verb] of officeRules) {
+        if (!byId.has(id) || selected.includes(id)) continue;
+        const direct = !aboutSkill && noun.test(text) && (verb.test(text) || text.trim().length <= 20);
+        const followup = recentOffice.has(id) && /(?:改|换|调|加|删|去掉|再|重新|第\s*\d+\s*[页张]|颜色|配色|主题|字体|logo|页|表|图|列|行|英文|中文|继续|好的|可以)/i.test(text);
+        if (direct || followup) selected.push(id);
+    }
+
     const improveSkill = /(?:完善|优化|改进|升级).{0,20}(?:skill\b|技能)|(?:skill\b|技能).{0,16}(?:完善|优化|改进|升级)|\b(?:improve|refine|update)\s+(?:the\s+|this\s+|an?\s+)?skill\b/i.test(text);
     const createSkill = !improveSkill && (/(?:做成|生成|创建|新建|制作|写(?:一?个|个|份)?|整理成|封装成|总结成|保存(?:成|为)|沉淀(?:成|为)|转(?:成|为)).{0,24}(?:skill\b|技能)|(?:skill\b|技能).{0,16}(?:草稿|模板|怎么写|如何写)|\b(?:create|make|build|draft|turn\b[\s\S]{0,40}\binto|save\s+as)\s+(?:a\s+|an\s+)?skill\b/i.test(text));
     const skillFollowup = /^(?:确认|继续|好(?:的)?|可以|行|保存|按这个|就按这个|生成草稿|输出草稿)/i.test(text.trim());

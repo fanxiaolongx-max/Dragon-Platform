@@ -119,6 +119,12 @@ function previewableExt(ext) {
     return Boolean(MEDIA_TYPES[ext]) || TEXT_TYPES.has(ext) || ext === '.pdf';
 }
 
+// PPT / Word / Excel：本机装了 LibreOffice 时转成 PDF 预览（按文件修改时间缓存）
+const OFFICE_PREVIEW_EXT = new Set(['.pptx', '.ppt', '.docx', '.doc', '.xlsx', '.xls', '.xlsm', '.odt', '.odp', '.ods', '.rtf']);
+function officePreviewable(ext) {
+    return OFFICE_PREVIEW_EXT.has(ext) && require('../models/office/render').status().canPdf;
+}
+
 router.get('/stat', async (req, res) => {
     try {
         const file = await resolveFile(req, req.query.path);
@@ -126,12 +132,12 @@ router.get('/stat', async (req, res) => {
         if (file.remote) {
             const progress = lanFiles.progressOf(file.remote.share_id, file.remote.path);
             return res.json({
-                name: file.name, size: file.size, kind: kindOf(file.ext), previewable: previewableExt(file.ext),
+                name: file.name, size: file.size, kind: kindOf(file.ext), previewable: previewableExt(file.ext), officePreview: officePreviewable(file.ext),
                 remote: true, cached: Boolean(file.cached), autoFetchBytes: lanFiles.AUTO_FETCH_BYTES,
                 transferring: Boolean(progress), received: progress?.received || 0
             });
         }
-        res.json({ name: file.name, size: file.stat.size, mtimeMs: file.stat.mtimeMs, kind: IMAGE_TYPES[file.ext] ? 'image' : AUDIO_TYPES[file.ext] ? 'audio' : 'file', previewable: Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf' });
+        res.json({ name: file.name, size: file.stat.size, mtimeMs: file.stat.mtimeMs, kind: IMAGE_TYPES[file.ext] ? 'image' : AUDIO_TYPES[file.ext] ? 'audio' : 'file', previewable: Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf', officePreview: officePreviewable(file.ext) });
     } catch (error) { sendError(res, error); }
 });
 
@@ -190,6 +196,33 @@ router.get(['/raw', '/view', '/download'], async (req, res) => {
         });
     } catch (error) {
         if (res.headersSent) { res.destroy(error); return; }
+        sendError(res, error);
+    }
+});
+
+// Office 文件的 PDF 预览：权限与 /raw 相同（resolveFile 校验），转换结果按路径 + 修改时间缓存
+router.get('/office-pdf', async (req, res) => {
+    try {
+        const file = await resolveFile(req, req.query.path);
+        if (!officePreviewable(file.ext)) throw fileError(415, 'AGENT_FILE_TYPE', OFFICE_PREVIEW_EXT.has(file.ext) ? '本机未安装 LibreOffice，暂不能在线预览，请下载查看' : '该文件不是 Office 文档');
+        let source = file.real;
+        let stat = file.stat;
+        if (file.remote) {
+            if (!file.cached) return res.status(409).json({ code: 'AGENT_FILE_REMOTE', error: '文件在共享者的电脑上，点击获取后再预览', size: file.size, name: file.name });
+            source = file.cached.path;
+            stat = await fsp.stat(source);
+        }
+        const pdf = await require('../models/office/render').cachedPdf(source, stat);
+        const encoded = encodeURIComponent(`${path.basename(file.name, file.ext)}.pdf`);
+        res.setHeader('Content-Disposition', `inline; filename="${encoded}"; filename*=UTF-8''${encoded}`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'private, no-cache');
+        res.sendFile(pdf, { headers: { 'Content-Type': 'application/pdf' } }, error => {
+            if (error && !res.headersSent) sendError(res, fileError(500, 'AGENT_FILE_ERROR', '读取预览失败'));
+        });
+    } catch (error) {
+        if (res.headersSent) { res.destroy(error); return; }
+        if (error.code === 'OFFICE_RENDER_FAILED' || error.code === 'OFFICE_RENDER_UNAVAILABLE') error.statusCode = 422;
         sendError(res, error);
     }
 });

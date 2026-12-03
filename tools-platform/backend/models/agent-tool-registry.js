@@ -15,7 +15,8 @@ const GROUPS = {
     'welink-channel': { label: 'WeLink 频道消息', names: ['welink_list_targets', 'welink_send_message'] },
     'open-autoglm': { label: 'Open-AutoGLM Android 手机控制', names: ['open_autoglm_get_screenshot', 'open_autoglm_list_devices', 'open_autoglm_run_task', 'open_autoglm_action', 'open_autoglm_task_status', 'open_autoglm'] },
     'ppo-traffic': { label: '埃及车辆违章查询 (PPO)', names: ['ppo_query_violations', 'ppo_check_status', 'ppo_query_history'] },
-    toolkit: { label: '常用文件工具（Office 文档、表格 SQL 查询、比较差异、批量修改、压缩解压、长期记忆）', names: ['read_document', 'query_data', 'diff_files', 'multi_edit', 'zip_files', 'unzip_file', 'memory'] }
+    toolkit: { label: '常用文件工具（Office 文档、表格 SQL 查询、比较差异、批量修改、压缩解压、长期记忆）', names: ['read_document', 'query_data', 'diff_files', 'multi_edit', 'zip_files', 'unzip_file', 'memory'] },
+    office: { label: '办公文档（生成 PPT、Word、Excel，渲染预览自查，团队品牌，胶片素材库）', names: require('./office').NAMES }
 };
 const GROUP_OF = new Map(Object.entries(GROUPS).flatMap(([group, item]) => item.names.map(name => [name, group])));
 
