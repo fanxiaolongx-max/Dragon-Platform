@@ -32,4 +32,27 @@ function requireToolArgs(raw) {
     return args;
 }
 
-module.exports = { parseToolArgs, requireToolArgs };
+/**
+ * 参数是不是“写到一半被截断”的 JSON：有的网关在输出上限截断时不报 finish_reason=length，
+ * 只能看文本本身——以 { 开头、解析错误发生在末尾（字符串没闭合、缺逗号或右括号）。
+ */
+function looksTruncated(args) {
+    let text = args && typeof args === 'object' && typeof args.__raw === 'string' ? args.__raw : (typeof args === 'string' ? args : '');
+    for (let depth = 0; depth < 6 && text; depth++) {
+        const trimmed = text.trim();
+        if (!trimmed.startsWith('{')) return false;
+        try {
+            const value = JSON.parse(trimmed);
+            if (value && typeof value === 'object' && typeof (value.__raw ?? value._raw) === 'string') { text = value.__raw ?? value._raw; continue; }
+            return false;
+        } catch (error) {
+            const message = String(error.message || '');
+            if (/Unterminated string|Unexpected end/i.test(message)) return true;
+            const position = Number((message.match(/position (\d+)/) || [])[1]);
+            return Number.isFinite(position) && position >= trimmed.length - 1;
+        }
+    }
+    return false;
+}
+
+module.exports = { parseToolArgs, requireToolArgs, looksTruncated };

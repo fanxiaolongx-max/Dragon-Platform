@@ -2,7 +2,7 @@
 // 引擎负责：逐步调用模型、思考过程与工具事件、回答被截断时续写、空回复提示、自动压缩、上下文裁剪、大结果存文件、
 // 单轮步数用完时不带工具总结。各场景（预设）只提供系统提示、工具集合和 executeCall（含各自的审批规则）。
 const toolsService = require('./agent-tools-service');
-const { parseToolArgs, requireToolArgs } = require('./ai-tool-arguments');
+const { parseToolArgs, requireToolArgs, looksTruncated } = require('./ai-tool-arguments');
 const artifacts = require('./agent-artifacts');
 const compaction = require('./ai-context-compaction');
 const contextStats = require('./agent-context-stats');
@@ -712,7 +712,8 @@ async function runToolLoop({
         }
         // 工具参数写到一半碰到单次输出上限（长文件、长技能全文）：参数是半截 JSON，不执行；告诉模型是被截断了、
         // 改用分段写文件或文件路径参数，并调高下一步的输出上限
-        const truncatedArgs = TRUNCATED_RE.test(String(result.finishReason || '')) && toolCalls.some(call => call.args && Object.hasOwn(call.args, '__raw'));
+        const rawArgs = toolCalls.filter(call => call.args && Object.hasOwn(call.args, '__raw'));
+        const truncatedArgs = rawArgs.length > 0 && (TRUNCATED_RE.test(String(result.finishReason || '')) || rawArgs.some(call => looksTruncated(call.args)));
         if (truncatedArgs) {
             stepMaxOutput = Math.max(Number(stepMaxOutput) || 2048, RETRY_OUTPUT_TOKENS);
             write({ type: 'status', status: '工具参数超出单次输出上限被截断，正在提示模型改用文件分段提交…' });
@@ -738,7 +739,10 @@ async function runToolLoop({
             let outcome;
             try { requireToolArgs(call.args); }
             catch (error) {
-                outcome = truncatedArgs
+                const officeHint = { create_presentation: '分批生成：这次只传前 5–6 页 slides，之后用同一 path、append=true 每次追加 4–6 页，直到完成', create_document: '分批生成：这次只写前一两章 markdown，之后用同一 path、append=true 逐章追加', create_spreadsheet: '减少一次传入的行数：明细数据很多时先写入 CSV 文件，或只放汇总行' }[call.name];
+                outcome = truncatedArgs && officeHint
+                    ? { content: `错误（AGENT_TOOL_ARGS_TRUNCATED）：工具参数太长，超出了模型单次输出上限，在中途被截断，未执行本次操作。不要原样重试（一次传完一样会被截断），请${officeHint}。思考阶段也尽量简短，把输出额度留给参数。`, summary: '工具参数超出单次输出上限被截断', isError: true }
+                    : truncatedArgs
                     ? { content: `错误（AGENT_TOOL_ARGS_TRUNCATED）：工具参数太长，超出了模型单次输出上限，在中途被截断，未执行本次操作。不要原样重试（换个写法也一样会被截断）：长内容先分几次写入工作目录的文件（write_file 写第一段，之后用 edit_file / 追加写入后续段落），再用文件路径提交${call.name === 'save_skill' ? '——save_skill 直接传 {"path":"草稿文件相对路径","reason":"…"}，不用传 markdown' : ''}。`, summary: '工具参数超出单次输出上限被截断', isError: true }
                     : { content: `错误（${error.code}）：${error.message}`, summary: error.message, isError: true };
             }

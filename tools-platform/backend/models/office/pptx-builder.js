@@ -147,7 +147,9 @@ class DeckBuilder {
         const number = str(item.number) || String(index).padStart(2, '0');
         slide.addText(number, { x: 0.9, y: 1.4, w: 5, h: 1.8, margin: 0, fontFace: this.font('heading'), fontSize: 110, bold: true, color: t.accent, transparency: 10 });
         slide.addShape(this.pres.ShapeType.rect, { x: 0.95, y: 3.45, w: 1.1, h: 0.07, fill: { color: t.accent }, line: { type: 'none' } });
-        this.text(slide, str(item.title), { x: 0.9, y: 3.7, w: 10.5, h: 1.3 }, { size: 40, min: 26, bold: true, color: on, font: 'heading', lineSpacing: 1.05, label: '章节标题' });
+        // 页面上已有大号编号，标题里再写“一 · ”“01.”就重复了
+        const title = item.number ? str(item.title) : str(item.title).replace(/^\s*(?:第\s*)?(?:[一二三四五六七八九十]+|\d{1,2}|[IVX]{1,4})\s*(?:[章节部分篇])?\s*[、.．·:：\-—|｜]\s*/, '') || str(item.title);
+        this.text(slide, title, { x: 0.9, y: 3.7, w: 10.5, h: 1.3 }, { size: 40, min: 26, bold: true, color: on, font: 'heading', lineSpacing: 1.05, label: '章节标题' });
         if (item.subtitle) this.text(slide, str(item.subtitle), { x: 0.9, y: 5.1, w: 10.5, h: 0.9 }, { size: 18, min: 13, color: mix(on, t.dark ? t.surface : t.primary, 0.25), label: '章节说明' });
         this.notes(slide, item);
     }
@@ -156,8 +158,13 @@ class DeckBuilder {
         const t = this.t;
         const slide = this.newSlide();
         slide.addShape(this.pres.ShapeType.rect, { x: 0, y: 0, w: 4.4, h: H, fill: { color: t.dark ? t.surface : t.primary }, line: { type: 'none' } });
-        slide.addText(str(item.title) || '目录', { x: 0.8, y: 2.6, w: 3.2, h: 1.0, margin: 0, fontFace: this.font('heading'), fontSize: 40, bold: true, color: t.dark ? t.text : t.onPrimary });
+        // 左栏窄：短标题放大字，长标题（一句话）改成“目录”大字 + 下方小字说明，避免折成五六行
+        const heading = str(item.title);
+        const short = heading && fit.textEm(heading) <= 5;
+        const on = t.dark ? t.text : t.onPrimary;
+        slide.addText(short ? heading : '目录', { x: 0.8, y: 2.6, w: 3.2, h: 1.0, margin: 0, fontFace: this.font('heading'), fontSize: 40, bold: true, color: on });
         slide.addText('CONTENTS', { x: 0.82, y: 3.55, w: 3.2, h: 0.4, margin: 0, fontFace: this.font(), fontSize: 13, color: t.accent, charSpacing: 4, bold: true });
+        if (heading && !short) this.text(slide, heading, { x: 0.82, y: 4.15, w: 3.1, h: 1.6 }, { size: 16, min: 11, color: mix(on, t.dark ? t.surface : t.primary, 0.2), lineSpacing: 1.2, label: '目录说明' });
         const items = arr(item.items).map(str).filter(Boolean).slice(0, 8);
         if (arr(item.items).length > 8) this.warn('目录超过 8 项，只显示前 8 项');
         const top = 0.9;
@@ -210,16 +217,19 @@ class DeckBuilder {
         bullets.forEach(entry => {
             const value = typeof entry === 'string' ? entry : str(entry?.text ?? entry?.title);
             flat.push(value);
-            arr(entry?.sub || entry?.children).forEach(sub => flat.push(`    ${str(sub)}`));
+            if (entry && typeof entry === 'object') arr(entry.sub || entry.children).forEach(sub => flat.push(`    ${str(sub)}`));
         });
         // 要点少时字号放大、段距拉开，避免下半页空着
-        const roomy = flat.length <= 4;
+        // 先按宽松排法（大字号、大段距）试，放得下且字号不小于 20 就用；否则退回紧凑排法
+        const fitWith = (gap, max) => fit.fitFontSize(flat, { w: textBox.w - 0.35, h: textBox.h, max, min: 12, lineHeight: LH, gapRatio: gap });
+        const roomySize = flat.length <= 7 ? fitWith(1.1, 26) : 0;
+        const roomy = roomySize >= 20;
         const gapRatio = roomy ? 1.1 : 0.55;
-        const size = fit.fitFontSize(flat, { w: textBox.w - 0.35, h: textBox.h, max: roomy ? 26 : 22, min: 12, lineHeight: LH, gapRatio });
+        const size = roomy ? roomySize : fitWith(0.55, 22);
         if (fit.overflows(flat, { w: textBox.w - 0.35, h: textBox.h, size, lineHeight: LH, gapRatio })) this.warn('要点文字过多，最小字号下仍可能超出版面，建议精简或拆页');
         // 内容很短时整体下移一些，视觉重心落在页面中上部，而不是全挤在标题下面
         const used = fit.blockHeight(flat, size, textBox.w - 0.35, { lineHeight: LH, gap: size * gapRatio });
-        const shift = Math.max(0, Math.min(0.7, (textBox.h - used) / 3));
+        const shift = Math.max(0, Math.min(1.0, (textBox.h - used) / 2.6));
         slide.addText(this.bulletRuns(bullets, size, gapRatio), {
             x: textBox.x, y: textBox.y + shift, w: textBox.w, h: textBox.h - shift, margin: 0, valign: 'top',
             fontFace: this.font(), fontSize: size, color: this.t.text, lineSpacingMultiple: 1.1
@@ -254,7 +264,9 @@ class DeckBuilder {
         const hasValue = cards.some(card => card.value !== undefined && card.value !== '');
         const bodies = cards.map(card => str(card.text || card.description));
         // 先按最大可用高度定字号，再按实际内容收紧卡片高度，整组在内容区垂直居中
-        const valueSize = hasValue ? Math.min(...cards.map(card => fit.fitFontSize([str(card.value) || '0'], { w: innerW, h: 0.9, max: perRow <= 3 ? 44 : 36, min: 20, lineHeight: 1.1 }))) : 0;
+        // 卡片数值必须一行放下（“20.4万 EGP”折行会压住下面的标题），按单行宽度反推字号
+        const valueSize = hasValue ? Math.max(18, Math.min(perRow <= 3 ? 44 : 36, ...cards.map(card => Math.floor((innerW * 72 * 0.92) / Math.max(1, fit.textEm(str(card.value) || '0')))))) : 0;
+        if (hasValue && cards.some(card => fit.textEm(str(card.value)) * valueSize / 72 > innerW)) this.warn('卡片数值太长，建议写成简短数字，单位或说明放到 text');
         const valueH = hasValue ? valueSize * 1.25 / 72 + 0.1 : 0;
         const titleSize = Math.min(...cards.map(card => fit.fitFontSize([str(card.title)], { w: innerW, h: 0.75, max: 22, min: 13, lineHeight: 1.25 })));
         const titleH = Math.max(...cards.map(card => fit.blockHeight([str(card.title)], titleSize, innerW, { lineHeight: 1.25 }))) + 0.12;
@@ -280,8 +292,9 @@ class DeckBuilder {
             cy += titleH;
             const body = bodies[i];
             if (body) {
-                if (fit.overflows([body], { w: innerW, h: textRoom, size: bodySize, lineHeight: LH })) this.warn(`卡片「${str(card.title)}」文字过长，建议精简`);
-                slide.addText(body, { x: x + pad, y: cy, w: innerW, h: Math.max(textH, y + cardH - pad - cy), margin: 0, fontFace: this.font(), fontSize: bodySize, color: t.dark ? t.muted : mix(t.text, t.surface, 0.15), valign: 'top', lineSpacingMultiple: 1.1 });
+                const bodyH = Math.max(textH, y + cardH - pad - cy);
+                if (fit.overflows([body], { w: innerW, h: Math.max(bodyH, textRoom), size: bodySize, lineHeight: LH })) this.warn(`卡片「${str(card.title)}」文字过长，建议精简`);
+                slide.addText(body, { x: x + pad, y: cy, w: innerW, h: bodyH, margin: 0, fontFace: this.font(), fontSize: bodySize, color: t.dark ? t.muted : mix(t.text, t.surface, 0.15), valign: 'top', lineSpacingMultiple: 1.1 });
             }
         });
         if (item.takeaway) this.takeaway(slide, str(item.takeaway));
@@ -336,8 +349,12 @@ class DeckBuilder {
         const typeMap = { column: 'bar', bar: 'bar', stacked: 'bar', 'stacked-bar': 'bar', line: 'line', area: 'area', pie: 'pie', doughnut: 'doughnut', donut: 'doughnut' };
         const chartType = typeMap[kind] || 'bar';
         const pie = chartType === 'pie' || chartType === 'doughnut';
+        // 短单位（%、元、万、亿、个…）跟在数字后面；长单位（“万元（折算 CNY）”）放到纵轴标题，避免每个数字都拖一长串
         const unit = str(spec.unit);
-        const fmt = unit ? `#,##0.##"${unit.replace(/"/g, '')}"` : '#,##0.##';
+        const shortUnit = unit && fit.textEm(unit) <= 2.2 ? unit : '';
+        const fmt = shortUnit ? `#,##0.##"${shortUnit.replace(/"/g, '')}"` : '#,##0.##';
+        const points = series.length * categories.length;
+        const labelLimit = chartType === 'line' || chartType === 'area' ? 8 : 16;
         const options = {
             ...chartBox,
             chartColors: pie ? t.chart : t.chart.slice(0, Math.max(series.length, 1)),
@@ -353,7 +370,8 @@ class DeckBuilder {
             valGridLine: { color: t.line, style: 'solid', size: 0.5 },
             catGridLine: { style: 'none' },
             valAxisLabelFormatCode: fmt,
-            showValue: spec.showValues !== false && !pie && series.length * categories.length <= 24,
+            showValue: spec.showValues === true || (spec.showValues !== false && !pie && points <= labelLimit),
+            ...(unit && !shortUnit && !pie ? { showValAxisTitle: true, valAxisTitle: unit, valAxisTitleFontSize: 11, valAxisTitleColor: t.muted, valAxisTitleFontFace: this.font() } : {}),
             dataLabelFormatCode: fmt,
             dataLabelColor: t.text, dataLabelFontSize: 11, dataLabelFontFace: this.font(),
             plotArea: { fill: { color: t.bg } },

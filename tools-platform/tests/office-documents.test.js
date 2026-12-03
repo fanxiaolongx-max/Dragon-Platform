@@ -154,3 +154,75 @@ test('rendering picks Poppler or the desktop pdf.js rasterizer and degrades with
     assert.equal(status.available, Boolean(status.soffice && status.raster));
     if (!status.soffice) assert.match(render.unavailableHint(), /LibreOffice/);
 });
+
+test('large decks and documents can be built in batches with append', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-append-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-append-data-'));
+    const previous = process.env.TOOLS_DATA_DIR;
+    process.env.TOOLS_DATA_DIR = dataDir;
+    try {
+        const { AgentChangeLog } = require('../backend/models/agent-change-log');
+        const ctx = { root, changeLog: new AgentChangeLog(root), permissionMode: 'ask', username: 'tester', artifactOwner: 'default::tester' };
+        await office.execute(ctx, 'create_presentation', { path: 'deck.pptx', title: '分批', theme: 'tech', slides: [{ type: 'cover', title: '分批' }, { type: 'bullets', title: '第二页', bullets: ['a'] }] });
+        const result = await office.execute(ctx, 'create_presentation', { path: 'deck.pptx', append: true, slides: [{ type: 'bullets', title: '第三页', bullets: ['b'] }, { type: 'closing', title: '谢谢' }] });
+        assert.match(result.content, /4 页，主题 tech/);
+        assert.match(result.content, /本次追加 2 页（第 3–4 页）/);
+        const xml = await slideXml(fs.readFileSync(path.join(root, 'deck.pptx')));
+        assert.equal(xml.length, 4);
+        assert.match(xml[2], /第三页/);
+
+        await office.execute(ctx, 'create_document', { path: 'doc.docx', title: '长文', markdown: '# 第一章\n内容一' });
+        await office.execute(ctx, 'create_document', { path: 'doc.docx', append: true, markdown: '# 第二章\n内容二' });
+        const docXml = await (await JSZip.loadAsync(fs.readFileSync(path.join(root, 'doc.docx')))).file('word/document.xml').async('string');
+        assert.match(docXml, /内容一/);
+        assert.match(docXml, /内容二/);
+
+        // 文件被别人改过（或不是平台生成的）就不能追加
+        fs.writeFileSync(path.join(root, 'deck.pptx'), 'changed');
+        await assert.rejects(office.execute(ctx, 'create_presentation', { path: 'deck.pptx', append: true, slides: [{ type: 'closing' }] }), error => error.code === 'OFFICE_APPEND');
+    } finally {
+        if (previous === undefined) delete process.env.TOOLS_DATA_DIR; else process.env.TOOLS_DATA_DIR = previous;
+        fs.rmSync(root, { recursive: true, force: true });
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});
+
+test('string bullets never pick up String.prototype methods as sub-items', async () => {
+    const result = await buildPresentation({ title: 't', slides: [{ type: 'bullets', title: '五条要点', bullets: ['记账纪律：逐笔可追溯', '账户治理：分别建账', '消费管控：分类管理', '来年重点：优化收益', '风险管理：保留缓冲'] }] }, {});
+    const [xml] = await slideXml(result.buffer);
+    const sizes = [...xml.matchAll(/sz="(\d+)"/g)].map(match => Number(match[1]));
+    assert.ok(sizes.includes(2600) || sizes.some(size => size >= 2400), `bullet font should be large, got ${sizes}`);
+});
+
+test('arguments cut off mid-JSON are recognised as truncated even without finish_reason=length', () => {
+    const { parseToolArgs, looksTruncated } = require('../backend/models/ai-tool-arguments');
+    const cut = '{"path": "年度复盘报告.pptx", "title": "2026 年度复盘", "overwrite": true';
+    assert.equal(looksTruncated(parseToolArgs(cut)), true);
+    assert.equal(looksTruncated({ __raw: JSON.stringify({ __raw: cut }) }), true);
+    assert.equal(looksTruncated(parseToolArgs('{"a":"unfinished')), true);
+    assert.equal(looksTruncated(parseToolArgs('{"a": 1,, "b": 2}')), false);
+    assert.equal(looksTruncated(parseToolArgs('not json')), false);
+});
+
+test('patch edits or removes single slides without resending the deck', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'office-patch-'));
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'office-patch-data-'));
+    const previous = process.env.TOOLS_DATA_DIR;
+    process.env.TOOLS_DATA_DIR = dataDir;
+    try {
+        const { AgentChangeLog } = require('../backend/models/agent-change-log');
+        const ctx = { root, changeLog: new AgentChangeLog(root), permissionMode: 'ask', username: 'tester', artifactOwner: 'default::tester' };
+        await office.execute(ctx, 'create_presentation', { path: 'deck.pptx', title: '改页', slides: [{ type: 'cover', title: '改页' }, { type: 'bullets', title: '旧标题', bullets: ['a'] }, { type: 'quote', quote: '删掉我' }, { type: 'closing' }] });
+        const result = await office.execute(ctx, 'create_presentation', { path: 'deck.pptx', patch: [{ page: 2, slide: { type: 'bullets', title: '新标题', bullets: ['b'] } }, { page: 3, delete: true }] });
+        assert.match(result.content, /只改了第 2、3 页/);
+        const xml = await slideXml(fs.readFileSync(path.join(root, 'deck.pptx')));
+        assert.equal(xml.length, 3);
+        assert.match(xml[1], /新标题/);
+        assert.doesNotMatch(xml.join(''), /删掉我/);
+        await assert.rejects(office.execute(ctx, 'create_presentation', { path: 'deck.pptx', patch: [{ page: 9, slide: {} }] }), error => error.code === 'OFFICE_ARGS');
+    } finally {
+        if (previous === undefined) delete process.env.TOOLS_DATA_DIR; else process.env.TOOLS_DATA_DIR = previous;
+        fs.rmSync(root, { recursive: true, force: true });
+        fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+});

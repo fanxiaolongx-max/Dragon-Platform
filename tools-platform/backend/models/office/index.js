@@ -38,10 +38,12 @@ const DEFINITIONS = [
                 author: { type: 'string' },
                 date: { type: 'string' },
                 theme: { type: 'string', enum: THEME_KEYS, description: `主题：${THEME_TEXT}。不填时用团队品牌默认主题，再没有则商务蓝` },
-                slides: { type: 'array', description: '幻灯片列表，最多 60 页', items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] } },
+                slides: { type: 'array', description: '幻灯片列表，最多 60 页。超过 8 页时分批：第一次传前 6–8 页，之后同一 path 设 append=true 追加剩余页，避免一次输出过长被截断', items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] } },
+                append: { type: 'boolean', description: 'true 时把 slides 追加到同一 path 上一次生成的页面之后（标题、主题等沿用上次，可覆盖）' },
+                patch: { type: 'array', description: '只改个别页：[{page: 8, slide: {...新内容}}]，其余页沿用同一 path 上一次生成的内容，不用再传 slides。自查后修页优先用它', items: { type: 'object', properties: { page: { type: 'integer' }, slide: { type: 'object' }, delete: { type: 'boolean' } }, required: ['page'] } },
                 overwrite: { type: 'boolean', description: '目标文件已存在且不是本次对话生成的时，需设 true 才覆盖' }
             },
-            required: ['slides']
+            required: []
         }
     },
     {
@@ -57,7 +59,8 @@ const DEFINITIONS = [
                 author: { type: 'string' },
                 organization: { type: 'string' },
                 date: { type: 'string' },
-                markdown: { type: 'string', description: '正文 Markdown。用 # 一级标题组织章节；不要在正文里重复写文档标题' },
+                markdown: { type: 'string', description: '正文 Markdown。用 # 一级标题组织章节；不要在正文里重复写文档标题。长文档分批：先写前几章，之后同一 path 设 append=true 追加后续章节' },
+                append: { type: 'boolean', description: 'true 时把 markdown 接在同一 path 上一次生成的正文之后（封面、标题等沿用上次）' },
                 theme: { type: 'string', enum: THEME_KEYS, description: `配色主题：${THEME_TEXT}` },
                 style: { type: 'string', enum: ['modern', 'formal'], description: 'modern 现代（微软雅黑，默认）；formal 公文风（宋体正文 + 黑体标题、行距更大）' },
                 cover: { type: 'boolean', description: '是否生成封面，默认有标题就生成' },
@@ -175,6 +178,39 @@ function safeFileName(title, ext) {
 }
 
 /** 输出路径：不填按标题命名；扩展名不对就补上或报错；不能覆盖本次对话之外已有的文件（除非 overwrite） */
+// 分批生成：记下每个文件最后一次的生成参数，append=true 时在其后追加。按文件的修改时间和大小校验，文件被别人改过就不再追加
+function specFile(abs) {
+    return path.join(render.baseDir(), 'specs', `${require('crypto').createHash('sha1').update(path.resolve(abs)).digest('hex')}.json`);
+}
+
+async function saveSpec(abs, spec) {
+    try {
+        const stat = await fsp.stat(abs);
+        const file = specFile(abs);
+        await fsp.mkdir(path.dirname(file), { recursive: true });
+        await fsp.writeFile(file, JSON.stringify({ mtimeMs: stat.mtimeMs, size: stat.size, spec }), { mode: 0o600 });
+    } catch (_error) { /* 记不下只影响追加 */ }
+}
+
+async function loadSpec(abs) {
+    const stat = await fsp.stat(abs).catch(() => null);
+    if (!stat) throw toolError('OFFICE_APPEND', '要追加的文件不存在：先不带 append 生成第一批内容');
+    const saved = await fsp.readFile(specFile(abs), 'utf8').then(JSON.parse).catch(() => null);
+    if (!saved || saved.size !== stat.size || Math.abs(saved.mtimeMs - stat.mtimeMs) > 1) {
+        throw toolError('OFFICE_APPEND', '这个文件不是平台上一次生成的版本（或已被修改），不能追加；请把全部内容一次生成，或换个文件名');
+    }
+    return saved.spec;
+}
+
+function mergeArgs(previous, args, listKey) {
+    const merged = { ...previous };
+    for (const [key, value] of Object.entries(args)) {
+        if (key === 'append' || key === listKey || value === undefined || value === null || value === '') continue;
+        merged[key] = value;
+    }
+    return merged;
+}
+
 async function resolveOutput(ctx, args, ext, title) {
     let input = String(args.path || '').trim() || safeFileName(title, ext);
     const current = path.extname(input).toLowerCase();
@@ -188,7 +224,7 @@ async function resolveOutput(ctx, args, ext, title) {
     const stat = await fsp.stat(abs).catch(() => null);
     if (stat?.isDirectory()) throw toolError('OFFICE_IS_DIR', `${display} 是目录`);
     const ours = Boolean(ctx.changeLog?.entries?.has?.(display));
-    if (stat && !ours && args.overwrite !== true) {
+    if (stat && !ours && args.overwrite !== true && args.append !== true && !Array.isArray(args.patch)) {
         throw toolError('OFFICE_EXISTS', `${display} 已存在（不是本次对话生成的）。确认要覆盖请设 overwrite=true，或换一个文件名。`);
     }
     return { abs, display, exists: Boolean(stat) };
@@ -248,23 +284,60 @@ function finish({ target, size, kindLabel, detail, warnings, preview, change, ex
 
 async function createPresentation(ctx, args = {}) {
     const brand = await brandStore.load().catch(() => null);
-    const spec = { ...args, title: args.title || args.slides?.find?.(item => item?.type === 'cover')?.title };
+    let spec = { ...args, title: args.title || args.slides?.find?.(item => item?.type === 'cover')?.title };
     const target = await resolveOutput(ctx, args, '.pptx', spec.title);
+    let appended = 0;
+    let patched = [];
+    if (Array.isArray(args.patch) && args.patch.length) {
+        if (args.append === true || Array.isArray(args.slides)) throw toolError('OFFICE_ARGS', 'patch 只改个别页，不要同时传 slides 或 append');
+        const previous = await loadSpec(target.abs);
+        const slides = [...(previous.slides || [])];
+        const removals = [];
+        for (const change of args.patch) {
+            const page = Number(change?.page);
+            if (!Number.isInteger(page) || page < 1 || page > slides.length) throw toolError('OFFICE_ARGS', `patch 的页码 ${change?.page} 不存在（共 ${slides.length} 页）`);
+            if (change.delete === true) removals.push(page);
+            else if (change.slide && typeof change.slide === 'object') slides[page - 1] = change.slide;
+            else throw toolError('OFFICE_ARGS', `patch 第 ${page} 页缺少 slide`);
+            patched.push(page);
+        }
+        for (const page of removals.sort((a, b) => b - a)) slides.splice(page - 1, 1);
+        spec = { ...mergeArgs(previous, args, 'slides'), slides };
+        delete spec.patch;
+    } else if (!Array.isArray(args.slides) || !args.slides.length) {
+        throw toolError('OFFICE_ARGS', 'slides 不能为空（只改个别页请用 patch）');
+    }
+    if (args.append === true) {
+        const previous = await loadSpec(target.abs);
+        appended = Array.isArray(args.slides) ? args.slides.length : 0;
+        spec = { ...mergeArgs(previous, args, 'slides'), slides: [...(previous.slides || []), ...(Array.isArray(args.slides) ? args.slides : [])] };
+    }
+    delete spec.append;
     const { buildPresentation } = require('./pptx-builder');
     const built = await buildPresentation(spec, { brand, resolveImage: imageResolver(ctx, brand) });
     let buffer = built.buffer;
     if (built.library.length) buffer = await require('./library').insertSlides(buffer, built.library);
     const change = await writeOutput(ctx, target, buffer);
+    await saveSpec(target.abs, spec);
     const preview = await previewFor(ctx, target.abs);
-    return finish({ target, size: buffer.length, kindLabel: ' PPT', detail: `${built.slides} 页，主题 ${built.theme}${built.library.length ? `，含素材库 ${built.library.length} 页` : ''}`, warnings: built.warnings, preview, change });
+    const extra = appended ? `本次追加 ${appended} 页（第 ${built.slides - appended + 1}–${built.slides} 页）。还有内容就继续 append=true 追加。`
+        : patched.length ? `本次只改了第 ${[...new Set(patched)].sort((a, b) => a - b).join('、')} 页，其余页沿用上次。` : '';
+    return finish({ target, size: buffer.length, kindLabel: ' PPT', detail: `${built.slides} 页，主题 ${built.theme}${built.library.length ? `，含素材库 ${built.library.length} 页` : ''}`, warnings: built.warnings, preview, change, extra });
 }
 
 async function createDocument(ctx, args = {}) {
     const brand = await brandStore.load().catch(() => null);
     const target = await resolveOutput(ctx, args, '.docx', args.title);
+    let spec = { ...args };
+    if (args.append === true) {
+        const previous = await loadSpec(target.abs);
+        spec = { ...mergeArgs(previous, args, 'markdown'), markdown: `${previous.markdown || ''}\n\n${args.markdown || ''}` };
+    }
+    delete spec.append;
     const { buildDocument } = require('./docx-builder');
-    const built = await buildDocument(args, { brand, resolveImage: imageResolver(ctx, brand) });
+    const built = await buildDocument(spec, { brand, resolveImage: imageResolver(ctx, brand) });
     const change = await writeOutput(ctx, target, built.buffer);
+    await saveSpec(target.abs, spec);
     const preview = await previewFor(ctx, target.abs);
     return finish({ target, size: built.buffer.length, kindLabel: ' Word 文档', detail: preview.pages ? `${preview.pages} 页` : '', warnings: built.warnings, preview, change });
 }
@@ -383,7 +456,7 @@ async function preview(ctx, name, args = {}) {
         if (!ext) return {};
         const title = args.title || args.slides?.find?.(item => item?.type === 'cover')?.title || args.sheets?.[0]?.title || args.sheets?.[0]?.name;
         const target = await resolveOutput(ctx, args, ext, title);
-        const size = name === 'create_presentation' ? `${(args.slides || []).length} 页` : name === 'create_spreadsheet' ? `${(args.sheets || []).length} 个工作表` : `${String(args.markdown || '').length} 字`;
+        const size = name === 'create_presentation' ? (Array.isArray(args.patch) ? `修改第 ${args.patch.map(item => item?.page).join('、')} 页` : `${args.append ? '追加 ' : ''}${(args.slides || []).length} 页`) : name === 'create_spreadsheet' ? `${(args.sheets || []).length} 个工作表` : `${String(args.markdown || '').length} 字`;
         return { title: { '.pptx': '生成 PPT', '.docx': '生成 Word 文档', '.xlsx': '生成 Excel 表格' }[ext], fields: [{ label: '文件', value: `${target.display}${target.exists ? '（覆盖）' : ''}` }, { label: '内容', value: size }] };
     });
 }

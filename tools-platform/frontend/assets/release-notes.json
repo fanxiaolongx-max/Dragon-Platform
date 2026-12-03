@@ -1,8 +1,10 @@
 {
   "zh": [
-    "Windows 桌面端（含绿色版）同样可以生成 PPT、Word、Excel；本机装有 LibreOffice 即可预览和自查（不再需要 Poppler，用桌面端内置浏览器内核出图），支持识别常规安装、按用户安装和便携版 LibreOffice；未安装时预览处给出免费下载链接，装好后无需重启。"
+    "Windows 桌面端（含绿色版）同样可以生成 PPT、Word、Excel；本机装有 LibreOffice 即可预览和自查（不再需要 Poppler，用桌面端内置浏览器内核出图），支持识别常规安装、按用户安装和便携版 LibreOffice；未安装时预览处给出免费下载链接，装好后无需重启。",
+    "AI 做 PPT 更稳更好看：页数多时自动分批生成（append 追加），自查后只改有问题的那几页（patch 改页/删页），不再整份重传；模型输出被截断时能准确识别并提示分批。修复要点页字号被误缩小、卡片金额折行压字、折线图每个点都挂长单位、章节页编号重复、目录页长标题折行等排版问题。"
   ],
   "en": [
-    "The Windows desktop app (including the portable build) also creates PowerPoint, Word and Excel files; with LibreOffice installed it previews and self-checks them (no Poppler needed, pages are rendered by the desktop app's built-in browser engine), finding standard, per-user and portable LibreOffice installs; without it, the preview offers a free download link and works right after installing, no restart needed."
+    "The Windows desktop app (including the portable build) also creates PowerPoint, Word and Excel files; with LibreOffice installed it previews and self-checks them (no Poppler needed, pages are rendered by the desktop app's built-in browser engine), finding standard, per-user and portable LibreOffice installs; without it, the preview offers a free download link and works right after installing, no restart needed.",
+    "Steadier, better-looking AI slides: long decks are built in batches (append), fixes after the self-check touch only the affected slides (patch to edit or delete pages) instead of resending the whole deck, and model output cut off mid-arguments is now recognised with batching advice. Fixed bullet text being shrunk too small, card amounts wrapping over labels, long units on every line-chart point, duplicated section numbers and long agenda titles wrapping."
   ]
 }
