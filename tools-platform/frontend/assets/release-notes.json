@@ -1,8 +1,12 @@
 {
   "zh": [
-    "AI 模型不再内置：桌面端（含内网环境）不再自带默认的 AI 模型，新用户首次使用时按内网 / 外网的正常引导自行配置模型；已经配置好的模型和对话不受影响。"
+    "AI BI 内置 4 个示例看板：维护运营质量指挥大屏、需求交付与平台数字化运营全景、专题风险治理与 SLA 合规驾驶舱、月度工作汇报 A4，自带脱敏后的示例数据，打开就能看到效果（人名打码为 ***，客户换成“客户A–E”，地区换成“XX代表处”）。",
+    "AI BI 示例看板里选中任一格子，右侧对话会显示它是怎么做出来的：用户的一句话和 AI 整理出的格子提示词；照着改提示词即可用自己的数据重做。以后自己做的格子也会记下这段来历。",
+    "AI 月报新增 2 份示例模板：平台数字化运营月报、风险治理与 SLA 合规月报，自带脱敏数据和每个格子的提示词；原有的护网与网络安全示例也做了同样的脱敏。已经安装过或删除过的示例不会被覆盖或重新装回。"
   ],
   "en": [
-    "AI models are no longer built in: the desktop app (including on the intranet) no longer ships a default AI model. New users set up their own model through the usual intranet / internet setup guide; models and conversations already configured are unaffected."
+    "AI BI now ships 4 example boards: an operations quality command screen, a requirement delivery & platform operations overview, a risk governance & SLA compliance cockpit, and an A4 monthly work report. Each comes with anonymised sample data so it shows results right away (people shown as ***, customers as “Customer A–E”, region as “XX office”).",
+    "In the example boards, selecting a cell shows how it was made in the chat panel: what the user asked and the cell prompt the AI wrote. Edit that prompt to rebuild the cell from your own data. Cells you build yourself now keep this history too.",
+    "AI Monthly Report adds 2 example templates, a platform digital operations report and a risk governance & SLA compliance report, with anonymised data and the prompt behind every cell; the existing cyber-security example is anonymised the same way. Examples you already have, or deleted, are never overwritten or reinstalled."
   ]
 }

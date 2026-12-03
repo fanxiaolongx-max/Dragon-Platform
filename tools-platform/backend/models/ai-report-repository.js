@@ -3,7 +3,21 @@ const { run, get, all } = require('./app-db');
 const { getTenantId } = require('./tenant-context');
 const model = require('../../frontend/js/ai-report/report-model');
 
-const example = require('../defaults/ai-report-example.json');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// 内置示例月报（自带脱敏后的数据）：第一份是原有的护网示例，其余放在 defaults/ai-report-examples/。
+const EXAMPLES_DIR = path.join(__dirname, '../defaults/ai-report-examples');
+let examples = null;
+function exampleReports() {
+    if (!examples) {
+        let files = [];
+        try { files = fs.readdirSync(EXAMPLES_DIR).filter(name => name.endsWith('.json')).sort(); } catch (_) { /* only the bundled one */ }
+        examples = [require('../defaults/ai-report-example.json'), ...files.map(name => JSON.parse(fs.readFileSync(path.join(EXAMPLES_DIR, name), 'utf8')))]
+            .filter(item => item && item.id && item.reportMonth);
+    }
+    return examples;
+}
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 const readyByTenant = new Map();
@@ -27,12 +41,14 @@ function ready() {
             await addColumnIfMissing('ai_report_documents', 'is_default', 'INTEGER NOT NULL DEFAULT 0');
             // Keep one editable copy per tenant. Remember installation even if the user deletes it.
             await run('CREATE TABLE IF NOT EXISTS ai_report_example_installs (id TEXT PRIMARY KEY)');
-            await run(`INSERT OR IGNORE INTO ai_report_documents
-                (id, name, report_month, payload_json, created_at, updated_at, updated_by, is_default)
-                SELECT ?, ?, ?, ?, ?, ?, '', NOT EXISTS (SELECT 1 FROM ai_report_documents WHERE is_default != 0)
-                WHERE NOT EXISTS (SELECT 1 FROM ai_report_example_installs WHERE id = ?)`,
+            for (const example of exampleReports()) {
+                await run(`INSERT OR IGNORE INTO ai_report_documents
+                    (id, name, report_month, payload_json, created_at, updated_at, updated_by, is_default)
+                    SELECT ?, ?, ?, ?, ?, ?, '', NOT EXISTS (SELECT 1 FROM ai_report_documents WHERE is_default != 0)
+                    WHERE NOT EXISTS (SELECT 1 FROM ai_report_example_installs WHERE id = ?)`,
                 [example.id, example.name, example.reportMonth, JSON.stringify(example), example.updatedAt, example.updatedAt, example.id]);
-            await run('INSERT OR IGNORE INTO ai_report_example_installs (id) VALUES (?)', [example.id]);
+                await run('INSERT OR IGNORE INTO ai_report_example_installs (id) VALUES (?)', [example.id]);
+            }
         })().catch(error => { readyByTenant.delete(tenant); throw error; }));
     }
     return readyByTenant.get(tenant);
@@ -123,4 +139,4 @@ async function remove(id) {
     return { id, deleted: true };
 }
 
-module.exports = { list, read, save, setDefault, remove };
+module.exports = { list, read, save, setDefault, remove, exampleReports };

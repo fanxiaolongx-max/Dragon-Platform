@@ -1,17 +1,43 @@
 // AI BI 看板：一张自由画布上的若干 AI 格子（格子 = AI 月报格子 + 位置）。每个团队一张表，整张看板存 JSON。
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { run, get, all } = require('./app-db');
 const { getTenantId } = require('./tenant-context');
 const Board = require('../../frontend/js/ai-bi/model');
+
+// 内置示例看板（自带脱敏后的数据）：每个团队第一次打开时装一份可编辑的副本，删掉后不再重装，
+// 新版本更新示例也不会覆盖团队已经改过的副本。
+const EXAMPLES_DIR = path.join(__dirname, '../defaults/ai-bi-examples');
+let examples = null;
+function exampleBoards() {
+    if (!examples) {
+        let files = [];
+        try { files = fs.readdirSync(EXAMPLES_DIR).filter(name => name.endsWith('.json')).sort(); } catch (_) { /* no examples */ }
+        examples = files.map(name => {
+            const board = Board.normalize(JSON.parse(fs.readFileSync(path.join(EXAMPLES_DIR, name), 'utf8')));
+            return { ...board, updatedAt: board.updatedAt || new Date(0).toISOString() };
+        }).filter(board => board.id);
+    }
+    return examples;
+}
 
 const readyByTenant = new Map();
 function ready() {
     const tenant = getTenantId();
     if (!readyByTenant.has(tenant)) {
-        readyByTenant.set(tenant, run(`CREATE TABLE IF NOT EXISTS ai_bi_boards (
-            id TEXT PRIMARY KEY, name TEXT NOT NULL, report_month TEXT NOT NULL DEFAULT '',
-            payload_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT)`)
-            .catch(error => { readyByTenant.delete(tenant); throw error; }));
+        readyByTenant.set(tenant, (async () => {
+            await run(`CREATE TABLE IF NOT EXISTS ai_bi_boards (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, report_month TEXT NOT NULL DEFAULT '',
+                payload_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT)`);
+            await run('CREATE TABLE IF NOT EXISTS ai_bi_example_installs (id TEXT PRIMARY KEY)');
+            for (const board of exampleBoards()) {
+                await run(`INSERT OR IGNORE INTO ai_bi_boards (id, name, report_month, payload_json, created_at, updated_at, updated_by)
+                    SELECT ?, ?, ?, ?, ?, ?, '' WHERE NOT EXISTS (SELECT 1 FROM ai_bi_example_installs WHERE id = ?)`,
+                [board.id, board.name, board.month, JSON.stringify(board), board.updatedAt, board.updatedAt, board.id]);
+                await run('INSERT OR IGNORE INTO ai_bi_example_installs (id) VALUES (?)', [board.id]);
+            }
+        })().catch(error => { readyByTenant.delete(tenant); throw error; }));
     }
     return readyByTenant.get(tenant);
 }
@@ -56,4 +82,4 @@ async function remove(id) {
     return { id, deleted: true };
 }
 
-module.exports = { list, read, save, remove };
+module.exports = { list, read, save, remove, exampleBoards };

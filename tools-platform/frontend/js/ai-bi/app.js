@@ -370,11 +370,14 @@
         const log=state.board.chat.map((entry,index)=>{
             const choices=entry.choices?.length&&index===state.board.chat.length-1?`<div class="bi-choices">${entry.choices.map(choice=>`<button type="button" data-choice="${esc(choice)}">${esc(choice)}</button>`).join('')}</div>`:'';
             return `<div class="bi-msg is-${entry.kind==='note'?'note':entry.role}${index>=shownMessages?' is-new':''}">${esc(entry.text)}${choices}</div>`;}).join('');
-        const empty=state.board.chat.length?'':`<div class="bi-examples"><p>${t('说说想看什么，AI 会排好看板并取数生成。','Say what you want to see; the AI lays out the board and builds it.')}</p>${EXAMPLES().map(text=>`<button type="button" data-choice="${esc(text)}">${esc(text)}</button>`).join('')}</div>`;
+        const focused=state.selected&&item(state.selected);
+        // 选中格子时先给出这个格子自己的来历：用户怎么说的、AI 整理成的格子提示词（照着它就能重新生成）
+        const story=focused&&focused.chat?.length?`<details class="bi-cell-story" open><summary>${esc(t(`「${focused.title||'这个格子'}」是怎么做出来的`,`How “${focused.title||'this cell'}” was made`))}</summary>${focused.chat.map(entry=>`<div class="bi-msg is-${entry.role}${entry.kind==='prompt'?' is-prompt':''}">${entry.kind==='prompt'?`<b>${t('格子提示词','Cell prompt')}</b>`:''}${esc(entry.text)}</div>`).join('')}</details>`:'';
+        const empty=state.board.chat.length||story?'':`<div class="bi-examples"><p>${t('说说想看什么，AI 会排好看板并取数生成。','Say what you want to see; the AI lays out the board and builds it.')}</p>${EXAMPLES().map(text=>`<button type="button" data-choice="${esc(text)}">${esc(text)}</button>`).join('')}</div>`;
         const entry=state.selected&&item(state.selected),stoppingAvailable=generating();
         const hint=entry?(entry.recipe?t('说说这个格子要怎么改…','How should this cell change…'):t('这个格子要展示什么…','What should this cell show…')):t('说说想做什么看板，或要怎么改…','Describe the board, or what to change…');
         return `<div class="bi-chat"><div class="bi-side-head"><span>${t('对话','Conversation')}</span>${state.board.chat.length?`<button type="button" class="bi-link" data-bi-clear title="${esc(t('清空对话记录（看板不变）','Clear the conversation (the board stays)'))}">${t('清空','Clear')}</button>`:''}</div>
-            <div class="bi-log">${empty}${log}${stoppingAvailable?`<div class="bi-msg is-ai">${t('AI 正在处理','Working')}<span class="bi-typing" aria-hidden="true"><i></i><i></i><i></i></span></div>`:''}</div>
+            <div class="bi-log">${story}${empty}${log}${stoppingAvailable?`<div class="bi-msg is-ai">${t('AI 正在处理','Working')}<span class="bi-typing" aria-hidden="true"><i></i><i></i><i></i></span></div>`:''}</div>
             <div class="bi-dock">${entry?cellBar(entry):''}<form class="bi-chat-form" data-composer><div class="bi-composer"><textarea class="bi-composer-input" rows="1" maxlength="4000" aria-label="${esc(t('消息','Message'))}" placeholder="${esc(hint)}" ${stoppingAvailable?'disabled':''}></textarea><div class="bi-composer-bar"><small>${t('Enter 发送 · Shift+Enter 换行','Enter to send · Shift+Enter for a new line')}</small><button type="${stoppingAvailable?'button':'submit'}" ${stoppingAvailable?'data-bi-stop':'disabled'} class="bi-send${stoppingAvailable?' is-stop':''}" aria-label="${esc(stoppingAvailable?t('停止','Stop'):t('发送','Send'))}" title="${esc(stoppingAvailable?t('停止当前回复','Stop generating'):t('发送','Send'))}">${stoppingAvailable?'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>'}</button></div></div></form></div></div>`;
     }
     // Only messages and panels that are new animate in; redraws of what is already shown stay still.
@@ -439,6 +442,8 @@
         const focusId=state.focus||'',signal=state.generation.signal;
         state.turn=signal;
         state.board.chat.push({role:'user',text});
+        const focusedCell=focusId&&item(focusId),promptBefore=focusedCell?.prompt;
+        if(focusedCell)focusedCell.chat=[...(focusedCell.chat||[]),{role:'user',text}].slice(-B.LIMITS.chat);
         paintSide();
         try{
             const target=focusId&&item(focusId);
@@ -461,6 +466,8 @@
         }catch(error){
             if(!signal.aborted)state.board.chat.push({role:'ai',kind:'note',text:t('出错了：','Error: ')+(error.message||error)});
         }finally{
+            // 格子的提示词变了就记进它自己的对话，下次点开能看到“这句话 → 这段提示词”
+            if(focusedCell&&item(focusId)===focusedCell&&focusedCell.prompt&&focusedCell.prompt!==promptBefore)focusedCell.chat=[...focusedCell.chat,{role:'ai',kind:'prompt',text:focusedCell.prompt}].slice(-B.LIMITS.chat);
             if(state.turn===signal){state.turn=null;paint();}
         }
     }

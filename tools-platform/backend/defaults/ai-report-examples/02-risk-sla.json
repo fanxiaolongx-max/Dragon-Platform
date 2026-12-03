@@ -1,0 +1,3342 @@
+{
+  "version": 1,
+  "id": "risk-sla-monthly-example",
+  "name": "风险治理与 SLA 合规月报（示例模板）",
+  "reportMonth": "2026-10",
+  "template": {
+    "logo": "/assets/monthly-logos/report-example.png",
+    "logoWidth": 120,
+    "title": {
+      "zh": "XX代表处风险治理与 SLA 合规月报",
+      "en": "Risk governance & SLA compliance monthly report"
+    },
+    "subtitle": {
+      "zh": "",
+      "en": ""
+    },
+    "meta": [
+      {
+        "id": "meta-mvj64110po2qg6",
+        "label": {
+          "zh": "部门",
+          "en": "Department"
+        },
+        "value": {
+          "zh": "XX网络保障与运维服务部",
+          "en": ""
+        },
+        "span": 4
+      },
+      {
+        "id": "meta-mvj64110qo2tzd",
+        "label": {
+          "zh": "报告时间",
+          "en": "Reporting period"
+        },
+        "value": {
+          "zh": "202611",
+          "en": "202611"
+        },
+        "span": 4
+      },
+      {
+        "id": "meta-mvj6411067k3t8",
+        "label": {
+          "zh": "密级",
+          "en": "Classification"
+        },
+        "value": {
+          "zh": "内部公开",
+          "en": "Internal"
+        },
+        "span": 4
+      },
+      {
+        "id": "meta-mvj64110rz6o2p",
+        "label": {
+          "zh": "报告编号",
+          "en": "Report number"
+        },
+        "value": {
+          "zh": "v1",
+          "en": ""
+        },
+        "span": 4
+      },
+      {
+        "id": "meta-mvj64110cuulib",
+        "label": {
+          "zh": "数据月份",
+          "en": "New field"
+        },
+        "value": {
+          "zh": "202610",
+          "en": "202610"
+        },
+        "span": 4
+      },
+      {
+        "id": "meta-mvj64110ua91aw",
+        "label": {
+          "zh": "审核人",
+          "en": "Reviewer"
+        },
+        "value": {
+          "zh": "审核人",
+          "en": "Reviewer"
+        },
+        "span": 4
+      },
+      {
+        "id": "meta-mvj64110w94vju",
+        "label": {
+          "zh": "报告目标",
+          "en": "Report objectives"
+        },
+        "value": {
+          "zh": "压降 EOS 与证书风险：针对数据通信与无线产品线存量风险，重点推进 客户D 等关键客户群的 EOS 版本收编工作，通过强化整改力度提升整体收编率。确保变更与响应可信：严格管控高危操作拦截，持续优化变更执行质量以降低违规风险，并针对 SR 首响及时率波动进行专项治理，加快超期工单处理进度。落实 SLA 与奖惩闭环：强化 MOP 质量规范执行，对负向扣分事件实施闭环管理，确保临期工单预警机制有效运行，通过奖惩联动机制提升运维保障水平。",
+          "en": "Reduce EOS and certificate risks: Focus on the EOS version remediation for key customer groups such as 客户D, specifically targeting the high-risk inventory in data communication and wireless product lines to improve the overall remediation rate. Ensure reliable changes and responses: Strictly control high-risk operation interceptions, optimize change execution quality to mitigate compliance risks, and address fluctuations in SR first-response timeliness by accelerating the resolution of overdue tickets. Implement SLA and reward-penalty closure: Strengthen the enforcement of MOP quality standards, ensure closed-loop management for negative penalty events, maintain effective tracking of expiring tickets, and leverage the reward-penalty mechanism to enhance operational support standards."
+        },
+        "span": 12
+      }
+    ],
+    "footer": {
+      "zh": "如对本报告内容有疑问或需进一步沟通，请联系：报告编制人、审核人。\n\nXX网络保障与运维服务部",
+      "en": ""
+    },
+    "fields": {
+      "title": {
+        "prompt": "固定文字：XX代表处风险治理与 SLA 合规月报",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "固定文字：XX代表处风险治理与 SLA 合规月报",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "固定文字：XX代表处风险治理与 SLA 合规月报"
+      },
+      "footer": {
+        "prompt": "固定文字：如对本报告内容有疑问或需进一步沟通，请联系：报告编制人、审核人。\n\nXX网络保障与运维服务部",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "固定文字：如对本报告内容有疑问或需进一步沟通，请联系：报告编制人、审核人。\n\nXX网络保障与运维服务部",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "固定文字：如对本报告内容有疑问或需进一步沟通，请联系：报告编制人、审核人。\n\nXX网络保障与运维服务部"
+      },
+      "meta-value:meta-mvj64110po2qg6": {
+        "prompt": "固定文字：XX网络保障与运维服务部",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "固定文字：XX网络保障与运维服务部",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "固定文字：XX网络保障与运维服务部"
+      },
+      "meta-value:meta-mvj64110qo2tzd": {
+        "prompt": "报告时间为报告月份的下一个月，只写 6 位数字 YYYYMM（如报告月份为 2026-09 时写 202610），中英文都一样。",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "报告时间为报告月份的下一个月，只写 6 位数字 YYYYMM（如报告月份为 2026-09 时写 202610），中英文都一样。",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "报告时间为报告月份的下一个月，只写 6 位数字 YYYYMM（如报告月份为 2026-09 时写 202610），中英文都一样。"
+      },
+      "meta-value:meta-mvj6411067k3t8": {
+        "prompt": "固定文字：内部公开",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "固定文字：内部公开",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "固定文字：内部公开"
+      },
+      "meta-value:meta-mvj64110rz6o2p": {
+        "prompt": "固定文字：v1",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "固定文字：v1",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "固定文字：v1"
+      },
+      "meta-value:meta-mvj64110cuulib": {
+        "prompt": "数据月份就是报告月份本身，只写 6 位数字 YYYYMM（如 202609），中英文都一样。",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "数据月份就是报告月份本身，只写 6 位数字 YYYYMM（如 202609），中英文都一样。",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "数据月份就是报告月份本身，只写 6 位数字 YYYYMM（如 202609），中英文都一样。"
+      },
+      "meta-value:meta-mvj64110ua91aw": {
+        "prompt": "固定文字：审核人",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "固定文字：审核人",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "固定文字：审核人"
+      },
+      "meta-value:meta-mvj64110w94vju": {
+        "prompt": "写本月报告目标：三段，依次以“压降 EOS 与证书风险：”“确保变更与响应可信：”“落实 SLA 与奖惩闭环：”开头，每段一到两句，总长 120–180 字，措辞正式书面，不写具体数字。",
+        "chat": [
+          {
+            "role": "ai",
+            "text": "写本月报告目标：三段，依次以“压降 EOS 与证书风险：”“确保变更与响应可信：”“落实 SLA 与奖惩闭环：”开头，每段一到两句，总长 120–180 字，措辞正式书面，不写具体数字。",
+            "kind": "prompt"
+          }
+        ],
+        "appliedPrompt": "写本月报告目标：三段，依次以“压降 EOS 与证书风险：”“确保变更与响应可信：”“落实 SLA 与奖惩闭环：”开头，每段一到两句，总长 120–180 字，措辞正式书面，不写具体数字。"
+      }
+    }
+  },
+  "style": {
+    "prompt": "【风格与配色】\n- 深蓝商务风：主色 #003366，图表系列依次用 #1F5FA6、#6FA3D8、#B7CDE8；达标用绿色 #2E7D32，未达标用红色 #C62828，需关注用橙色 #E07B00。\n- 目标值统一用红色虚线 #C62828 表示，并在线的右端标注“目标 X%”（越低越好的指标标注“上限 X%”）。\n- 字号层级统一：格子标题 14px 加粗、深蓝色；正文 13px、#333；坐标轴、图例和表格辅助文字 12px、#666。\n- 措辞客观、简洁、书面化：先结论后细节，不用口语、感叹句和“表现良好”“有提升空间”这类空泛评价。\n- 月报四周用双线边框包围（外粗内细）；格子之间用细线分隔，不用卡片边框。\n【数据与计算】\n- 所有数字都由数据计算得出，不写死、不用示例数据；本月取不到数据时如实说明缺少数据。\n- 指标按名称取数（同一个指标换月后 key 可能变化）；用到的指标都要列入数据来源。\n- 名称里带“增量、差值、变化、环比、同比、占比、达成率”的计算型指标，以算出的结果作为主数值展示。\n- 判断是否达标、计算与目标的差距时，使用预警目标配置中的当月目标值和方向（不低于 / 不高于），不写死目标。\n- 所有指标展示时必须包含对应的当月目标值，并明确标注达成情况。\n- 某个运营商没有数据（值为空或“--”）时显示“—”并说明“暂无数据”，不能当作 0。\n- 百分比为整数时不带小数，否则保留 1 位小数；数量用整数。\n【文字与结论】\n- 每个格子只保留一段文字总结：默认显示在格子顶部；提示词指定了位置时放在指定位置。\n- 总结一到两句，固定顺序：先写整体值与目标及是否达标，再点名未达标或最差的运营商；全部达标时写“各运营商均达标”。\n- 数值写法统一为“98%（目标 ≥ 90%）”“11%（上限 25%）”；达成情况统一用“达标 / 未达标”。\n- 文字总结只用 **加粗** 强调关键数字和未达标项，不写 HTML 标签和颜色；表格和图表中的未达标项用红色标出。\n- 写“最高 / 最低”“最优 / 最差”时要处理并列：全部相同时写“均为 X，持平”，并列时列出所有名称。\n- 指标卡下方的变化写成“较上月 +2”“与上月持平”，不单独显示没有说明的数字。\n- 一律写“本月”“上月”，不写具体年月。\n【排版与图表】\n- 运营商一律按 客户B、客户C、客户D、客户A 的顺序排列，名称用这四个缩写。\n- 格子宽度不超过 4/12 栏时，所有内容从上到下排列，一行只放一个内容块。\n- 一个格子里有多个内容块时，用小格子排版；长名称截断或缩写，鼠标悬停时显示全称。\n- 柱状图：柱子用主色系，柱顶显示数值标签（12px）；纵轴最多 3 个刻度，不显示网格竖线；图例只在有两个及以上系列时显示，放在顶部单行。\n- 表格：表头浅灰底加粗，数字右对齐，未达标的数值用红色。\n- 鼠标悬停、高亮时图形和文字不能消失；坐标轴标签、图例和文字不能超出格子边界。",
+    "chat": [
+      {
+        "role": "ai",
+        "text": "【风格与配色】\n- 使用平台默认的蓝色商务风格（还没有定制，可以在对话里说明想要的主题、色调和语气）。\n- 月报四周用双线边框包围（外粗内细）；格子之间用细线分隔，不用卡片边框。\n【数据与计算】\n- 所有数字都由数据计算得出，不写死、不用示例数据；本月取不到数据时如实说明缺少数据。\n- 指标按名称取数（同一个指标换月后 key 可能变化）；用到的指标都要列入数据来源。\n- 名称里带“增量、差值、变化、环比、同比、占比、达成率”的计算型指标，以算出的结果作为主数值展示。\n- 判断是否达标、计算与目标的差距时，使用预警目标配置中的当月目标值，不写死目标。\n【文字与结论】\n- 每个格子只保留一段文字总结：默认显示在格子顶部；提示词指定了位置时放在指定位置。\n- 写“最高 / 最低”“最优 / 最差”时要处理并列：全部相同时写“均为 X，持平”，并列时列出所有名称。\n- 指标卡下方的变化写成“较上月 +2”“与上月持平”，不单独显示没有说明的数字。\n【排版与图表】\n- 格子宽度不超过 4/12 栏时，所有内容从上到下排列，一行只放一个内容块。\n- 一个格子里有多个内容块时，用小格子排版；长名称截断或缩写，鼠标悬停时显示全称。\n- 鼠标悬停、高亮时图形和文字不能消失；坐标轴标签、图例和文字不能超出格子边界。",
+        "kind": "prompt"
+      },
+      {
+        "role": "ai",
+        "text": "【风格与配色】\n- 使用平台默认的蓝色商务风格（还没有定制，可以在对话里说明想要的主题、色调和语气）。\n- 月报四周用双线边框包围（外粗内细）；格子之间用细线分隔，不用卡片边框。\n【数据与计算】\n- 所有数字都由数据计算得出，不写死、不用示例数据；本月取不到数据时如实说明缺少数据。\n- 指标按名称取数（同一个指标换月后 key 可能变化）；用到的指标都要列入数据来源。\n- 名称里带“增量、差值、变化、环比、同比、占比、达成率”的计算型指标，以算出的结果作为主数值展示。\n- 判断是否达标、计算与目标的差距时，使用预警目标配置中的当月目标值，不写死目标。\n- 所有指标展示时必须包含对应的当月目标值，并明确标注达成情况。\n【文字与结论】\n- 每个格子只保留一段文字总结：默认显示在格子顶部；提示词指定了位置时放在指定位置。\n- 写“最高 / 最低”“最优 / 最差”时要处理并列：全部相同时写“均为 X，持平”，并列时列出所有名称。\n- 指标卡下方的变化写成“较上月 +2”“与上月持平”，不单独显示没有说明的数字。\n【排版与图表】\n- 格子宽度不超过 4/12 栏时，所有内容从上到下排列，一行只放一个内容块。\n- 一个格子里有多个内容块时，用小格子排版；长名称截断或缩写，鼠标悬停时显示全称。\n- 鼠标悬停、高亮时图形和文字不能消失；坐标轴标签、图例和文字不能超出格子边界。",
+        "kind": "prompt"
+      },
+      {
+        "role": "user",
+        "text": "华为红色风格吧"
+      },
+      {
+        "role": "ai",
+        "text": "【风格与配色】\n- 使用华为红色风格，主色调为华为红（#E31D2B），整体风格保持专业、简洁与严谨。\n- 月报四周用双线边框包围（外粗内细）；格子之间用细线分隔，不用卡片边框。\n【数据与计算】\n- 所有数字都由数据计算得出，不写死、不用示例数据；本月取不到数据时如实说明缺少数据。\n- 指标按名称取数（同一个指标换月后 key 可能变化）；用到的指标都要列入数据来源。\n- 名称里带“增量、差值、变化、环比、同比、占比、达成率”的计算型指标，以算出的结果作为主数值展示。\n- 判断是否达标、计算与目标的差距时，使用预警目标配置中的当月目标值，不写死目标。\n- 所有指标展示时必须包含对应的当月目标值，并明确标注达成情况。\n【文字与结论】\n- 每个格子只保留一段文字总结：默认显示在格子顶部；提示词指定了位置时放在指定位置。\n- 写“最高 / 最低”“最优 / 最差”时要处理并列：全部相同时写“均为 X，持平”，并列时列出所有名称。\n- 指标卡下方的变化写成“较上月 +2”“与上月持平”，不单独显示没有说明的数字。\n【排版与图表】\n- 格子宽度不超过 4/12 栏时，所有内容从上到下排列，一行只放一个内容块。\n- 一个格子里有多个内容块时，用小格子排版；长名称截断或缩写，鼠标悬停时显示全称。\n- 鼠标悬停、高亮时图形和文字不能消失；坐标轴标签、图例和文字不能超出格子边界。",
+        "kind": "prompt"
+      },
+      {
+        "role": "user",
+        "text": "还是深蓝色吧 稳重一些"
+      },
+      {
+        "role": "ai",
+        "text": "【风格与配色】\n- 使用深蓝色商务风格，主色调为深蓝色（#003366），整体风格保持专业、简洁与严谨。\n- 月报四周用双线边框包围（外粗内细）；格子之间用细线分隔，不用卡片边框。\n【数据与计算】\n- 所有数字都由数据计算得出，不写死、不用示例数据；本月取不到数据时如实说明缺少数据。\n- 指标按名称取数（同一个指标换月后 key 可能变化）；用到的指标都要列入数据来源。\n- 名称里带“增量、差值、变化、环比、同比、占比、达成率”的计算型指标，以算出的结果作为主数值展示。\n- 判断是否达标、计算与目标的差距时，使用预警目标配置中的当月目标值，不写死目标。\n- 所有指标展示时必须包含对应的当月目标值，并明确标注达成情况。\n【文字与结论】\n- 每个格子只保留一段文字总结：默认显示在格子顶部；提示词指定了位置时放在指定位置。\n- 写“最高 / 最低”“最优 / 最差”时要处理并列：全部相同时写“均为 X，持平”，并列时列出所有名称。\n- 指标卡下方的变化写成“较上月 +2”“与上月持平”，不单独显示没有说明的数字。\n【排版与图表】\n- 格子宽度不超过 4/12 栏时，所有内容从上到下排列，一行只放一个内容块。\n- 一个格子里有多个内容块时，用小格子排版；长名称截断或缩写，鼠标悬停时显示全称。\n- 鼠标悬停、高亮时图形和文字不能消失；坐标轴标签、图例和文字不能超出格子边界。",
+        "kind": "prompt"
+      },
+      {
+        "role": "ai",
+        "text": "【风格与配色】\n- 深蓝商务风：主色 #003366，图表系列依次用 #1F5FA6、#6FA3D8、#B7CDE8；达标用绿色 #2E7D32，未达标用红色 #C62828，需关注用橙色 #E07B00。\n- 目标值统一用红色虚线 #C62828 表示，并在线的右端标注“目标 X%”（越低越好的指标标注“上限 X%”）。\n- 字号层级统一：格子标题 14px 加粗、深蓝色；正文 13px、#333；坐标轴、图例和表格辅助文字 12px、#666。\n- 措辞客观、简洁、书面化：先结论后细节，不用口语、感叹句和“表现良好”“有提升空间”这类空泛评价。\n- 月报四周用双线边框包围（外粗内细）；格子之间用细线分隔，不用卡片边框。\n【数据与计算】\n- 所有数字都由数据计算得出，不写死、不用示例数据；本月取不到数据时如实说明缺少数据。\n- 指标按名称取数（同一个指标换月后 key 可能变化）；用到的指标都要列入数据来源。\n- 名称里带“增量、差值、变化、环比、同比、占比、达成率”的计算型指标，以算出的结果作为主数值展示。\n- 判断是否达标、计算与目标的差距时，使用预警目标配置中的当月目标值和方向（不低于 / 不高于），不写死目标。\n- 所有指标展示时必须包含对应的当月目标值，并明确标注达成情况。\n- 某个运营商没有数据（值为空或“--”）时显示“—”并说明“暂无数据”，不能当作 0。\n- 百分比为整数时不带小数，否则保留 1 位小数；数量用整数。\n【文字与结论】\n- 每个格子只保留一段文字总结：默认显示在格子顶部；提示词指定了位置时放在指定位置。\n- 总结一到两句，固定顺序：先写整体值与目标及是否达标，再点名未达标或最差的运营商；全部达标时写“各运营商均达标”。\n- 数值写法统一为“98%（目标 ≥ 90%）”“11%（上限 25%）”；达成情况统一用“达标 / 未达标”。\n- 文字总结只用 **加粗** 强调关键数字和未达标项，不写 HTML 标签和颜色；表格和图表中的未达标项用红色标出。\n- 写“最高 / 最低”“最优 / 最差”时要处理并列：全部相同时写“均为 X，持平”，并列时列出所有名称。\n- 指标卡下方的变化写成“较上月 +2”“与上月持平”，不单独显示没有说明的数字。\n- 一律写“本月”“上月”，不写具体年月。\n【排版与图表】\n- 运营商一律按 客户B、客户C、客户D、客户A 的顺序排列，名称用这四个缩写。\n- 格子宽度不超过 4/12 栏时，所有内容从上到下排列，一行只放一个内容块。\n- 一个格子里有多个内容块时，用小格子排版；长名称截断或缩写，鼠标悬停时显示全称。\n- 柱状图：柱子用主色系，柱顶显示数值标签（12px）；纵轴最多 3 个刻度，不显示网格竖线；图例只在有两个及以上系列时显示，放在顶部单行。\n- 表格：表头浅灰底加粗，数字右对齐，未达标的数值用红色。\n- 鼠标悬停、高亮时图形和文字不能消失；坐标轴标签、图例和文字不能超出格子边界。",
+        "kind": "prompt"
+      }
+    ],
+    "theme": {
+      "accent": "#003366",
+      "accentSoft": "#e8f0f8",
+      "heading": "#003366",
+      "surface": "#ffffff",
+      "palette": [
+        "#1f5fa6",
+        "#6fa3d8",
+        "#b7cde8",
+        "#2e7d32",
+        "#c62828",
+        "#e07b00"
+      ],
+      "font": "sans",
+      "radius": 0,
+      "frame": "double",
+      "frameColor": "#003366",
+      "dividers": "line",
+      "dividerColor": "#d1d1d1",
+      "panels": "box"
+    },
+    "themePrompt": "【风格与配色】\n- 深蓝商务风：主色 #003366，图表系列依次用 #1F5FA6、#6FA3D8、#B7CDE8；达标用绿色 #2E7D32，未达标用红色 #C62828，需关注用橙色 #E07B00。\n- 目标值统一用红色虚线 #C62828 表示，并在线的右端标注“目标 X%”（越低越好的指标标注“上限 X%”）。\n- 字号层级统一：格子标题 14px 加粗、深蓝色；正文 13px、#333；坐标轴、图例和表格辅助文字 12px、#666。\n- 措辞客观、简洁、书面化：先结论后细节，不用口语、感叹句和“表现良好”“有提升空间”这类空泛评价。\n- 月报四周用双线边框包围（外粗内细）；格子之间用细线分隔，不用卡片边框。\n【数据与计算】\n- 所有数字都由数据计算得出，不写死、不用示例数据；本月取不到数据时如实说明缺少数据。\n- 指标按名称取数（同一个指标换月后 key 可能变化）；用到的指标都要列入数据来源。\n- 名称里带“增量、差值、变化、环比、同比、占比、达成率”的计算型指标，以算出的结果作为主数值展示。\n- 判断是否达标、计算与目标的差距时，使用预警目标配置中的当月目标值和方向（不低于 / 不高于），不写死目标。\n- 所有指标展示时必须包含对应的当月目标值，并明确标注达成情况。\n- 某个运营商没有数据（值为空或“--”）时显示“—”并说明“暂无数据”，不能当作 0。\n- 百分比为整数时不带小数，否则保留 1 位小数；数量用整数。\n【文字与结论】\n- 每个格子只保留一段文字总结：默认显示在格子顶部；提示词指定了位置时放在指定位置。\n- 总结一到两句，固定顺序：先写整体值与目标及是否达标，再点名未达标或最差的运营商；全部达标时写“各运营商均达标”。\n- 数值写法统一为“98%（目标 ≥ 90%）”“11%（上限 25%）”；达成情况统一用“达标 / 未达标”。\n- 文字总结只用 **加粗** 强调关键数字和未达标项，不写 HTML 标签和颜色；表格和图表中的未达标项用红色标出。\n- 写“最高 / 最低”“最优 / 最差”时要处理并列：全部相同时写“均为 X，持平”，并列时列出所有名称。\n- 指标卡下方的变化写成“较上月 +2”“与上月持平”，不单独显示没有说明的数字。\n- 一律写“本月”“上月”，不写具体年月。\n【排版与图表】\n- 运营商一律按 客户B、客户C、客户D、客户A 的顺序排列，名称用这四个缩写。\n- 格子宽度不超过 4/12 栏时，所有内容从上到下排列，一行只放一个内容块。\n- 一个格子里有多个内容块时，用小格子排版；长名称截断或缩写，鼠标悬停时显示全称。\n- 柱状图：柱子用主色系，柱顶显示数值标签（12px）；纵轴最多 3 个刻度，不显示网格竖线；图例只在有两个及以上系列时显示，放在顶部单行。\n- 表格：表头浅灰底加粗，数字右对齐，未达标的数值用红色。\n- 鼠标悬停、高亮时图形和文字不能消失；坐标轴标签、图例和文字不能超出格子边界。"
+  },
+  "chapters": [
+    {
+      "id": "chapter-risk-sla-monthly-example-nav",
+      "title": {
+        "zh": "",
+        "en": "New chapter"
+      },
+      "cells": [
+        {
+          "id": "cell-risk-sla-monthly-example-nav",
+          "span": 12,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "快速跳转导航：用月报大纲生成章节导航按钮。\n内容：只列出有编号的章节；每个按钮的 label 只写章节名（如“网络变更”），编号放在 no 字段由 kit.nav 显示，不要在 label 里重复写编号；点击跳转到对应章节；章节名称和编号都从月报大纲取，章节改名或调整顺序后自动跟着变。\n展示：每行 4 个按钮，按钮大小一致；不显示标题，不需要文字总结。",
+          "recipePrompt": "快速跳转导航：用月报大纲生成章节导航按钮。\n内容：只列出有编号的章节；每个按钮的 label 只写章节名（如“网络变更”），编号放在 no 字段由 kit.nav 显示，不要在 label 里重复写编号；点击跳转到对应章节；章节名称和编号都从月报大纲取，章节改名或调整顺序后自动跟着变。\n展示：每行 4 个按钮，按钮大小一致；不显示标题，不需要文字总结。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "快速跳转链接"
+            },
+            {
+              "role": "ai",
+              "text": "快速跳转导航：用月报大纲生成章节导航按钮。\n内容：只列出有编号的章节；每个按钮的 label 只写章节名（如“网络变更”），编号放在 no 字段由 kit.nav 显示，不要在 label 里重复写编号；点击跳转到对应章节；章节名称和编号都从月报大纲取，章节改名或调整顺序后自动跟着变。\n展示：每行 4 个按钮，按钮大小一致；不显示标题，不需要文字总结。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "r1",
+                "kind": "report",
+                "label": "月报大纲",
+                "include": "outline",
+                "chapters": []
+              }
+            ],
+            "compute": "function compute(input) {\n  const outline = input.r1;\n  if (!outline || !outline.chapters) {\n    return { missing: true, message: '无法获取月报大纲' };\n  }\n  const chapters = outline.chapters\n    .filter(c => c.numbered)\n    .map(c => ({\n      label: c.title,\n      anchor: c.anchor,\n      no: c.no\n    }));\n  return { chapters };\n}",
+            "render": "function render(result, kit) {\n  if (result.missing) return kit.text(result.message);\n  return kit.nav(result.chapters, { columns: 4 });\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<nav class=\"kit-nav\" style=\"grid-template-columns:repeat(4,minmax(0,1fr))\"><a class=\"kit-nav-item\" href=\"#air-chapter-chapter-risk-kpi\"><b>01</b><span>治理专题总览</span></a><a class=\"kit-nav-item\" href=\"#air-chapter-chapter-risk-eos\"><b>02</b><span>EOS 收编</span></a><a class=\"kit-nav-item\" href=\"#air-chapter-chapter-risk-chg\"><b>03</b><span>变更与 SR</span></a><a class=\"kit-nav-item\" href=\"#air-chapter-chapter-risk-sla\"><b>04</b><span>SLA 临期工单</span></a><a class=\"kit-nav-item\" href=\"#air-chapter-chapter-risk-rp\"><b>05</b><span>奖惩与值班</span></a></nav>",
+            "widgets": [],
+            "result": {
+              "chapters": [
+                {
+                  "label": "治理专题总览",
+                  "anchor": "#air-chapter-chapter-risk-kpi",
+                  "no": "01"
+                },
+                {
+                  "label": "EOS 收编",
+                  "anchor": "#air-chapter-chapter-risk-eos",
+                  "no": "02"
+                },
+                {
+                  "label": "变更与 SR",
+                  "anchor": "#air-chapter-chapter-risk-chg",
+                  "no": "03"
+                },
+                {
+                  "label": "SLA 临期工单",
+                  "anchor": "#air-chapter-chapter-risk-sla",
+                  "no": "04"
+                },
+                {
+                  "label": "奖惩与值班",
+                  "anchor": "#air-chapter-chapter-risk-rp",
+                  "no": "05"
+                }
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:50:00.349Z"
+          }
+        }
+      ],
+      "numbered": false,
+      "heading": false
+    },
+    {
+      "id": "chapter-risk-sla-monthly-example-overview",
+      "title": {
+        "zh": "本月概述",
+        "en": "Overview"
+      },
+      "cells": [
+        {
+          "id": "cell-risk-sla-monthly-example-overview",
+          "span": 12,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "本月概述：只根据本月报各章节格子的总结句（summary）汇总本月整体情况，不另外取指标，也不读取各格子 result 里的字段。\n内容：按章节顺序逐条列出每个有总结的格子，每条写成“格子标题：该格子的总结句”（总结句原样引用，不改写数字）。\n特殊处理：针对事故类指标，仅提取增量数据；若增量为 0，则不标记为未达标，无需标红。\n排序与样式：总结句中包含“未达标”的条目（事故增量 > 0 除外）排在前面并标红；没有总结的格子不列出。\n展示：标题“本月概述”，下方用 kit.list 列出，每条写成 {label:格子标题, text:总结句, anchor:格子的 anchor, tone:有未达标时为 bad}，一行一条。\n总结：在格子顶部撰写一至两句文字总结（narrative）：先写共几个格子、其中几个有未达标项，再点名未达标的格子和运营商；只写总结句中已有的事实，不推测原因。",
+          "recipePrompt": "本月概述：只根据本月报各章节格子的总结句（summary）汇总本月整体情况，不另外取指标，也不读取各格子 result 里的字段。\n内容：按章节顺序逐条列出每个有总结的格子，每条写成“格子标题：该格子的总结句”（总结句原样引用，不改写数字）。\n特殊处理：针对事故类指标，仅提取增量数据；若增量为 0，则不标记为未达标，无需标红。\n排序与样式：总结句中包含“未达标”的条目（事故增量 > 0 除外）排在前面并标红；没有总结的格子不列出。\n展示：标题“本月概述”，下方用 kit.list 列出，每条写成 {label:格子标题, text:总结句, anchor:格子的 anchor, tone:有未达标时为 bad}，一行一条。\n总结：在格子顶部撰写一至两句文字总结（narrative）：先写共几个格子、其中几个有未达标项，再点名未达标的格子和运营商；只写总结句中已有的事实，不推测原因。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "请根据当前报告月份的月报数据，生成一份本月概述"
+            },
+            {
+              "role": "ai",
+              "text": "本月概述：只根据本月报各章节格子的总结句（summary）汇总本月整体情况，不另外取指标，也不读取各格子 result 里的字段。\n内容：按章节顺序逐条列出每个有总结的格子，每条写成“格子标题：该格子的总结句”（总结句原样引用，不改写数字）。\n特殊处理：针对事故类指标，仅提取增量数据；若增量为 0，则不标记为未达标，无需标红。\n排序与样式：总结句中包含“未达标”的条目（事故增量 > 0 除外）排在前面并标红；没有总结的格子不列出。\n展示：标题“本月概述”，下方用 kit.list 列出，每条写成 {label:格子标题, text:总结句, anchor:格子的 anchor, tone:有未达标时为 bad}，一行一条。\n总结：在格子顶部撰写一至两句文字总结（narrative）：先写共几个格子、其中几个有未达标项，再点名未达标的格子和运营商；只写总结句中已有的事实，不推测原因。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "r1",
+                "kind": "report",
+                "label": "月报各章节结论",
+                "include": "results",
+                "chapters": []
+              }
+            ],
+            "compute": "function compute(input) {\n  const report = input.r1;\n  if (!report) return { missing: true, message: '无法获取月报内容' };\n\n  const items = [];\n  let failedCount = 0;\n  const failedDetails = [];\n\n  report.chapters.forEach(chapter => {\n    chapter.cells.forEach(cell => {\n      if (cell.summary) {\n        // 事故类指标特殊处理：提取增量数据\n        let isFailed = cell.summary.includes('未达标');\n        const isAccident = cell.title.toLowerCase().includes('事故');\n        \n        if (isAccident) {\n          const match = cell.summary.match(/增量\\s*(\\d+)/);\n          if (match && parseInt(match[1]) === 0) {\n            isFailed = false; // 增量为0不标记未达标\n          }\n        }\n\n        if (isFailed) {\n          failedCount++;\n          failedDetails.push(cell.title);\n        }\n\n        items.push({\n          title: cell.title,\n          summary: cell.summary,\n          anchor: cell.anchor,\n          isFailed: isFailed\n        });\n      }\n    });\n  });\n\n  // 排序：未达标排前面\n  items.sort((a, b) => (b.isFailed ? 1 : 0) - (a.isFailed ? 1 : 0));\n\n  return { items, total: items.length, failedCount, failedDetails };\n}",
+            "render": "function render(result, kit) {\n  if (result.missing) return kit.text(result.message);\n\n  const listItems = result.items.map(item => ({\n    label: item.title,\n    text: item.summary,\n    anchor: item.anchor,\n    tone: item.isFailed ? 'bad' : undefined\n  }));\n\n  return kit.list(listItems, { title: '本月概述' });\n}",
+            "narrative": {
+              "prompt": "总结本月整体情况：先写共几个格子、其中几个有未达标项，再点名未达标的格子和运营商。只写总结句中已有的事实，不推测原因。"
+            }
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">本月概述</div><ul class=\"kit-list\"><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-kpis\">六大治理专题 KPI</a>：版本 EOS 收编率仅为 9.74%，远低于 90% 的目标值，需重点关注；高危命令拦截量同比下降 68.1%。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-eos-customer\">EOS 版本与产品客户群消减缺口</a>：客户D 和 客户B 存在大量 EOS 版本与产品收编缺口，分别达 426 个和 190 个网元，整改压力较大。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-eos-productline\">各产品线 EOS 风险存量与整改</a>：数据通信与无线产品线 EOS 风险存量最高，分别有 429 和 341 个网元处于在途或待收编状态，整改任务艰巨。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-chg-interception\">变更规模与高危拦截趋势</a>：本月变更任务数达 1029 次，高危拦截数随之升至 98 次，变更规模与风险拦截呈同步波动趋势。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-sr-monthly\">SR 严重度结构与 FRT 走势</a>：本月 SR 首响及时率（FRT）为 98.21%，较上月有所波动，目前仍有 72 个超期工单待处理。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-sla-tickets\">SLA 临期预警工单追踪</a>：当前存在多项超期工单，其中 CPT 专项风险合集下有工单已超期 897 天，另有 8 项工单将于 7 天内到期，需立即跟进。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-rp-chart\">负向扣分事件触发原因排行</a>：负向扣分事件主要集中在 MOP 质量违反，共发生 13 起，占比较高，需加强相关规范的执行与培训。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-duty\">本月夜间值班排班</a>：本月共覆盖 5 个周期、35 个夜班席位，由 30 位工程师参与轮值保障，确保了夜间运维工作的平稳运行。</li><li><a class=\"kit-link\" href=\"#air-cell-cell-b2-rp-table\">负向奖惩台账</a>：负向奖惩台账显示，多名 FME 岗位人员因 MOP 质量违规及高风险命令拦截超限被扣罚，部分记录已发布并标红。</li></ul>",
+            "widgets": [],
+            "result": {
+              "items": [
+                {
+                  "title": "六大治理专题 KPI",
+                  "summary": "版本 EOS 收编率仅为 9.74%，远低于 90% 的目标值，需重点关注；高危命令拦截量同比下降 68.1%。",
+                  "anchor": "#air-cell-cell-b2-kpis",
+                  "isFailed": false
+                },
+                {
+                  "title": "EOS 版本与产品客户群消减缺口",
+                  "summary": "客户D 和 客户B 存在大量 EOS 版本与产品收编缺口，分别达 426 个和 190 个网元，整改压力较大。",
+                  "anchor": "#air-cell-cell-b2-eos-customer",
+                  "isFailed": false
+                },
+                {
+                  "title": "各产品线 EOS 风险存量与整改",
+                  "summary": "数据通信与无线产品线 EOS 风险存量最高，分别有 429 和 341 个网元处于在途或待收编状态，整改任务艰巨。",
+                  "anchor": "#air-cell-cell-b2-eos-productline",
+                  "isFailed": false
+                },
+                {
+                  "title": "变更规模与高危拦截趋势",
+                  "summary": "本月变更任务数达 1029 次，高危拦截数随之升至 98 次，变更规模与风险拦截呈同步波动趋势。",
+                  "anchor": "#air-cell-cell-b2-chg-interception",
+                  "isFailed": false
+                },
+                {
+                  "title": "SR 严重度结构与 FRT 走势",
+                  "summary": "本月 SR 首响及时率（FRT）为 98.21%，较上月有所波动，目前仍有 72 个超期工单待处理。",
+                  "anchor": "#air-cell-cell-b2-sr-monthly",
+                  "isFailed": false
+                },
+                {
+                  "title": "SLA 临期预警工单追踪",
+                  "summary": "当前存在多项超期工单，其中 CPT 专项风险合集下有工单已超期 897 天，另有 8 项工单将于 7 天内到期，需立即跟进。",
+                  "anchor": "#air-cell-cell-b2-sla-tickets",
+                  "isFailed": false
+                },
+                {
+                  "title": "负向扣分事件触发原因排行",
+                  "summary": "负向扣分事件主要集中在 MOP 质量违反，共发生 13 起，占比较高，需加强相关规范的执行与培训。",
+                  "anchor": "#air-cell-cell-b2-rp-chart",
+                  "isFailed": false
+                },
+                {
+                  "title": "本月夜间值班排班",
+                  "summary": "本月共覆盖 5 个周期、35 个夜班席位，由 30 位工程师参与轮值保障，确保了夜间运维工作的平稳运行。",
+                  "anchor": "#air-cell-cell-b2-duty",
+                  "isFailed": false
+                },
+                {
+                  "title": "负向奖惩台账",
+                  "summary": "负向奖惩台账显示，多名 FME 岗位人员因 MOP 质量违规及高风险命令拦截超限被扣罚，部分记录已发布并标红。",
+                  "anchor": "#air-cell-cell-b2-rp-table",
+                  "isFailed": false
+                }
+              ],
+              "total": 9,
+              "failedCount": 0,
+              "failedDetails": []
+            },
+            "narrative": {
+              "zh": "本月共 9 个格子，均无未达标项。各运营商均达标。",
+              "en": "There are 9 items in total this month, with no items failing to meet the targets. All operators are compliant."
+            },
+            "narrativeMonth": "2026-10",
+            "error": "",
+            "generatedAt": "2026-12-03T20:50:03.531Z"
+          }
+        }
+      ],
+      "numbered": false,
+      "heading": false
+    },
+    {
+      "id": "chapter-risk-kpi",
+      "title": {
+        "zh": "治理专题总览",
+        "en": "Governance overview"
+      },
+      "cells": [
+        {
+          "id": "cell-b2-kpis",
+          "span": 12,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "六大治理专题 KPI：一排 6 张 KPI 卡（kit.kpi），标题“六大治理专题 KPI”。\n数据：topic|netcare|summary.topics，按 key 取 certificate、eosProduct、eosVersion、change、interception、sr。\n卡片：\n1. 数字证书整改闭环 completionRate %，副标题“已消减/总数 已消减”，好。\n2. 产品 EOS 收编率 currentRate %，副标题“在途规划 plannedRate% · 待消 pending”，好。\n3. 版本 EOS 收编率 currentRate %（2 位小数），副标题“目标 targetRate% · 待收 pending”，标红。\n4. 网络变更成功率 operationSuccessRate %，副标题“taskCount 次变更 · 同比 yoyRate%”。\n5. 高危命令拦截量 total 次，副标题“同比 yoyRate% · CLI commandCount/GUI graphicalCount”。\n6. SR 首响及时率 FRT frtRate %，副标题“total 单 · 在途 openCount (超期 overdueCount)”；超期 >30 标红。",
+          "recipePrompt": "六大治理专题 KPI：一排 6 张 KPI 卡（kit.kpi），标题“六大治理专题 KPI”。\n数据：topic|netcare|summary.topics，按 key 取 certificate、eosProduct、eosVersion、change、interception、sr。\n卡片：\n1. 数字证书整改闭环 completionRate %，副标题“已消减/总数 已消减”，好。\n2. 产品 EOS 收编率 currentRate %，副标题“在途规划 plannedRate% · 待消 pending”，好。\n3. 版本 EOS 收编率 currentRate %（2 位小数），副标题“目标 targetRate% · 待收 pending”，标红。\n4. 网络变更成功率 operationSuccessRate %，副标题“taskCount 次变更 · 同比 yoyRate%”。\n5. 高危命令拦截量 total 次，副标题“同比 yoyRate% · CLI commandCount/GUI graphicalCount”。\n6. SR 首响及时率 FRT frtRate %，副标题“total 单 · 在途 openCount (超期 overdueCount)”；超期 >30 标红。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "放 6 张治理专题 KPI：证书、产品 EOS、版本 EOS、变更、高危拦截、SR 及时率"
+            },
+            {
+              "role": "ai",
+              "text": "六大治理专题 KPI：一排 6 张 KPI 卡（kit.kpi），标题“六大治理专题 KPI”。\n数据：topic|netcare|summary.topics，按 key 取 certificate、eosProduct、eosVersion、change、interception、sr。\n卡片：\n1. 数字证书整改闭环 completionRate %，副标题“已消减/总数 已消减”，好。\n2. 产品 EOS 收编率 currentRate %，副标题“在途规划 plannedRate% · 待消 pending”，好。\n3. 版本 EOS 收编率 currentRate %（2 位小数），副标题“目标 targetRate% · 待收 pending”，标红。\n4. 网络变更成功率 operationSuccessRate %，副标题“taskCount 次变更 · 同比 yoyRate%”。\n5. 高危命令拦截量 total 次，副标题“同比 yoyRate% · CLI commandCount/GUI graphicalCount”。\n6. SR 首响及时率 FRT frtRate %，副标题“total 单 · 在途 openCount (超期 overdueCount)”；超期 >30 标红。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "六大治理专题 KPI",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "topics",
+                "kind": "dataset",
+                "label": "专题总览",
+                "dataset": "topic|netcare|summary.topics",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n                        var m = {};\n                        (input.topics && input.topics.rows || []).forEach(function(r){ m[r.key] = r; });\n                        var c = m.certificate || {}, ep = m.eosProduct || {}, ev = m.eosVersion || {}, chg = m.change || {}, ic = m.interception || {}, sr = m.sr || {};\n                        var r1 = function(v){ return Number(Number(v || 0).toFixed(1)); };\n                        var r2 = function(v){ return Number(Number(v || 0).toFixed(2)); };\n                        return {\n                            certRate: r1(c.completionRate), certDone: c.reduced || 0, certTotal: c.total || 0,\n                            epRate: r1(ep.currentRate), epPlan: r1(ep.plannedRate), epPend: ep.pending || 0,\n                            evRate: r2(ev.currentRate), evTarget: r1(ev.targetRate || 90), evPend: ev.pending || 0,\n                            chgRate: r2(chg.operationSuccessRate), chgTasks: chg.taskCount || 0, chgYoy: r1(chg.yoyRate),\n                            icTotal: ic.total || 0, icYoy: r1(ic.yoyRate), icCli: ic.commandCount || 0, icGui: ic.graphicalCount || 0,\n                            srFrt: r2(sr.frtRate), srTotal: sr.total || 0, srOpen: sr.openCount || 0, srOver: sr.overdueCount || 0\n                        };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        return kit.kpi([\n                            { label: '数字证书整改闭环', value: d.certRate, unit: '%', delta: d.certDone + ' / ' + d.certTotal + ' 已消减', tone: 'good' },\n                            { label: '产品 EOS 收编率', value: d.epRate, unit: '%', delta: '在途规划 ' + d.epPlan + '% · 待消 ' + d.epPend, tone: 'good' },\n                            { label: '版本 EOS 收编率', value: d.evRate, unit: '%', delta: '目标 ' + d.evTarget + '% · 待收 ' + d.evPend, tone: 'bad' },\n                            { label: '网络变更成功率', value: d.chgRate, unit: '%', delta: kit.fmt(d.chgTasks) + ' 次变更 · 同比 ' + d.chgYoy + '%', tone: 'good' },\n                            { label: '高危命令拦截量', value: d.icTotal, unit: '次', delta: '同比 ' + d.icYoy + '% · CLI ' + d.icCli + '/GUI ' + d.icGui, tone: 'good' },\n                            { label: 'SR 首响及时率 FRT', value: d.srFrt, unit: '%', delta: kit.fmt(d.srTotal) + ' 单 · 在途 ' + d.srOpen + ' (超期 ' + d.srOver + ')', tone: d.srOver > 30 ? 'bad' : 'good' }\n                        ]);\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"六大治理专题 KPI\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">六大治理专题 KPI</div><div class=\"kit-kpis\"><div class=\"kit-kpi kit-good\"><div class=\"kit-kpi-label\">数字证书整改闭环</div><div class=\"kit-kpi-value\">100<small>%</small></div><div class=\"kit-kpi-delta\">215 / 215 已消减</div></div><div class=\"kit-kpi kit-good\"><div class=\"kit-kpi-label\">产品 EOS 收编率</div><div class=\"kit-kpi-value\">50<small>%</small></div><div class=\"kit-kpi-delta\">在途规划 64.7% · 待消 238</div></div><div class=\"kit-kpi kit-bad\"><div class=\"kit-kpi-label\">版本 EOS 收编率</div><div class=\"kit-kpi-value\">9.74<small>%</small></div><div class=\"kit-kpi-delta\">目标 90% · 待收 569</div></div><div class=\"kit-kpi kit-good\"><div class=\"kit-kpi-label\">网络变更成功率</div><div class=\"kit-kpi-value\">99.98<small>%</small></div><div class=\"kit-kpi-delta\">4,458 次变更 · 同比 -29.7%</div></div><div class=\"kit-kpi kit-good\"><div class=\"kit-kpi-label\">高危命令拦截量</div><div class=\"kit-kpi-value\">1,643<small>次</small></div><div class=\"kit-kpi-delta\">同比 -68.1% · CLI 1056/GUI 587</div></div><div class=\"kit-kpi kit-bad\"><div class=\"kit-kpi-label\">SR 首响及时率 FRT</div><div class=\"kit-kpi-value\">97.58<small>%</small></div><div class=\"kit-kpi-delta\">4,389 单 · 在途 452 (超期 72)</div></div></div>",
+            "widgets": [],
+            "result": {
+              "certRate": 100,
+              "certDone": 215,
+              "certTotal": 215,
+              "epRate": 50,
+              "epPlan": 64.7,
+              "epPend": 238,
+              "evRate": 9.74,
+              "evTarget": 90,
+              "evPend": 569,
+              "chgRate": 99.98,
+              "chgTasks": 4458,
+              "chgYoy": -29.7,
+              "icTotal": 1643,
+              "icYoy": -68.1,
+              "icCli": 1056,
+              "icGui": 587,
+              "srFrt": 97.58,
+              "srTotal": 4389,
+              "srOpen": 452,
+              "srOver": 72
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:58.154Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chapter-risk-eos",
+      "title": {
+        "zh": "EOS 收编",
+        "en": "EOS retirement"
+      },
+      "cells": [
+        {
+          "id": "cell-b2-eos-customer",
+          "span": 6,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "EOS 版本与产品客户群消减缺口\n数据：topic|netcare|snapshot.data.eosVersion 与 topic|netcare|snapshot.data.eosProduct 两份明细合并。\n计算：按 customer_name 原值分组（空值记“其他专网”），分别汇总 incorporated_nes（已收编）、pending_execution_nes（待执行）、to_be_incorporated_nes（待收编缺口），按三项总量从大到小排序；超过 5 组时保留前 4 组，其余合并为“其他专网”。\n展示：三色堆叠柱图（高约 228px），横轴客户群（全部显示），纵轴“网元数”：已收编NE 绿 #22c55e、待执行NE 橙 #f59e0b、待收编缺口 红 #f43f5e（顶部圆角），柱宽 ≤34，图例居中在上；图表背景透明、沿用看板配色，不要白底。\n内置模板做不到三色堆叠：不写 view，直接写 render 用 kit.chart 画。",
+          "recipePrompt": "EOS 版本与产品客户群消减缺口\n数据：topic|netcare|snapshot.data.eosVersion 与 topic|netcare|snapshot.data.eosProduct 两份明细合并。\n计算：按 customer_name 原值分组（空值记“其他专网”），分别汇总 incorporated_nes（已收编）、pending_execution_nes（待执行）、to_be_incorporated_nes（待收编缺口），按三项总量从大到小排序；超过 5 组时保留前 4 组，其余合并为“其他专网”。\n展示：三色堆叠柱图（高约 228px），横轴客户群（全部显示），纵轴“网元数”：已收编NE 绿 #22c55e、待执行NE 橙 #f59e0b、待收编缺口 红 #f43f5e（顶部圆角），柱宽 ≤34，图例居中在上；图表背景透明、沿用看板配色，不要白底。\n内置模板做不到三色堆叠：不写 view，直接写 render 用 kit.chart 画。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "按客户群对比 EOS 版本和产品的已收编、待执行和待收编数量"
+            },
+            {
+              "role": "ai",
+              "kind": "prompt",
+              "text": "EOS 版本与产品客户群消减缺口\n数据：topic|netcare|snapshot.data.eosVersion 与 topic|netcare|snapshot.data.eosProduct 两份明细合并。\n计算：按 customer_name 原值分组（空值记“其他专网”），分别汇总 incorporated_nes（已收编）、pending_execution_nes（待执行）、to_be_incorporated_nes（待收编缺口），按三项总量从大到小排序；超过 5 组时保留前 4 组，其余合并为“其他专网”。\n展示：三色堆叠柱图（高约 228px），横轴客户群（全部显示），纵轴“网元数”：已收编NE 绿 #22c55e、待执行NE 橙 #f59e0b、待收编缺口 红 #f43f5e（顶部圆角），柱宽 ≤34，图例居中在上；图表背景透明、沿用看板配色，不要白底。\n内置模板做不到三色堆叠：不写 view，直接写 render 用 kit.chart 画。"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "EOS 版本与产品客户群消减缺口",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "ev",
+                "kind": "dataset",
+                "label": "版本EOS明细",
+                "dataset": "topic|netcare|snapshot.data.eosVersion",
+                "monthOffset": 0
+              },
+              {
+                "id": "ep",
+                "kind": "dataset",
+                "label": "产品EOS明细",
+                "dataset": "topic|netcare|snapshot.data.eosProduct",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n    var all = [].concat(input.ev && input.ev.rows || [], input.ep && input.ep.rows || []);\n    var byCust = {};\n    all.forEach(function (r) {\n        var name = String(r.customer_name || '').trim() || '其他专网';\n        if (!byCust[name]) byCust[name] = { name: name, inc: 0, pendExec: 0, toBeInc: 0 };\n        byCust[name].inc += Number(r.incorporated_nes) || 0;\n        byCust[name].pendExec += Number(r.pending_execution_nes) || 0;\n        byCust[name].toBeInc += Number(r.to_be_incorporated_nes) || 0;\n    });\n    var total = function (r) { return r.inc + r.pendExec + r.toBeInc; };\n    var rows = Object.values(byCust).sort(function (a, b) { return total(b) - total(a); });\n    if (rows.length > 5) {\n        var rest = rows.slice(4).reduce(function (acc, r) {\n            acc.inc += r.inc; acc.pendExec += r.pendExec; acc.toBeInc += r.toBeInc; return acc;\n        }, { name: '其他专网', inc: 0, pendExec: 0, toBeInc: 0 });\n        rows = rows.slice(0, 4).concat([rest]);\n    }\n    return { rows: rows };\n}",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        return kit.chart({\n                            grid: { top: 40, left: 48, right: 18, bottom: 28 },\n                            legend: { top: 2, left: 'center' },\n                            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },\n                            xAxis: { type: 'category', data: d.rows.map(function(r){ return r.name; }), axisLabel: { fontSize: 11, interval: 0 } },\n                            yAxis: { type: 'value', name: '网元数' },\n                            series: [\n                                { name: '已收编NE', type: 'bar', stack: 'eos', barMaxWidth: 34, itemStyle: { color: '#22c55e' }, data: d.rows.map(function(r){ return r.inc; }) },\n                                { name: '待执行NE', type: 'bar', stack: 'eos', barMaxWidth: 34, itemStyle: { color: '#f59e0b' }, data: d.rows.map(function(r){ return r.pendExec; }) },\n                                { name: '待收编缺口', type: 'bar', stack: 'eos', barMaxWidth: 34, itemStyle: { color: '#f43f5e', borderRadius: [4,4,0,0] }, data: d.rows.map(function(r){ return r.toBeInc; }) }\n                            ]\n                        }, { height: 228 });\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"EOS 版本与产品客户群消减缺口\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">EOS 版本与产品客户群消减缺口</div><div class=\"kit-widget kit-widget-chart\" data-widget=\"w0\" style=\"height:228px\"><div class=\"kit-empty\">图表加载中…</div></div>",
+            "widgets": [
+              {
+                "id": "w0",
+                "type": "chart",
+                "spec": {
+                  "option": {
+                    "grid": {
+                      "top": 40,
+                      "left": 48,
+                      "right": 18,
+                      "bottom": 28
+                    },
+                    "legend": {
+                      "top": 2,
+                      "left": "center"
+                    },
+                    "tooltip": {
+                      "trigger": "axis",
+                      "axisPointer": {
+                        "type": "shadow"
+                      }
+                    },
+                    "xAxis": {
+                      "type": "category",
+                      "data": [
+                        "客户D",
+                        "客户B",
+                        "客户A",
+                        "客户C",
+                        "其他专网"
+                      ],
+                      "axisLabel": {
+                        "fontSize": 11,
+                        "interval": 0
+                      }
+                    },
+                    "yAxis": {
+                      "type": "value",
+                      "name": "网元数"
+                    },
+                    "series": [
+                      {
+                        "name": "已收编NE",
+                        "type": "bar",
+                        "stack": "eos",
+                        "barMaxWidth": 34,
+                        "itemStyle": {
+                          "color": "#22c55e"
+                        },
+                        "data": [
+                          49,
+                          142,
+                          74,
+                          30,
+                          3
+                        ]
+                      },
+                      {
+                        "name": "待执行NE",
+                        "type": "bar",
+                        "stack": "eos",
+                        "barMaxWidth": 34,
+                        "itemStyle": {
+                          "color": "#f59e0b"
+                        },
+                        "data": [
+                          0,
+                          0,
+                          0,
+                          0,
+                          0
+                        ]
+                      },
+                      {
+                        "name": "待收编缺口",
+                        "type": "bar",
+                        "stack": "eos",
+                        "barMaxWidth": 34,
+                        "itemStyle": {
+                          "color": "#f43f5e",
+                          "borderRadius": [
+                            4,
+                            4,
+                            0,
+                            0
+                          ]
+                        },
+                        "data": [
+                          426,
+                          190,
+                          124,
+                          21,
+                          46
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "result": {
+              "rows": [
+                {
+                  "name": "客户D",
+                  "inc": 49,
+                  "pendExec": 0,
+                  "toBeInc": 426
+                },
+                {
+                  "name": "客户B",
+                  "inc": 142,
+                  "pendExec": 0,
+                  "toBeInc": 190
+                },
+                {
+                  "name": "客户A",
+                  "inc": 74,
+                  "pendExec": 0,
+                  "toBeInc": 124
+                },
+                {
+                  "name": "客户C",
+                  "inc": 30,
+                  "pendExec": 0,
+                  "toBeInc": 21
+                },
+                {
+                  "name": "其他专网",
+                  "inc": 3,
+                  "pendExec": 0,
+                  "toBeInc": 46
+                }
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:58.356Z"
+          }
+        },
+        {
+          "id": "cell-b2-eos-productline",
+          "span": 6,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "各产品线 EOS 风险存量与整改\n数据：topic|netcare|snapshot.data.eosVersion 与 topic|netcare|snapshot.data.eosProduct 合并。\n计算：按 product_line_name（没有用 product_area_en，再没有记 Other）汇总：已收编 = incorporated_nes；在途/待收编 = to_be_incorporated_nes + pending_execution_nes；按总量从大到小。\n展示：横向堆叠条形图（高约 200px），总量最大的在最上；已收编 绿 #22c55e，在途/待收编 红 #f43f5e（右端圆角），条宽 ≤18，图例居中在上。",
+          "recipePrompt": "各产品线 EOS 风险存量与整改\n数据：topic|netcare|snapshot.data.eosVersion 与 topic|netcare|snapshot.data.eosProduct 合并。\n计算：按 product_line_name（没有用 product_area_en，再没有记 Other）汇总：已收编 = incorporated_nes；在途/待收编 = to_be_incorporated_nes + pending_execution_nes；按总量从大到小。\n展示：横向堆叠条形图（高约 200px），总量最大的在最上；已收编 绿 #22c55e，在途/待收编 红 #f43f5e（右端圆角），条宽 ≤18，图例居中在上。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "按产品线看 EOS 风险存量和已收编情况"
+            },
+            {
+              "role": "ai",
+              "text": "各产品线 EOS 风险存量与整改\n数据：topic|netcare|snapshot.data.eosVersion 与 topic|netcare|snapshot.data.eosProduct 合并。\n计算：按 product_line_name（没有用 product_area_en，再没有记 Other）汇总：已收编 = incorporated_nes；在途/待收编 = to_be_incorporated_nes + pending_execution_nes；按总量从大到小。\n展示：横向堆叠条形图（高约 200px），总量最大的在最上；已收编 绿 #22c55e，在途/待收编 红 #f43f5e（右端圆角），条宽 ≤18，图例居中在上。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "各产品线 EOS 风险存量与整改",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "ev",
+                "kind": "dataset",
+                "label": "版本EOS明细",
+                "dataset": "topic|netcare|snapshot.data.eosVersion",
+                "monthOffset": 0
+              },
+              {
+                "id": "ep",
+                "kind": "dataset",
+                "label": "产品EOS明细",
+                "dataset": "topic|netcare|snapshot.data.eosProduct",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n                        var byPl = {};\n                        [].concat(input.ev && input.ev.rows || [], input.ep && input.ep.rows || []).forEach(function(r){\n                            var pl = r.product_line_name || r.product_area_en || 'Other';\n                            if (!byPl[pl]) byPl[pl] = { pl: pl, pending: 0, done: 0 };\n                            byPl[pl].done += Number(r.incorporated_nes) || 0;\n                            byPl[pl].pending += (Number(r.to_be_incorporated_nes) || 0) + (Number(r.pending_execution_nes) || 0);\n                        });\n                        var rows = Object.values(byPl).sort(function(a,b){ return (b.pending+b.done) - (a.pending+a.done); });\n                        return { rows: rows };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        return kit.chart({\n                            grid: { top: 36, left: 118, right: 20, bottom: 24 },\n                            legend: { top: 2, left: 'center' },\n                            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },\n                            xAxis: { type: 'value' },\n                            yAxis: { type: 'category', data: d.rows.map(function(r){ return r.pl; }).reverse(), axisLabel: { fontSize: 11 } },\n                            series: [\n                                { name: '已收编', type: 'bar', stack: 'pl', barMaxWidth: 18, itemStyle: { color: '#22c55e' }, data: d.rows.map(function(r){ return r.done; }).reverse() },\n                                { name: '在途/待收编', type: 'bar', stack: 'pl', barMaxWidth: 18, itemStyle: { color: '#f43f5e', borderRadius: [0,4,4,0] }, data: d.rows.map(function(r){ return r.pending; }).reverse() }\n                            ]\n                        }, { height: 200 });\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"各产品线 EOS 风险存量与整改\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">各产品线 EOS 风险存量与整改</div><div class=\"kit-widget kit-widget-chart\" data-widget=\"w0\" style=\"height:200px\"><div class=\"kit-empty\">图表加载中…</div></div>",
+            "widgets": [
+              {
+                "id": "w0",
+                "type": "chart",
+                "spec": {
+                  "option": {
+                    "grid": {
+                      "top": 36,
+                      "left": 118,
+                      "right": 20,
+                      "bottom": 24
+                    },
+                    "legend": {
+                      "top": 2,
+                      "left": "center"
+                    },
+                    "tooltip": {
+                      "trigger": "axis",
+                      "axisPointer": {
+                        "type": "shadow"
+                      }
+                    },
+                    "xAxis": {
+                      "type": "value"
+                    },
+                    "yAxis": {
+                      "type": "category",
+                      "data": [
+                        "Service Product",
+                        "Optical Business",
+                        "Software",
+                        "Cloud Core Network",
+                        "Data Storage",
+                        "Wireless",
+                        "Data Communication"
+                      ],
+                      "axisLabel": {
+                        "fontSize": 11
+                      }
+                    },
+                    "series": [
+                      {
+                        "name": "已收编",
+                        "type": "bar",
+                        "stack": "pl",
+                        "barMaxWidth": 18,
+                        "itemStyle": {
+                          "color": "#22c55e"
+                        },
+                        "data": [
+                          0,
+                          0,
+                          8,
+                          11,
+                          144,
+                          62,
+                          73
+                        ]
+                      },
+                      {
+                        "name": "在途/待收编",
+                        "type": "bar",
+                        "stack": "pl",
+                        "barMaxWidth": 18,
+                        "itemStyle": {
+                          "color": "#f43f5e",
+                          "borderRadius": [
+                            0,
+                            4,
+                            4,
+                            0
+                          ]
+                        },
+                        "data": [
+                          1,
+                          3,
+                          1,
+                          26,
+                          6,
+                          341,
+                          429
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "result": {
+              "rows": [
+                {
+                  "pl": "Data Communication",
+                  "pending": 429,
+                  "done": 73
+                },
+                {
+                  "pl": "Wireless",
+                  "pending": 341,
+                  "done": 62
+                },
+                {
+                  "pl": "Data Storage",
+                  "pending": 6,
+                  "done": 144
+                },
+                {
+                  "pl": "Cloud Core Network",
+                  "pending": 26,
+                  "done": 11
+                },
+                {
+                  "pl": "Software",
+                  "pending": 1,
+                  "done": 8
+                },
+                {
+                  "pl": "Optical Business",
+                  "pending": 3,
+                  "done": 0
+                },
+                {
+                  "pl": "Service Product",
+                  "pending": 1,
+                  "done": 0
+                }
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:58.696Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chapter-risk-chg",
+      "title": {
+        "zh": "变更与 SR",
+        "en": "Changes & SRs"
+      },
+      "cells": [
+        {
+          "id": "cell-b2-chg-interception",
+          "span": 6,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "变更规模与高危拦截趋势\n数据：topic|netcare|snapshot.data.change.rows（scope=TOTAL 且 task_count>0，字段 year、month、task_count、high_core_total_count）；topic|netcare|snapshot.data.interception.rows（scope=TOTAL，interception_cnt）；按“年-月”对齐。\n展示：双轴组合图（高约 228px），横轴 YYYY-MM 倾斜 28°、隔 1 个显示：左轴“变更/拦截”画半透明天蓝柱“变更任务数”（柱宽 ≤14）和红色平滑折线“高危拦截数”（#f43f5e）；右轴“高风险”画橙色虚线“高风险变更”（#f59e0b）。图例居中在上。",
+          "recipePrompt": "变更规模与高危拦截趋势\n数据：topic|netcare|snapshot.data.change.rows（scope=TOTAL 且 task_count>0，字段 year、month、task_count、high_core_total_count）；topic|netcare|snapshot.data.interception.rows（scope=TOTAL，interception_cnt）；按“年-月”对齐。\n展示：双轴组合图（高约 228px），横轴 YYYY-MM 倾斜 28°、隔 1 个显示：左轴“变更/拦截”画半透明天蓝柱“变更任务数”（柱宽 ≤14）和红色平滑折线“高危拦截数”（#f43f5e）；右轴“高风险”画橙色虚线“高风险变更”（#f59e0b）。图例居中在上。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "看近两年每月的变更数量、高风险变更和高危拦截趋势"
+            },
+            {
+              "role": "ai",
+              "text": "变更规模与高危拦截趋势\n数据：topic|netcare|snapshot.data.change.rows（scope=TOTAL 且 task_count>0，字段 year、month、task_count、high_core_total_count）；topic|netcare|snapshot.data.interception.rows（scope=TOTAL，interception_cnt）；按“年-月”对齐。\n展示：双轴组合图（高约 228px），横轴 YYYY-MM 倾斜 28°、隔 1 个显示：左轴“变更/拦截”画半透明天蓝柱“变更任务数”（柱宽 ≤14）和红色平滑折线“高危拦截数”（#f43f5e）；右轴“高风险”画橙色虚线“高风险变更”（#f59e0b）。图例居中在上。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "变更规模与高危拦截趋势",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "chg",
+                "kind": "dataset",
+                "label": "变更月度明细",
+                "dataset": "topic|netcare|snapshot.data.change.rows",
+                "monthOffset": 0
+              },
+              {
+                "id": "ic",
+                "kind": "dataset",
+                "label": "拦截月度明细",
+                "dataset": "topic|netcare|snapshot.data.interception.rows",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n                        var ymOf = function(r){ return r.year + '-' + (Number(r.month) < 10 ? '0' + r.month : r.month); };\n                        var chgMap = {}, icMap = {};\n                        (input.chg && input.chg.rows || []).filter(function(r){ return r.scope === 'TOTAL' && Number(r.task_count) > 0; }).forEach(function(r){ chgMap[ymOf(r)] = r; });\n                        (input.ic && input.ic.rows || []).filter(function(r){ return r.scope === 'TOTAL'; }).forEach(function(r){ icMap[ymOf(r)] = r; });\n                        var yms = Object.keys(chgMap).sort();\n                        return {\n                            yms: yms,\n                            tasks: yms.map(function(ym){ return Number(chgMap[ym] && chgMap[ym].task_count) || 0; }),\n                            high: yms.map(function(ym){ return Number(chgMap[ym] && chgMap[ym].high_core_total_count) || 0; }),\n                            icTotal: yms.map(function(ym){ return Number(icMap[ym] && icMap[ym].interception_cnt) || 0; })\n                        };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        return kit.chart({\n                            grid: { top: 44, left: 46, right: 44, bottom: 36 },\n                            legend: { top: 2, left: 'center' },\n                            tooltip: { trigger: 'axis' },\n                            xAxis: { type: 'category', data: d.yms, axisLabel: { rotate: 28, fontSize: 10, interval: 1, showMaxLabel: true } },\n                            yAxis: [{ type: 'value', name: '变更/拦截' }, { type: 'value', name: '高风险' }],\n                            series: [\n                                { name: '变更任务数', type: 'bar', yAxisIndex: 0, barMaxWidth: 14, itemStyle: { color: 'rgba(56,189,248,0.65)', borderRadius: [3,3,0,0] }, data: d.tasks },\n                                { name: '高危拦截数', type: 'line', yAxisIndex: 0, smooth: true, symbolSize: 5, itemStyle: { color: '#f43f5e' }, lineStyle: { width: 2.2, color: '#f43f5e' }, data: d.icTotal },\n                                { name: '高风险变更', type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 4, itemStyle: { color: '#f59e0b' }, lineStyle: { width: 2, type: 'dashed', color: '#f59e0b' }, data: d.high }\n                            ]\n                        }, { height: 228 });\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"变更规模与高危拦截趋势\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">变更规模与高危拦截趋势</div><div class=\"kit-widget kit-widget-chart\" data-widget=\"w0\" style=\"height:228px\"><div class=\"kit-empty\">图表加载中…</div></div>",
+            "widgets": [
+              {
+                "id": "w0",
+                "type": "chart",
+                "spec": {
+                  "option": {
+                    "grid": {
+                      "top": 44,
+                      "left": 46,
+                      "right": 44,
+                      "bottom": 36
+                    },
+                    "legend": {
+                      "top": 2,
+                      "left": "center"
+                    },
+                    "tooltip": {
+                      "trigger": "axis"
+                    },
+                    "xAxis": {
+                      "type": "category",
+                      "data": [
+                        "2025-01",
+                        "2025-02",
+                        "2025-03",
+                        "2025-04",
+                        "2025-05",
+                        "2025-06",
+                        "2025-07",
+                        "2025-08",
+                        "2025-09",
+                        "2025-10",
+                        "2025-11",
+                        "2025-12",
+                        "2026-01",
+                        "2026-02",
+                        "2026-03",
+                        "2026-04",
+                        "2026-05",
+                        "2026-06",
+                        "2026-07",
+                        "2026-08",
+                        "2026-09",
+                        "2026-10"
+                      ],
+                      "axisLabel": {
+                        "rotate": 28,
+                        "fontSize": 10,
+                        "interval": 1,
+                        "showMaxLabel": true
+                      }
+                    },
+                    "yAxis": [
+                      {
+                        "type": "value",
+                        "name": "变更/拦截"
+                      },
+                      {
+                        "type": "value",
+                        "name": "高风险"
+                      }
+                    ],
+                    "series": [
+                      {
+                        "name": "变更任务数",
+                        "type": "bar",
+                        "yAxisIndex": 0,
+                        "barMaxWidth": 14,
+                        "itemStyle": {
+                          "color": "rgba(56,189,248,0.65)",
+                          "borderRadius": [
+                            3,
+                            3,
+                            0,
+                            0
+                          ]
+                        },
+                        "data": [
+                          462,
+                          581,
+                          476,
+                          567,
+                          669,
+                          597,
+                          425,
+                          696,
+                          838,
+                          1029,
+                          1105,
+                          702,
+                          415,
+                          534,
+                          461,
+                          580,
+                          422,
+                          477,
+                          472,
+                          421,
+                          554,
+                          122
+                        ]
+                      },
+                      {
+                        "name": "高危拦截数",
+                        "type": "line",
+                        "yAxisIndex": 0,
+                        "smooth": true,
+                        "symbolSize": 5,
+                        "itemStyle": {
+                          "color": "#f43f5e"
+                        },
+                        "lineStyle": {
+                          "width": 2.2,
+                          "color": "#f43f5e"
+                        },
+                        "data": [
+                          378,
+                          575,
+                          577,
+                          557,
+                          559,
+                          488,
+                          714,
+                          454,
+                          377,
+                          466,
+                          595,
+                          512,
+                          241,
+                          304,
+                          174,
+                          266,
+                          146,
+                          73,
+                          113,
+                          114,
+                          192,
+                          20
+                        ]
+                      },
+                      {
+                        "name": "高风险变更",
+                        "type": "line",
+                        "yAxisIndex": 1,
+                        "smooth": true,
+                        "symbolSize": 4,
+                        "itemStyle": {
+                          "color": "#f59e0b"
+                        },
+                        "lineStyle": {
+                          "width": 2,
+                          "type": "dashed",
+                          "color": "#f59e0b"
+                        },
+                        "data": [
+                          69,
+                          60,
+                          61,
+                          77,
+                          90,
+                          59,
+                          39,
+                          69,
+                          50,
+                          98,
+                          92,
+                          62,
+                          50,
+                          57,
+                          56,
+                          94,
+                          41,
+                          63,
+                          34,
+                          32,
+                          68,
+                          13
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "result": {
+              "yms": [
+                "2025-01",
+                "2025-02",
+                "2025-03",
+                "2025-04",
+                "2025-05",
+                "2025-06",
+                "2025-07",
+                "2025-08",
+                "2025-09",
+                "2025-10",
+                "2025-11",
+                "2025-12",
+                "2026-01",
+                "2026-02",
+                "2026-03",
+                "2026-04",
+                "2026-05",
+                "2026-06",
+                "2026-07",
+                "2026-08",
+                "2026-09",
+                "2026-10"
+              ],
+              "tasks": [
+                462,
+                581,
+                476,
+                567,
+                669,
+                597,
+                425,
+                696,
+                838,
+                1029,
+                1105,
+                702,
+                415,
+                534,
+                461,
+                580,
+                422,
+                477,
+                472,
+                421,
+                554,
+                122
+              ],
+              "high": [
+                69,
+                60,
+                61,
+                77,
+                90,
+                59,
+                39,
+                69,
+                50,
+                98,
+                92,
+                62,
+                50,
+                57,
+                56,
+                94,
+                41,
+                63,
+                34,
+                32,
+                68,
+                13
+              ],
+              "icTotal": [
+                378,
+                575,
+                577,
+                557,
+                559,
+                488,
+                714,
+                454,
+                377,
+                466,
+                595,
+                512,
+                241,
+                304,
+                174,
+                266,
+                146,
+                73,
+                113,
+                114,
+                192,
+                20
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:59.116Z"
+          }
+        },
+        {
+          "id": "cell-b2-sr-monthly",
+          "span": 6,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "SR 严重度结构与 FRT 走势\n数据：topic|netcare|snapshot.data.sr.monthly，只取 scope=TOTAL，按年月排序；字段 minor_sr_cnt、major_sr_cnt、critical_sr_cnt、sr_frt（小数，×100 变成百分比，保留 2 位）。\n展示：双轴组合图（高约 228px），横轴 YYYY-MM 倾斜 28°、隔 1 个显示：左轴“工单数”画堆叠柱 Minor 青 #06b6d4、Major 橙 #f59e0b、Critical 红 #f43f5e；右轴“FRT%”范围 92–100，画绿色平滑折线 FRT(%)（#22c55e，线宽 2.4）。图例居中在上。",
+          "recipePrompt": "SR 严重度结构与 FRT 走势\n数据：topic|netcare|snapshot.data.sr.monthly，只取 scope=TOTAL，按年月排序；字段 minor_sr_cnt、major_sr_cnt、critical_sr_cnt、sr_frt（小数，×100 变成百分比，保留 2 位）。\n展示：双轴组合图（高约 228px），横轴 YYYY-MM 倾斜 28°、隔 1 个显示：左轴“工单数”画堆叠柱 Minor 青 #06b6d4、Major 橙 #f59e0b、Critical 红 #f43f5e；右轴“FRT%”范围 92–100，画绿色平滑折线 FRT(%)（#22c55e，线宽 2.4）。图例居中在上。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "看每个月 SR 按严重度的数量结构，再叠加 FRT 走势"
+            },
+            {
+              "role": "ai",
+              "text": "SR 严重度结构与 FRT 走势\n数据：topic|netcare|snapshot.data.sr.monthly，只取 scope=TOTAL，按年月排序；字段 minor_sr_cnt、major_sr_cnt、critical_sr_cnt、sr_frt（小数，×100 变成百分比，保留 2 位）。\n展示：双轴组合图（高约 228px），横轴 YYYY-MM 倾斜 28°、隔 1 个显示：左轴“工单数”画堆叠柱 Minor 青 #06b6d4、Major 橙 #f59e0b、Critical 红 #f43f5e；右轴“FRT%”范围 92–100，画绿色平滑折线 FRT(%)（#22c55e，线宽 2.4）。图例居中在上。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "SR 严重度结构与 FRT 走势",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "sr",
+                "kind": "dataset",
+                "label": "SR月度明细",
+                "dataset": "topic|netcare|snapshot.data.sr.monthly",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n                        var rows = (input.sr && input.sr.rows || []).filter(function(r){ return r.scope === 'TOTAL'; }).slice().sort(function(a,b){ return (a.year*100+a.month) - (b.year*100+b.month); });\n                        return {\n                            yms: rows.map(function(r){ return r.year + '-' + (Number(r.month) < 10 ? '0' + r.month : r.month); }),\n                            minor: rows.map(function(r){ return Number(r.minor_sr_cnt) || 0; }),\n                            major: rows.map(function(r){ return Number(r.major_sr_cnt) || 0; }),\n                            crit: rows.map(function(r){ return Number(r.critical_sr_cnt) || 0; }),\n                            frt: rows.map(function(r){ return Number(((Number(r.sr_frt) || 0) * 100).toFixed(2)); })\n                        };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        return kit.chart({\n                            grid: { top: 44, left: 46, right: 48, bottom: 36 },\n                            legend: { top: 2, left: 'center' },\n                            tooltip: { trigger: 'axis' },\n                            xAxis: { type: 'category', data: d.yms, axisLabel: { rotate: 28, fontSize: 10, interval: 1, showMaxLabel: true } },\n                            yAxis: [{ type: 'value', name: '工单数' }, { type: 'value', name: 'FRT%', min: 92, max: 100 }],\n                            series: [\n                                { name: 'Minor', type: 'bar', stack: 'sr', itemStyle: { color: '#06b6d4' }, data: d.minor },\n                                { name: 'Major', type: 'bar', stack: 'sr', itemStyle: { color: '#f59e0b' }, data: d.major },\n                                { name: 'Critical', type: 'bar', stack: 'sr', itemStyle: { color: '#f43f5e', borderRadius: [3,3,0,0] }, data: d.crit },\n                                { name: 'FRT(%)', type: 'line', yAxisIndex: 1, smooth: true, symbolSize: 5, itemStyle: { color: '#22c55e' }, lineStyle: { width: 2.4, color: '#22c55e' }, data: d.frt }\n                            ]\n                        }, { height: 228 });\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"SR 严重度结构与 FRT 走势\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">SR 严重度结构与 FRT 走势</div><div class=\"kit-widget kit-widget-chart\" data-widget=\"w0\" style=\"height:228px\"><div class=\"kit-empty\">图表加载中…</div></div>",
+            "widgets": [
+              {
+                "id": "w0",
+                "type": "chart",
+                "spec": {
+                  "option": {
+                    "grid": {
+                      "top": 44,
+                      "left": 46,
+                      "right": 48,
+                      "bottom": 36
+                    },
+                    "legend": {
+                      "top": 2,
+                      "left": "center"
+                    },
+                    "tooltip": {
+                      "trigger": "axis"
+                    },
+                    "xAxis": {
+                      "type": "category",
+                      "data": [
+                        "2025-01",
+                        "2025-02",
+                        "2025-03",
+                        "2025-04",
+                        "2025-05",
+                        "2025-06",
+                        "2025-07",
+                        "2025-08",
+                        "2025-09",
+                        "2025-10",
+                        "2025-11",
+                        "2025-12",
+                        "2026-01",
+                        "2026-02",
+                        "2026-03",
+                        "2026-04",
+                        "2026-05",
+                        "2026-06",
+                        "2026-07",
+                        "2026-08",
+                        "2026-09",
+                        "2026-10"
+                      ],
+                      "axisLabel": {
+                        "rotate": 28,
+                        "fontSize": 10,
+                        "interval": 1,
+                        "showMaxLabel": true
+                      }
+                    },
+                    "yAxis": [
+                      {
+                        "type": "value",
+                        "name": "工单数"
+                      },
+                      {
+                        "type": "value",
+                        "name": "FRT%",
+                        "min": 92,
+                        "max": 100
+                      }
+                    ],
+                    "series": [
+                      {
+                        "name": "Minor",
+                        "type": "bar",
+                        "stack": "sr",
+                        "itemStyle": {
+                          "color": "#06b6d4"
+                        },
+                        "data": [
+                          383,
+                          413,
+                          525,
+                          389,
+                          297,
+                          242,
+                          246,
+                          319,
+                          240,
+                          274,
+                          261,
+                          287,
+                          310,
+                          236,
+                          191,
+                          264,
+                          228,
+                          297,
+                          235,
+                          263,
+                          253,
+                          58
+                        ]
+                      },
+                      {
+                        "name": "Major",
+                        "type": "bar",
+                        "stack": "sr",
+                        "itemStyle": {
+                          "color": "#f59e0b"
+                        },
+                        "data": [
+                          143,
+                          143,
+                          134,
+                          191,
+                          199,
+                          232,
+                          194,
+                          192,
+                          204,
+                          214,
+                          216,
+                          200,
+                          172,
+                          177,
+                          149,
+                          203,
+                          155,
+                          185,
+                          187,
+                          251,
+                          209,
+                          52
+                        ]
+                      },
+                      {
+                        "name": "Critical",
+                        "type": "bar",
+                        "stack": "sr",
+                        "itemStyle": {
+                          "color": "#f43f5e",
+                          "borderRadius": [
+                            3,
+                            3,
+                            0,
+                            0
+                          ]
+                        },
+                        "data": [
+                          0,
+                          10,
+                          3,
+                          14,
+                          3,
+                          20,
+                          29,
+                          19,
+                          5,
+                          8,
+                          4,
+                          17,
+                          8,
+                          3,
+                          4,
+                          7,
+                          4,
+                          12,
+                          11,
+                          20,
+                          20,
+                          4
+                        ]
+                      },
+                      {
+                        "name": "FRT(%)",
+                        "type": "line",
+                        "yAxisIndex": 1,
+                        "smooth": true,
+                        "symbolSize": 5,
+                        "itemStyle": {
+                          "color": "#22c55e"
+                        },
+                        "lineStyle": {
+                          "width": 2.4,
+                          "color": "#22c55e"
+                        },
+                        "data": [
+                          99.11,
+                          100,
+                          98.68,
+                          100,
+                          100,
+                          99.71,
+                          99.71,
+                          99.66,
+                          100,
+                          98.21,
+                          100,
+                          98.73,
+                          100,
+                          100,
+                          100,
+                          100,
+                          95.14,
+                          100,
+                          100,
+                          100,
+                          100,
+                          79.39
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "result": {
+              "yms": [
+                "2025-01",
+                "2025-02",
+                "2025-03",
+                "2025-04",
+                "2025-05",
+                "2025-06",
+                "2025-07",
+                "2025-08",
+                "2025-09",
+                "2025-10",
+                "2025-11",
+                "2025-12",
+                "2026-01",
+                "2026-02",
+                "2026-03",
+                "2026-04",
+                "2026-05",
+                "2026-06",
+                "2026-07",
+                "2026-08",
+                "2026-09",
+                "2026-10"
+              ],
+              "minor": [
+                383,
+                413,
+                525,
+                389,
+                297,
+                242,
+                246,
+                319,
+                240,
+                274,
+                261,
+                287,
+                310,
+                236,
+                191,
+                264,
+                228,
+                297,
+                235,
+                263,
+                253,
+                58
+              ],
+              "major": [
+                143,
+                143,
+                134,
+                191,
+                199,
+                232,
+                194,
+                192,
+                204,
+                214,
+                216,
+                200,
+                172,
+                177,
+                149,
+                203,
+                155,
+                185,
+                187,
+                251,
+                209,
+                52
+              ],
+              "crit": [
+                0,
+                10,
+                3,
+                14,
+                3,
+                20,
+                29,
+                19,
+                5,
+                8,
+                4,
+                17,
+                8,
+                3,
+                4,
+                7,
+                4,
+                12,
+                11,
+                20,
+                20,
+                4
+              ],
+              "frt": [
+                99.11,
+                100,
+                98.68,
+                100,
+                100,
+                99.71,
+                99.71,
+                99.66,
+                100,
+                98.21,
+                100,
+                98.73,
+                100,
+                100,
+                100,
+                100,
+                95.14,
+                100,
+                100,
+                100,
+                100,
+                79.39
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:59.557Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chapter-risk-sla",
+      "title": {
+        "zh": "SLA 临期工单",
+        "en": "SLA due-soon tickets"
+      },
+      "cells": [
+        {
+          "id": "cell-b2-sla-tickets",
+          "span": 12,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "SLA 临期预警工单追踪\n数据：sla|latest|expiringTickets（上个月；_slaDays 为剩余天数，title 为所属专题；工单号依次取 data.task_id / data.sr_num / data.sr_id / data.risk_id；责任人取 data.fullname / data.owner_show / data.sr_owner 等；客户网络取 data.network_name / data.network / data.customer_name；产品线取 data.product_line_name / data.product_line）。\n计算：按剩余天数升序；紧迫度写“剩 n 天”，≤0 写“超期 n天”；7 天内到期的行标红；责任人去掉末尾工号，最多 20 字。\n展示：可搜索分页表（每页 10 行），列：工单/风险ID / 所属专题 / 责任人 / 客户网络 / 产品线 / 紧迫度（右对齐）。",
+          "recipePrompt": "SLA 临期预警工单追踪\n数据：sla|latest|expiringTickets（上个月；_slaDays 为剩余天数，title 为所属专题；工单号依次取 data.task_id / data.sr_num / data.sr_id / data.risk_id；责任人取 data.fullname / data.owner_show / data.sr_owner 等；客户网络取 data.network_name / data.network / data.customer_name；产品线取 data.product_line_name / data.product_line）。\n计算：按剩余天数升序；紧迫度写“剩 n 天”，≤0 写“超期 n天”；7 天内到期的行标红；责任人去掉末尾工号，最多 20 字。\n展示：可搜索分页表（每页 10 行），列：工单/风险ID / 所属专题 / 责任人 / 客户网络 / 产品线 / 紧迫度（右对齐）。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "把 SLA 临期预警工单全部列出来，按剩余天数排序，能搜责任人和产品线"
+            },
+            {
+              "role": "ai",
+              "text": "SLA 临期预警工单追踪\n数据：sla|latest|expiringTickets（上个月；_slaDays 为剩余天数，title 为所属专题；工单号依次取 data.task_id / data.sr_num / data.sr_id / data.risk_id；责任人取 data.fullname / data.owner_show / data.sr_owner 等；客户网络取 data.network_name / data.network / data.customer_name；产品线取 data.product_line_name / data.product_line）。\n计算：按剩余天数升序；紧迫度写“剩 n 天”，≤0 写“超期 n天”；7 天内到期的行标红；责任人去掉末尾工号，最多 20 字。\n展示：可搜索分页表（每页 10 行），列：工单/风险ID / 所属专题 / 责任人 / 客户网络 / 产品线 / 紧迫度（右对齐）。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "SLA 临期预警工单追踪",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "sla",
+                "kind": "dataset",
+                "label": "SLA临期工单",
+                "dataset": "sla|latest|expiringTickets",
+                "monthOffset": -1
+              }
+            ],
+            "compute": "function compute(input) {\n                        var rows = (input.sla && input.sla.rows || [])\n                            .slice()\n                            .sort(function(a,b){ return (Number(a._slaDays)||999) - (Number(b._slaDays)||999); })\n                            .map(function(r){\n                                var task = r['data.task_id'] || r['data.sr_num'] || r['data.sr_id'] || r['data.risk_id'] || r['data.icare_no'] || '-';\n                                var owner = r['data.fullname'] || r['data.owner_show'] || r['data.sr_owner'] || r['data.logged_by'] || r['data.current_handler_name'] || r['data.acceptor_name'] || r['data.task_owner'] || r['data.owner'] || '-';\n                                var net = r['data.network_name'] || r['data.network'] || r['data.subnet'] || r['data.customer_name'] || r['data.network_cust_name'] || '-';\n                                var pl = r['data.itr_product_line_name'] || r['data.product_line_name'] || r['data.product_level_l1'] || r['data.product_line'] || r['data.product_class'] || '-';\n                                var days = Number(r._slaDays);\n                                return {\n                                    group: String(r.title || r.collection || '').replace(/^[^\\u4e00-\\u9fa5A-Za-z]+/, ''),\n                                    task: task,\n                                    owner: String(owner).replace(/\\s+\\d{6,}$/, '').slice(0, 20),\n                                    net: String(net).slice(0, 18),\n                                    pl: String(pl).slice(0, 18),\n                                    daysText: Number.isFinite(days) ? (days <= 0 ? '超期 ' + Math.abs(days) + '天' : '剩 ' + days + ' 天') : '-',\n                                    $tone: Number.isFinite(days) && days <= 7 ? 'bad' : ''\n                                };\n                            });\n                        return { rows: rows };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        return kit.datatable(d.rows, {\n                            pageSize: 10,\n                            columns: [\n                                { key: 'task', label: '工单/风险ID' },\n                                { key: 'group', label: '所属专题' },\n                                { key: 'owner', label: '责任人' },\n                                { key: 'net', label: '客户网络' },\n                                { key: 'pl', label: '产品线' },\n                                { key: 'daysText', label: '紧迫度', align: 'right' }\n                            ]\n                        });\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"SLA 临期预警工单追踪\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">SLA 临期预警工单追踪</div><div class=\"kit-widget kit-widget-datatable\" data-widget=\"w0\"><table class=\"kit-table\"><thead><tr><th style=\"text-align:left\">工单/风险ID</th><th style=\"text-align:left\">所属专题</th><th style=\"text-align:left\">责任人</th><th style=\"text-align:left\">客户网络</th><th style=\"text-align:left\">产品线</th><th style=\"text-align:right\">紧迫度</th></tr></thead><tbody><tr class=\"kit-row-bad\"><td style=\"text-align:left\">CPT2024**********</td><td style=\"text-align:left\">CPT专项风险合集</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户B</td><td style=\"text-align:left\">计算</td><td style=\"text-align:right\">超期 897天</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">CPT2025**********</td><td style=\"text-align:left\">CPT专项风险合集</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户B</td><td style=\"text-align:left\">ICT服务与软件</td><td style=\"text-align:right\">超期 317天</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">CPT2025**********</td><td style=\"text-align:left\">CPT专项风险合集</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户B</td><td style=\"text-align:left\">ICT服务与软件</td><td style=\"text-align:right\">超期 289天</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">3952****</td><td style=\"text-align:left\">SR详单分析</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户C</td><td style=\"text-align:left\">Data Center Facili</td><td style=\"text-align:right\">超期 1天</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">3951****</td><td style=\"text-align:left\">SR详单分析</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户B</td><td style=\"text-align:left\">Optical Business</td><td style=\"text-align:right\">剩 5 天</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">RC2026**********</td><td style=\"text-align:left\">整改详单合集</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户C</td><td style=\"text-align:left\">Cloud Core Network</td><td style=\"text-align:right\">剩 6 天</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">CPT2026**********</td><td style=\"text-align:left\">CPT专项风险合集</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">-</td><td style=\"text-align:left\">-</td><td style=\"text-align:right\">剩 6 天</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">NR2026**********</td><td style=\"text-align:left\">常规风险合集</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户D</td><td style=\"text-align:left\">Cloud Core Network</td><td style=\"text-align:right\">剩 6 天</td></tr><tr><td style=\"text-align:left\">NR2026**********</td><td style=\"text-align:left\">常规风险合集</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">客户D</td><td style=\"text-align:left\">Cloud Core Network</td><td style=\"text-align:right\">剩 8 天</td></tr><tr><td style=\"text-align:left\">NR2026**********</td><td style=\"text-align:left\">常规风险合集</td><td style=\"text-align:left\">*** </td><td style=\"text-align:left\">客户D</td><td style=\"text-align:left\">Wireless</td><td style=\"text-align:right\">剩 8 天</td></tr></tbody></table><div class=\"kit-note\">共 47 行，显示前 10 行</div></div>",
+            "widgets": [
+              {
+                "id": "w0",
+                "type": "datatable",
+                "spec": {
+                  "rows": [
+                    {
+                      "group": "CPT专项风险合集",
+                      "task": "CPT2024**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "计算",
+                      "daysText": "超期 897天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "CPT专项风险合集",
+                      "task": "CPT2025**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "ICT服务与软件",
+                      "daysText": "超期 317天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "CPT专项风险合集",
+                      "task": "CPT2025**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "ICT服务与软件",
+                      "daysText": "超期 289天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3952****",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Data Center Facili",
+                      "daysText": "超期 1天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3951****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Optical Business",
+                      "daysText": "剩 5 天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "整改详单合集",
+                      "task": "RC2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 6 天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "CPT专项风险合集",
+                      "task": "CPT2026**********",
+                      "owner": "***",
+                      "net": "-",
+                      "pl": "-",
+                      "daysText": "剩 6 天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户D",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 6 天",
+                      "$tone": "bad"
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户D",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 8 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "*** ",
+                      "net": "客户D",
+                      "pl": "Wireless",
+                      "daysText": "剩 8 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3948****",
+                      "owner": "*** ",
+                      "net": "客户C",
+                      "pl": "Wireless",
+                      "daysText": "剩 9 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 10 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "NAS",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 11 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "CPT专项风险合集",
+                      "task": "CPT2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "-",
+                      "daysText": "剩 12 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "CPT专项风险合集",
+                      "task": "CPT2026**********",
+                      "owner": "***",
+                      "net": "客户D",
+                      "pl": "-",
+                      "daysText": "剩 12 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "NAS",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 12 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "NAS",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 12 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户D",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 12 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 15 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 15 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 15 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 15 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Data Communication",
+                      "daysText": "剩 16 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Data Communication",
+                      "daysText": "剩 16 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Wireless",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Wireless",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Wireless",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3949****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3949****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3949****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 17 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户A",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 18 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户A",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 18 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户A",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 18 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Optical Business",
+                      "daysText": "剩 19 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3950****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 19 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3950****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 19 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3950****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 19 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3950****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 19 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3947****",
+                      "owner": "***",
+                      "net": "客户A",
+                      "pl": "ICT Services & Sof",
+                      "daysText": "剩 22 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3947****",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Computing",
+                      "daysText": "剩 23 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3947****",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Wireless",
+                      "daysText": "剩 23 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3951****",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Wireless",
+                      "daysText": "剩 23 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "常规风险合集",
+                      "task": "NR2026**********",
+                      "owner": "***",
+                      "net": "客户B",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 26 天",
+                      "$tone": ""
+                    },
+                    {
+                      "group": "SR详单分析",
+                      "task": "3948****",
+                      "owner": "***",
+                      "net": "客户C",
+                      "pl": "Cloud Core Network",
+                      "daysText": "剩 27 天",
+                      "$tone": ""
+                    }
+                  ],
+                  "columns": [
+                    {
+                      "key": "task",
+                      "label": "工单/风险ID"
+                    },
+                    {
+                      "key": "group",
+                      "label": "所属专题"
+                    },
+                    {
+                      "key": "owner",
+                      "label": "责任人"
+                    },
+                    {
+                      "key": "net",
+                      "label": "客户网络"
+                    },
+                    {
+                      "key": "pl",
+                      "label": "产品线"
+                    },
+                    {
+                      "key": "daysText",
+                      "label": "紧迫度",
+                      "align": "right"
+                    }
+                  ],
+                  "pageSize": 10,
+                  "search": true
+                }
+              }
+            ],
+            "result": {
+              "rows": [
+                {
+                  "group": "CPT专项风险合集",
+                  "task": "CPT2024**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "计算",
+                  "daysText": "超期 897天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "CPT专项风险合集",
+                  "task": "CPT2025**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "ICT服务与软件",
+                  "daysText": "超期 317天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "CPT专项风险合集",
+                  "task": "CPT2025**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "ICT服务与软件",
+                  "daysText": "超期 289天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3952****",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Data Center Facili",
+                  "daysText": "超期 1天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3951****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Optical Business",
+                  "daysText": "剩 5 天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "整改详单合集",
+                  "task": "RC2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 6 天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "CPT专项风险合集",
+                  "task": "CPT2026**********",
+                  "owner": "***",
+                  "net": "-",
+                  "pl": "-",
+                  "daysText": "剩 6 天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户D",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 6 天",
+                  "$tone": "bad"
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户D",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 8 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "*** ",
+                  "net": "客户D",
+                  "pl": "Wireless",
+                  "daysText": "剩 8 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3948****",
+                  "owner": "*** ",
+                  "net": "客户C",
+                  "pl": "Wireless",
+                  "daysText": "剩 9 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 10 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "NAS",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 11 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "CPT专项风险合集",
+                  "task": "CPT2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "-",
+                  "daysText": "剩 12 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "CPT专项风险合集",
+                  "task": "CPT2026**********",
+                  "owner": "***",
+                  "net": "客户D",
+                  "pl": "-",
+                  "daysText": "剩 12 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "NAS",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 12 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "NAS",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 12 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户D",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 12 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 15 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 15 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 15 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 15 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Data Communication",
+                  "daysText": "剩 16 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Data Communication",
+                  "daysText": "剩 16 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Wireless",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Wireless",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Wireless",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3949****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3949****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3949****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 17 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户A",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 18 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户A",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 18 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户A",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 18 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Optical Business",
+                  "daysText": "剩 19 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3950****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 19 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3950****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 19 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3950****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 19 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3950****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 19 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3947****",
+                  "owner": "***",
+                  "net": "客户A",
+                  "pl": "ICT Services & Sof",
+                  "daysText": "剩 22 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3947****",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Computing",
+                  "daysText": "剩 23 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3947****",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Wireless",
+                  "daysText": "剩 23 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3951****",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Wireless",
+                  "daysText": "剩 23 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "常规风险合集",
+                  "task": "NR2026**********",
+                  "owner": "***",
+                  "net": "客户B",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 26 天",
+                  "$tone": ""
+                },
+                {
+                  "group": "SR详单分析",
+                  "task": "3948****",
+                  "owner": "***",
+                  "net": "客户C",
+                  "pl": "Cloud Core Network",
+                  "daysText": "剩 27 天",
+                  "$tone": ""
+                }
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:59.596Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chapter-risk-rp",
+      "title": {
+        "zh": "奖惩与值班",
+        "en": "Penalties & duty"
+      },
+      "cells": [
+        {
+          "id": "cell-b2-rp-chart",
+          "span": 6,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "负向扣分事件触发原因排行\n数据：rewardPenalty|current|*（数据集 ID 原样使用）。这份数据把人员、规则、记录放在同一张表里，用 group 列区分：只保留 group 等于 'records' 的行，其余（人员 members、规则等）不要。\n计算：记录行的列名是带点的扁平键，用 r['ruleSnapshot.desc'] 取原因（为空再用 r['ruleSnapshot.subModule'] 或 r.ruleId）；按原因计数，名称最多 18 字，从多到少。\n展示：横向条形图（高约 200px），最多的在最上；红色 #f43f5e 条、右端圆角、右侧标数值；左侧留足宽度显示原因名称；横轴整数刻度。",
+          "recipePrompt": "负向扣分事件触发原因排行\n数据：rewardPenalty|current|*（数据集 ID 原样使用）。这份数据把人员、规则、记录放在同一张表里，用 group 列区分：只保留 group 等于 'records' 的行，其余（人员 members、规则等）不要。\n计算：记录行的列名是带点的扁平键，用 r['ruleSnapshot.desc'] 取原因（为空再用 r['ruleSnapshot.subModule'] 或 r.ruleId）；按原因计数，名称最多 18 字，从多到少。\n展示：横向条形图（高约 200px），最多的在最上；红色 #f43f5e 条、右端圆角、右侧标数值；左侧留足宽度显示原因名称；横轴整数刻度。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "统计负向扣分事件里各触发原因出现了多少次，排个序"
+            },
+            {
+              "role": "ai",
+              "kind": "prompt",
+              "text": "负向扣分事件触发原因排行\n数据：rewardPenalty|current|*（数据集 ID 原样使用）。这份数据把人员、规则、记录放在同一张表里，用 group 列区分：只保留 group 等于 'records' 的行，其余（人员 members、规则等）不要。\n计算：记录行的列名是带点的扁平键，用 r['ruleSnapshot.desc'] 取原因（为空再用 r['ruleSnapshot.subModule'] 或 r.ruleId）；按原因计数，名称最多 18 字，从多到少。\n展示：横向条形图（高约 200px），最多的在最上；红色 #f43f5e 条、右端圆角、右侧标数值；左侧留足宽度显示原因名称；横轴整数刻度。"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "负向扣分事件触发原因排行",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "rp",
+                "kind": "dataset",
+                "label": "部门奖惩数据",
+                "dataset": "rewardPenalty|current|*",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n                        var recs = (input.rp && input.rp.rows || []).filter(function(r){ return r.group === 'records'; });\n                        var byRule = {};\n                        recs.forEach(function(r){\n                            var k = r['ruleSnapshot.desc'] || r['ruleSnapshot.subModule'] || r.ruleId || '其他';\n                            byRule[k] = (byRule[k] || 0) + 1;\n                        });\n                        var rows = Object.keys(byRule).map(function(k){ return { name: k.slice(0, 18), value: byRule[k] }; }).sort(function(a,b){ return b.value - a.value; });\n                        return { rows: rows };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        var rev = d.rows.slice().reverse();\n                        return kit.chart({\n                            grid: { top: 14, left: 196, right: 32, bottom: 22 },\n                            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },\n                            xAxis: { type: 'value', minInterval: 1 },\n                            yAxis: { type: 'category', data: rev.map(function(r){ return r.name; }), axisLabel: { fontSize: 11 } },\n                            series: [{\n                                name: '事件数',\n                                type: 'bar',\n                                barMaxWidth: 16,\n                                itemStyle: { color: '#f43f5e', borderRadius: [0,4,4,0] },\n                                label: { show: true, position: 'right', color: '#334155', fontSize: 11 },\n                                data: rev.map(function(r){ return r.value; })\n                            }]\n                        }, { height: 200 });\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"负向扣分事件触发原因排行\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">负向扣分事件触发原因排行</div><div class=\"kit-widget kit-widget-chart\" data-widget=\"w0\" style=\"height:200px\"><div class=\"kit-empty\">图表加载中…</div></div>",
+            "widgets": [
+              {
+                "id": "w0",
+                "type": "chart",
+                "spec": {
+                  "option": {
+                    "grid": {
+                      "top": 14,
+                      "left": 196,
+                      "right": 32,
+                      "bottom": 22
+                    },
+                    "tooltip": {
+                      "trigger": "axis",
+                      "axisPointer": {
+                        "type": "shadow"
+                      }
+                    },
+                    "xAxis": {
+                      "type": "value",
+                      "minInterval": 1
+                    },
+                    "yAxis": {
+                      "type": "category",
+                      "data": [
+                        "风险清除进度未达到月度目标（包括延期",
+                        "未在明确扣罚目录内的日常违规与服务事",
+                        "TOPN进度未达到月度目标",
+                        "月度FRT = 98.5%",
+                        "风险确认/暂停/关闭超期",
+                        "FME被拦截高风险命令超过20次",
+                        "MOP质量违反相关章节规范"
+                      ],
+                      "axisLabel": {
+                        "fontSize": 11
+                      }
+                    },
+                    "series": [
+                      {
+                        "name": "事件数",
+                        "type": "bar",
+                        "barMaxWidth": 16,
+                        "itemStyle": {
+                          "color": "#f43f5e",
+                          "borderRadius": [
+                            0,
+                            4,
+                            4,
+                            0
+                          ]
+                        },
+                        "label": {
+                          "show": true,
+                          "position": "right",
+                          "color": "#334155",
+                          "fontSize": 11
+                        },
+                        "data": [
+                          1,
+                          1,
+                          1,
+                          1,
+                          2,
+                          3,
+                          13
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "result": {
+              "rows": [
+                {
+                  "name": "MOP质量违反相关章节规范",
+                  "value": 13
+                },
+                {
+                  "name": "FME被拦截高风险命令超过20次",
+                  "value": 3
+                },
+                {
+                  "name": "风险确认/暂停/关闭超期",
+                  "value": 2
+                },
+                {
+                  "name": "月度FRT <= 98.5%",
+                  "value": 1
+                },
+                {
+                  "name": "TOPN进度未达到月度目标",
+                  "value": 1
+                },
+                {
+                  "name": "未在明确扣罚目录内的日常违规与服务事",
+                  "value": 1
+                },
+                {
+                  "name": "风险清除进度未达到月度目标（包括延期",
+                  "value": 1
+                }
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:59.923Z"
+          }
+        },
+        {
+          "id": "cell-b2-duty",
+          "span": 6,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "本月夜间值班排班\n数据：duty|month|grid（每行一个周期 key，列 Sun–Sat 为当天值班人）。\n计算：周期去掉年份并把“-”换成“~”；名字超过 10 个字截断加“.”；统计有人值守的席位数和不重复的值班人数。\n展示：11px 小字号的紧凑表格，列：周期 / Sun / Mon / Tue / Wed / Thu / Fri / Sat；表格下方一行浅蓝小字：“本月覆盖 N 个周期 / M 个夜班席位，共 K 位工程师参与轮值保障。”",
+          "recipePrompt": "本月夜间值班排班\n数据：duty|month|grid（每行一个周期 key，列 Sun–Sat 为当天值班人）。\n计算：周期去掉年份并把“-”换成“~”；名字超过 10 个字截断加“.”；统计有人值守的席位数和不重复的值班人数。\n展示：11px 小字号的紧凑表格，列：周期 / Sun / Mon / Tue / Wed / Thu / Fri / Sat；表格下方一行浅蓝小字：“本月覆盖 N 个周期 / M 个夜班席位，共 K 位工程师参与轮值保障。”",
+          "chat": [
+            {
+              "role": "user",
+              "text": "把本月夜间值班排班表做成矩阵，下面写一句覆盖了多少人次"
+            },
+            {
+              "role": "ai",
+              "text": "本月夜间值班排班\n数据：duty|month|grid（每行一个周期 key，列 Sun–Sat 为当天值班人）。\n计算：周期去掉年份并把“-”换成“~”；名字超过 10 个字截断加“.”；统计有人值守的席位数和不重复的值班人数。\n展示：11px 小字号的紧凑表格，列：周期 / Sun / Mon / Tue / Wed / Thu / Fri / Sat；表格下方一行浅蓝小字：“本月覆盖 N 个周期 / M 个夜班席位，共 K 位工程师参与轮值保障。”",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "本月夜间值班排班",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "duty",
+                "kind": "dataset",
+                "label": "夜间值班矩阵",
+                "dataset": "duty|month|grid",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n                        var rows = input.duty && input.duty.rows || [];\n                        var people = new Set();\n                        var slots = 0;\n                        var compact = rows.map(function(r){\n                            var period = String(r.key || '').replace(/\\/2026/g, '').replace('-', '~');\n                            var out = { key: period };\n                            ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(function(d){\n                                var v = String(r[d] || '').trim();\n                                if (v) { slots++; people.add(v); }\n                                out[d] = v.length > 10 ? v.slice(0, 9) + '.' : v;\n                            });\n                            return out;\n                        });\n                        return { rows: compact, slots: slots, uniquePeople: people.size };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        var tb = '<div style=\"font-size:11px;line-height:1.25;\">' + kit.table(d.rows, {\n                            columns: [\n                                { key: 'key', label: '周期' },\n                                { key: 'Sun', label: 'Sun' },\n                                { key: 'Mon', label: 'Mon' },\n                                { key: 'Tue', label: 'Tue' },\n                                { key: 'Wed', label: 'Wed' },\n                                { key: 'Thu', label: 'Thu' },\n                                { key: 'Fri', label: 'Fri' },\n                                { key: 'Sat', label: 'Sat' }\n                            ]\n                        }) + '</div>';\n                        var info = '<div style=\"margin-top:8px;font-size:12px;color:#1f5fa6;\">本月覆盖 <strong>' + d.rows.length + '</strong> 个周期 / <strong>' + d.slots + '</strong> 个夜班席位，共 <strong>' + d.uniquePeople + '</strong> 位工程师参与轮值保障。</div>';\n                        return tb + info;\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"本月夜间值班排班\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">本月夜间值班排班</div><div style=\"font-size:11px;line-height:1.25;\"><table class=\"kit-table\"><thead><tr><th style=\"text-align:left\">周期</th><th style=\"text-align:left\">Sun</th><th style=\"text-align:left\">Mon</th><th style=\"text-align:left\">Tue</th><th style=\"text-align:left\">Wed</th><th style=\"text-align:left\">Thu</th><th style=\"text-align:left\">Fri</th><th style=\"text-align:left\">Sat</th></tr></thead><tbody><tr><td style=\"text-align:left\">9/27~10/3</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td></tr><tr><td style=\"text-align:left\">10/4~10/10</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td></tr><tr><td style=\"text-align:left\">10/11~10/17</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td></tr><tr><td style=\"text-align:left\">10/18~10/24</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td></tr><tr><td style=\"text-align:left\">10/25~10/31</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">***</td></tr></tbody></table></div><div style=\"margin-top:8px;font-size:12px;color:#1f5fa6;\">本月覆盖 <strong>5</strong> 个周期 / <strong>35</strong> 个夜班席位，共 <strong>30</strong> 位工程师参与轮值保障。</div>",
+            "widgets": [],
+            "result": {
+              "rows": [
+                {
+                  "key": "9/27~10/3",
+                  "Sun": "***",
+                  "Mon": "***",
+                  "Tue": "***",
+                  "Wed": "***",
+                  "Thu": "***",
+                  "Fri": "***",
+                  "Sat": "***"
+                },
+                {
+                  "key": "10/4~10/10",
+                  "Sun": "***",
+                  "Mon": "***",
+                  "Tue": "***",
+                  "Wed": "***",
+                  "Thu": "***",
+                  "Fri": "***",
+                  "Sat": "***"
+                },
+                {
+                  "key": "10/11~10/17",
+                  "Sun": "***",
+                  "Mon": "***",
+                  "Tue": "***",
+                  "Wed": "***",
+                  "Thu": "***",
+                  "Fri": "***",
+                  "Sat": "***"
+                },
+                {
+                  "key": "10/18~10/24",
+                  "Sun": "***",
+                  "Mon": "***",
+                  "Tue": "***",
+                  "Wed": "***",
+                  "Thu": "***",
+                  "Fri": "***",
+                  "Sat": "***"
+                },
+                {
+                  "key": "10/25~10/31",
+                  "Sun": "***",
+                  "Mon": "***",
+                  "Tue": "***",
+                  "Wed": "***",
+                  "Thu": "***",
+                  "Fri": "***",
+                  "Sat": "***"
+                }
+              ],
+              "slots": 35,
+              "uniquePeople": 30
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:49:59.972Z"
+          }
+        },
+        {
+          "id": "cell-b2-rp-table",
+          "span": 12,
+          "height": 0,
+          "fit": false,
+          "abbreviation": "",
+          "layout": {},
+          "prompt": "负向奖惩台账\n数据：rewardPenalty|current|*，只取 group=records，按 date 倒序。\n计算：人员取 personSnapshot.name（或 staffId），岗位取 personSnapshot.role，触发规则取 ruleSnapshot.desc（最多 18 字），扣罚标准取 deduct 或 ruleSnapshot.deduct；已发布（status=published）的行标红。\n展示：可搜索分页表（每页 5 行），列：日期 / 人员 / 岗位/客户群 / 触发规则 / 扣罚标准。",
+          "recipePrompt": "负向奖惩台账\n数据：rewardPenalty|current|*，只取 group=records，按 date 倒序。\n计算：人员取 personSnapshot.name（或 staffId），岗位取 personSnapshot.role，触发规则取 ruleSnapshot.desc（最多 18 字），扣罚标准取 deduct 或 ruleSnapshot.deduct；已发布（status=published）的行标红。\n展示：可搜索分页表（每页 5 行），列：日期 / 人员 / 岗位/客户群 / 触发规则 / 扣罚标准。",
+          "chat": [
+            {
+              "role": "user",
+              "text": "列出负向奖惩的台账：日期、人员、岗位、触发规则、扣罚标准"
+            },
+            {
+              "role": "ai",
+              "text": "负向奖惩台账\n数据：rewardPenalty|current|*，只取 group=records，按 date 倒序。\n计算：人员取 personSnapshot.name（或 staffId），岗位取 personSnapshot.role，触发规则取 ruleSnapshot.desc（最多 18 字），扣罚标准取 deduct 或 ruleSnapshot.deduct；已发布（status=published）的行标红。\n展示：可搜索分页表（每页 5 行），列：日期 / 人员 / 岗位/客户群 / 触发规则 / 扣罚标准。",
+              "kind": "prompt"
+            }
+          ],
+          "recipe": {
+            "summary": {
+              "zh": "负向奖惩台账",
+              "en": ""
+            },
+            "sources": [
+              {
+                "id": "rp",
+                "kind": "dataset",
+                "label": "部门奖惩数据",
+                "dataset": "rewardPenalty|current|*",
+                "monthOffset": 0
+              }
+            ],
+            "compute": "function compute(input) {\n                        var recs = (input.rp && input.rp.rows || []).filter(function(r){ return r.group === 'records'; })\n                            .slice().sort(function(a,b){ return String(b.date||'').localeCompare(String(a.date||'')); })\n                            .map(function(r){\n                                return {\n                                    date: r.date || '-',\n                                    name: String(r['personSnapshot.name'] || r.staffId || '-').slice(0, 20),\n                                    role: r['personSnapshot.role'] || '-',\n                                    rule: String(r['ruleSnapshot.desc'] || r.ruleId || '-').slice(0, 18),\n                                    deduct: r.deduct || r['ruleSnapshot.deduct'] || '-',\n                                    $tone: r.status === 'published' ? 'bad' : ''\n                                };\n                            });\n                        return { rows: recs };\n                    }",
+            "render": "function render(d, kit) {\n    var html = (function (d, kit) {\n                        return kit.datatable(d.rows, {\n                            pageSize: 5,\n                            columns: [\n                                { key: 'date', label: '日期' },\n                                { key: 'name', label: '人员' },\n                                { key: 'role', label: '岗位/客户群' },\n                                { key: 'rule', label: '触发规则' },\n                                { key: 'deduct', label: '扣罚标准' }\n                            ]\n                        });\n                    })(d, kit);\n    return '<div class=\"kit-title\">' + kit.esc(\"负向奖惩台账\") + '</div>' + html;\n}",
+            "narrative": null
+          },
+          "output": {
+            "month": "2026-10",
+            "html": "<div class=\"kit-title\">负向奖惩台账</div><div class=\"kit-widget kit-widget-datatable\" data-widget=\"w0\"><table class=\"kit-table\"><thead><tr><th style=\"text-align:left\">日期</th><th style=\"text-align:left\">人员</th><th style=\"text-align:left\">岗位/客户群</th><th style=\"text-align:left\">触发规则</th><th style=\"text-align:left\">扣罚标准</th></tr></thead><tbody><tr><td style=\"text-align:left\">2026-09-17</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">MTD</td><td style=\"text-align:left\">风险清除进度未达到月度目标（包括延期</td><td style=\"text-align:left\">1 Month/Time</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">2026-06-30</td><td style=\"text-align:left\">*** </td><td style=\"text-align:left\">Software (客户B)</td><td style=\"text-align:left\">风险确认/暂停/关闭超期</td><td style=\"text-align:left\">1 Month Position</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">2026-06-30</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">FME</td><td style=\"text-align:left\">FME被拦截高风险命令超过20次</td><td style=\"text-align:left\">1 Month Operation</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">2026-06-30</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">FME</td><td style=\"text-align:left\">FME被拦截高风险命令超过20次</td><td style=\"text-align:left\">1 Month Operation</td></tr><tr class=\"kit-row-bad\"><td style=\"text-align:left\">2026-06-30</td><td style=\"text-align:left\">***</td><td style=\"text-align:left\">FME</td><td style=\"text-align:left\">FME被拦截高风险命令超过20次</td><td style=\"text-align:left\">1 Month Operation</td></tr></tbody></table><div class=\"kit-note\">共 22 行，显示前 5 行</div></div>",
+            "widgets": [
+              {
+                "id": "w0",
+                "type": "datatable",
+                "spec": {
+                  "rows": [
+                    {
+                      "date": "2026-09-17",
+                      "name": "***",
+                      "role": "MTD",
+                      "rule": "风险清除进度未达到月度目标（包括延期",
+                      "deduct": "1 Month/Time",
+                      "$tone": ""
+                    },
+                    {
+                      "date": "2026-06-30",
+                      "name": "*** ",
+                      "role": "Software (客户B)",
+                      "rule": "风险确认/暂停/关闭超期",
+                      "deduct": "1 Month Position",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-06-30",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "FME被拦截高风险命令超过20次",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-06-30",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "FME被拦截高风险命令超过20次",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-06-30",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "FME被拦截高风险命令超过20次",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-06-09",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-06-04",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-06-04",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-06-04",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-31",
+                      "name": "***",
+                      "role": "CS (客户B)",
+                      "rule": "月度FRT = 98.5%",
+                      "deduct": "1 Month Position",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-14",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-08",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-06",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-05",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-03",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-01",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-05-01",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-04-30",
+                      "name": "***",
+                      "role": "SEC (客户B)",
+                      "rule": "风险确认/暂停/关闭超期",
+                      "deduct": "1 Month Position",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-04-30",
+                      "name": "***",
+                      "role": "MTD",
+                      "rule": "TOPN进度未达到月度目标",
+                      "deduct": "1 Month/Time",
+                      "$tone": ""
+                    },
+                    {
+                      "date": "2026-04-10",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-04-03",
+                      "name": "***",
+                      "role": "FME",
+                      "rule": "MOP质量违反相关章节规范",
+                      "deduct": "1 Month Operation",
+                      "$tone": "bad"
+                    },
+                    {
+                      "date": "2026-01-15",
+                      "name": "***",
+                      "role": "MTD",
+                      "rule": "未在明确扣罚目录内的日常违规与服务事",
+                      "deduct": "Custom",
+                      "$tone": ""
+                    }
+                  ],
+                  "columns": [
+                    {
+                      "key": "date",
+                      "label": "日期"
+                    },
+                    {
+                      "key": "name",
+                      "label": "人员"
+                    },
+                    {
+                      "key": "role",
+                      "label": "岗位/客户群"
+                    },
+                    {
+                      "key": "rule",
+                      "label": "触发规则"
+                    },
+                    {
+                      "key": "deduct",
+                      "label": "扣罚标准"
+                    }
+                  ],
+                  "pageSize": 5,
+                  "search": true
+                }
+              }
+            ],
+            "result": {
+              "rows": [
+                {
+                  "date": "2026-09-17",
+                  "name": "***",
+                  "role": "MTD",
+                  "rule": "风险清除进度未达到月度目标（包括延期",
+                  "deduct": "1 Month/Time",
+                  "$tone": ""
+                },
+                {
+                  "date": "2026-06-30",
+                  "name": "*** ",
+                  "role": "Software (客户B)",
+                  "rule": "风险确认/暂停/关闭超期",
+                  "deduct": "1 Month Position",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-06-30",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "FME被拦截高风险命令超过20次",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-06-30",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "FME被拦截高风险命令超过20次",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-06-30",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "FME被拦截高风险命令超过20次",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-06-09",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-06-04",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-06-04",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-06-04",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-31",
+                  "name": "***",
+                  "role": "CS (客户B)",
+                  "rule": "月度FRT <= 98.5%",
+                  "deduct": "1 Month Position",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-14",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-08",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-06",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-05",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-03",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-01",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-05-01",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-04-30",
+                  "name": "***",
+                  "role": "SEC (客户B)",
+                  "rule": "风险确认/暂停/关闭超期",
+                  "deduct": "1 Month Position",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-04-30",
+                  "name": "***",
+                  "role": "MTD",
+                  "rule": "TOPN进度未达到月度目标",
+                  "deduct": "1 Month/Time",
+                  "$tone": ""
+                },
+                {
+                  "date": "2026-04-10",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-04-03",
+                  "name": "***",
+                  "role": "FME",
+                  "rule": "MOP质量违反相关章节规范",
+                  "deduct": "1 Month Operation",
+                  "$tone": "bad"
+                },
+                {
+                  "date": "2026-01-15",
+                  "name": "***",
+                  "role": "MTD",
+                  "rule": "未在明确扣罚目录内的日常违规与服务事",
+                  "deduct": "Custom",
+                  "$tone": ""
+                }
+              ]
+            },
+            "narrative": {
+              "zh": "",
+              "en": ""
+            },
+            "narrativeMonth": "",
+            "error": "",
+            "generatedAt": "2026-12-03T20:50:00.215Z"
+          }
+        }
+      ]
+    }
+  ],
+  "updatedAt": "2026-12-01T00:00:00.000Z"
+}
