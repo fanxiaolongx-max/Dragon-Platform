@@ -60,33 +60,48 @@
         messages: [],
         // 消息日志按需分页：滚动到日志卡片才加载第一页，表格滚到底再加载下一页
         messageLog: { loaded: false, loading: false, hasMore: false, total: 0, error: '', expanded: new Set(), observer: null, epoch: 0 },
+        networkPolicy: { weixinDisabled: false },
+        loadSeq: 0,
         pollTimer: null
     };
     const MESSAGE_PAGE_SIZE = 30;
     const MESSAGE_PREVIEW_CHARS = 300;
+    const channelCache = new Map();
+    const scriptPromises = new Map();
+    let sharedModelsCache = null;
+    let sharedNetworkCache = null;
 
     const api = (method, path, body) => window.ToolsChannels.request(method, path, body, view.channel);
     const isWeixin = () => view.channel === 'weixin';
     const isPanel = () => Boolean(PANELS[view.channel]);
     const channelLabel = () => (isWeixin() ? L('微信', 'WeChat') : 'WeLink');
     const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    const isCurrentTab = () => typeof window.__isCurrentNavSettingsRender !== 'function' || window.__isCurrentNavSettingsRender('channels', view.content);
 
-    // 按需加载的组件带上内容版本号（与 navbar 的 loadNavLazyScript 一致），更新后浏览器不会继续用旧缓存
-    async function loadScript(src, globalName) {
-        if (window[globalName]) return;
-        let url = src;
-        try {
-            const res = await fetch(`/api/asset-version?path=${encodeURIComponent(src)}`, { cache: 'no-store' });
-            const data = res.ok ? await res.json() : null;
-            if (data && data.version) url = `${src}?v=${encodeURIComponent(data.version)}`;
-        } catch (_) { /* 拿不到版本号时按原地址加载 */ }
-        await new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = url;
-            script.onload = resolve;
-            script.onerror = () => reject(new Error(`${src} load failed`));
-            document.head.appendChild(script);
+    // 按需加载的组件带上内容版本号（与 navbar 的 loadNavLazyScript 一致），更新后浏览器不会继续用旧缓存；并发/重复调用共用同一 Promise
+    function loadScript(src, globalName) {
+        if (window[globalName]) return Promise.resolve();
+        if (scriptPromises.has(src)) return scriptPromises.get(src);
+        const pending = (async () => {
+            let url = src;
+            try {
+                const res = await fetch(`/api/asset-version?path=${encodeURIComponent(src)}`, { cache: 'no-store' });
+                const data = res.ok ? await res.json() : null;
+                if (data && data.version) url = `${src}?v=${encodeURIComponent(data.version)}`;
+            } catch (_) { /* 拿不到版本号时按原地址加载 */ }
+            await new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = url;
+                script.onload = resolve;
+                script.onerror = () => reject(new Error(`${src} load failed`));
+                document.head.appendChild(script);
+            });
+        })().catch(error => {
+            scriptPromises.delete(src);
+            throw error;
         });
+        scriptPromises.set(src, pending);
+        return pending;
     }
 
     function clone(value) {
@@ -186,33 +201,132 @@
     }
 
     // ── 数据 ─────────────────────────────────────────────
-    async function loadAll() {
+    function saveChannelCache(channel) {
+        if (!channel || PANELS[channel] || !view.config || !view.status) return;
+        channelCache.set(channel, {
+            config: clone(view.config),
+            status: clone(view.status),
+            models: view.models.slice(),
+            networkPolicy: view.networkPolicy ? { ...view.networkPolicy } : { weixinDisabled: false },
+            targets: view.targets.slice()
+        });
+    }
+
+    function applyChannelCache(channel, { preserveDraft = false } = {}) {
+        const cached = channelCache.get(channel);
+        if (!cached) return false;
+        view.config = clone(cached.config);
+        if (!preserveDraft || !view.dirty || !view.draft) {
+            view.draft = clone(cached.config);
+            view.draft.sk = '';
+            view.draft.token = '';
+            view.dirty = false;
+        }
+        view.status = clone(cached.status);
+        view.models = (cached.models.length ? cached.models : (sharedModelsCache || [])).slice();
+        view.networkPolicy = { ...(cached.networkPolicy || sharedNetworkCache || { weixinDisabled: Boolean(cached.status?.disabledByIntranet) }) };
+        view.targets = cached.targets.slice();
+        resetMessageLog();
+        return true;
+    }
+
+    function updateModelSelectOptions() {
+        const select = view.content?.querySelector('select[data-path="modelId"]');
+        if (!select || !view.draft) return;
+        const currentValue = view.draft.modelId || '';
+        const optionsHtml = `<option value="">${esc(L('跟随当前激活方案', 'Follow active profile'))}</option>` +
+            view.models.map(model => `<option value="${esc(model.id)}" ${currentValue === model.id ? 'selected' : ''}>${esc(model.name || model.id)}</option>`).join('');
+        select.innerHTML = optionsHtml;
+    }
+
+    function rerenderChannelTabs() {
+        const el = view.content?.querySelector('[data-role="channel-tabs"]');
+        if (el) el.outerHTML = renderChannelTabsHtml();
+    }
+
+    async function fetchTargetsData() {
+        try {
+            const params = new URLSearchParams({ limit: '500' });
+            if (view.targetFilter.kind !== 'all') params.set('kind', view.targetFilter.kind);
+            if (view.targetFilter.q) params.set('q', view.targetFilter.q);
+            return (await api('GET', `/targets?${params}`)).items || [];
+        } catch (_) {
+            return null;
+        }
+    }
+
+    // 关键路径只等待 config + status，慢速外部探测（/available）与大数据量接口（/targets、/models）并发加载后渐进刷新
+    async function loadAll({ silent = false, beforePaint = null } = {}) {
+        const channel = view.channel;
+        const seq = ++view.loadSeq;
         if (isPanel()) {
             // 独立面板（运营 / 数字人）自己加载数据；这里只占位，避免频道相关逻辑读到空配置
             Object.assign(view, { config: {}, draft: {}, status: {}, dirty: false });
-            await loadScript(PANELS[view.channel].src, PANELS[view.channel].global);
+            await loadScript(PANELS[channel].src, PANELS[channel].global);
+            if (seq === view.loadSeq && view.channel === channel && isCurrentTab()) render();
             return;
         }
-        const [config, status, models] = await Promise.all([
-            api('GET', '/config'),
-            api('GET', '/status'),
-            fetch('/api/ai/models', { headers: authHeaders() }).then(res => (res.ok ? res.json() : { items: [] })).catch(() => ({ items: [] }))
-        ]);
-        try {
-            const avail = await fetch('/api/channels/available', { headers: authHeaders(), cache: 'no-store' }).then(r => r.json());
-            view.networkPolicy = avail.network || { weixinDisabled: Boolean(avail?.summary?.weixin?.disabledByIntranet) };
-        } catch (_) {
-            view.networkPolicy = { weixinDisabled: false };
-        }
+        const configP = api('GET', '/config');
+        const statusP = api('GET', '/status');
+        const modelsP = fetch('/api/ai/models', { headers: authHeaders() })
+            .then(res => (res.ok ? res.json() : { items: [] }))
+            .catch(() => ({ items: [] }));
+        const availP = fetch('/api/channels/available', { headers: authHeaders(), cache: 'no-store' })
+            .then(r => (r.ok ? r.json() : null))
+            .catch(() => null);
+        const targetsP = fetchTargetsData();
+
+        const coreTasks = [configP, statusP];
+        if (typeof beforePaint === 'function') coreTasks.push(beforePaint());
+        const [config, status] = await Promise.all(coreTasks);
+        if (seq !== view.loadSeq || view.channel !== channel || !isCurrentTab()) return;
+
+        const keepDraft = silent && view.dirty && view.draft;
         view.config = config;
-        view.draft = clone(config);
-        view.draft.sk = '';
-        view.draft.token = '';
+        if (!keepDraft) {
+            view.draft = clone(config);
+            view.draft.sk = '';
+            view.draft.token = '';
+            view.dirty = false;
+            resetMessageLog();
+        }
         view.status = status;
-        view.models = Array.isArray(models.items) ? models.items : (Array.isArray(models.models) ? models.models : []);
-        view.dirty = false;
-        resetMessageLog();
-        await loadTargets();
+        if (!view.models.length && sharedModelsCache) view.models = sharedModelsCache.slice();
+        view.networkPolicy = {
+            ...(sharedNetworkCache || view.networkPolicy || {}),
+            weixinDisabled: Boolean(status?.disabledByIntranet || sharedNetworkCache?.weixinDisabled || view.networkPolicy?.weixinDisabled)
+        };
+        saveChannelCache(channel);
+        render();
+
+        Promise.allSettled([modelsP, availP, targetsP]).then(([modelsRes, availRes, targetsRes]) => {
+            if (seq !== view.loadSeq || view.channel !== channel || !isCurrentTab()) return;
+            if (modelsRes.status === 'fulfilled' && modelsRes.value) {
+                const nextModels = Array.isArray(modelsRes.value.items) ? modelsRes.value.items : (Array.isArray(modelsRes.value.models) ? modelsRes.value.models : []);
+                sharedModelsCache = nextModels;
+                if (nextModels.length !== view.models.length || nextModels.some((m, idx) => view.models[idx]?.id !== m.id)) {
+                    view.models = nextModels;
+                    updateModelSelectOptions();
+                }
+            }
+            if (availRes.status === 'fulfilled' && availRes.value) {
+                const avail = availRes.value;
+                const nextPolicy = avail.network || { weixinDisabled: Boolean(avail?.summary?.weixin?.disabledByIntranet) };
+                sharedNetworkCache = nextPolicy;
+                const prevDisabled = Boolean(view.networkPolicy?.weixinDisabled);
+                view.networkPolicy = nextPolicy;
+                if (prevDisabled !== Boolean(nextPolicy.weixinDisabled)) {
+                    rerenderChannelTabs();
+                    renderStatusCard();
+                    if (isWeixin()) rerenderConnection();
+                }
+            }
+            if (targetsRes.status === 'fulfilled' && Array.isArray(targetsRes.value)) {
+                view.targets = targetsRes.value;
+                rerenderSection('targets-card', renderTargetsCard());
+            }
+            saveChannelCache(channel);
+        });
     }
 
     function authHeaders() {
@@ -221,14 +335,8 @@
     }
 
     async function loadTargets() {
-        try {
-            const params = new URLSearchParams({ limit: '500' });
-            if (view.targetFilter.kind !== 'all') params.set('kind', view.targetFilter.kind);
-            if (view.targetFilter.q) params.set('q', view.targetFilter.q);
-            view.targets = (await api('GET', `/targets?${params}`)).items || [];
-        } catch (_) {
-            view.targets = [];
-        }
+        const items = await fetchTargetsData();
+        view.targets = items || [];
     }
 
     function resetMessageLog() {
@@ -483,8 +591,8 @@
                 ${field('Tool Version', input('toolVersion', d.toolVersion, `${isUnsupported ? 'disabled ' : ''}maxlength="40"`))}
                 ${field('AK', input('ak', d.ak, `${isUnsupported ? 'disabled ' : ''}maxlength="200" autocomplete="off" spellcheck="false"`))}
                 ${field('SK', `<input type="password" data-path="sk" value="" maxlength="200" autocomplete="new-password" ${isUnsupported ? 'disabled ' : ''}placeholder="${esc(view.config.hasSk ? L(`已保存 ${view.config.maskedSk}，留空不修改`, `Saved ${view.config.maskedSk}; leave blank to keep`) : L('未设置', 'Not set'))}">`, L('只在服务端保存，界面与日志只显示掩码', 'Stored server-side only; masked in UI and logs'))}
-                ${field(L('网关地址（可选）', 'Gateway URL (optional)'), input('gatewayUrl', d.gatewayUrl, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="默认使用 SDK 内置地址"`))}
-                ${field(L('SDK 路径（可选）', 'SDK path (optional)'), input('sdkPath', d.sdkPath, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="welink-cli 安装目录或 node_modules"`), L('留空时依次使用平台内置 SDK、项目依赖、npm 全局目录', 'Blank = built-in SDK, then project and npm global modules'), true)}
+                ${field(L('网关地址（可选）', 'Gateway URL (optional)'), input('gatewayUrl', d.gatewayUrl, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="${esc(L('默认使用 SDK 内置地址', 'Uses the SDK default'))}"`))}
+                ${field(L('SDK 路径（可选）', 'SDK path (optional)'), input('sdkPath', d.sdkPath, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="${esc(L('welink-cli 安装目录或 node_modules', 'welink-cli install folder or node_modules'))}"`), L('留空时依次使用平台内置 SDK、项目依赖、npm 全局目录', 'Blank = built-in SDK, then project and npm global modules'), true)}
             </div>
             <div class="nch-row">
                 <button type="button" class="nch-btn primary" data-action="qr" ${qr && qr.running || isUnsupported ? 'disabled' : ''}>📱 ${esc(qr && qr.running ? L('等待扫码…', 'Waiting for scan…') : L('扫码授权', 'Scan to authorize'))}</button>
@@ -698,14 +806,18 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
             <details class="nch-diag" style="margin-top:12px" data-role="diag"><summary class="nch-muted" style="cursor:pointer">${esc(L('诊断信息（网关状态、调用轨迹、运行日志）', 'Diagnostics (gateway state, traces, logs)'))}</summary><pre data-role="diag-body">${esc(L('展开后加载…', 'Loads when expanded…'))}</pre></details>`;
     }
 
-    function render() {
-        const content = view.content;
-        if (!content || !view.draft) return;
-        const tabs = `<div class="nch-tabs">${CHANNEL_TABS.map(tab => {
+    function renderChannelTabsHtml() {
+        return `<div class="nch-tabs" data-role="channel-tabs">${CHANNEL_TABS.map(tab => {
             const isWxDisabled = tab.id === 'weixin' && (view.status?.disabledByIntranet || view.networkPolicy?.weixinDisabled);
             const badge = isWxDisabled ? ` <span class="nch-pill warn" style="padding:1px 6px;font-size:10px;margin-left:4px">${esc(L('内网禁用', 'Disabled'))}</span>` : '';
             return `<button type="button" class="nch-tab ${tab.id === view.channel ? 'active' : ''}" data-action="channel-tab" data-channel="${tab.id}">${tab.icon} ${esc(L(tab.label[0], tab.label[1]))}${badge}${tab.id === view.channel && !PANELS[tab.id] ? `<i class="${view.status?.connected ? 'ok' : ''}"></i>` : ''}</button>`;
         }).join('')}</div>`;
+    }
+
+    function render() {
+        const content = view.content;
+        if (!content || !view.draft || !isCurrentTab()) return;
+        const tabs = renderChannelTabsHtml();
         if (isPanel()) {
             content.innerHTML = `<div class="nch">${tabs}<div data-role="panel-root" style="display:flex;flex-direction:column;gap:14px"></div></div>`;
             window[PANELS[view.channel].global].render(content.querySelector('[data-role="panel-root"]'));
@@ -822,6 +934,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         view.draft.token = '';
         view.status = result.status;
         view.dirty = false;
+        saveChannelCache(view.channel);
         render();
         const st = result.status || {};
         const showResult = (kind, text) => {
@@ -837,6 +950,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         if (view.dirty) await save();
         view.qr = { type: 'starting', running: true };
         render();
+        await loadScript('./tp-static/frontend/js/shared/qr-code.js', 'ToolsQrCode').catch(() => {});
         try {
             const res = await fetch(`/api/channels/${view.channel}/qrcode-auth`, {
                 method: 'POST',
@@ -867,9 +981,8 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
             }
             if (view.qr) view.qr.running = false;
             if (final?.saved) {
-                await loadAll();
                 view.qr = { type: 'confirmed', assistantInfo: isWeixin() ? null : view.config.assistantInfo, running: false };
-                render();
+                await loadAll({ silent: true });
                 return;
             }
         } catch (error) {
@@ -940,10 +1053,21 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         if (view.dirty && !await confirmDialog(L('当前频道有未保存的修改，切换后将丢失。继续？', 'Unsaved changes will be lost. Continue?'), { title: L('切换频道', 'Switch channel'), confirmText: L('切换', 'Switch') })) return undefined;
         view.channel = channel;
         try { localStorage.setItem(CHANNEL_STORE_KEY, channel); } catch (_) { /* 仅记住选项卡 */ }
-        Object.assign(view, { notice: null, saveNotice: null, testResult: null, qr: null, busy: '', targetFilter: { kind: 'all', q: '' } });
-        view.content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载频道对接配置…', 'Loading channel settings…'))}</div>`;
-        await loadAll();
-        return render();
+        Object.assign(view, { notice: null, saveNotice: null, testResult: null, qr: null, busy: '', dirty: false, targetFilter: { kind: 'all', q: '' } });
+        const hadCache = !isPanel() && applyChannelCache(channel);
+        if (hadCache) {
+            render();
+        } else {
+            view.content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载频道对接配置…', 'Loading channel settings…'))}</div>`;
+        }
+        try {
+            await loadAll({ silent: hadCache });
+        } catch (error) {
+            if (!hadCache && view.content && isCurrentTab()) {
+                view.content.innerHTML = `<div class="nav-settings-empty">${esc(L('加载失败：', 'Failed to load: '))}${esc(error.message)}</div>`;
+            }
+        }
+        return undefined;
     }
 
     async function onClick(event) {
@@ -1214,23 +1338,36 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         ensureStyle();
         view.content = content;
         view.saveNotice = null;
-        content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载频道对接配置…', 'Loading channel settings…'))}</div>`;
-        try {
-            await Promise.all([loadScript('./tp-static/frontend/js/shared/channels.js', 'ToolsChannels'), loadScript('./tp-static/frontend/js/shared/qr-code.js', 'ToolsQrCode')]);
-            await loadAll();
-        } catch (error) {
-            content.innerHTML = `<div class="nav-settings-empty">${esc(L('加载失败：', 'Failed to load: '))}${esc(error.message)}</div>`;
-            return;
-        }
+        view.notice = null;
+        view.testResult = null;
+        view.qr = null;
         if (!content.dataset.channelSettingsBound) {
             content.dataset.channelSettingsBound = '1';
             content.addEventListener('click', event => { if (view.content === content && content.querySelector('.nch')) onClick(event).catch(error => setNotice('bad', error.message)); });
-            content.addEventListener('input', event => { if (content.querySelector('.nch')) onInput(event); });
-            content.addEventListener('change', event => { if (content.querySelector('.nch') && event.target.matches('select,input[type=checkbox]')) onInput(event); });
-            content.addEventListener('keydown', event => { if (content.querySelector('.nch')) onKeydown(event); });
-            content.addEventListener('toggle', event => { if (content.querySelector('.nch')) onToggle(event); }, true);
+            content.addEventListener('input', event => { if (view.content === content && content.querySelector('.nch')) onInput(event); });
+            content.addEventListener('change', event => { if (view.content === content && content.querySelector('.nch') && event.target.matches('select,input[type=checkbox]')) onInput(event); });
+            content.addEventListener('keydown', event => { if (view.content === content && content.querySelector('.nch')) onKeydown(event); });
+            content.addEventListener('toggle', event => { if (view.content === content && content.querySelector('.nch')) onToggle(event); }, true);
         }
-        render();
+        const preserveDraft = Boolean(view.dirty && view.draft && view.config);
+        const hadCache = !isPanel() && applyChannelCache(view.channel, { preserveDraft });
+        if (hadCache && window.ToolsChannels) {
+            render();
+        } else {
+            content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载频道对接配置…', 'Loading channel settings…'))}</div>`;
+        }
+        try {
+            await loadAll({
+                silent: hadCache,
+                beforePaint: () => loadScript('./tp-static/frontend/js/shared/channels.js', 'ToolsChannels')
+            });
+            loadScript('./tp-static/frontend/js/shared/qr-code.js', 'ToolsQrCode').catch(() => {});
+        } catch (error) {
+            if (!hadCache && isCurrentTab()) {
+                content.innerHTML = `<div class="nav-settings-empty">${esc(L('加载失败：', 'Failed to load: '))}${esc(error.message)}</div>`;
+            }
+            return;
+        }
         startPolling();
     }
 

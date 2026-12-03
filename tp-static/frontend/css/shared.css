@@ -8534,3 +8534,69 @@ body.nav-settings-open {overflow:hidden}
 
 html.is-desktop-app .nav-settings-modal > .nav-settings-window {height:100%}
 }
+
+/* ============================================================
+   全局设置：页签里内联样式用到的颜色变量（--v2-card / --nav-surface 等）以前没有定义，
+   暗色下全部退回白底，出现白底白字的按钮、白色保存栏。这里统一给出亮 / 暗两套取值。
+   ============================================================ */
+.nav-settings-window {
+    --v2-card: #fff;
+    --nav-surface: #fff;
+    --nav-border: #d1d5db;
+    --nav-text: #111827;
+    --nav-text-sub: #4b5563;
+}
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window {
+    --v2-card: #1a1d24;
+    --v2-chip: #1b1f26;
+    --v2-side: #15181d;
+    --v2-line: #262a31;
+    --v2-line-strong: #353a43;
+    --v2-ink: #e6e8eb;
+    --v2-ink2: #b3b9c2;
+    --v2-ink3: #8a929d;
+    --nav-surface: #1a1d24;
+    --nav-border: #353a43;
+    --nav-text: #e6e8eb;
+    --nav-text-sub: #a3abb6;
+}
+/* 媒体资源：启用横幅、开关、统计卡片与列表在暗色下不再是浅色块 */
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-media-enable-banner {
+    background: rgba(22, 163, 74, 0.10) !important;
+    border-color: rgba(34, 197, 94, 0.35) !important;
+}
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-media-enable-banner > div:first-child > div:first-child {
+    background: rgba(255, 255, 255, 0.08) !important;
+}
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-media-toggle-switch {
+    background: rgba(255, 255, 255, 0.06) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+}
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window :is(.nav-media-stat-card, .nav-media-remote-card) {
+    border-color: var(--v2-line) !important;
+    background: rgba(255, 255, 255, 0.02);
+}
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window #navSettingsContent [style*="border:1px solid #e2e8f0"],
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window #navSettingsContent [style*="border-bottom:1px solid #f1f5f9"] {
+    border-color: var(--v2-line) !important;
+}
+/* 平台推广：底部保存栏 */
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .npp-savebar {
+    background: rgba(21, 24, 29, 0.96);
+    border-color: var(--v2-line);
+    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.35);
+}
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .npp-savebar span { color: var(--v2-ink3); }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .npp-savebar span.dirty { color: #fbbf24; }
+/* 平台推广：统计区间切换、来源标签 */
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .npp-seg { border-color: var(--v2-line-strong); }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .npp-seg button:not(.active) { background: var(--v2-card); color: var(--v2-ink2); }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .npp-tag { background: rgba(255, 255, 255, 0.08); color: var(--v2-ink2); }
+/* AI 助手：页签图标；平台标识：选项行；初始化：危险区提示 */
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-ai-tab-icon { color: #a5b4fc; }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-ai-tab:nth-child(2) .nav-ai-tab-icon { color: #f9a8d4; }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-init-danger-label { color: #f87171; }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-init-note { color: #fda4af; }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .logo-preview-box.neutral-bg { background: var(--nsw-chip, #1b1f26); }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .logo-preview-box.neutral-bg .logo-preview-img-row div { color: var(--v2-ink2); }
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-ai-profile-toolbar label > span { color: var(--v2-ink3); }

@@ -2813,6 +2813,15 @@
         if (openPop?.pop === userPop) renderUserMenu();
     });
     window.addEventListener('storage', event => {
+        if (!event.key || event.key === 'tools_theme') {
+            let storedTheme = 'light';
+            try { storedTheme = localStorage.getItem('tools_theme') === 'dark' ? 'dark' : 'light'; } catch { /* 无痕模式只保留当前状态 */ }
+            const nextTheme = event.key === 'tools_theme'
+                ? (event.newValue === 'dark' ? 'dark' : 'light')
+                : storedTheme;
+            root.setAttribute('data-theme', nextTheme);
+            if (openPop?.pop === userPop) renderUserMenu();
+        }
         if (!event.key || ['tools_user', 'tools_role', 'tools_super'].includes(event.key)) {
             renderUser();
             if (openPop?.pop === userPop) renderUserMenu();

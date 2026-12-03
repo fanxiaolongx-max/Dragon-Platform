@@ -15,6 +15,7 @@
                 radial-gradient(circle at 78% 76%, rgba(117,71,175,0.12), transparent 34%),
                 #090e19;
             font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+            color-scheme: dark;
         }
         .ai-kg-overlay.open { display: flex; }
         body.ai-kg-open { overflow: hidden !important; }
@@ -159,10 +160,21 @@
         /* 亮色主题（默认） */
         .ai-kg-overlay[data-palette="light"] {
             color: #1e293b;
+            color-scheme: light;
             background:
                 radial-gradient(circle at 18% 15%, rgba(99,102,241,0.08), transparent 30%),
                 radial-gradient(circle at 78% 76%, rgba(168,85,247,0.06), transparent 34%),
                 #f8fafc;
+        }
+        .ai-kg-overlay[data-palette="light"][data-dimension="3d"] .ai-kg-stage::before {
+            background:
+                radial-gradient(circle at 22% 16%, rgba(99,102,241,.07), transparent 32%),
+                radial-gradient(ellipse at 52% 56%, transparent 28%, rgba(148,163,184,.08) 72%, rgba(100,116,139,.14) 100%),
+                linear-gradient(145deg, rgba(79,70,229,.03), transparent 45%, rgba(15,23,42,.04));
+        }
+        .ai-kg-overlay[data-palette="light"][data-dimension="3d"] .ai-kg-stage::after {
+            background:linear-gradient(90deg,rgba(79,70,229,.04) 1px,transparent 1px),linear-gradient(rgba(79,70,229,.04) 1px,transparent 1px);
+            background-size:72px 72px; opacity:.35;
         }
         .ai-kg-overlay[data-palette="light"] .ai-kg-header {
             border-bottom: 1px solid rgba(226,232,240,0.85);
@@ -262,6 +274,22 @@
             color: #0f172a;
             background: #f1f5f9;
         }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-btn.tour[aria-pressed="true"] {
+            color:#fff;
+            border-color:transparent;
+            background:linear-gradient(135deg,#4f46e5,#7c3aed);
+            box-shadow:0 4px 12px rgba(79,70,229,.24);
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-back-btn {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #334155;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-back-btn:hover {
+            color: #0f172a;
+            background: #eef2ff;
+            border-color: #818cf8;
+        }
         .ai-kg-overlay[data-palette="light"] .ai-kg-sidebar {
             background: rgba(255,255,255,0.95);
             border-left-color: #e2e8f0;
@@ -296,6 +324,21 @@
         .ai-kg-overlay[data-palette="light"] .ai-kg-chunk:hover {
             border-color: #a5b4fc;
             background: #f8fafc;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chunk.answer-citation {
+            border-color: #a5b4fc;
+            background: #eef2ff;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-open { color: #4f46e5; }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-record-btn {
+            border-color: #c7d2fe;
+            background: #eef2ff;
+            color: #4338ca;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-record-btn:hover {
+            background: #e0e7ff;
+            border-color: #818cf8;
+            color: #312e81;
         }
         .ai-kg-overlay[data-palette="light"] .ai-kg-chunk-title { color: #0f172a; }
         .ai-kg-overlay[data-palette="light"] .ai-kg-chunk-lines { color: #64748b; }
@@ -338,6 +381,13 @@
             background: #ffffff;
             border-color: #e2e8f0;
         }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-series-legend { color: #475569; }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-history-row { border-bottom-color: #e2e8f0; }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-history-time { color: #64748b; }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-history-value { color: #0f172a; }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-history-state { color: #047857; background: rgba(16,185,129,.12); }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-history-state.fail { color: #dc2626; background: rgba(239,68,68,.12); }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-history-state.unknown { color: #64748b; background: rgba(100,116,139,.12); }
         .ai-kg-overlay[data-palette="light"] .ai-kg-control-panel {
             background: rgba(255,255,255,0.96);
             border-color: #e2e8f0;
@@ -390,6 +440,7 @@
             box-shadow: 0 16px 44px rgba(0,0,0,0.08);
         }
         .ai-kg-overlay[data-palette="light"] .ai-kg-loading-track { background: #e2e8f0; }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-dialog { background: rgba(15,23,42,.38); }
         .ai-kg-overlay[data-palette="light"] .ai-kg-chat-window {
             background: #ffffff;
             border-color: #cbd5e1;
@@ -411,6 +462,28 @@
             border-color: #cbd5e1;
             color: #0f172a;
         }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-search button {
+            border-color: #c7d2fe;
+            background: #eef2ff;
+            color: #4338ca;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-search button:hover {
+            background: #e0e7ff;
+            border-color: #818cf8;
+            color: #312e81;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-load-more {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+            color: #475569;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-load-more:hover {
+            color: #0f172a;
+            border-color: #94a3b8;
+            background: #f1f5f9;
+        }
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-message-context,
+        .ai-kg-overlay[data-palette="light"] .ai-kg-chat-dialog-state { color: #64748b; }
         .ai-kg-overlay[data-palette="light"] .ai-kg-chat-bubble {
             background: #f1f5f9;
             border-color: #e2e8f0;
@@ -558,7 +631,7 @@
                 <button class="ai-kg-density-btn" type="button" data-kg-density="detailed" title="展开所有底层文件与数据表">📄 全部展开</button>
             </div>
             <label class="ai-kg-month-wrap" id="aiKgMonthWrap">规则月份<select class="ai-kg-month" id="aiKgMonth"></select></label>
-            <label class="ai-kg-chat-limit-wrap" id="aiKgChatLimitWrap"><span id="aiKgChatLimitLabel">高频近期会话</span><output id="aiKgChatLimitOutput">Top 20</output><input id="aiKgChatLimit" type="range" min="5" max="120" step="5" value="20"></label>
+            <label class="ai-kg-chat-limit-wrap" id="aiKgChatLimitWrap"><span id="aiKgChatLimitLabel">高频近期会话</span><output id="aiKgChatLimitOutput">Top 40</output><input id="aiKgChatLimit" type="range" min="5" max="120" step="5" value="40"></label>
             <div class="ai-kg-statuses" id="aiKgStatuses"></div>
             <div class="ai-kg-search-wrap">
                 <span class="ai-kg-search-icon">⌕</span>
@@ -657,19 +730,58 @@
     const chatLoadMoreButton = overlay.querySelector('#aiKgChatLoadMore');
     const chatMessages = overlay.querySelector('#aiKgChatMessages');
     const ctx = canvas.getContext('2d');
-    const DEFAULT_SETTINGS = Object.freeze({ palette:'light', particleDensity:.2, nodeScale:0.72, lineScale:1, labelDensity:1, labelOpacity:1, growthSpeed:1, centerForce:1, repulsion:1, attraction:1, linkLength:1, drift:1, chatConversationLimit:20 });
+    const DARK_PALETTES = new Set(['galaxy', 'cosmic', 'obsidian', 'aurora']);
+    const DEFAULT_DARK_PALETTE = 'galaxy';
+    function normalizeDarkPalette(value) {
+        return DARK_PALETTES.has(value) ? value : DEFAULT_DARK_PALETTE;
+    }
+    function detectProjectTheme() {
+        const roots = [document.documentElement, document.body].filter(Boolean);
+        for (const node of roots) {
+            const attr = String(node.getAttribute('data-theme') || node.getAttribute('data-platform-theme') || '').trim().toLowerCase();
+            if (attr === 'dark') return 'dark';
+            if (attr === 'light') return 'light';
+        }
+        if (!window.__toolsPlatformTheme?.fixed) {
+            try {
+                if (localStorage.getItem('tools_theme') === 'dark') return 'dark';
+            } catch (_error) {}
+        }
+        return 'light';
+    }
+    const DEFAULT_SETTINGS = Object.freeze({ palette:'light', darkPalette:DEFAULT_DARK_PALETTE, particleDensity:.2, nodeScale:0.72, lineScale:1, labelDensity:1, labelOpacity:1, growthSpeed:1, centerForce:1, repulsion:1, attraction:1, linkLength:1, drift:1, chatConversationLimit:40 });
     function loadSettings() {
+        const projectTheme = detectProjectTheme();
         try {
             const stored = JSON.parse(localStorage.getItem('ai_kg_preferences') || '{}');
-            const settings = { ...DEFAULT_SETTINGS, ...stored };
+            const darkPalette = normalizeDarkPalette(DARK_PALETTES.has(stored.darkPalette) ? stored.darkPalette : stored.palette);
+            const settings = {
+                ...DEFAULT_SETTINGS,
+                ...stored,
+                darkPalette,
+                palette: projectTheme === 'dark' ? darkPalette : 'light'
+            };
+            let changed = false;
             if (!localStorage.getItem('ai_kg_palette_migrated_v2')) {
-                settings.palette = 'light';
                 localStorage.setItem('ai_kg_palette_migrated_v2', '1');
+                changed = true;
+            }
+            if (!localStorage.getItem('ai_kg_chat_limit_v2')) {
+                localStorage.setItem('ai_kg_chat_limit_v2', '1');
+                if (Number(stored.chatConversationLimit) === 20) {
+                    settings.chatConversationLimit = DEFAULT_SETTINGS.chatConversationLimit;
+                    changed = true;
+                }
+            }
+            if (changed) {
                 try { localStorage.setItem('ai_kg_preferences', JSON.stringify(settings)); } catch (_) {}
             }
             return settings;
         } catch (_error) {
-            return { ...DEFAULT_SETTINGS };
+            return {
+                ...DEFAULT_SETTINGS,
+                palette: projectTheme === 'dark' ? DEFAULT_DARK_PALETTE : 'light'
+            };
         }
     }
     function loadDensity() {
@@ -829,13 +941,29 @@
         try { localStorage.setItem('ai_kg_preferences', JSON.stringify(state.settings)); } catch (_error) {}
     }
 
+    function updateModeLegend(data = state.data) {
+        const currentMode = data?.mode || state.mode;
+        const metrics = currentMode === 'metrics';
+        const chat = currentMode === 'chat';
+        const rootDot = state.settings.palette === 'light' ? '#1e293b' : '#f5f7ff';
+        legendEl.innerHTML = metrics
+            ? `<span><i style="background:${rootDot}"></i>${kgT('monthRules')}</span><span><i style="background:#8b9cff"></i>${kgT('category')}</span><span><i style="background:#cf7e9d"></i>${kgT('metric')}</span><span><i style="background:#64739a"></i>${kgT('submetric')}</span>`
+            : chat
+            ? `<span><i style="background:${rootDot}"></i>${kgT('self')}</span><span><i style="background:#38bdf8"></i>${kgT('singleChat')}</span><span><i style="background:#34d399"></i>${kgT('groupChat')}</span><span><i style="background:#c084fc"></i>${kgT('discussionChat')}</span><span><i style="background:#fbbf24"></i>${kgT('contact')}</span>`
+            : state.density === 'aggregated'
+            ? `<span><i style="background:${rootDot}"></i>${kgT('project')}</span><span><i style="background:#8b9cff"></i>${kgT('module')}</span><span><i style="background:#6fc4ee"></i>${kgT('toolData')}</span><span><i style="background:#f59e0b"></i>${kgT('codeType')}</span>`
+            : `<span><i style="background:${rootDot}"></i>${kgT('project')}</span><span><i style="background:#8b9cff"></i>${kgT('module')}</span><span><i style="background:#6fc4ee"></i>${kgT('toolData')}</span><span><i style="background:#64739a"></i>${kgT('knowledgeFile')}</span>`;
+    }
+
     function syncControlPanel() {
         overlay.dataset.palette = state.settings.palette;
         overlay.dataset.density = state.density;
         if (themeToggleButton) {
             const isLight = state.settings.palette === 'light';
             themeToggleButton.textContent = isLight ? '☀️' : '🌙';
-            themeToggleButton.title = isLight ? (kgLang() === 'en' ? 'Switch to Dark Theme' : '切换为深色主题') : (kgLang() === 'en' ? 'Switch to Light Theme' : '切换为浅色主题');
+            const toggleTitle = isLight ? (kgLang() === 'en' ? 'Switch to Dark Theme' : '切换为深色主题') : (kgLang() === 'en' ? 'Switch to Light Theme' : '切换为浅色主题');
+            themeToggleButton.title = toggleTitle;
+            themeToggleButton.setAttribute('aria-label', toggleTitle);
         }
         if (densitySwitch) {
             densitySwitch.querySelectorAll('.ai-kg-density-btn').forEach(btn => {
@@ -851,6 +979,7 @@
                 ? output.dataset.output === 'particleDensity' ? `${Math.round(value * 100)}%` : value.toFixed(value % 1 ? 1 : 0)
                 : '';
         });
+        updateModeLegend();
     }
 
     function authHeaders(extra = {}) {
@@ -932,7 +1061,7 @@
     }
 
     function isLeafNode(node) {
-        return ['document', 'citation', 'submetric', 'assetFile', 'table', 'chatPerson', 'codeType', 'toolAssetType', 'tableCollection'].includes(node?.type);
+        return ['document', 'citation', 'submetric', 'assetFile', 'table', 'chatPerson', 'chatMoreMembers', 'codeType', 'toolAssetType', 'tableCollection'].includes(node?.type);
     }
 
     function isMetricMode() {
@@ -1014,11 +1143,21 @@
         `;
     }
 
+    function chatConversationScore(node, latestMs) {
+        if (Number.isFinite(Number(node?.rankScore))) return Number(node.rankScore);
+        const messageCount = Number(node?.messageCount) || 0;
+        const ms = Date.parse(String(node?.lastMessageTime || '').replace(' ', 'T'));
+        const days = latestMs > 0 && Number.isFinite(ms) ? Math.max(0, (latestMs - ms) / 86400000) : 365;
+        const recencyBoost = 1 / (1 + days / 30);
+        return Math.log1p(messageCount) * (0.4 + 0.6 * recencyBoost);
+    }
+
     function rankedChatConversations(full = state.chatFullData) {
-        return (full?.nodes || [])
-            .filter(node => node.type === 'chatConversation')
-            .sort((left, right) => (Number(right.messageCount) || 0) - (Number(left.messageCount) || 0)
-                || String(right.lastMessageTime || '').localeCompare(String(left.lastMessageTime || '')));
+        const items = (full?.nodes || []).filter(node => node.type === 'chatConversation');
+        const latestMs = Math.max(0, ...items.map(item => Date.parse(String(item.lastMessageTime || '').replace(' ', 'T')) || 0));
+        return items.sort((left, right) => (chatConversationScore(right, latestMs) - chatConversationScore(left, latestMs))
+            || (Number(right.messageCount) || 0) - (Number(left.messageCount) || 0)
+            || String(right.lastMessageTime || '').localeCompare(String(left.lastMessageTime || '')));
     }
 
     function chatConversationLimit(total = rankedChatConversations().length) {
@@ -1048,7 +1187,10 @@
         let nodes = [root, ...conversations].filter(Boolean);
         let edges = rootEdges;
         if (view.mode === 'conversation') {
-            const memberEdges = full.edges.filter(edge => edge.source === view.nodeId && edge.target !== 'chat-root');
+            const memberEdges = full.edges
+                .filter(edge => edge.source === view.nodeId && edge.target !== 'chat-root')
+                .sort((a, b) => (Number(b.weight) || 0) - (Number(a.weight) || 0))
+                .slice(0, 120);
             const memberIds = new Set(memberEdges.map(edge => edge.target));
             nodes = [...nodes, ...full.nodes.filter(node => memberIds.has(node.id))];
             edges = [...rootEdges, ...memberEdges];
@@ -1066,23 +1208,53 @@
                 .filter(node => node.type === 'chatPerson')
                 .map(node => [node.id, node]));
             const conversationsById = new Map(conversations.map(node => [node.id, node]));
+            const perGroupMemberCap = conversations.length <= 15 ? 14 : conversations.length <= 35 ? 10 : 7;
+            const edgesByConversation = new Map();
+            memberEdges.forEach(edge => {
+                if (!edgesByConversation.has(edge.source)) edgesByConversation.set(edge.source, []);
+                edgesByConversation.get(edge.source).push(edge);
+            });
             const memberInstances = [];
             const instanceEdges = [];
-            memberEdges.forEach(edge => {
-                const person = peopleById.get(edge.target);
-                if (!person) return;
-                const conversation = conversationsById.get(edge.source);
-                const instanceId = `${person.id}:conversation:${conversation?.conversationId || edge.source}`;
-                memberInstances.push({
-                    ...person,
-                    id: instanceId,
-                    canonicalPersonId: person.id,
-                    scopeConversationId: conversation?.conversationId || '',
-                    messageCount: Number(edge.weight) || 0,
-                    conversationCount: 1,
-                    activity: Number(edge.activity) || 0
+            expandedConversationIds.forEach(convNodeId => {
+                const groupEdges = (edgesByConversation.get(convNodeId) || [])
+                    .sort((a, b) => (Number(b.weight) || 0) - (Number(a.weight) || 0) || (Number(b.activity) || 0) - (Number(a.activity) || 0));
+                const conversation = conversationsById.get(convNodeId);
+                const visibleEdges = groupEdges.slice(0, perGroupMemberCap);
+                visibleEdges.forEach(edge => {
+                    const person = peopleById.get(edge.target);
+                    if (!person) return;
+                    const instanceId = `${person.id}:conversation:${conversation?.conversationId || edge.source}`;
+                    memberInstances.push({
+                        ...person,
+                        id: instanceId,
+                        canonicalPersonId: person.id,
+                        scopeConversationId: conversation?.conversationId || '',
+                        messageCount: Number(edge.weight) || 0,
+                        conversationCount: 1,
+                        activity: Number(edge.activity) || 0
+                    });
+                    instanceEdges.push({ ...edge, target: instanceId });
                 });
-                instanceEdges.push({ ...edge, target: instanceId });
+                const knownTotal = Math.max(groupEdges.length, Math.max(0, (Number(conversation?.participantCount) || 0) - 1));
+                const hiddenCount = Math.max(0, knownTotal - visibleEdges.length);
+                if (hiddenCount > 0) {
+                    const moreId = `chat-more:${conversation?.conversationId || convNodeId}`;
+                    memberInstances.push({
+                        id: moreId,
+                        type: 'chatMoreMembers',
+                        parentConversationNodeId: convNodeId,
+                        conversationId: conversation?.conversationId || '',
+                        label: `+${hiddenCount} 人`,
+                        labelEn: `+${hiddenCount}`,
+                        group: conversation?.group || 'chat-group',
+                        hiddenCount,
+                        messageCount: hiddenCount,
+                        size: 5.6,
+                        activity: 0.28
+                    });
+                    instanceEdges.push({ source: convNodeId, target: moreId, type: 'contains', weight: 1, activity: 0.22 });
+                }
             });
             nodes = [...nodes, ...memberInstances];
             edges = [...rootEdges, ...instanceEdges];
@@ -1104,6 +1276,9 @@
 
     function activateChatNode(node) {
         if (!isChatMode() || !node) return false;
+        if (node.type === 'chatMoreMembers' && node.parentConversationNodeId) {
+            return applyChatView({ mode:'conversation', nodeId:node.parentConversationNodeId }, node.parentConversationNodeId);
+        }
         if (node.type === 'chatConversation' && (state.chatView.mode !== 'conversation' || state.chatView.nodeId !== node.id)) {
             return applyChatView({ mode:'conversation', nodeId:node.id }, node.id);
         }
@@ -1423,12 +1598,14 @@
             });
         };
         const groups = state.nodes.filter(isGroupNode);
+        const chatSpreadScale = isChatMode() ? Math.min(1.55, 1 + Math.max(0, groups.length - 16) * 0.015) : 1;
         groups.forEach((group, groupIndex) => {
             const angle = (Math.PI * 2 * groupIndex / Math.max(1, groups.length)) - Math.PI / 2;
-            const groupRadiusX = isMetricMode() ? 330 : isChatMode() ? 300 : 285;
-            const groupRadiusY = isMetricMode() ? 270 : isChatMode() ? 250 : 235;
+            const groupRadiusX = isMetricMode() ? 330 : isChatMode() ? 295 * chatSpreadScale : 285;
+            const groupRadiusY = isMetricMode() ? 270 : isChatMode() ? 245 * chatSpreadScale : 235;
+            const bandStagger = isChatMode() && groups.length > 22 ? ((groupIndex % 2) * 0.14 - 0.05) : 0;
             const activityDistanceFactor = isChatMode()
-                ? 1.16 - Math.max(0, Math.min(1, Number(group.activity) || 0)) * 0.42
+                ? (1.16 - Math.max(0, Math.min(1, Number(group.activity) || 0)) * 0.42 + bandStagger)
                 : 1;
             group.x = Math.cos(angle) * groupRadiusX * activityDistanceFactor;
             group.y = Math.sin(angle) * groupRadiusY * activityDistanceFactor;
@@ -1437,30 +1614,42 @@
                 .filter(edge => edge.source === group.id)
                 .map(edge => edge.targetNode)
                 .filter(Boolean);
+            const childCount = children.length;
+            const useSpiral = isChatMode() && childCount > 18;
             children.forEach((child, childIndex) => {
-                const ringSize = isMetricMode() ? 9 : isChatMode() ? 8 : 12;
-                const ring = Math.floor(childIndex / ringSize);
-                const slot = childIndex % ringSize;
-                const countInRing = Math.min(ringSize, children.length - ring * ringSize || 1);
-                const localAngle = angle + (Math.PI * 2 * slot / countInRing);
-                const radius = (isMetricMode() ? 94 : isChatMode() ? 88 : 74) + ring * (isMetricMode() ? 56 : isChatMode() ? 48 : 42);
-                child.x = group.x + Math.cos(localAngle) * radius;
-                child.y = group.y + Math.sin(localAngle) * radius;
-                child.z = group.z + Math.sin(localAngle * 1.45 + child.motionPhase) * (isMetricMode() ? 82 : 68);
+                if (useSpiral) {
+                    const goldenAngle = angle + childIndex * 2.399963229728653;
+                    const spiralRadius = Math.min(340, 54 + Math.sqrt(childIndex + 0.5) * 28);
+                    child.x = group.x + Math.cos(goldenAngle) * spiralRadius;
+                    child.y = group.y + Math.sin(goldenAngle) * spiralRadius;
+                    child.z = group.z + Math.sin(goldenAngle * 1.4 + child.motionPhase) * 72;
+                } else {
+                    const ringSize = isMetricMode() ? 9 : isChatMode() ? Math.max(8, Math.ceil(Math.sqrt(Math.max(1, childCount)) * 2.4)) : 12;
+                    const ring = Math.floor(childIndex / ringSize);
+                    const slot = childIndex % ringSize;
+                    const countInRing = Math.min(ringSize, childCount - ring * ringSize || 1);
+                    const localAngle = angle + (Math.PI * 2 * slot / countInRing);
+                    const step = isMetricMode() ? 56 : isChatMode() ? 28 : 42;
+                    const base = isMetricMode() ? 94 : isChatMode() ? 66 : 74;
+                    const radius = Math.min(isChatMode() ? 150 : 9999, base + ring * step);
+                    child.x = group.x + Math.cos(localAngle) * radius;
+                    child.y = group.y + Math.sin(localAngle) * radius;
+                    child.z = group.z + Math.sin(localAngle * 1.45 + child.motionPhase) * (isMetricMode() ? 82 : 68);
+                }
                 if (child.type === 'metric') {
                     const subMetrics = state.edges
                         .filter(edge => edge.source === child.id)
                         .map(edge => edge.targetNode)
                         .filter(Boolean);
                     subMetrics.forEach((subMetric, subIndex) => {
-                        const subAngle = localAngle + (Math.PI * 2 * subIndex / Math.max(1, subMetrics.length));
+                        const subAngle = angle + (Math.PI * 2 * subIndex / Math.max(1, subMetrics.length));
                         const subRadius = 48 + Math.floor(subIndex / 8) * 24;
                         subMetric.x = child.x + Math.cos(subAngle) * subRadius;
                         subMetric.y = child.y + Math.sin(subAngle) * subRadius;
                         subMetric.z = child.z + Math.sin(subAngle * 1.8 + subMetric.motionPhase) * 44;
                     });
                 } else if (!isMetricMode() && !isChatMode()) {
-                    placeDescendants(child, localAngle, 1, new Set());
+                    placeDescendants(child, angle + (Math.PI * 2 * (childIndex % 12) / Math.min(12, childCount || 1)), 1, new Set());
                 }
             });
         });
@@ -1499,7 +1688,7 @@
             layer: Math.random(),
             colorIndex: Math.floor(Math.random() * 3)
         }));
-        state.alpha = 1;
+        state.alpha = isChatMode() ? 0.38 : 1;
         state.running = state.motionEnabled;
         resetView();
         scheduleFrame();
@@ -1519,9 +1708,11 @@
     }
 
     function resetView() {
-        const contentWidth = isMetricMode() ? 1340 : 1080;
-        const contentHeight = isMetricMode() ? 900 : 760;
-        state.scale = Math.max(0.32, Math.min(1, Math.min(state.width / contentWidth, state.height / contentHeight)));
+        const groupCount = isChatMode() ? state.nodes.filter(isGroupNode).length : 0;
+        const spreadBonus = isChatMode() ? Math.min(340, Math.max(0, groupCount - 16) * 8) : 0;
+        const contentWidth = (isMetricMode() ? 1340 : 1080) + spreadBonus;
+        const contentHeight = (isMetricMode() ? 900 : 760) + spreadBonus * 0.72;
+        state.scale = Math.max(0.28, Math.min(1, Math.min(state.width / contentWidth, state.height / contentHeight)));
         state.panX = 0;
         state.panY = 0;
         state.cameraYaw = -0.55;
@@ -1562,17 +1753,25 @@
             if (!cells.has(key)) cells.set(key, []);
             cells.get(key).push(index);
         });
+        const maxPerCell = 28;
         nodes.forEach((node, index) => {
             const baseX = Math.floor(node.x / cellSize);
             const baseY = Math.floor(node.y / cellSize);
             const baseZ = state.dimension === '3d' ? Math.floor(node.z / cellSize) : 0;
-            for (let dx = -1; dx <= 1; dx += 1) {
-                for (let dy = -1; dy <= 1; dy += 1) {
+            let scanned = 0;
+            for (let dx = -1; dx <= 1 && scanned < maxPerCell; dx += 1) {
+                for (let dy = -1; dy <= 1 && scanned < maxPerCell; dy += 1) {
                     const zStart = state.dimension === '3d' ? -1 : 0;
                     const zEnd = state.dimension === '3d' ? 1 : 0;
-                    for (let dz = zStart; dz <= zEnd; dz += 1) {
-                        for (const otherIndex of cells.get(cellKey(baseX + dx, baseY + dy, baseZ + dz)) || []) {
-                            if (otherIndex > index) callback(node, nodes[otherIndex]);
+                    for (let dz = zStart; dz <= zEnd && scanned < maxPerCell; dz += 1) {
+                        const bucket = cells.get(cellKey(baseX + dx, baseY + dy, baseZ + dz));
+                        if (!bucket) continue;
+                        for (let bi = 0; bi < bucket.length && scanned < maxPerCell; bi += 1) {
+                            const otherIndex = bucket[bi];
+                            if (otherIndex > index) {
+                                callback(node, nodes[otherIndex]);
+                                scanned += 1;
+                            }
                         }
                     }
                 }
@@ -1584,6 +1783,11 @@
         const nodes = state.nodes;
         const alpha = state.alpha;
         const time = performance.now();
+        const maxForce = 6;
+        const maxPairForce = 4.5;
+        const maxSpeed = 18;
+        const maxWorldExtent = isChatMode() ? 1850 : 2800;
+        const chatCompact = isChatMode();
         for (const edge of state.edges) {
             const a = edge.sourceNode;
             const b = edge.targetNode;
@@ -1594,14 +1798,15 @@
             const desiredBase = edge.type === 'citation'
                 ? 42
                 : edge.type === 'contains'
-                ? (isRootNode(a) ? (isMetricMode() ? 305 : 250) : a.type === 'metricCategory' ? 112 : a.type === 'metric' ? 56 : a.type === 'tool' || a.type === 'database' ? 72 : a.type === 'assetCategory' ? 108 : 86)
+                ? (isRootNode(a) ? (isMetricMode() ? 305 : chatCompact ? 265 : 250) : chatCompact ? 76 : a.type === 'metricCategory' ? 112 : a.type === 'metric' ? 56 : a.type === 'tool' || a.type === 'database' ? 72 : a.type === 'assetCategory' ? 108 : 86)
                 : 145;
-            const activityDistanceFactor = isChatMode() && isRootNode(a) && b.type === 'chatConversation'
+            const activityDistanceFactor = chatCompact && isRootNode(a) && b.type === 'chatConversation'
                 ? 1.16 - Math.max(0, Math.min(1, Number(edge.activity) || 0)) * 0.42
                 : 1;
             const desired = desiredBase * activityDistanceFactor * state.settings.linkLength;
-            const strength = (edge.type === 'citation' ? 0.02 : edge.type === 'contains' ? 0.014 : 0.0022) * state.settings.attraction;
-            const force = (distance - desired) * strength * alpha * elapsed;
+            const strength = (edge.type === 'citation' ? 0.02 : edge.type === 'contains' ? (chatCompact ? 0.018 : 0.014) : 0.0022) * state.settings.attraction;
+            const rawForce = (distance - desired) * strength * alpha * elapsed;
+            const force = Math.max(-maxForce, Math.min(maxForce, rawForce));
             const fx = dx / distance * force;
             const fy = dy / distance * force;
             const fz = dz / distance * force;
@@ -1612,42 +1817,56 @@
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
                 const dz = state.dimension === '3d' ? b.z - a.z : 0;
-                const distanceSq = dx * dx + dy * dy + dz * dz + 0.01;
-                if (distanceSq > (state.dimension === '3d' ? 40000 : 25600)) return;
+                const rawDistanceSq = dx * dx + dy * dy + dz * dz;
+                if (rawDistanceSq > (state.dimension === '3d' ? 40000 : 25600)) return;
+                const distanceSq = Math.max(24, rawDistanceSq);
                 const distance = Math.sqrt(distanceSq);
                 const minDistance = nodePhysicsRadius(a) + nodePhysicsRadius(b) + (isLeafNode(a) && isLeafNode(b) ? 3 : 8);
                 const overlap = Math.max(0, minDistance - distance);
-                const repel = ((isGroupNode(a) || isGroupNode(b) ? 120 : a.type === 'metric' || b.type === 'metric' ? 72 : 38) / distanceSq) * alpha * state.settings.repulsion;
+                const repel = ((isGroupNode(a) || isGroupNode(b) ? 110 : a.type === 'metric' || b.type === 'metric' ? 72 : 34) / distanceSq) * alpha * state.settings.repulsion;
                 const collision = overlap * 0.075 * alpha;
-                const fx = dx / distance * (repel + collision) * elapsed;
-                const fy = dy / distance * (repel + collision) * elapsed;
-                const fz = dz / distance * (repel + collision) * elapsed;
+                const stepForce = Math.min(maxPairForce, (repel + collision) * elapsed);
+                const nx = rawDistanceSq < 0.0001 ? Math.cos((a.motionPhase || 0) + (b.motionPhase || 0)) : dx / Math.sqrt(rawDistanceSq);
+                const ny = rawDistanceSq < 0.0001 ? Math.sin((a.motionPhase || 0) + (b.motionPhase || 0)) : dy / Math.sqrt(rawDistanceSq);
+                const nz = rawDistanceSq < 0.0001 ? 0 : dz / Math.sqrt(rawDistanceSq);
+                const fx = nx * stepForce;
+                const fy = ny * stepForce;
+                const fz = nz * stepForce;
                 if (!a.fixed) { a.vx -= fx; a.vy -= fy; if (state.dimension === '3d') a.vz -= fz; }
                 if (!b.fixed) { b.vx += fx; b.vy += fy; if (state.dimension === '3d') b.vz += fz; }
         });
+        let maxSpeedSq = 0;
+        const driftScale = chatCompact && nodes.length > 220 ? 0.35 : 1;
         for (const node of nodes) {
             if (node.fixed || node.dragging) continue;
-            node.vx += -node.x * 0.000045 * state.settings.centerForce * alpha * elapsed;
-            node.vy += -node.y * 0.000045 * state.settings.centerForce * alpha * elapsed;
-            if (state.dimension === '3d') node.vz += -node.z * 0.000045 * state.settings.centerForce * alpha * elapsed;
+            node.vx += -node.x * 0.000055 * state.settings.centerForce * alpha * elapsed;
+            node.vy += -node.y * 0.000055 * state.settings.centerForce * alpha * elapsed;
+            if (state.dimension === '3d') node.vz += -node.z * 0.000055 * state.settings.centerForce * alpha * elapsed;
             if (state.dimension === '3d' && Number.isFinite(node.layerZ)) {
                 node.vz += (node.layerZ - node.z) * 0.00022 * state.settings.centerForce * Math.max(.22, alpha) * elapsed;
             }
-            if (state.motionEnabled && isLeafNode(node)) {
+            if (state.motionEnabled && isLeafNode(node) && driftScale > 0) {
                 const phase = Number(node.motionPhase || 0);
-                node.vx += Math.sin(time * 0.00072 + phase) * 0.002 * state.settings.drift * elapsed;
-                node.vy += Math.cos(time * 0.00061 + phase * 1.37) * 0.002 * state.settings.drift * elapsed;
-                if (state.dimension === '3d') node.vz += Math.sin(time * 0.00053 + phase * 0.91) * 0.002 * state.settings.drift * elapsed;
+                node.vx += Math.sin(time * 0.00072 + phase) * 0.0018 * state.settings.drift * driftScale * elapsed;
+                node.vy += Math.cos(time * 0.00061 + phase * 1.37) * 0.0018 * state.settings.drift * driftScale * elapsed;
+                if (state.dimension === '3d') node.vz += Math.sin(time * 0.00053 + phase * 0.91) * 0.0018 * state.settings.drift * driftScale * elapsed;
             }
-            const damping = Math.pow(0.89, elapsed);
-            node.vx *= damping;
-            node.vy *= damping;
-            node.vz *= damping;
-            node.x += node.vx * elapsed;
-            node.y += node.vy * elapsed;
-            if (state.dimension === '3d') node.z += node.vz * elapsed;
+            const damping = Math.pow(0.86, elapsed);
+            node.vx = Math.max(-maxSpeed, Math.min(maxSpeed, node.vx * damping));
+            node.vy = Math.max(-maxSpeed, Math.min(maxSpeed, node.vy * damping));
+            node.vz = Math.max(-maxSpeed, Math.min(maxSpeed, node.vz * damping));
+            node.x = Math.max(-maxWorldExtent, Math.min(maxWorldExtent, node.x + node.vx * elapsed));
+            node.y = Math.max(-maxWorldExtent, Math.min(maxWorldExtent, node.y + node.vy * elapsed));
+            if (state.dimension === '3d') node.z = Math.max(-maxWorldExtent, Math.min(maxWorldExtent, node.z + node.vz * elapsed));
+            const speedSq = node.vx * node.vx + node.vy * node.vy;
+            if (speedSq > maxSpeedSq) maxSpeedSq = speedSq;
         }
-        state.alpha += (state.alphaTarget - state.alpha) * 0.035 * elapsed;
+        const effectiveTarget = nodes.length > 220 || chatCompact ? 0 : state.alphaTarget;
+        state.alpha += (effectiveTarget - state.alpha) * 0.045 * elapsed;
+        if (effectiveTarget === 0 && state.alpha < 0.012 && maxSpeedSq < 0.03 && !state.pointer && !state.growth.active) {
+            state.alpha = 0;
+            state.running = false;
+        }
     }
 
     function worldToScreen(node) {
@@ -1736,17 +1955,18 @@
             return `rgba(192,132,252,${alpha})`;
         }
         if (node?.type === 'chatPerson') return `rgba(251,191,36,${Math.min(alpha, .94)})`;
+        if (node?.type === 'chatMoreMembers') return state.settings.palette === 'light' ? `rgba(99,102,241,${Math.min(alpha, .9)})` : `rgba(148,163,184,${Math.min(alpha, .88)})`;
         if (isGroupNode(node)) return colorForGroup(node.group, alpha);
         if (node.type === 'metric') return colorForGroup(node.group, Math.min(alpha, 0.96));
         return colorForGroup(node.group, Math.min(alpha, 0.78));
     }
 
-    function drawChatActivityHalo(node, point, radius, now) {
-        if (!isChatMode() || node.type === 'chatRoot') return;
+    function drawChatActivityHalo(node, point, radius, now, denseScene = false, hasFocus = false) {
+        if (!isChatMode() || node.type === 'chatRoot' || node.type === 'chatMoreMembers') return;
         const activity = Math.max(0, Math.min(1, Number(node.activity) || 0));
-        if (activity < 0.08) return;
-        const pulse = 0.5 + Math.sin(now * 0.0024 + Number(node.motionPhase || 0)) * 0.5;
-        const outerRadius = radius * (1.45 + activity * 1.25 + pulse * 0.14);
+        if (activity < (denseScene && !hasFocus && isLeafNode(node) ? 0.65 : 0.08)) return;
+        const outerRadius = radius * (1.45 + activity * 1.25 + (denseScene && !hasFocus ? 0.07 : (0.5 + Math.sin(now * 0.0024 + Number(node.motionPhase || 0)) * 0.5) * 0.14));
+        if (point.x + outerRadius < -40 || point.x - outerRadius > state.width + 40 || point.y + outerRadius < -40 || point.y - outerRadius > state.height + 40) return;
         const glow = ctx.createRadialGradient(point.x, point.y, radius, point.x, point.y, outerRadius);
         glow.addColorStop(0, nodeBaseColor(node, 0.22 + activity * 0.2));
         glow.addColorStop(0.55, nodeBaseColor(node, 0.08 + activity * 0.1));
@@ -2074,38 +2294,43 @@
         }, delay);
     }
 
-    function renderHierarchyLabels(highlighted, focusNode, focusStrength, selectedNextLevel) {
+    function renderHierarchyLabels(highlighted, focusNode, focusStrength, selectedNextLevel, screenPoint = worldToScreen) {
         const hasFocus = Boolean(focusNode || state.answerFocus);
         const zoomThreshold = [0, 0.42, 0.92, 1.42];
-        const maxLabels = Math.round((state.scale < 0.7 ? 12 : state.scale < 1.05 ? 20 : state.scale < 1.45 ? 38 : state.scale < 2 ? 72 : 120) * state.settings.labelDensity);
+        const maxLabels = Math.round((state.scale < 0.7 ? 14 : state.scale < 1.05 ? 24 : state.scale < 1.45 ? 42 : state.scale < 2 ? 78 : 130) * state.settings.labelDensity);
         const now = performance.now();
-        const candidates = state.nodes.map(node => {
+        const occupied = [];
+        const candidates = [];
+        for (const node of state.nodes) {
+            const growthProgress = growthNodeProgress(node, now);
+            if (growthProgress <= 0.2) continue;
+            const point = screenPoint(node);
+            if (!point.visible) continue;
+            const inViewport = point.x > -100 && point.x < state.width + 100 && point.y > -50 && point.y < state.height + 50;
+            if (!inViewport) continue;
+            const radius = screenNodeRadius(node, point, 2.2);
+            occupied.push({ nodeId: node.id, left: point.x - radius - 2, right: point.x + radius + 2, top: point.y - radius - 2, bottom: point.y + radius + 2 });
+            if (growthProgress < 0.82) continue;
             const tier = nodeLabelTier(node);
             const isNextLevel = selectedNextLevel.has(node.id);
-            const forced = node.id === focusNode?.id || state.searchMatches.has(node.id) || isNextLevel || Boolean(state.answerFocus?.nodeIds.has(node.id));
+            const forced = node.id === focusNode?.id || node.type === 'chatMoreMembers' || state.searchMatches.has(node.id) || isNextLevel || Boolean(state.answerFocus?.nodeIds.has(node.id));
             const visibleByFocus = highlighted.has(node.id) && (tier <= 2 || state.scale >= 1.1);
+            if (!(hasFocus ? (forced || visibleByFocus) : (forced || state.scale >= zoomThreshold[tier]))) continue;
             const priority = (node.id === focusNode?.id ? 50000 : 0)
                 + (isNextLevel ? 42000 : 0)
                 + (highlighted.has(node.id) ? 30000 : 0)
                 + (state.searchMatches.has(node.id) ? 24000 : 0)
+                + (node.type === 'chatMoreMembers' ? 2200 : 0)
                 + (tier === 0 ? 16000 : tier === 1 ? 9000 : tier === 2 ? 3500 : 0)
                 + Number(node.size || 0);
-            return { node, tier, forced, isNextLevel, visibleByFocus, priority, point: worldToScreen(node), growthProgress: growthNodeProgress(node, now) };
-        })
-            .filter(item => item.growthProgress >= 0.82)
-            .filter(item => item.point.x > -100 && item.point.x < state.width + 100 && item.point.y > -50 && item.point.y < state.height + 50)
-            .filter(item => hasFocus
-                ? item.forced || item.visibleByFocus
-                : item.forced || state.scale >= zoomThreshold[item.tier])
-            .sort((a, b) => b.priority - a.priority);
-        const occupied = state.nodes.filter(node => growthNodeProgress(node, now) > 0.2).map(node => {
-            const point = worldToScreen(node);
-            const radius = screenNodeRadius(node, point, 2.2);
-            return { nodeId: node.id, left: point.x - radius - 2, right: point.x + radius + 2, top: point.y - radius - 2, bottom: point.y + radius + 2 };
-        });
+            candidates.push({ node, tier, forced, isNextLevel, priority, point });
+        }
+        candidates.sort((a, b) => b.priority - a.priority);
         const charLimit = state.scale >= 2 ? 34 : state.scale >= 1.45 ? 24 : state.scale >= 1 ? 18 : 15;
         let rendered = 0;
-        for (const { node, tier, forced, isNextLevel, point } of candidates) {
+        const maxScan = Math.max(maxLabels * 3, 60);
+        for (let ci = 0; ci < candidates.length && (rendered < maxLabels || candidates[ci].forced) && ci < maxScan; ci += 1) {
+            const { node, tier, forced, isNextLevel, point } = candidates[ci];
             if (rendered >= maxLabels && !forced) continue;
             const label = shortenFileLabel(nodeLabel(node), tier <= 1 ? Math.max(20, charLimit) : charLimit);
             const fontSize = tier === 0 ? 12 : tier === 1 ? 10 : 9;
@@ -2309,27 +2534,39 @@
             [150, 285, 430].forEach((radius, index) => {
                 ctx.beginPath();
                 ctx.ellipse(0, 0, radius * state.scale, radius * state.scale * (.22 + Math.abs(Math.cos(state.cameraPitch)) * .13), 0, 0, Math.PI * 2);
-                ctx.strokeStyle = `rgba(118,139,216,${.055 - index * .012})`;
+                ctx.strokeStyle = state.settings.palette === 'light'
+                    ? `rgba(79,70,229,${.11 - index * .022})`
+                    : `rgba(118,139,216,${.055 - index * .012})`;
                 ctx.lineWidth = .7;
                 ctx.setLineDash([2 + index * 2, 8 + index * 3]);
                 ctx.stroke();
             });
             ctx.restore();
         }
-        const orderedEdges = [...state.edges].sort((a, b) => {
-            const aActive = edgeIsActive(a);
-            const bActive = edgeIsActive(b);
-            if (aActive !== bActive) return Number(aActive) - Number(bActive);
-            if (state.dimension === '3d') {
-                const aDepth = (worldToScreen(a.sourceNode).depth + worldToScreen(a.targetNode).depth) / 2;
-                const bDepth = (worldToScreen(b.sourceNode).depth + worldToScreen(b.targetNode).depth) / 2;
-                return bDepth - aDepth;
-            }
-            return 0;
-        });
+        const screenMap = new Map();
+        for (const node of state.nodes) screenMap.set(node.id, worldToScreen(node));
+        const screenPoint = node => screenMap.get(node.id) || worldToScreen(node);
+        const denseScene = state.edges.length > 220;
+        const margin = 90;
+        const orderedEdges = (state.dimension === '3d' || hasFocus)
+            ? [...state.edges].sort((a, b) => {
+                const aActive = edgeIsActive(a);
+                const bActive = edgeIsActive(b);
+                if (aActive !== bActive) return Number(aActive) - Number(bActive);
+                if (state.dimension === '3d') {
+                    const aDepth = (screenPoint(a.sourceNode).depth + screenPoint(a.targetNode).depth) / 2;
+                    const bDepth = (screenPoint(b.sourceNode).depth + screenPoint(b.targetNode).depth) / 2;
+                    return bDepth - aDepth;
+                }
+                return 0;
+            })
+            : state.edges;
         for (const edge of orderedEdges) {
-            const a = worldToScreen(edge.sourceNode);
-            const b = worldToScreen(edge.targetNode);
+            const a = screenPoint(edge.sourceNode);
+            const b = screenPoint(edge.targetNode);
+            if (!a.visible || !b.visible) continue;
+            if ((a.x < -margin && b.x < -margin) || (a.x > state.width + margin && b.x > state.width + margin)
+                || (a.y < -margin && b.y < -margin) || (a.y > state.height + margin && b.y > state.height + margin)) continue;
             const depthOpacity = state.dimension === '3d'
                 ? Math.max(.26, Math.min(1.12, Math.pow(((a.perspective || 1) + (b.perspective || 1)) / 2, 1.28)))
                 : 1;
@@ -2355,13 +2592,14 @@
             } else {
                 const chatActivity = isChatMode() ? Math.max(0, Math.min(1, Number(edge.activity) || 0)) : 0;
                 ctx.strokeStyle = isChatMode()
-                    ? nodeBaseColor(edge.targetNode, (0.16 + chatActivity * 0.62) * depthOpacity)
+                    ? nodeBaseColor(edge.targetNode, (0.18 + chatActivity * 0.6) * depthOpacity)
                     : state.settings.palette === 'light'
                         ? (edge.type !== 'contains' ? `rgba(148,163,184,${.25 * depthOpacity})` : `rgba(100,116,139,${.38 * depthOpacity})`)
                         : edge.type !== 'contains' ? `rgba(117,132,173,${.11 * depthOpacity})` : `rgba(133,147,187,${.22 * depthOpacity})`;
-                ctx.lineWidth = (isChatMode() ? 0.65 + chatActivity * 2.15 : edge.type !== 'contains' ? 0.65 : 0.9) * state.settings.lineScale * depthWidth;
-                ctx.shadowColor = isChatMode() && chatActivity > 0.55 ? nodeBaseColor(edge.targetNode, 0.7) : 'transparent';
-                ctx.shadowBlur = isChatMode() ? chatActivity * 8 : 0;
+                ctx.lineWidth = (isChatMode() ? 0.65 + chatActivity * 2.05 : edge.type !== 'contains' ? 0.65 : 0.9) * state.settings.lineScale * depthWidth;
+                const useEdgeGlow = !denseScene && isChatMode() && chatActivity > 0.55;
+                ctx.shadowColor = useEdgeGlow ? nodeBaseColor(edge.targetNode, 0.7) : 'transparent';
+                ctx.shadowBlur = useEdgeGlow ? chatActivity * 8 : 0;
             }
             if (answerActive) {
                 ctx.save();
@@ -2382,8 +2620,8 @@
                 if (index % particleStride || growthEdgeProgress(edge, now) < .98) return;
                 const active = edgeIsActive(edge);
                 if (hasFocus && !active) return;
-                const a = worldToScreen(edge.sourceNode);
-                const b = worldToScreen(edge.targetNode);
+                const a = screenPoint(edge.sourceNode);
+                const b = screenPoint(edge.targetNode);
                 if (!a.visible || !b.visible) return;
                 const seed = [...`${edge.source}:${edge.target}`].reduce((sum, char) => sum + char.charCodeAt(0), 0);
                 const speed = active ? .0002 : .000085;
@@ -2395,35 +2633,49 @@
                 ctx.globalAlpha = active ? .95 : .32;
                 ctx.fillStyle = active ? accentColor(.96) : colorForGroup(edge.targetNode.group, .72);
                 ctx.shadowColor = active ? accentColor(.95) : colorForGroup(edge.targetNode.group, .55);
-                ctx.shadowBlur = active ? 12 : 5;
+                ctx.shadowBlur = active ? 12 : (denseScene ? 0 : 5);
                 ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
             });
             ctx.restore();
         }
         ctx.shadowBlur = 0;
         const ordered = [...state.nodes].sort((a, b) => state.dimension === '3d'
-            ? worldToScreen(b).depth - worldToScreen(a).depth
+            ? screenPoint(b).depth - screenPoint(a).depth
             : (isLeafNode(a) ? 0 : 1) - (isLeafNode(b) ? 0 : 1));
         for (const node of ordered) {
             const growthProgress = growthNodeProgress(node, now);
             if (growthProgress <= 0) continue;
-            const point = worldToScreen(node);
+            const point = screenPoint(node);
+            if (!point.visible) continue;
+            if (point.x < -margin || point.x > state.width + margin || point.y < -margin || point.y > state.height + margin) continue;
             const isSelected = state.selected?.id === node.id;
             const isHovered = state.hovered?.id === node.id;
             const isSearch = state.searchMatches.has(node.id);
             const dimmed = hasFocus && !highlighted.has(node.id);
             const isAnswerHighlighted = Boolean(answerFocus && highlighted.has(node.id));
             const radius = screenNodeRadius(node, point) * growthNodeScale(growthProgress) * (isAnswerHighlighted ? 1.14 : 1);
-            drawChatActivityHalo(node, point, radius, now);
+            drawChatActivityHalo(node, point, radius, now, denseScene, hasFocus);
             const dimmedNodeAlpha = answerFocus ? .035 : (1 - .88 * focusStrength);
             const depthAlpha = state.dimension === '3d' ? Math.max(.36, Math.min(1, Math.pow(point.perspective || 1, 1.22))) : 1;
             ctx.globalAlpha = (dimmed ? dimmedNodeAlpha : 1) * Math.min(1, growthProgress * 1.5) * depthAlpha;
             const emphasized = Boolean(isSelected || isHovered || isSearch || hasFocus && highlighted.has(node.id));
             if (emphasized) {
-                ctx.shadowColor = isRootNode(node) ? '#fff' : colorForGroup(node.group, .85);
+                ctx.shadowColor = isRootNode(node)
+                    ? (state.settings.palette === 'light' ? 'rgba(79,70,229,.55)' : '#fff')
+                    : colorForGroup(node.group, .85);
                 ctx.shadowBlur = isAnswerHighlighted ? 22 : (isSelected || isHovered ? 18 : 8);
             }
-            if (state.dimension === '3d') {
+            if (node.type === 'chatMoreMembers') {
+                ctx.fillStyle = nodeBaseColor(node, 0.28);
+                ctx.strokeStyle = nodeBaseColor(node, 0.92);
+                ctx.lineWidth = 1.25;
+                ctx.beginPath();
+                ctx.arc(point.x, point.y, radius + (isSelected || isHovered ? 1.4 : 0), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.setLineDash([2.5, 2.5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            } else if (state.dimension === '3d') {
                 drawLitSphere(node, point, radius, emphasized);
             } else {
                 ctx.fillStyle = nodeBaseColor(node);
@@ -2448,7 +2700,7 @@
             ctx.shadowBlur = 0;
             ctx.globalAlpha = 1;
         }
-        renderHierarchyLabels(highlighted, focusNode, focusStrength, selectedNextLevel);
+        renderHierarchyLabels(highlighted, focusNode, focusStrength, selectedNextLevel, screenPoint);
     }
 
     function scheduleFrame() {
@@ -2606,10 +2858,20 @@
     const CHAT_RECORD_PAGE_SIZE = 80;
 
     function getChatRelationItems(node) {
+        if (node.type === 'chatConversation' && state.chatFullData?.edges && state.chatFullData?.nodes) {
+            const nodeMap = new Map(state.chatFullData.nodes.map(item => [item.id, item]));
+            return state.chatFullData.edges
+                .filter(edge => edge.source === node.id && edge.target !== 'chat-root')
+                .map(edge => {
+                    const person = nodeMap.get(edge.target);
+                    return person ? { ...person, messageCount: Number(edge.weight) || person.messageCount || 0, scopeConversationId: node.conversationId || '' } : null;
+                })
+                .filter(item => item && item.type !== 'chatMoreMembers');
+        }
         return state.edges
             .filter(edge => edge.source === node.id || edge.target === node.id)
             .map(edge => edge.source === node.id ? edge.targetNode : edge.sourceNode)
-            .filter(Boolean);
+            .filter(item => item && item.type !== 'chatMoreMembers');
     }
 
     function renderChatRelationRows(items) {
@@ -2651,6 +2913,10 @@
             sidebar.innerHTML = `<div class="ai-kg-node-type">${escapeHtml(kgT('self'))}</div><div class="ai-kg-node-title">${escapeHtml(nodeLabel(node))}</div>${node.senderId ? `<div class="ai-kg-node-path">ID: ${escapeHtml(node.senderId)}</div>` : ''}<div class="ai-kg-node-stats"><div class="ai-kg-stat-card"><b>${Number(stats.conversations) || 0}</b><span>${escapeHtml(kgT('conversations'))}</span></div><div class="ai-kg-stat-card"><b>${Number(stats.people) || 0}</b><span>${escapeHtml(kgT('people'))}</span></div><div class="ai-kg-stat-card"><b>${Number(stats.messages) || 0}</b><span>${escapeHtml(kgT('messages'))}</span></div><div class="ai-kg-stat-card"><b>${Number(stats.group) + Number(stats.discussion) || 0}</b><span>${escapeHtml(kgT('groupChat'))} / ${escapeHtml(kgT('discussionChat'))}</span></div></div>${configurationHint}${state.data?.configured ? `<div class="ai-kg-section-title">${escapeHtml(kgT('conversations'))}</div>${renderChatRelations(node)}` : ''}`;
             return;
         }
+        if (node.type === 'chatMoreMembers' && node.parentConversationNodeId) {
+            const parent = state.nodeMap.get(node.parentConversationNodeId);
+            if (parent) return selectChatNode(parent);
+        }
         if (node.type === 'chatConversation') {
             sidebar.innerHTML = `<div class="ai-kg-node-type">${escapeHtml(chatConversationTypeLabel(node.conversationType))}</div><div class="ai-kg-node-title">${escapeHtml(nodeLabel(node))}</div><div class="ai-kg-node-stats"><div class="ai-kg-stat-card"><b>${Number(node.messageCount) || 0}</b><span>${escapeHtml(kgT('messages'))}</span></div><div class="ai-kg-stat-card"><b>${Number(node.participantCount) || 0}</b><span>${escapeHtml(kgT('people'))}</span></div><div class="ai-kg-stat-card"><b>${Math.round((Number(node.activity) || 0) * 100)}%</b><span>${escapeHtml(kgT('communicationFrequency'))}</span></div></div><div class="ai-kg-node-path">${escapeHtml(formatTime(node.firstMessageTime))} → ${escapeHtml(formatTime(node.lastMessageTime))}</div><button class="ai-kg-chat-record-btn" type="button" data-chat-record-node-id="${escapeHtml(node.id)}">${escapeHtml(kgT('viewRecords'))}</button><button class="ai-kg-chat-record-btn" type="button" data-chat-view-overview>${escapeHtml(kgT('backOverview'))}</button><div class="ai-kg-section-title">${escapeHtml(kgT('people'))}</div>${renderChatRelations(node)}`;
             return;
@@ -2690,6 +2956,13 @@
         }
     }
 
+    // 聊天记录中心切到「我的微信」时（同源 localStorage），关系图谱也读本人私有库
+    function chatApi(path) {
+        let wechat = false;
+        try { wechat = localStorage.getItem('chat_history_dataset') === 'wechat'; } catch (_error) {}
+        return wechat ? `${path}${path.includes('?') ? '&' : '?'}dataset=wechat` : path;
+    }
+
     function chatRecordEndpoint() {
         const record = state.chatRecord;
         const node = record.node;
@@ -2697,7 +2970,7 @@
         if (!useSearch) {
             const query = new URLSearchParams({ limit:String(CHAT_RECORD_PAGE_SIZE) });
             if (record.before) query.set('before', String(record.before));
-            return { endpoint:`/api/chat-history/conversations/${encodeURIComponent(node.conversationId)}/messages?${query}`, search:false };
+            return { endpoint:chatApi(`/api/chat-history/conversations/${encodeURIComponent(node.conversationId)}/messages?${query}`), search:false };
         }
         const query = new URLSearchParams({ limit:String(CHAT_RECORD_PAGE_SIZE), offset:String(record.offset) });
         if (record.keyword) query.set('keyword', record.keyword);
@@ -2707,7 +2980,7 @@
             if (node.scopeConversationId) query.set('conversationId', node.scopeConversationId);
         }
         else query.set('senderName', nodeLabel(node));
-        return { endpoint:`/api/chat-history/search?${query}`, search:true };
+        return { endpoint:chatApi(`/api/chat-history/search?${query}`), search:true };
     }
 
     async function loadChatRecordPage({ initial = false } = {}) {
@@ -3189,13 +3462,7 @@
         if (densitySwitch) densitySwitch.style.display = knowledge ? 'flex' : 'none';
         titleEl.textContent = metrics ? kgT('metricTitle') : chat ? kgT('chatTitle') : kgT('knowledgeTitle');
         subtitleEl.textContent = metrics ? kgT('metricSubtitle') : chat ? kgT('chatSubtitle') : kgT('knowledgeSubtitle');
-        legendEl.innerHTML = metrics
-            ? `<span><i style="background:#f5f7ff"></i>${kgT('monthRules')}</span><span><i style="background:#8b9cff"></i>${kgT('category')}</span><span><i style="background:#cf7e9d"></i>${kgT('metric')}</span><span><i style="background:#64739a"></i>${kgT('submetric')}</span>`
-            : chat
-            ? `<span><i style="background:#f5f7ff"></i>${kgT('self')}</span><span><i style="background:#38bdf8"></i>${kgT('singleChat')}</span><span><i style="background:#34d399"></i>${kgT('groupChat')}</span><span><i style="background:#c084fc"></i>${kgT('discussionChat')}</span><span><i style="background:#fbbf24"></i>${kgT('contact')}</span>`
-            : state.density === 'aggregated'
-            ? `<span><i style="background:#f5f7ff"></i>${kgT('project')}</span><span><i style="background:#8b9cff"></i>${kgT('module')}</span><span><i style="background:#6fc4ee"></i>${kgT('toolData')}</span><span><i style="background:#f59e0b"></i>${kgT('codeType')}</span>`
-            : `<span><i style="background:#f5f7ff"></i>${kgT('project')}</span><span><i style="background:#8b9cff"></i>${kgT('module')}</span><span><i style="background:#6fc4ee"></i>${kgT('toolData')}</span><span><i style="background:#64739a"></i>${kgT('knowledgeFile')}</span>`;
+        updateModeLegend(data);
         monthWrap.classList.toggle('visible', metrics);
         chatLimitWrap.classList.toggle('visible', chat);
         if (chat) syncChatConversationLimit(state.chatFullData || data);
@@ -3257,6 +3524,7 @@
         syncSidebarToggle();
         overlay.querySelector('#aiKgClose').title = kgT('close');
         overlay.querySelector('#aiKgHint').innerHTML = graphHintItems().map(item => `<span>${escapeHtml(item)}</span>`).join('');
+        syncControlPanel();
         if (state.data) {
             updateModeChrome(state.data);
             renderStatuses(state.data);
@@ -3459,7 +3727,7 @@
             if (stopped || polling || signal.aborted) return;
             polling = true;
             try {
-                const response = await fetch(`/api/chat-history/status?_=${Date.now()}`, {
+                const response = await fetch(chatApi(`/api/chat-history/status?_=${Date.now()}`), {
                     headers: authHeaders(),
                     cache: 'no-store',
                     signal
@@ -3484,7 +3752,7 @@
         await poll();
         const timer = setInterval(poll, 700);
         try {
-            const response = await fetch('/api/chat-history/relationship-graph', { headers: authHeaders(), signal });
+            const response = await fetch(chatApi('/api/chat-history/relationship-graph'), { headers: authHeaders(), signal });
             return await readJsonResponse(response, kgT('graphLoadFailed'));
         } finally {
             stopped = true;
@@ -3508,7 +3776,7 @@
             const endpoint = isMetricMode()
                 ? `/api/ai/knowledge/metric-graph${state.month ? `?month=${state.month}` : ''}`
                 : isChatMode()
-                ? '/api/chat-history/relationship-graph'
+                ? chatApi('/api/chat-history/relationship-graph')
                 : '/api/ai/knowledge/graph-stream';
             let data;
             if (!isMetricMode() && !isChatMode()) {
@@ -3893,10 +4161,33 @@
         else startTour();
     };
     soundButton.onclick = () => setTourMuted(!state.tour.muted);
+    let lastSyncedProjectTheme = detectProjectTheme();
+    function syncThemeWithProject(forcedTheme) {
+        const projectTheme = forcedTheme === 'dark' || forcedTheme === 'light'
+            ? forcedTheme
+            : detectProjectTheme();
+        lastSyncedProjectTheme = projectTheme;
+        const targetPalette = projectTheme === 'dark'
+            ? normalizeDarkPalette(state.settings.darkPalette)
+            : 'light';
+        if (state.settings.palette === targetPalette) {
+            syncControlPanel();
+            return false;
+        }
+        state.settings.palette = targetPalette;
+        saveSettings();
+        syncControlPanel();
+        render();
+        return true;
+    }
+
     if (themeToggleButton) {
         themeToggleButton.onclick = () => {
-            const next = state.settings.palette === 'light' ? 'galaxy' : 'light';
+            const next = state.settings.palette === 'light'
+                ? normalizeDarkPalette(state.settings.darkPalette)
+                : 'light';
             state.settings.palette = next;
+            if (DARK_PALETTES.has(next)) state.settings.darkPalette = next;
             saveSettings();
             syncControlPanel();
             render();
@@ -3927,15 +4218,23 @@
     controlPanel.addEventListener('input', event => {
         const input = event.target.closest('[data-setting]');
         if (!input) return;
-        state.settings[input.dataset.setting] = input.tagName === 'SELECT' ? input.value : Number(input.value);
+        const key = input.dataset.setting;
+        const value = input.tagName === 'SELECT' ? input.value : Number(input.value);
+        state.settings[key] = value;
+        if (key === 'palette' && DARK_PALETTES.has(value)) state.settings.darkPalette = value;
         saveSettings();
         syncControlPanel();
-        if (['centerForce','repulsion','attraction','linkLength','drift','nodeScale'].includes(input.dataset.setting)) reheat(0.62);
+        if (['centerForce','repulsion','attraction','linkLength','drift','nodeScale'].includes(key)) reheat(0.62);
         render();
     });
     growButton.onclick = startGrowthAnimation;
     controlPanel.querySelector('#aiKgResetControls').onclick = () => {
-        state.settings = { ...DEFAULT_SETTINGS };
+        const projectTheme = detectProjectTheme();
+        lastSyncedProjectTheme = projectTheme;
+        state.settings = {
+            ...DEFAULT_SETTINGS,
+            palette: projectTheme === 'dark' ? DEFAULT_DARK_PALETTE : 'light'
+        };
         saveSettings();
         syncControlPanel();
         syncChatConversationLimit();
@@ -4046,6 +4345,21 @@
         requestAnimationFrame(resize);
     });
     new ResizeObserver(resize).observe(stage);
+    const projectThemeObserver = new MutationObserver(() => {
+        const nextTheme = detectProjectTheme();
+        if (nextTheme === lastSyncedProjectTheme) return;
+        syncThemeWithProject(nextTheme);
+    });
+    projectThemeObserver.observe(document.documentElement, { attributes:true, attributeFilter:['data-theme', 'data-platform-theme'] });
+    if (document.body) projectThemeObserver.observe(document.body, { attributes:true, attributeFilter:['data-theme', 'data-platform-theme'] });
+    window.addEventListener('storage', event => {
+        if (window.__toolsPlatformTheme?.fixed) return;
+        if (event.key && event.key !== 'tools_theme') return;
+        const nextTheme = event.key === 'tools_theme'
+            ? (event.newValue === 'dark' ? 'dark' : 'light')
+            : detectProjectTheme();
+        syncThemeWithProject(nextTheme);
+    });
     window.addEventListener('tools:languagechange', applyGraphLanguage);
     syncControlPanel();
     applyGraphLanguage();
@@ -4063,6 +4377,7 @@
     });
     window.AIKnowledgeGraph = {
         open(options = {}) {
+            syncThemeWithProject();
             const host = document.documentElement.classList.contains('platform-home') && document.querySelector('.home-main');
             if (host) {
                 window.HomeToolFrame?.close?.();
@@ -4109,6 +4424,36 @@
             if (state.frame) cancelAnimationFrame(state.frame);
             state.frame = 0;
             state.lastFrameTime = 0;
+        },
+        getSnapshot() {
+            return {
+                mode: state.mode,
+                dimension: state.dimension,
+                running: state.running,
+                alpha: state.alpha,
+                selectedId: state.selected?.id || null,
+                chatView: state.chatView ? { ...state.chatView } : null,
+                chatLimit: state.settings.chatConversationLimit,
+                edgesCount: state.edges.length,
+                nodes: state.nodes.map(n => {
+                    const p = worldToScreen(n);
+                    return {
+                        id: n.id,
+                        type: n.type,
+                        label: n.label,
+                        hiddenCount: n.hiddenCount || 0,
+                        conversationId: n.conversationId || n.scopeConversationId || '',
+                        x: n.x,
+                        y: n.y,
+                        z: n.z,
+                        vx: n.vx,
+                        vy: n.vy,
+                        vz: n.vz,
+                        sx: p.x,
+                        sy: p.y
+                    };
+                })
+            };
         }
     };
 })();

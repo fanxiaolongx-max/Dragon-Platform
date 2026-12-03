@@ -352,20 +352,12 @@ function logoUploadError(error) {
 
 async function renderLogoSettings(content) {
     const text = navLocaleText;
-    content.innerHTML = `<div class="nav-settings-empty">${text('正在加载平台标识…', 'Loading platform identity…')}</div>`;
-    let statusData;
-    try {
-        const res = await fetch('/api/platform-logo/status', { headers: getAuthHeaderForNav() });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        statusData = await res.json();
-    } catch (error) {
-        content.innerHTML = `<div class="nav-settings-empty">${text('无法读取图标状态：', 'Could not load logo status: ')}${navEscape(error.message)}</div>`;
-        return;
-    }
-    const logoUrl = navEscape(statusData.logoUrl || './tp-static/frontend/assets/logo.png');
-    const timestamp = statusData.updatedAt ? new Date(statusData.updatedAt).toLocaleString() : text('默认内置', 'Bundled default');
-    const runtime = statusData.storageMode === 'runtime';
-    content.innerHTML = `
+    const renderHtml = statusData => {
+        if (navState.settingsTab !== 'logo') return;
+        const logoUrl = navEscape(statusData.logoUrl || './tp-static/frontend/assets/logo.png');
+        const timestamp = statusData.updatedAt ? new Date(statusData.updatedAt).toLocaleString() : text('默认内置', 'Bundled default');
+        const runtime = statusData.storageMode === 'runtime';
+        content.innerHTML = `
         <div class="logo-settings-container">
             <div class="logo-settings-card">
                 <h3>✏️ ${text('平台标识与名称设定', 'Platform identity & names')}</h3>
@@ -465,13 +457,38 @@ async function renderLogoSettings(content) {
                 <div id="logoUploadResultDetail" style="margin-top:12px;font-size:11px;white-space:pre-wrap;display:none"></div>
             </div>
         </div>`;
-    const dropZone = document.getElementById('logoDropZone');
-    dropZone.ondragover = event => { event.preventDefault(); dropZone.classList.add('dragover'); };
-    dropZone.ondragleave = () => dropZone.classList.remove('dragover');
-    dropZone.ondrop = event => {
-        event.preventDefault(); dropZone.classList.remove('dragover');
-        if (event.dataTransfer.files?.[0]) handleLogoFileSelect({ target: { files: event.dataTransfer.files } });
+        const dropZone = document.getElementById('logoDropZone');
+        if (dropZone) {
+            dropZone.ondragover = event => { event.preventDefault(); dropZone.classList.add('dragover'); };
+            dropZone.ondragleave = () => dropZone.classList.remove('dragover');
+            dropZone.ondrop = event => {
+                event.preventDefault(); dropZone.classList.remove('dragover');
+                if (event.dataTransfer.files?.[0]) handleLogoFileSelect({ target: { files: event.dataTransfer.files } });
+            };
+        }
     };
+
+    const cached = navState._logoStatusCache;
+    if (cached) renderHtml(cached);
+    else content.innerHTML = `<div class="nav-settings-empty">${text('正在加载平台标识…', 'Loading platform identity…')}</div>`;
+
+    let statusData;
+    try {
+        const res = await fetch('/api/platform-logo/status', { headers: getAuthHeaderForNav() });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        statusData = await res.json();
+    } catch (error) {
+        if (!cached && navState.settingsTab === 'logo') {
+            content.innerHTML = `<div class="nav-settings-empty">${text('无法读取图标状态：', 'Could not load logo status: ')}${navEscape(error.message)}</div>`;
+        }
+        return;
+    }
+    const prevSerialized = cached ? JSON.stringify(cached) : '';
+    navState._logoStatusCache = statusData;
+    if (navState.settingsTab !== 'logo') return;
+    if (!cached || (prevSerialized !== JSON.stringify(statusData) && !content.contains(document.activeElement))) {
+        renderHtml(statusData);
+    }
 }
 
 window.savePlatformName = async function () {
@@ -2697,10 +2714,10 @@ function renderRemoteBackupSyncSettings(settings = {}) {
     const checkLatest = lastCheck.latest || {};
     const lastSyncText = lastSync.restoredAt
         ? `${formatBackupTime(lastSync.restoredAt)} · ${lastRemote.name || '-'}`
-        : '尚未恢复远端备份';
+        : navLocaleText('尚未恢复远端备份', 'No remote backup restored yet');
     const lastCheckText = lastCheck.checkedAt
-        ? `${formatBackupTime(lastCheck.checkedAt)} · 最新：${checkLatest.name || '-'}`
-        : '尚未检查远端';
+        ? `${formatBackupTime(lastCheck.checkedAt)} · ${navLocaleText('最新：', 'Latest: ')}${checkLatest.name || '-'}`
+        : navLocaleText('尚未检查远端', 'Remote not checked yet');
     return `
         <div class="nav-remote-backup-card">
             <div class="nav-remote-backup-head">
@@ -2823,9 +2840,7 @@ async function renderBackupSettings(content) {
 }
 
 async function renderSnapshotPublishSettings(content) {
-    content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('正在读取推送配置与历史…', 'Loading publishing settings and history…'))}</div>`;
-    try {
-        const [settings, jobs] = await Promise.all([snapshotApi('/settings'), snapshotApi('/jobs')]);
+    const paintSnapshot = (settings, jobs) => {
         if (navState.settingsTab !== 'snapshotPublish') return;
         const configKey = getSnapshotConfigKey(settings);
         const cached = getSnapshotPrereqCache(configKey);
@@ -2890,8 +2905,26 @@ async function renderSnapshotPublishSettings(content) {
         if (!cached) {
             checkSnapshotPrerequisites({ settings });
         }
+    };
+
+    const cachedSnapshot = navState._snapshotPublishCache;
+    if (cachedSnapshot) {
+        paintSnapshot(cachedSnapshot.settings, cachedSnapshot.jobs);
+    } else {
+        content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('正在读取推送配置与历史…', 'Loading publishing settings and history…'))}</div>`;
+    }
+    try {
+        const [settings, jobs] = await Promise.all([snapshotApi('/settings'), snapshotApi('/jobs')]);
+        const prevSerialized = cachedSnapshot ? JSON.stringify(cachedSnapshot) : '';
+        navState._snapshotPublishCache = { settings, jobs };
+        if (navState.settingsTab !== 'snapshotPublish') return;
+        if (!cachedSnapshot || (prevSerialized !== JSON.stringify(navState._snapshotPublishCache) && !content.contains(document.activeElement))) {
+            paintSnapshot(settings, jobs);
+        }
     } catch (error) {
-        content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('读取失败：', 'Failed to load: '))}${navEscape(error.message)}</div>`;
+        if (!cachedSnapshot && navState.settingsTab === 'snapshotPublish') {
+            content.innerHTML = `<div class="nav-settings-empty">${navEscape(snapshotText('读取失败：', 'Failed to load: '))}${navEscape(error.message)}</div>`;
+        }
     }
 }
 
@@ -2998,9 +3031,12 @@ function startSnapshotToolsEstimateQueue() {
         }
     });
 
-    // 串行预估，避免同时生成多个业务快照。
+    // 串行预估，避免同时生成多个业务快照；屏幕上看得到的工具先估，往下滚的再排后面。
+    const viewport = document.getElementById('navSettingsContent')?.getBoundingClientRect();
+    const onScreen = item => { const rect = item.getBoundingClientRect(); return !viewport || (rect.bottom > viewport.top && rect.top < viewport.bottom); };
+    const ordered = [...items.filter(onScreen), ...items.filter(item => !onScreen(item))];
     (async () => {
-        for (const item of items) {
+        for (const item of ordered) {
             if (ac.signal.aborted) return;
             const slug = item.dataset.toolSlug;
             if (!slug) continue;
@@ -3024,8 +3060,8 @@ function startSnapshotToolsEstimateQueue() {
                 if (item.dataset.estimateRequest === requestId) failSnapshotEstimate(item, badge);
             }
 
-            // 每个工具间隔 60ms 释放 CPU 与渲染线程，防止卡顿
-            await new Promise(r => setTimeout(r, 60));
+            // 每个工具之间让出一帧，保持页面可操作（原来固定等 60ms，几十个工具要多等好几秒）
+            await new Promise(r => setTimeout(r, 16));
         }
     })().catch(() => {});
 }
@@ -3138,7 +3174,9 @@ window.factoryResetProgramData = async function () {
         if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
         const successKey = data.needsRestart === false ? 'nav.init.resetSuccessNoRestart' : 'nav.init.resetSuccess';
         setInitializationStatus(navT(successKey).replace('{backup}', data.backup || '-'), 'success');
+        const keepPrefs = ['tools_theme', 'tools_lang', 'tools_language'].map(key => [key, localStorage.getItem(key)]);
         localStorage.clear();
+        keepPrefs.forEach(([key, value]) => { if (value !== null) localStorage.setItem(key, value); });
         sessionStorage.clear();
         if (data.needsRestart === false) setTimeout(() => { window.location.href = './login.html'; }, 900);
     } catch (error) {
@@ -3223,7 +3261,12 @@ async function renderCustomToolBackupSettings(content) {
 }
 
 async function renderMediaSettings(content) {
-    content.innerHTML = `<div class="nav-settings-empty">正在加载媒体资源库...</div>`;
+    const hasCache = Boolean(navState.mediaOverviewCache && navState.mediaVideosCache);
+    if (hasCache) {
+        renderMediaSettingsHtml(content, navState.mediaOverviewCache, navState.mediaVideosCache, navState.mediaCategoriesCache || []);
+    } else {
+        content.innerHTML = `<div class="nav-settings-empty">${navLocaleText('正在加载媒体资源库…', 'Loading media library…')}</div>`;
+    }
     try {
         const [overviewRes, videosRes] = await Promise.all([
             fetch('/api/media/admin/overview', { headers: getAuthHeaderForNav() }),
@@ -3231,7 +3274,7 @@ async function renderMediaSettings(content) {
         ]);
 
         if (!overviewRes.ok || !videosRes.ok) {
-            throw new Error(`无法获取媒体资源数据 (HTTP ${overviewRes.status}/${videosRes.status})`);
+            throw new Error(navLocaleText(`无法获取媒体资源数据 (HTTP ${overviewRes.status}/${videosRes.status})`, `Could not load media data (HTTP ${overviewRes.status}/${videosRes.status})`));
         }
 
         const overview = await overviewRes.json();
@@ -3239,15 +3282,20 @@ async function renderMediaSettings(content) {
         navState.mediaOverviewCache = overview;
         navState.mediaVideosCache = videosData.data || [];
         navState.mediaCategoriesCache = videosData.categories || [];
+        if (navState.settingsTab !== 'media') return;
 
         const subtitle = document.getElementById('navSettingsSubtitle');
-        if (subtitle && navState.settingsTab === 'media' && typeof getNavSettingsSubtitle === 'function') {
+        if (subtitle && typeof getNavSettingsSubtitle === 'function') {
             subtitle.textContent = getNavSettingsSubtitle();
         }
 
-        renderMediaSettingsHtml(content, overview, navState.mediaVideosCache, navState.mediaCategoriesCache);
+        if (!hasCache || !content.contains(document.activeElement)) {
+            renderMediaSettingsHtml(content, overview, navState.mediaVideosCache, navState.mediaCategoriesCache);
+        }
     } catch (e) {
-        content.innerHTML = `<div class="nav-settings-empty" style="color:#ef4444;">加载媒体资源管理失败：${navEscape(e.message)}</div>`;
+        if (!hasCache && navState.settingsTab === 'media') {
+            content.innerHTML = `<div class="nav-settings-empty" style="color:#ef4444;">${navLocaleText('加载媒体资源管理失败：', 'Failed to load media settings: ')}${navEscape(e.message)}</div>`;
+        }
     }
 }
 
@@ -3321,20 +3369,20 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
             <!-- 资产总体概况卡片 -->
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:12px;">
                 <div class="nav-media-stat-card" style="border:1px solid #e2e8f0; border-radius:10px; padding:14px;">
-                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">🎬 视频资产总数</div>
-                    <div style="font-size:22px; font-weight:800; color:var(--v2-ink, #0f172a);">${overview.totalVideos} <span style="font-size:12px; font-weight:500; color:var(--v2-ink3, #64748b);">部</span></div>
+                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">${navLocaleText('🎬 视频资产总数', '🎬 Videos')}</div>
+                    <div style="font-size:22px; font-weight:800; color:var(--v2-ink, #0f172a);">${overview.totalVideos} <span style="font-size:12px; font-weight:500; color:var(--v2-ink3, #64748b);">${navLocaleText('部', 'videos')}</span></div>
                 </div>
                 <div class="nav-media-stat-card" style="border:1px solid #e2e8f0; border-radius:10px; padding:14px;">
-                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">📁 分类文件夹</div>
-                    <div style="font-size:22px; font-weight:800; color:var(--v2-ink, #0f172a);">${overview.totalCategories} <span style="font-size:12px; font-weight:500; color:var(--v2-ink3, #64748b);">个</span></div>
+                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">${navLocaleText('📁 分类文件夹', '📁 Folders')}</div>
+                    <div style="font-size:22px; font-weight:800; color:var(--v2-ink, #0f172a);">${overview.totalCategories} <span style="font-size:12px; font-weight:500; color:var(--v2-ink3, #64748b);">${navLocaleText('个', 'folders')}</span></div>
                 </div>
                 <div class="nav-media-stat-card" style="border:1px solid #e2e8f0; border-radius:10px; padding:14px;">
-                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">💾 媒体库占用</div>
+                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">${navLocaleText('💾 媒体库占用', '💾 Library size')}</div>
                     <div style="font-size:22px; font-weight:800; color:#6366f1;">${overview.totalSizeFormatted}</div>
                 </div>
                 <div class="nav-media-stat-card" style="border:1px solid #e2e8f0; border-radius:10px; padding:14px;">
-                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">💽 磁盘可用空间</div>
-                    <div style="font-size:22px; font-weight:800; color:#10b981;">${overview.disk.freeGb} <span style="font-size:12px; font-weight:500; color:var(--v2-ink3, #64748b);">GB 可用</span></div>
+                    <div style="font-size:12px; color:var(--v2-ink3, #64748b); margin-bottom:4px;">${navLocaleText('💽 磁盘可用空间', '💽 Free disk space')}</div>
+                    <div style="font-size:22px; font-weight:800; color:#10b981;">${overview.disk.freeGb} <span style="font-size:12px; font-weight:500; color:var(--v2-ink3, #64748b);">${navLocaleText('GB 可用', 'GB free')}</span></div>
                 </div>
             </div>
 
@@ -3342,41 +3390,41 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
             <div class="nav-media-remote-card" style="border:1px solid #bfdbfe; border-radius:12px; padding:16px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                        <span style="font-size:15px; font-weight:800; color:var(--v2-ink, #0f172a);">☁️ 飞牛影视对接</span>
+                        <span style="font-size:15px; font-weight:800; color:var(--v2-ink, #0f172a);">${navLocaleText('☁️ 飞牛影视对接', '☁️ Feiniu Media connection')}</span>
                         ${feiniu.connected
-                            ? `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; background:#dcfce7; color:#15803d; font-size:12px; font-weight:600;">● 已连接「${navEscape(feiniu.serverName || '飞牛影视')}」· 同步 ${Number(feiniu.totalVideos) || 0} 部视频</span>`
+                            ? `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; background:#dcfce7; color:#15803d; font-size:12px; font-weight:600;">${navLocaleText(`● 已连接「${navEscape(feiniu.serverName || '飞牛影视')}」· 同步 ${Number(feiniu.totalVideos) || 0} 部视频`, `● Connected to “${navEscape(feiniu.serverName || 'Feiniu')}” · ${Number(feiniu.totalVideos) || 0} videos synced`)}</span>`
                             : (!feiniu.enabled
-                                ? `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; background:var(--v2-chip, #e2e8f0); color:var(--v2-ink3, #475569); font-size:12px; font-weight:600;">⏸️ 已暂停对接</span>`
-                                : `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#b45309; font-size:12px; font-weight:600;">⚠️ 未连接${feiniu.lastError ? '：' + navEscape(feiniu.lastError) : ''}</span>`
+                                ? `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; background:var(--v2-chip, #e2e8f0); color:var(--v2-ink3, #475569); font-size:12px; font-weight:600;">${navLocaleText('⏸️ 已暂停对接', '⏸️ Connection paused')}</span>`
+                                : `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; background:#fef3c7; color:#b45309; font-size:12px; font-weight:600;">⚠️ ${navLocaleText('未连接', 'Not connected')}${feiniu.lastError ? navLocaleText('：', ': ') + navEscape(feiniu.lastError) : ''}</span>`
                             )
                         }
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
                         <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--v2-ink, #334155); cursor:pointer;">
                             <input type="checkbox" id="feiniuEnabledInput" ${feiniu.enabled !== false ? 'checked' : ''} style="width:15px; height:15px; accent-color:#2563eb;">
-                            <span>启用飞牛片源接入</span>
+                            <span>${navLocaleText('启用飞牛片源接入', 'Enable Feiniu source')}</span>
                         </label>
                     </div>
                 </div>
                 <div class="nav-media-feiniu-fields">
                     <label style="display:block; font-size:12px; font-weight:600; color:var(--v2-ink, #334155);">
-                        对接链接
+                        ${navLocaleText('对接链接', 'Server URL')}
                         <input type="url" id="feiniuUrlInput" class="nav-settings-input" value="${navEscape(feiniu.url || 'https://feiniu.fanxiaolong.uk/v')}" placeholder="https://feiniu.fanxiaolong.uk/v" style="display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:8px; font-size:13px;">
                     </label>
                     <label style="display:block; font-size:12px; font-weight:600; color:var(--v2-ink, #334155);">
-                        账号
-                        <input type="text" id="feiniuUsernameInput" class="nav-settings-input" value="${navEscape(feiniu.username || 'admin')}" placeholder="输入飞牛账号" autocomplete="username" style="display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:8px; font-size:13px;">
+                        ${navLocaleText('账号', 'Username')}
+                        <input type="text" id="feiniuUsernameInput" class="nav-settings-input" value="${navEscape(feiniu.username || 'admin')}" placeholder="${navLocaleText('输入飞牛账号', 'Feiniu username')}" autocomplete="username" style="display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:8px; font-size:13px;">
                     </label>
                     <label style="display:block; font-size:12px; font-weight:600; color:var(--v2-ink, #334155);">
-                        密码
-                        <input type="password" id="feiniuPasswordInput" class="nav-settings-input" value="${feiniu.hasPassword ? '********' : ''}" placeholder="输入飞牛密码" autocomplete="current-password" style="display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:8px; font-size:13px;">
+                        ${navLocaleText('密码', 'Password')}
+                        <input type="password" id="feiniuPasswordInput" class="nav-settings-input" value="${feiniu.hasPassword ? '********' : ''}" placeholder="${navLocaleText('输入飞牛密码', 'Feiniu password')}" autocomplete="current-password" style="display:block; width:100%; box-sizing:border-box; margin-top:4px; padding:8px 10px; border-radius:8px; font-size:13px;">
                     </label>
                     <div style="display:flex; align-items:center; gap:8px; height:38px;">
                         <button type="button" onclick="saveFeiniuMediaConfig(this)" style="height:38px; padding:0 16px; background:linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color:#fff; border:1px solid #1d4ed8; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 1px 3px rgba(37,99,235,0.25); box-sizing:border-box; margin:0 !important; transition:all 0.15s ease;" onmouseover="this.style.filter='brightness(1.08)'" onmouseout="this.style.filter='none'">
-                            <span>🔗</span> 保存并对接
+                            <span>🔗</span> ${navLocaleText('保存并对接', 'Save & connect')}
                         </button>
-                        <button type="button" onclick="syncFeiniuMediaCatalog(this)" style="height:38px; padding:0 14px; background:var(--v2-card, #fff); color:var(--v2-ink, #334155); border:1px solid var(--v2-line, #cbd5e1); border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 1px 2px rgba(0,0,0,0.04); box-sizing:border-box; margin:0 !important; transition:all 0.15s ease;" onmouseover="this.style.borderColor='#2563eb';this.style.color='#2563eb';this.style.background='#eff6ff'" onmouseout="this.style.borderColor='var(--v2-line, #cbd5e1)';this.style.color='var(--v2-ink, #334155)';this.style.background='var(--v2-card, #fff)'" title="立即从飞牛影视同步影片列表">
-                            <span>🔄</span> 同步片库
+                        <button type="button" onclick="syncFeiniuMediaCatalog(this)" style="height:38px; padding:0 14px; background:var(--v2-card, #fff); color:var(--v2-ink, #334155); border:1px solid var(--v2-line, #cbd5e1); border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 1px 2px rgba(0,0,0,0.04); box-sizing:border-box; margin:0 !important; transition:all 0.15s ease;" onmouseover="this.style.borderColor='#2563eb';this.style.color='#2563eb';this.style.background='#eff6ff'" onmouseout="this.style.borderColor='var(--v2-line, #cbd5e1)';this.style.color='var(--v2-ink, #334155)';this.style.background='var(--v2-card, #fff)'" title="${navLocaleText('立即从飞牛影视同步影片列表', 'Sync the video list from Feiniu now')}">
+                            <span>🔄</span> ${navLocaleText('同步片库', 'Sync library')}
                         </button>
                     </div>
                 </div>
@@ -3386,18 +3434,18 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
             <div class="nav-media-toolbar-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 14px; border:1px solid var(--v2-line, #e2e8f0); border-radius:10px; background:var(--v2-side, #ffffff);">
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                     <button type="button" onclick="openCreateMediaFolderModal()" style="height:36px; padding:0 14px; background:linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color:#fff; border:1px solid #4f46e5; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 1px 3px rgba(99,102,241,0.25); white-space:nowrap; box-sizing:border-box; margin:0 !important; transition:all 0.15s ease;" onmouseover="this.style.filter='brightness(1.08)'" onmouseout="this.style.filter='none'">
-                        <span style="font-size:15px; font-weight:700; line-height:1;">+</span> 新建分类文件夹
+                        <span style="font-size:15px; font-weight:700; line-height:1;">+</span> ${navLocaleText('新建分类文件夹', 'New folder')}
                     </button>
                     <button type="button" onclick="openImportLocalMediaModal()" style="height:36px; padding:0 14px; background:linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%); color:#fff; border:1px solid #0284c7; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 1px 3px rgba(14,165,233,0.25); white-space:nowrap; box-sizing:border-box; margin:0 !important; transition:all 0.15s ease;" onmouseover="this.style.filter='brightness(1.08)'" onmouseout="this.style.filter='none'">
-                        <span>📥</span> 本地目录一键导入
+                        <span>📥</span> ${navLocaleText('本地目录一键导入', 'Import from this device')}
                     </button>
                     <a href="${window.ToolsNavigation.toolUrl('/cinema')}" target="_blank" style="height:36px; padding:0 14px; background:var(--v2-card, #fff); color:var(--v2-ink, #334155); border:1px solid var(--v2-line, #cbd5e1); border-radius:8px; font-size:13px; font-weight:600; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 1px 2px rgba(0,0,0,0.04); white-space:nowrap; box-sizing:border-box; margin:0 !important; transition:all 0.15s ease;" onmouseover="this.style.borderColor='#6366f1';this.style.color='#4f46e5';this.style.background='#f5f3ff'" onmouseout="this.style.borderColor='var(--v2-line, #cbd5e1)';this.style.color='var(--v2-ink, #334155)';this.style.background='var(--v2-card, #fff)'">
-                        <span>🎬</span> 预览点播大厅 ↗
+                        <span>🎬</span> ${navLocaleText('预览点播大厅', 'Open cinema')} ↗
                     </a>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <button type="button" onclick="renderMediaSettings(document.getElementById('navSettingsContent'))" style="height:36px; padding:0 14px; background:var(--v2-card, #fff); color:var(--v2-ink2, #475569); border:1px solid var(--v2-line, #cbd5e1); border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 1px 2px rgba(0,0,0,0.04); white-space:nowrap; box-sizing:border-box; margin:0 !important; transition:all 0.15s ease;" onmouseover="this.style.borderColor='#94a3b8';this.style.color='#0f172a';this.style.background='var(--v2-chip, #f8fafc)'" onmouseout="this.style.borderColor='var(--v2-line, #cbd5e1)';this.style.color='var(--v2-ink2, #475569)';this.style.background='var(--v2-card, #fff)'" title="重新扫描磁盘视频与片库">
-                        <span>🔄</span> 刷新
+                        <span>🔄</span> ${navLocaleText('刷新', 'Refresh')}
                     </button>
                 </div>
             </div>
@@ -3406,7 +3454,7 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
             <div class="nav-media-filter-row">
                 <div class="nav-media-category-tabs" aria-label="${navEscape(navT('nav.media.categoryFilter'))}">
                     <button type="button" class="tab-item" aria-pressed="${activeFilter === 'all'}" onclick="switchMediaCategoryFilter('all')" style="border-radius:20px; padding:4px 14px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid ${activeFilter === 'all' ? '#6366f1' : 'var(--v2-line, #cbd5e1)'}; background:${activeFilter === 'all' ? '#6366f1' : 'var(--v2-chip, #fff)'}; color:${activeFilter === 'all' ? '#fff' : 'var(--v2-ink2, #475569)'};">
-                        全部 (${videos.length})
+                        ${navLocaleText('全部', 'All')} (${videos.length})
                     </button>
                     ${managedCategories.map(c => {
         const filterValue = c.folder || c.id;
@@ -3414,14 +3462,14 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
         const isAct = activeFilter === filterValue;
         return `
                             <button type="button" class="tab-item" aria-pressed="${isAct}" onclick="switchMediaCategoryFilter('${navEscape(filterValue)}')" style="border-radius:20px; padding:4px 14px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid ${isAct ? '#6366f1' : 'var(--v2-line, #cbd5e1)'}; background:${isAct ? '#6366f1' : 'var(--v2-chip, #fff)'}; color:${isAct ? '#fff' : 'var(--v2-ink2, #475569)'}; display:inline-flex; align-items:center; gap:4px;">
-                                <span>${c.icon || '📁'}</span> ${navEscape(c.name || filterValue || '独家影院')} (${cnt})
+                                <span>${c.icon || '📁'}</span> ${navEscape(c.name || filterValue || navLocaleText('独家影院', 'Exclusive'))} (${cnt})
                             </button>
                         `;
     }).join('')}
                 </div>
                 <label class="nav-media-search">
                     <span aria-hidden="true">🔍</span>
-                    <input type="search" id="mediaSearchInput" value="${navEscape(navState.mediaSearchQuery)}" placeholder="搜索片名、文件名或标签..." oninput="handleMediaSearchInput(this.value)" aria-label="${navEscape(navT('nav.media.searchLabel'))}">
+                    <input type="search" id="mediaSearchInput" value="${navEscape(navState.mediaSearchQuery)}" placeholder="${navLocaleText('搜索片名、文件名或标签…', 'Search title, file name or tag…')}" oninput="handleMediaSearchInput(this.value)" aria-label="${navEscape(navT('nav.media.searchLabel'))}">
                 </label>
             </div>
 
@@ -3431,17 +3479,17 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
                     <table class="nav-media-table">
                         <thead>
                             <tr style="background:var(--v2-chip, #f8fafc); border-bottom:1px solid var(--v2-line, #e2e8f0); color:var(--v2-ink3, #64748b); font-weight:600;">
-                                <th style="padding:10px 12px; width:70px;">封面</th>
-                                <th style="padding:10px 12px;">片名 & 文件名</th>
-                                <th style="padding:10px 12px; width:130px;">所属分类</th>
-                                <th style="padding:10px 12px; width:100px;">大小规格</th>
-                                <th style="padding:10px 12px; width:248px; text-align:center;">操作</th>
+                                <th style="padding:10px 12px; width:70px;">${navLocaleText('封面', 'Poster')}</th>
+                                <th style="padding:10px 12px;">${navLocaleText('片名 & 文件名', 'Title & file')}</th>
+                                <th style="padding:10px 12px; width:130px;">${navLocaleText('所属分类', 'Folder')}</th>
+                                <th style="padding:10px 12px; width:100px;">${navLocaleText('大小规格', 'Size & format')}</th>
+                                <th style="padding:10px 12px; width:248px; text-align:center;">${navLocaleText('操作', 'Actions')}</th>
                             </tr>
                         </thead>
                         <tbody>
                             ${filteredVideos.length === 0 ? `
                                 <tr>
-                                    <td colspan="5" style="padding:40px; text-align:center; color:#94a3b8;">未找到匹配的视频媒体文件</td>
+                                    <td colspan="5" style="padding:40px; text-align:center; color:#94a3b8;">${navLocaleText('未找到匹配的视频媒体文件', 'No matching videos')}</td>
                                 </tr>
                             ` : filteredVideos.map(item => `
                                 <tr style="border-bottom:1px solid #f1f5f9; transition:background 0.15s;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
@@ -3456,40 +3504,40 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
                                     <td style="padding:8px 12px;">
                                         <div style="font-weight:600; color:#0f172a; margin-bottom:2px; display:flex; align-items:center; gap:6px;" title="${navEscape(item.title)}">
                                             <span>${navEscape(item.title)}</span>
-                                            ${item.source === 'feiniu' ? `<span style="padding:1px 6px; border-radius:999px; background:#dbeafe; color:#1d4ed8; font-size:10px; font-weight:700;">☁️ 飞牛</span>` : ''}
+                                            ${item.source === 'feiniu' ? `<span style="padding:1px 6px; border-radius:999px; background:#dbeafe; color:#1d4ed8; font-size:10px; font-weight:700;">☁️ ${navLocaleText('飞牛', 'Feiniu')}</span>` : ''}
                                         </div>
                                         <div class="nav-media-item-meta">
                                             <span class="nav-media-file-name">${navEscape(item.fileName)}</span>
-                                            <label class="nav-media-priority" title="数字越小，在影视作品展播中越靠前">
-                                                <span>优先级</span>
+                                            <label class="nav-media-priority" title="${navLocaleText('数字越小，在影视作品展播中越靠前', 'Lower numbers appear earlier in the cinema')}">
+                                                <span>${navLocaleText('优先级', 'Priority')}</span>
                                                 <input type="number" step="1" value="${Number.isSafeInteger(item.order) ? item.order : 1000}" onchange="setMediaPriority('${navEscape(item.id)}', this.value, this)" aria-label="${navEscape(item.title)} 展播优先级">
                                             </label>
                                         </div>
                                     </td>
                                     <td style="padding:8px 12px;">
                                         <span style="display:inline-block; padding:2px 8px; border-radius:12px; background:#eff6ff; color:#2563eb; font-size:11px; font-weight:500;">
-                                            ${navEscape(item.categoryName || item.folder || '独家影院')}
+                                            ${navEscape(item.categoryName || item.folder || navLocaleText('独家影院', 'Exclusive'))}
                                         </span>
                                     </td>
                                     <td style="padding:8px 12px;">
-                                        <div style="font-weight:500; color:#334155;">${navEscape(item.fileSizeFormatted)}</div>
+                                        <div style="font-weight:500; color:var(--v2-ink2, #334155);">${navEscape(item.fileSizeFormatted)}</div>
                                         <div style="font-size:11px; color:#94a3b8;">${navEscape(item.format)} · ${navEscape(item.resolution || 'HD')}</div>
                                     </td>
                                     <td style="padding:8px 12px; text-align:center;">
                                         <div class="nav-media-row-actions">
                                             <button type="button" class="nav-media-action" onclick="previewMediaVideo('${navEscape(item.src)}', '${navEscape(item.title)}')" title="在线预览播放">
-                                                👁️ 预览
+                                                👁️ ${navLocaleText('预览', 'Preview')}
                                             </button>
-                                            <button type="button" class="nav-media-action" onclick="openEditMediaModal('${navEscape(item.id)}')" title="修改标题、分类与简介">
-                                                ✏️ 编辑
+                                            <button type="button" class="nav-media-action" onclick="openEditMediaModal('${navEscape(item.id)}')" title="${navLocaleText('修改标题、分类与简介', 'Edit title, folder and description')}">
+                                                ✏️ ${navLocaleText('编辑', 'Edit')}
                                             </button>
                                             ${item.source === 'feiniu' ? `
-                                                <span style="font-size:11px; color:#64748b; padding:0 6px;" title="飞牛远程流媒体">☁️ 远程源</span>
+                                                <span style="font-size:11px; color:#64748b; padding:0 6px;" title="${navLocaleText('飞牛远程流媒体', 'Streamed from Feiniu')}">☁️ ${navLocaleText('远程源', 'Remote')}</span>
                                             ` : `
-                                                <button type="button" class="nav-media-action" onclick="extractMediaPoster('${navEscape(item.id)}')" title="重新截取高清封面帧">
-                                                    🖼️ 抽帧
+                                                <button type="button" class="nav-media-action" onclick="extractMediaPoster('${navEscape(item.id)}')" title="${navLocaleText('重新截取高清封面帧', 'Grab a new poster frame')}">
+                                                    🖼️ ${navLocaleText('抽帧', 'Poster')}
                                                 </button>
-                                                <button type="button" class="nav-media-action danger" onclick="deleteMediaVideo('${navEscape(item.id)}', '${navEscape(item.title)}')" title="彻底删除该视频" aria-label="删除 ${navEscape(item.title)}">
+                                                <button type="button" class="nav-media-action danger" onclick="deleteMediaVideo('${navEscape(item.id)}', '${navEscape(item.title)}')" title="${navLocaleText('彻底删除该视频', 'Delete this video')}" aria-label="删除 ${navEscape(item.title)}">
                                                     🗑️
                                                 </button>
                                             `}
@@ -3504,7 +3552,7 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
 
             <!-- 分类文件夹管理卡片 -->
             <div class="nav-media-folder-card" style="border:1px solid #e2e8f0; border-radius:10px; padding:14px;">
-                <div style="font-size:13px; font-weight:700; color:var(--v2-ink, #0f172a); margin-bottom:10px;">📁 现有分类文件夹列表</div>
+                <div style="font-size:13px; font-weight:700; color:var(--v2-ink, #0f172a); margin-bottom:10px;">${navLocaleText('📁 现有分类文件夹列表', '📁 Folders')}</div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:10px;">
                     ${managedCategories.map(cat => {
         const f = cat.folder || '';
@@ -3515,23 +3563,23 @@ function renderMediaSettingsHtml(content, overview, videos, categories) {
                             <div class="nav-media-folder-item" style="border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center;">
                                 <div>
                                     <div style="font-weight:600; font-size:13px; color:var(--v2-ink, #0f172a);">${cat.icon || '📁'} ${navEscape(cat.name || f || '独家影院')}</div>
-                                    <div style="font-size:11px; color:var(--v2-ink3, #64748b); margin-top:2px;">目录: ${f ? navEscape(f) : '根目录'} · ${cnt} 部视频</div>
-                                    <label class="nav-media-priority" title="数字越小，分类越靠前" style="margin-top:6px;">
-                                        <span>分类优先级</span>
+                                    <div style="font-size:11px; color:var(--v2-ink3, #64748b); margin-top:2px;">${navLocaleText('目录', 'Folder')}: ${f ? navEscape(f) : navLocaleText('根目录', 'Root')} · ${cnt} ${navLocaleText('部视频', 'videos')}</div>
+                                    <label class="nav-media-priority" title="${navLocaleText('数字越小，分类越靠前', 'Lower numbers come first')}" style="margin-top:6px;">
+                                        <span>${navLocaleText('分类优先级', 'Folder priority')}</span>
                                         <input type="number" step="1" value="${Number.isSafeInteger(cat.order) ? cat.order : 0}" onchange="setMediaCategoryPriority('${navEscape(cat.id)}', this.value, this)" aria-label="${navEscape(cat.name || f)} 分类优先级">
                                     </label>
                                 </div>
                                 <div style="display:flex; gap:4px;">
                                     ${!isFeiniuCat ? `
-                                        <button type="button" class="nav-settings-add" onclick="openEditMediaCategoryModal('${navEscape(cat.id)}')" style="border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;" title="设置分类访问保护">
-                                            ${cat.protected ? '🔒 PIN' : '设置'}
+                                        <button type="button" class="nav-settings-add" onclick="openEditMediaCategoryModal('${navEscape(cat.id)}')" style="border-radius:6px;padding:3px 9px;font-size:11px;font-weight:600;cursor:pointer;" title="${navLocaleText('设置分类访问保护', 'Set access protection')}">
+                                            ${cat.protected ? '🔒 PIN' : navLocaleText('设置', 'Settings')}
                                         </button>
                                     ` : ''}
                                     ${!isSystem ? `
-                                        <button type="button" class="nav-settings-add danger" onclick="deleteMediaFolder('${navEscape(f)}')" style="border-radius:6px; padding:3px 9px; font-size:11px; font-weight:600; cursor:pointer;" title="删除分类">
+                                        <button type="button" class="nav-settings-add danger" onclick="deleteMediaFolder('${navEscape(f)}')" style="border-radius:6px; padding:3px 9px; font-size:11px; font-weight:600; cursor:pointer;" title="${navLocaleText('删除分类', 'Delete folder')}">
                                             删除
                                         </button>
-                                    ` : `<span style="font-size:11px; color:var(--v2-ink3, #94a3b8);">${isFeiniuCat ? '飞牛媒体库' : '系统内置'}</span>`}
+                                    ` : `<span style="font-size:11px; color:var(--v2-ink3, #94a3b8);">${isFeiniuCat ? navLocaleText('飞牛媒体库', 'Feiniu library') : navLocaleText('系统内置', 'Built-in')}</span>`}
                                 </div>
                             </div>
                         `;
@@ -3557,12 +3605,12 @@ window.toggleMediaFeatureEnabled = async function (enabled) {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            throw new Error(data.error || '保存媒体资源功能开关失败');
+            throw new Error(data.error || navLocaleText('保存媒体资源功能开关失败', 'Could not save the media switch'));
         }
         showNavToast(data.message || (enabled ? navLocaleText('媒体资源功能已启用', 'Media Resources enabled') : navLocaleText('媒体资源功能已停用', 'Media Resources disabled')));
         await renderMediaSettings(document.getElementById('navSettingsContent'));
     } catch (err) {
-        showNavToast(err.message || '操作失败', 'error');
+        showNavToast(err.message || navLocaleText('操作失败', 'Action failed'), 'error');
         if (sw) {
             sw.disabled = false;
             sw.checked = !enabled;
@@ -3585,7 +3633,7 @@ window.saveFeiniuMediaConfig = async function (btn) {
     const origText = btn ? btn.textContent : '';
     if (btn) {
         btn.disabled = true;
-        btn.textContent = '⏳ 正在对接...';
+        btn.textContent = navLocaleText('⏳ 正在对接…', '⏳ Connecting…');
     }
     try {
         const res = await fetch('/api/media/admin/feiniu/config', {
@@ -3599,18 +3647,18 @@ window.saveFeiniuMediaConfig = async function (btn) {
         }
         await renderMediaSettings(document.getElementById('navSettingsContent'));
         showPlatformNotice({
-            title: '飞牛影视对接成功',
-            message: data.message || '飞牛影视配置已保存并完成影片同步。',
+            title: navLocaleText('飞牛影视对接成功', 'Connected to Feiniu'),
+            message: data.message || navLocaleText('飞牛影视配置已保存并完成影片同步。', 'Feiniu settings saved and videos synced.'),
             tone: 'success'
         });
     } catch (error) {
         if (btn) {
             btn.disabled = false;
-            btn.textContent = origText || '🔗 保存并对接';
+            btn.textContent = origText || navLocaleText('🔗 保存并对接', '🔗 Save & connect');
         }
         showPlatformNotice({
-            title: '飞牛影视对接失败',
-            message: error.message || '请检查飞牛影视地址、账号与密码是否正确。',
+            title: navLocaleText('飞牛影视对接失败', 'Could not connect to Feiniu'),
+            message: error.message || navLocaleText('请检查飞牛影视地址、账号与密码是否正确。', 'Check the Feiniu URL, username and password.'),
             tone: 'error'
         });
     }
@@ -3621,7 +3669,7 @@ window.syncFeiniuMediaCatalog = async function (btn) {
     const origText = btn ? btn.textContent : '';
     if (btn) {
         btn.disabled = true;
-        btn.textContent = '⏳ 同步中...';
+        btn.textContent = navLocaleText('⏳ 同步中…', '⏳ Syncing…');
     }
     try {
         const res = await fetch('/api/media/admin/feiniu/sync', {
@@ -3634,18 +3682,18 @@ window.syncFeiniuMediaCatalog = async function (btn) {
         }
         await renderMediaSettings(document.getElementById('navSettingsContent'));
         showPlatformNotice({
-            title: '飞牛片库已同步',
-            message: data.message || '已同步最新飞牛影视列表。',
+            title: navLocaleText('飞牛片库已同步', 'Feiniu library synced'),
+            message: data.message || navLocaleText('已同步最新飞牛影视列表。', 'The latest Feiniu list has been synced.'),
             tone: 'success'
         });
     } catch (error) {
         if (btn) {
             btn.disabled = false;
-            btn.textContent = origText || '🔄 同步片库';
+            btn.textContent = origText || navLocaleText('🔄 同步片库', '🔄 Sync library');
         }
         showPlatformNotice({
-            title: '同步失败',
-            message: error.message || '无法从飞牛影视拉取最新列表。',
+            title: navLocaleText('同步失败', 'Sync failed'),
+            message: error.message || navLocaleText('无法从飞牛影视拉取最新列表。', 'Could not fetch the latest list from Feiniu.'),
             tone: 'error'
         });
     }
@@ -3680,8 +3728,8 @@ window.setMediaPriority = async function (videoId, value, input) {
     const order = Number(value);
     if (!Number.isSafeInteger(order)) {
         showPlatformNotice({
-            title: '输入提示',
-            message: '优先级请输入整数；数字越小，展播顺序越靠前。',
+            title: navLocaleText('输入提示', 'Check the value'),
+            message: navLocaleText('优先级请输入整数；数字越小，展播顺序越靠前。', 'Priority must be a whole number; lower numbers appear earlier.'),
             tone: 'info'
         });
         return;
@@ -3699,8 +3747,8 @@ window.setMediaPriority = async function (videoId, value, input) {
     } catch (error) {
         if (input) input.disabled = false;
         showPlatformNotice({
-            title: '保存失败',
-            message: `优先级保存失败：${error.message}`,
+            title: navLocaleText('保存失败', 'Save failed'),
+            message: navLocaleText(`优先级保存失败：${error.message}`, `Could not save the priority: ${error.message}`),
             tone: 'error'
         });
     }
@@ -3719,9 +3767,9 @@ window.previewMediaVideo = function (src, title) {
         document.body.appendChild(modal);
     }
     modal.innerHTML = `
-        <div class="nav-media-preview-dialog" role="dialog" aria-modal="true" aria-label="播放预览：${navEscape(title)}">
+        <div class="nav-media-preview-dialog" role="dialog" aria-modal="true" aria-label="${navLocaleText('播放预览：', 'Preview: ')}${navEscape(title)}">
             <div class="nav-media-preview-head">
-                <div class="nav-media-preview-title">🎬 播放预览：${navEscape(title)}</div>
+                <div class="nav-media-preview-title">🎬 ${navLocaleText('播放预览：', 'Preview: ')}${navEscape(title)}</div>
                 <button type="button" class="nav-media-preview-back" onclick="closeMediaPreview()">← ${navEscape(navT('nav.media.previewBack'))}</button>
             </div>
             <div class="nav-media-preview-player">
@@ -3743,38 +3791,38 @@ function openMediaForm(importing) {
     dialog.innerHTML = `
         <form method="dialog" style="margin:0;">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-                <h2 style="margin:0;font-size:20px;font-weight:700;color:var(--v2-ink, #0f172a);">${importing ? '📥 导入媒体' : '📁 新建分类'}</h2>
-                <button type="button" id="mediaFormCloseX" title="关闭" style="border:none;background:none;font-size:22px;line-height:1;color:var(--v2-ink3, #94a3b8);cursor:pointer;padding:4px 6px;border-radius:6px;transition:all .15s ease;">×</button>
+                <h2 style="margin:0;font-size:20px;font-weight:700;color:var(--v2-ink, #0f172a);">${importing ? navLocaleText('📥 导入媒体', '📥 Import media') : navLocaleText('📁 新建分类', '📁 New folder')}</h2>
+                <button type="button" id="mediaFormCloseX" title="${navLocaleText('关闭', 'Close')}" style="border:none;background:none;font-size:22px;line-height:1;color:var(--v2-ink3, #94a3b8);cursor:pointer;padding:4px 6px;border-radius:6px;transition:all .15s ease;">×</button>
             </div>
-            <p style="color:var(--v2-ink3, #64748b);font-size:13px;line-height:1.6;margin:0 0 16px;">${importing ? '从此设备选择文件夹或多个视频，上传至指定分类。同名文件会自动重命名。' : '为视频创建一个分类，例如：经典纪录片、少儿动画。'}</p>
+            <p style="color:var(--v2-ink3, #64748b);font-size:13px;line-height:1.6;margin:0 0 16px;">${importing ? navLocaleText('从此设备选择文件夹或多个视频，上传至指定分类。同名文件会自动重命名。', 'Choose a folder or several videos on this device and upload them to a folder. Files with the same name are renamed automatically.') : navLocaleText('为视频创建一个分类，例如：经典纪录片、少儿动画。', 'Create a folder for videos, such as Documentaries or Kids.')}</p>
             <label style="display:block;font-size:13px;font-weight:600;color:var(--v2-ink, #1e293b);margin-bottom:6px;">分类名称
-                <input id="mediaFormName" class="nav-settings-input" required maxlength="80" placeholder="输入分类名称" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 16px;padding:10px 12px;border-radius:8px;font-size:14px;outline:none;">
+                <input id="mediaFormName" class="nav-settings-input" required maxlength="80" placeholder="${navLocaleText('输入分类名称', 'Folder name')}" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 16px;padding:10px 12px;border-radius:8px;font-size:14px;outline:none;">
             </label>
             ${!importing ? `
                 <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--v2-ink, #1e293b);margin:0 0 10px;">
                     <input id="mediaFormProtected" type="checkbox" style="width:16px;height:16px;accent-color:#6366f1;">
-                    🔒 设为 PIN 保护分类
+                    🔒 ${navLocaleText('设为 PIN 保护分类', 'Protect with a PIN')}
                 </label>
                 <label id="mediaFormPinWrap" style="display:none;font-size:13px;font-weight:600;color:var(--v2-ink, #1e293b);margin-bottom:12px;">4 位 PIN
-                    <input id="mediaFormPin" class="nav-settings-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="输入 4 位数字" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 4px;padding:10px 12px;border-radius:8px;font-size:14px;outline:none;">
-                    <span style="font-size:11px;font-weight:400;color:var(--v2-ink3, #64748b);">分类名称会显示，内容需验证 PIN 后才会加载。</span>
+                    <input id="mediaFormPin" class="nav-settings-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="${navLocaleText('输入 4 位数字', '4 digits')}" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 4px;padding:10px 12px;border-radius:8px;font-size:14px;outline:none;">
+                    <span style="font-size:11px;font-weight:400;color:var(--v2-ink3, #64748b);">${navLocaleText('分类名称会显示，内容需验证 PIN 后才会加载。', 'The folder name stays visible; its videos load only after the PIN is entered.')}</span>
                 </label>
             ` : ''}
             ${importing ? `
                 <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-                    <button type="button" class="nav-media-action" id="mediaChooseFolder" style="height:34px;padding:0 12px;font-size:12px;">📂 选择文件夹</button>
-                    <button type="button" class="nav-media-action" id="mediaChooseFiles" style="height:34px;padding:0 12px;font-size:12px;">🎬 选择视频</button>
+                    <button type="button" class="nav-media-action" id="mediaChooseFolder" style="height:34px;padding:0 12px;font-size:12px;">${navLocaleText('📂 选择文件夹', '📂 Choose folder')}</button>
+                    <button type="button" class="nav-media-action" id="mediaChooseFiles" style="height:34px;padding:0 12px;font-size:12px;">${navLocaleText('🎬 选择视频', '🎬 Choose videos')}</button>
                     <input hidden type="file" id="mediaFolderFiles" webkitdirectory multiple>
                     <input hidden type="file" id="mediaVideoFiles" accept=".mp4,.webm,.mkv,.mov,.m4v" multiple>
                 </div>
-                <p id="mediaFileSummary" style="font-size:12px;color:#64748b;margin-bottom:8px;">尚未选择文件 · 支持 MP4 / WebM / MKV / MOV / M4V</p>
+                <p id="mediaFileSummary" style="font-size:12px;color:#64748b;margin-bottom:8px;">${navLocaleText('尚未选择文件 · 支持 MP4 / WebM / MKV / MOV / M4V', 'No files chosen · MP4 / WebM / MKV / MOV / M4V supported')}</p>
 
                 <!-- 实时上传进度与详情日志看板 -->
                 <div id="mediaUploadDashboard" class="nav-media-dashboard" style="display:none;">
                     <!-- 总进度卡片 -->
                     <div class="nav-media-progress-card">
                         <div class="nav-media-progress-header">
-                            <span id="mediaOverallTitle">总进度：等待开始...</span>
+                            <span id="mediaOverallTitle">${navLocaleText('总进度：等待开始…', 'Overall: waiting to start…')}</span>
                             <span class="nav-media-progress-pct" id="mediaOverallPct">0%</span>
                         </div>
                         <div class="nav-media-progress-track">
@@ -3783,14 +3831,14 @@ function openMediaForm(importing) {
                         <div class="nav-media-progress-meta">
                             <span id="mediaOverallSize">0 MB / 0 MB</span>
                             <span id="mediaOverallSpeed">-- MB/s</span>
-                            <span id="mediaOverallEta">剩余时间: --</span>
+                            <span id="mediaOverallEta">${navLocaleText('剩余时间: --', 'Time left: --')}</span>
                         </div>
                     </div>
 
                     <!-- 当前文件卡片 -->
                     <div class="nav-media-current-card" id="mediaCurrentCard">
                         <div class="nav-media-current-header">
-                            <span class="nav-media-current-name" id="mediaCurrentName">当前文件：就绪</span>
+                            <span class="nav-media-current-name" id="mediaCurrentName">${navLocaleText('当前文件：就绪', 'Current file: ready')}</span>
                             <span class="nav-media-current-pct" id="mediaCurrentPct">0%</span>
                         </div>
                         <div class="nav-media-current-track">
@@ -3804,8 +3852,8 @@ function openMediaForm(importing) {
                     <!-- 实时详情日志窗口 -->
                     <div class="nav-media-log-wrap">
                         <div class="nav-media-log-header">
-                            <span class="nav-media-log-title"><span class="nav-media-log-dot" id="mediaLogDot"></span> 实时详情日志</span>
-                            <span class="nav-media-log-badge" id="mediaLogCount">0 条记录</span>
+                            <span class="nav-media-log-title"><span class="nav-media-log-dot" id="mediaLogDot"></span> ${navLocaleText('实时详情日志', 'Live log')}</span>
+                            <span class="nav-media-log-badge" id="mediaLogCount">${navLocaleText('0 条记录', '0 entries')}</span>
                         </div>
                         <div class="nav-media-log-terminal" id="mediaLogTerminal" role="log" aria-live="polite"></div>
                     </div>
@@ -3813,8 +3861,8 @@ function openMediaForm(importing) {
             ` : ''}
             <p id="mediaFormStatus" role="status" style="font-size:13px;line-height:1.6;white-space:pre-wrap;margin:0;"></p>
             <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:20px;">
-                <button type="button" class="nav-media-dialog-btn secondary" id="mediaFormCancel">关闭</button>
-                <button type="submit" class="nav-media-dialog-btn primary" id="mediaFormSubmit">${importing ? '开始上传' : '创建分类'}</button>
+                <button type="button" class="nav-media-dialog-btn secondary" id="mediaFormCancel">${navLocaleText('关闭', 'Close')}</button>
+                <button type="submit" class="nav-media-dialog-btn primary" id="mediaFormSubmit">${importing ? navLocaleText('开始上传', 'Start upload') : navLocaleText('创建分类', 'Create folder')}</button>
             </div>
         </form>`;
     document.body.appendChild(dialog);
@@ -3875,11 +3923,11 @@ function openMediaForm(importing) {
     };
 
     const formatMediaEta = seconds => {
-        if (!Number.isFinite(seconds) || seconds <= 0) return '即将完成';
-        if (seconds < 60) return `${Math.ceil(seconds)} 秒`;
+        if (!Number.isFinite(seconds) || seconds <= 0) return navLocaleText('即将完成', 'almost done');
+        if (seconds < 60) return navLocaleText(`${Math.ceil(seconds)} 秒`, `${Math.ceil(seconds)}s`);
         const m = Math.floor(seconds / 60);
         const s = Math.ceil(seconds % 60);
-        return `${m} 分 ${s} 秒`;
+        return navLocaleText(`${m} 分 ${s} 秒`, `${m}m ${s}s`);
     };
 
     let logCount = 0;
@@ -3894,7 +3942,7 @@ function openMediaForm(importing) {
         term.appendChild(line);
         term.scrollTop = term.scrollHeight;
         logCount++;
-        if (badge) badge.textContent = `${logCount} 条记录`;
+        if (badge) badge.textContent = navLocaleText(`${logCount} 条记录`, `${logCount} entries`);
     };
 
     if (importing) {
@@ -3906,7 +3954,7 @@ function openMediaForm(importing) {
         const selectFiles = event => {
             files = Array.from(event.target.files).filter(file => /\.(mp4|webm|mkv|mov|m4v)$/i.test(file.name));
             if (!files.length) {
-                summaryEl.textContent = '未选定有效的视频文件（支持 MP4 / WebM / MKV / MOV / M4V）';
+                summaryEl.textContent = navLocaleText('未选定有效的视频文件（支持 MP4 / WebM / MKV / MOV / M4V）', 'No supported video files (MP4 / WebM / MKV / MOV / M4V)');
                 if (dashboard) dashboard.style.display = 'none';
                 return;
             }
@@ -3914,7 +3962,7 @@ function openMediaForm(importing) {
             if (!name.value && folder) name.value = folder;
 
             const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
-            summaryEl.textContent = `已选择 ${files.length} 个视频 · 共 ${formatMediaBytes(totalBytes)}`;
+            summaryEl.textContent = navLocaleText(`已选择 ${files.length} 个视频 · 共 ${formatMediaBytes(totalBytes)}`, `${files.length} videos selected · ${formatMediaBytes(totalBytes)}`);
             if (overallSizeEl) overallSizeEl.textContent = `0 B / ${formatMediaBytes(totalBytes)}`;
 
             if (queueEl) {
@@ -3926,7 +3974,7 @@ function openMediaForm(importing) {
                         </div>
                         <div class="nav-media-queue-meta">
                             <span>${formatMediaBytes(file.size)}</span>
-                            <span class="nav-media-queue-status waiting" id="mediaQueueStatus_${idx}">⏳ 待上传</span>
+                            <span class="nav-media-queue-status waiting" id="mediaQueueStatus_${idx}">⏳ ${navLocaleText('待上传', 'Waiting')}</span>
                         </div>
                     </div>
                 `).join('');
@@ -3946,7 +3994,7 @@ function openMediaForm(importing) {
         if (busy) return;
         if (importing && !files.length) {
             status.style.color = '#dc2626';
-            status.textContent = '请先选择视频文件或文件夹。';
+            status.textContent = navLocaleText('请先选择视频文件或文件夹。', 'Choose video files or a folder first.');
             return;
         }
         busy = true;
@@ -3964,18 +4012,18 @@ function openMediaForm(importing) {
                     })
                 });
                 const data = await response.json();
-                if (!response.ok || !data.success) throw new Error(data.error || '创建失败');
+                if (!response.ok || !data.success) throw new Error(data.error || navLocaleText('创建失败', 'Could not create'));
 
                 forceClose();
                 await renderMediaSettings(document.getElementById('navSettingsContent'));
                 showPlatformNotice({
-                    title: '分类创建成功',
-                    message: `已成功创建分类“${folderName}”。`,
+                    title: navLocaleText('分类创建成功', 'Folder created'),
+                    message: navLocaleText(`已成功创建分类“${folderName}”。`, `Folder “${folderName}” created.`),
                     tone: 'success'
                 });
                 return;
             } else {
-                const folderName = name.value.trim() || '未分类';
+                const folderName = name.value.trim() || navLocaleText('未分类', 'Uncategorized');
                 const totalFiles = files.length;
                 const totalBytes = files.reduce((s, f) => s + f.size, 0);
                 let completedFiles = 0;
@@ -3994,7 +4042,7 @@ function openMediaForm(importing) {
                 const logDot = dialog.querySelector('#mediaLogDot');
 
                 if (logDot) logDot.classList.add('busy');
-                submit.textContent = '正在上传中...';
+                submit.textContent = navLocaleText('正在上传…', 'Uploading…');
 
                 addMediaLog(`🚀 开始批量上传：共 ${totalFiles} 个文件，目标分类：“${folderName}”`, 'start');
 
@@ -4007,9 +4055,9 @@ function openMediaForm(importing) {
                     const queueStatus = dialog.querySelector(`#mediaQueueStatus_${i}`);
                     if (queueStatus) {
                         queueStatus.className = 'nav-media-queue-status uploading';
-                        queueStatus.textContent = '⚡ 上传中 0%';
+                        queueStatus.textContent = navLocaleText('⚡ 上传中 0%', '⚡ Uploading 0%');
                     }
-                    if (currentName) currentName.textContent = `当前文件 [${i + 1}/${totalFiles}]：${file.name}`;
+                    if (currentName) currentName.textContent = navLocaleText(`当前文件 [${i + 1}/${totalFiles}]：${file.name}`, `Current file [${i + 1}/${totalFiles}]: ${file.name}`);
                     if (currentPct) currentPct.textContent = '0%';
                     if (currentBar) currentBar.style.width = '0%';
 
@@ -4031,13 +4079,13 @@ function openMediaForm(importing) {
 
                                 if (currentPct) currentPct.textContent = `${filePctVal.toFixed(0)}%`;
                                 if (currentBar) currentBar.style.width = `${filePctVal}%`;
-                                if (queueStatus) queueStatus.textContent = `⚡ 上传中 ${filePctVal.toFixed(0)}%`;
+                                if (queueStatus) queueStatus.textContent = navLocaleText(`⚡ 上传中 ${filePctVal.toFixed(0)}%`, `⚡ Uploading ${filePctVal.toFixed(0)}%`);
 
                                 const overallLoaded = completedBytesBefore + fileLoaded;
                                 const overallPctVal = Math.min(100, (overallLoaded / totalBytes) * 100);
                                 if (overallBar) overallBar.style.width = `${overallPctVal}%`;
                                 if (overallPct) overallPct.textContent = `${overallPctVal.toFixed(1)}%`;
-                                if (overallTitle) overallTitle.textContent = `总进度：正在上传第 ${i + 1} / ${totalFiles} 个文件`;
+                                if (overallTitle) overallTitle.textContent = navLocaleText(`总进度：正在上传第 ${i + 1} / ${totalFiles} 个文件`, `Overall: uploading file ${i + 1} of ${totalFiles}`);
                                 if (overallSize) overallSize.textContent = `${formatMediaBytes(overallLoaded)} / ${formatMediaBytes(totalBytes)}`;
 
                                 const now = Date.now();
@@ -4052,7 +4100,7 @@ function openMediaForm(importing) {
                                     if (overallEta) {
                                         const remainingBytes = Math.max(0, totalBytes - overallLoaded);
                                         const etaSec = currentSpeed > 0 ? remainingBytes / currentSpeed : 0;
-                                        overallEta.textContent = `剩余时间: ${formatMediaEta(etaSec)}`;
+                                        overallEta.textContent = navLocaleText(`剩余时间: ${formatMediaEta(etaSec)}`, `Time left: ${formatMediaEta(etaSec)}`);
                                     }
                                 }
 
@@ -4063,7 +4111,7 @@ function openMediaForm(importing) {
                                 }
                             };
 
-                            xhr.onerror = () => reject(new Error('网络连接中断'));
+                            xhr.onerror = () => reject(new Error(navLocaleText('网络连接中断', 'Network connection lost')));
                             xhr.onload = () => {
                                 let data;
                                 try { data = JSON.parse(xhr.responseText); } catch (_) { }
@@ -4084,7 +4132,7 @@ function openMediaForm(importing) {
 
                         if (queueStatus) {
                             queueStatus.className = 'nav-media-queue-status success';
-                            queueStatus.textContent = '✅ 已完成';
+                            queueStatus.textContent = navLocaleText('✅ 已完成', '✅ Done');
                         }
                         if (currentBar) currentBar.style.width = '100%';
                         if (currentPct) currentPct.textContent = '100%';
@@ -4096,7 +4144,7 @@ function openMediaForm(importing) {
                         completedBytesBefore += file.size;
                         if (queueStatus) {
                             queueStatus.className = 'nav-media-queue-status error';
-                            queueStatus.textContent = '❌ 失败';
+                            queueStatus.textContent = navLocaleText('❌ 失败', '❌ Failed');
                         }
                         addMediaLog(`❌ [${i + 1}/${totalFiles}] ${file.name} 上传失败：${fileErr.message}`, 'error');
                     }
@@ -4105,9 +4153,9 @@ function openMediaForm(importing) {
                 if (logDot) logDot.classList.remove('busy');
                 if (overallBar) overallBar.style.width = '100%';
                 if (overallPct) overallPct.textContent = '100%';
-                if (overallSpeed) overallSpeed.textContent = '传输完成';
-                if (overallEta) overallEta.textContent = '全部完成';
-                if (overallTitle) overallTitle.textContent = `总进度：传输完毕（成功 ${completedFiles} / 失败 ${failedFiles}）`;
+                if (overallSpeed) overallSpeed.textContent = navLocaleText('传输完成', 'Transfer complete');
+                if (overallEta) overallEta.textContent = navLocaleText('全部完成', 'All done');
+                if (overallTitle) overallTitle.textContent = navLocaleText(`总进度：传输完毕（成功 ${completedFiles} / 失败 ${failedFiles}）`, `Overall: finished (${completedFiles} succeeded / ${failedFiles} failed)`);
 
                 addMediaLog(`🎉 全部上传任务处理完成！成功 ${completedFiles} 个，失败 ${failedFiles} 个，总计 ${formatMediaBytes(totalBytes)}。`, completedFiles > 0 ? 'success' : 'error');
 
@@ -4115,7 +4163,7 @@ function openMediaForm(importing) {
 
                 submit.style.display = 'none';
                 if (cancel) {
-                    cancel.textContent = '完成并关闭';
+                    cancel.textContent = navLocaleText('完成并关闭', 'Done');
                     cancel.className = 'nav-media-dialog-btn primary';
                     cancel.disabled = false;
                     busy = false;
@@ -4139,7 +4187,7 @@ window.setMediaCategoryPriority = async function (categoryId, value, input) {
     const category = (navState.mediaCategoriesCache || []).find(item => item.id === categoryId);
     const order = Number(value);
     if (!category || !Number.isSafeInteger(order)) {
-        showPlatformNotice({ title: '输入提示', message: '分类优先级请输入整数；数字越小排名越靠前。', tone: 'info' });
+        showPlatformNotice({ title: navLocaleText('输入提示', 'Check the value'), message: navLocaleText('分类优先级请输入整数；数字越小排名越靠前。', 'Folder priority must be a whole number; lower numbers come first.'), tone: 'info' });
         return;
     }
     if (input) input.disabled = true;
@@ -4150,11 +4198,11 @@ window.setMediaCategoryPriority = async function (categoryId, value, input) {
             body: JSON.stringify({ newName: category.name, order })
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.success) throw new Error(data.error || '保存失败');
+        if (!response.ok || !data.success) throw new Error(data.error || navLocaleText('保存失败', 'Save failed'));
         await renderMediaSettings(document.getElementById('navSettingsContent'));
     } catch (error) {
         if (input) input.disabled = false;
-        showPlatformNotice({ title: '保存失败', message: `分类优先级保存失败：${error.message}`, tone: 'error' });
+        showPlatformNotice({ title: navLocaleText('保存失败', 'Save failed'), message: navLocaleText(`分类优先级保存失败：${error.message}`, `Could not save the folder priority: ${error.message}`), tone: 'error' });
     }
 };
 
@@ -4162,53 +4210,53 @@ window.openEditMediaCategoryModal = async function (categoryId) {
     const category = (navState.mediaCategoriesCache || []).find(item => item.id === categoryId);
     if (!category) return;
     const values = await showPlatformFormDialog({
-        title: `分类设置：${category.name}`,
-        eyebrow: '媒体库访问保护',
+        title: navLocaleText(`分类设置：${category.name}`, `Folder settings: ${category.name}`),
+        eyebrow: navLocaleText('媒体库访问保护', 'Library access protection'),
         icon: category.protected ? '🔒' : '📁',
-        message: '隐藏分类的名称仍可见，点击后需输入 4 位 PIN 才能加载内容。',
+        message: navLocaleText('隐藏分类的名称仍可见，点击后需输入 4 位 PIN 才能加载内容。', 'A protected folder keeps its name visible; its videos load only after a 4-digit PIN is entered.'),
         fields: [
             {
                 name: 'order',
-                label: '分类优先级（数字越小越靠前）',
+                label: navLocaleText('分类优先级（数字越小越靠前）', 'Folder priority (lower comes first)'),
                 value: String(category.order ?? 0),
                 type: 'number',
                 required: true
             },
             {
                 name: 'protected',
-                label: '访问方式',
+                label: navLocaleText('访问方式', 'Access'),
                 value: String(Boolean(category.protected)),
                 required: true,
                 options: [
-                    { value: 'false', label: '🌐 公开分类' },
-                    { value: 'true', label: '🔒 4 位 PIN 保护' }
+                    { value: 'false', label: navLocaleText('🌐 公开分类', '🌐 Public') },
+                    { value: 'true', label: navLocaleText('🔒 4 位 PIN 保护', '🔒 4-digit PIN') }
                 ]
             },
             {
                 name: 'pin',
-                label: category.protected ? '新 PIN（留空则保持原 PIN）' : '4 位 PIN',
+                label: category.protected ? navLocaleText('新 PIN（留空则保持原 PIN）', 'New PIN (leave blank to keep)') : navLocaleText('4 位 PIN', '4-digit PIN'),
                 value: '',
                 type: 'password',
                 maxLength: 4,
-                placeholder: category.protected ? '不修改可留空' : '输入 4 位数字',
+                placeholder: category.protected ? navLocaleText('不修改可留空', 'Leave blank to keep') : navLocaleText('输入 4 位数字', '4 digits'),
                 enabledWhen: { field: 'protected', value: 'true' }
             }
         ],
-        confirmText: '保存设置',
-        cancelText: '取消'
+        confirmText: navLocaleText('保存设置', 'Save'),
+        cancelText: navLocaleText('取消', 'Cancel')
     });
     if (!values) return;
     const shouldProtect = values.protected === 'true';
     const order = Number(values.order);
     const pin = String(values.pin || '').trim();
     if (!Number.isSafeInteger(order)) {
-        return showPlatformNotice({ title: '优先级格式不正确', message: '分类优先级必须是整数。', tone: 'error' });
+        return showPlatformNotice({ title: navLocaleText('优先级格式不正确', 'Invalid priority'), message: navLocaleText('分类优先级必须是整数。', 'Folder priority must be a whole number.'), tone: 'error' });
     }
     if (shouldProtect && !category.protected && !/^\d{4}$/.test(pin)) {
-        return showPlatformNotice({ title: 'PIN 格式不正确', message: '请输入 4 位数字 PIN。', tone: 'error' });
+        return showPlatformNotice({ title: navLocaleText('PIN 格式不正确', 'Invalid PIN'), message: navLocaleText('请输入 4 位数字 PIN。', 'Enter a 4-digit PIN.'), tone: 'error' });
     }
     if (pin && !/^\d{4}$/.test(pin)) {
-        return showPlatformNotice({ title: 'PIN 格式不正确', message: 'PIN 必须是 4 位数字。', tone: 'error' });
+        return showPlatformNotice({ title: navLocaleText('PIN 格式不正确', 'Invalid PIN'), message: navLocaleText('PIN 必须是 4 位数字。', 'The PIN must be 4 digits.'), tone: 'error' });
     }
     try {
         const response = await fetch(`/api/media/admin/folders/${encodeURIComponent(category.id)}`, {
@@ -4217,27 +4265,27 @@ window.openEditMediaCategoryModal = async function (categoryId) {
             body: JSON.stringify({ newName: category.name, protected: shouldProtect, pin, order })
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.success) throw new Error(data.error || '保存失败');
+        if (!response.ok || !data.success) throw new Error(data.error || navLocaleText('保存失败', 'Save failed'));
         await renderMediaSettings(document.getElementById('navSettingsContent'));
         showPlatformNotice({
-            title: '分类设置已更新',
-            message: shouldProtect ? `“${category.name}”现在需要 4 位 PIN 才能查看。` : `“${category.name}”已设为公开分类。`,
+            title: navLocaleText('分类设置已更新', 'Folder settings updated'),
+            message: shouldProtect ? navLocaleText(`“${category.name}”现在需要 4 位 PIN 才能查看。`, `“${category.name}” now needs a 4-digit PIN.`) : navLocaleText(`“${category.name}”已设为公开分类。`, `“${category.name}” is now public.`),
             tone: 'success'
         });
     } catch (error) {
-        showPlatformNotice({ title: '保存失败', message: error.message, tone: 'error' });
+        showPlatformNotice({ title: navLocaleText('保存失败', 'Save failed'), message: error.message, tone: 'error' });
     }
 };
 
 // 删除分类文件夹
 window.deleteMediaFolder = async function (folderName) {
     const confirmed = await showPlatformConfirm({
-        title: '删除分类文件夹',
-        eyebrow: '危险操作 · 分类删除',
-        message: `确定彻底删除分类文件夹“${folderName}”吗？`,
-        hint: '⚠️ 警告：该文件夹下的所有视频资源将被一并清理，此操作无法撤销！',
-        confirmText: '确认删除',
-        cancelText: '取消',
+        title: navLocaleText('删除分类文件夹', 'Delete folder'),
+        eyebrow: navLocaleText('危险操作 · 分类删除', 'Danger · delete folder'),
+        message: navLocaleText(`确定彻底删除分类文件夹“${folderName}”吗？`, `Delete the folder “${folderName}” permanently?`),
+        hint: navLocaleText('⚠️ 警告：该文件夹下的所有视频资源将被一并清理，此操作无法撤销！', '⚠️ Every video in this folder will be deleted too. This cannot be undone.'),
+        confirmText: navLocaleText('确认删除', 'Delete'),
+        cancelText: navLocaleText('取消', 'Cancel'),
         tone: 'danger',
         icon: '🗑'
     });
@@ -4252,21 +4300,21 @@ window.deleteMediaFolder = async function (folderName) {
         if (data.success) {
             await renderMediaSettings(document.getElementById('navSettingsContent'));
             showPlatformNotice({
-                title: '删除成功',
-                message: data.message || `分类“${folderName}”已成功删除。`,
+                title: navLocaleText('删除成功', 'Deleted'),
+                message: data.message || navLocaleText(`分类“${folderName}”已成功删除。`, `Folder “${folderName}” deleted.`),
                 tone: 'success'
             });
         } else {
             showPlatformNotice({
-                title: '删除失败',
-                message: data.error || '未能删除该分类',
+                title: navLocaleText('删除失败', 'Delete failed'),
+                message: data.error || navLocaleText('未能删除该分类', 'Could not delete the folder'),
                 tone: 'error'
             });
         }
     } catch (e) {
         showPlatformNotice({
-            title: '请求失败',
-            message: e.message || '网络连接异常，请重试',
+            title: navLocaleText('请求失败', 'Request failed'),
+            message: e.message || navLocaleText('网络连接异常，请重试', 'Network error. Try again.'),
             tone: 'error'
         });
     }
@@ -4285,16 +4333,16 @@ window.openEditMediaModal = async function (videoId) {
         .map(category => ({ value: category.id, label: `${category.icon || '📁'} ${category.name || category.folder || '未命名分类'}` }));
 
     const values = await showPlatformFormDialog({
-        title: '编辑视频展示信息',
-        eyebrow: '媒体库管理',
+        title: navLocaleText('编辑视频展示信息', 'Edit video details'),
+        eyebrow: navLocaleText('媒体库管理', 'Media library'),
         icon: '✎',
         fields: [
-            { name: 'title', label: '视频展示标题', value: video.title || '', required: true, maxLength: 80, placeholder: '输入视频标题' },
-            { name: 'category', label: '所属分类', value: video.category || '', required: true, options: categoryOptions },
-            { name: 'description', label: '视频简介', value: video.description || '', multiline: true, maxLength: 300, placeholder: '输入视频简介描述' }
+            { name: 'title', label: navLocaleText('视频展示标题', 'Title'), value: video.title || '', required: true, maxLength: 80, placeholder: navLocaleText('输入视频标题', 'Video title') },
+            { name: 'category', label: navLocaleText('所属分类', 'Folder'), value: video.category || '', required: true, options: categoryOptions },
+            { name: 'description', label: navLocaleText('视频简介', 'Description'), value: video.description || '', multiline: true, maxLength: 300, placeholder: navLocaleText('输入视频简介描述', 'Short description') }
         ],
-        confirmText: '保存修改',
-        cancelText: '取消'
+        confirmText: navLocaleText('保存修改', 'Save'),
+        cancelText: navLocaleText('取消', 'Cancel')
     });
     if (!values) return;
 
@@ -4312,21 +4360,21 @@ window.openEditMediaModal = async function (videoId) {
         if (data.success) {
             await renderMediaSettings(document.getElementById('navSettingsContent'));
             showPlatformNotice({
-                title: '修改成功',
-                message: '视频信息已更新。',
+                title: navLocaleText('修改成功', 'Saved'),
+                message: navLocaleText('视频信息已更新。', 'Video details updated.'),
                 tone: 'success'
             });
         } else {
             showPlatformNotice({
-                title: '修改失败',
-                message: data.error || '保存失败',
+                title: navLocaleText('修改失败', 'Save failed'),
+                message: data.error || navLocaleText('保存失败', 'Save failed'),
                 tone: 'error'
             });
         }
     } catch (e) {
         showPlatformNotice({
-            title: '请求失败',
-            message: e.message || '网络连接异常，请重试',
+            title: navLocaleText('请求失败', 'Request failed'),
+            message: e.message || navLocaleText('网络连接异常，请重试', 'Network error. Try again.'),
             tone: 'error'
         });
     }
@@ -4335,15 +4383,15 @@ window.openEditMediaModal = async function (videoId) {
 // 抽取封面帧
 window.extractMediaPoster = async function (videoId) {
     const values = await showPlatformFormDialog({
-        title: '重新截取封面帧',
-        message: '请输入抽取封面的时间点（格式如 00:00:06 或 00:01:20）：',
-        eyebrow: '媒体库管理',
+        title: navLocaleText('重新截取封面帧', 'Grab a new poster frame'),
+        message: navLocaleText('请输入抽取封面的时间点（格式如 00:00:06 或 00:01:20）：', 'Enter the time to grab the poster from (for example 00:00:06 or 00:01:20):'),
+        eyebrow: navLocaleText('媒体库管理', 'Media library'),
         icon: '🎬',
         fields: [
-            { name: 'timeOffset', label: '截取时间点', value: '00:00:06', required: true, placeholder: '00:00:06' }
+            { name: 'timeOffset', label: navLocaleText('截取时间点', 'Time'), value: '00:00:06', required: true, placeholder: '00:00:06' }
         ],
-        confirmText: '开始截取',
-        cancelText: '取消'
+        confirmText: navLocaleText('开始截取', 'Grab'),
+        cancelText: navLocaleText('取消', 'Cancel')
     });
     if (!values || !values.timeOffset) return;
 
@@ -4357,21 +4405,21 @@ window.extractMediaPoster = async function (videoId) {
         if (data.success) {
             await renderMediaSettings(document.getElementById('navSettingsContent'));
             showPlatformNotice({
-                title: '封面抽帧成功',
-                message: '视频高清封面帧已更新！',
+                title: navLocaleText('封面抽帧成功', 'Poster updated'),
+                message: navLocaleText('视频高清封面帧已更新！', 'The poster frame has been updated.'),
                 tone: 'success'
             });
         } else {
             showPlatformNotice({
-                title: '抽帧失败',
-                message: data.error || '截取失败',
+                title: navLocaleText('抽帧失败', 'Could not grab the poster'),
+                message: data.error || navLocaleText('截取失败', 'Grab failed'),
                 tone: 'error'
             });
         }
     } catch (e) {
         showPlatformNotice({
-            title: '请求失败',
-            message: e.message || '网络连接异常，请重试',
+            title: navLocaleText('请求失败', 'Request failed'),
+            message: e.message || navLocaleText('网络连接异常，请重试', 'Network error. Try again.'),
             tone: 'error'
         });
     }
@@ -4380,12 +4428,12 @@ window.extractMediaPoster = async function (videoId) {
 // 删除单个视频
 window.deleteMediaVideo = async function (videoId, title) {
     const confirmed = await showPlatformConfirm({
-        title: '删除视频',
-        eyebrow: '不可逆操作',
-        message: `确定彻底删除视频“${title}”吗？`,
-        hint: '⚠️ 该视频文件及关联封面资源将被永久清除，且无法恢复。',
-        confirmText: '确认删除',
-        cancelText: '取消',
+        title: navLocaleText('删除视频', 'Delete video'),
+        eyebrow: navLocaleText('不可逆操作', 'Cannot be undone'),
+        message: navLocaleText(`确定彻底删除视频“${title}”吗？`, `Delete the video “${title}” permanently?`),
+        hint: navLocaleText('⚠️ 该视频文件及关联封面资源将被永久清除，且无法恢复。', '⚠️ The video file and its poster will be removed permanently.'),
+        confirmText: navLocaleText('确认删除', 'Delete'),
+        cancelText: navLocaleText('取消', 'Cancel'),
         tone: 'danger',
         icon: '🗑'
     });
@@ -4400,21 +4448,21 @@ window.deleteMediaVideo = async function (videoId, title) {
         if (data.success) {
             await renderMediaSettings(document.getElementById('navSettingsContent'));
             showPlatformNotice({
-                title: '删除成功',
-                message: '视频已成功删除。',
+                title: navLocaleText('删除成功', 'Deleted'),
+                message: navLocaleText('视频已成功删除。', 'The video has been deleted.'),
                 tone: 'success'
             });
         } else {
             showPlatformNotice({
-                title: '删除失败',
-                message: data.error || '未能删除该视频',
+                title: navLocaleText('删除失败', 'Delete failed'),
+                message: data.error || navLocaleText('未能删除该视频', 'Could not delete the video'),
                 tone: 'error'
             });
         }
     } catch (e) {
         showPlatformNotice({
-            title: '请求失败',
-            message: e.message || '网络连接异常，请重试',
+            title: navLocaleText('请求失败', 'Request failed'),
+            message: e.message || navLocaleText('网络连接异常，请重试', 'Network error. Try again.'),
             tone: 'error'
         });
     }
@@ -5805,12 +5853,12 @@ function renderPlatformBadge(platform) {
         case 'android':
             return `<span class="nav-account-role" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;">🤖 Android App</span>`;
         case 'desktop':
-            return `<span class="nav-account-role" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;">💻 桌面端</span>`;
+            return `<span class="nav-account-role" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;">💻 ${navEscape(accountText('桌面端', 'Desktop'))}</span>`;
         case 'mobile_web':
-            return `<span class="nav-account-role" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;">📱 移动 Web</span>`;
+            return `<span class="nav-account-role" style="background:#fef3c7;color:#b45309;border:1px solid #fde68a;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;">📱 ${navEscape(accountText('移动 Web', 'Mobile Web'))}</span>`;
         case 'web':
         default:
-            return `<span class="nav-account-role" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;">🌐 Web 端</span>`;
+            return `<span class="nav-account-role" style="background:#f3f4f6;color:#374151;border:1px solid #e5e7eb;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;white-space:nowrap;">🌐 ${navEscape(accountText('Web 端', 'Web'))}</span>`;
     }
 }
 
@@ -5848,8 +5896,8 @@ function renderAuditTableRows() {
         return `
             <tr>
                 <td style="white-space:nowrap;font-size:12px;">${navEscape(new Date(item.at).toLocaleString())}</td>
-                <td><strong>${navEscape(item.actor)}</strong></td>
-                <td>${navEscape(actionText)}</td>
+                <td style="white-space:nowrap;"><strong>${navEscape(item.actor)}</strong></td>
+                <td style="white-space:nowrap;">${navEscape(actionText)}</td>
                 <td>${platformBadge}</td>
                 <td title="${navEscape(deviceAndVer)}"><span style="display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;font-size:12px;">${navEscape(deviceAndVer)}</span></td>
                 <td style="font-family:monospace;font-size:12px;">${navEscape(item.ip || '-')}</td>
@@ -5880,12 +5928,12 @@ function renderAuditPagination() {
                         <option value="100"${limit === 100 ? ' selected' : ''}>100</option>
                     </select>
                 </label>
-                <button type="button" ${prevDisabled} onclick="window.changeAuditPage(${page - 1})" style="padding:3px 8px;border-radius:4px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);cursor:pointer;font-size:12px;">${navEscape(accountText('上一页', 'Previous'))}</button>
+                <button type="button" ${prevDisabled} onclick="window.changeAuditPage(${page - 1})" style="padding:3px 8px;border-radius:4px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);color:inherit;cursor:pointer;font-size:12px;">${navEscape(accountText('上一页', 'Previous'))}</button>
                 <span style="font-weight:600;padding:0 4px;font-size:12px;">${page}</span>
-                <button type="button" ${nextDisabled} onclick="window.changeAuditPage(${page + 1})" style="padding:3px 8px;border-radius:4px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);cursor:pointer;font-size:12px;">${navEscape(accountText('下一页', 'Next'))}</button>
+                <button type="button" ${nextDisabled} onclick="window.changeAuditPage(${page + 1})" style="padding:3px 8px;border-radius:4px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);color:inherit;cursor:pointer;font-size:12px;">${navEscape(accountText('下一页', 'Next'))}</button>
                 <div style="display:flex;align-items:center;gap:4px;margin-left:6px;">
                     <input id="audit_page_jump" type="number" min="1" max="${totalPages}" value="${page}" style="width:48px;padding:3px 4px;border:1px solid var(--nav-border,#ccc);border-radius:4px;text-align:center;font-size:12px;background:var(--nav-surface,#fff);color:inherit;">
-                    <button type="button" onclick="window.jumpAuditPage()" style="padding:3px 8px;border-radius:4px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);cursor:pointer;font-size:12px;">${navEscape(accountText('跳转', 'Go'))}</button>
+                    <button type="button" onclick="window.jumpAuditPage()" style="padding:3px 8px;border-radius:4px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);color:inherit;cursor:pointer;font-size:12px;">${navEscape(accountText('跳转', 'Go'))}</button>
                 </div>
             </div>
         </div>
@@ -5957,7 +6005,7 @@ function renderAuditLogSection() {
                     <div id="audit_platform_tabs" style="display:inline-flex;gap:4px;flex-wrap:wrap;">
                         ${renderAuditPlatformTabs()}
                     </div>
-                    <button type="button" onclick="window.reloadAuditLogTable()" title="${navEscape(accountText('刷新', 'Refresh'))}" style="padding:4px 8px;border-radius:6px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);cursor:pointer;font-size:12px;">🔄</button>
+                    <button type="button" onclick="window.reloadAuditLogTable()" title="${navEscape(accountText('刷新', 'Refresh'))}" style="padding:4px 8px;border-radius:6px;border:1px solid var(--nav-border,#ccc);background:var(--nav-surface,#fff);color:inherit;cursor:pointer;font-size:12px;">🔄</button>
                 </div>
             </div>
             <div class="nav-account-table-wrap">

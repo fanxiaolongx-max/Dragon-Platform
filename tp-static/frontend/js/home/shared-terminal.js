@@ -1,5 +1,5 @@
 // 共享终端隧道（前端）：
-// - 共享者：在终端面板里把自己的一个终端「共享到当前共享对话」；终端上方的控制条显示谁在观看 / 控制、处理申请（同意 / 拒绝 / 不理会）、
+// - 共享者（共享对话里的任何成员；同一对话同一时刻只有一个共享终端）：在终端面板里把自己的一个终端「共享到当前共享对话」；终端上方的控制条显示谁在观看 / 控制、处理申请（同意 / 拒绝 / 不理会）、
 //   随时「收回控制」或「停止共享」。页面每 1.5 秒上报终端是否在最前面（面板打开 + 该标签在前台 + 页面可见），不在最前面时远程输入自动暂停。
 // - 其他成员：共享对话输入框上方出现「XX 共享了终端」，申请观看 / 控制；同意后在终端面板里打开对方的终端（行列数跟随对方），
 //   有控制权时按键、快捷键、粘贴原样透传，否则只读观看；同一时刻只有一人控制，只有共享者能决定给谁。
@@ -26,6 +26,26 @@
     }
     const ext = () => window.DragonTerminalSidebar?.ext || null;
     const toast = (message, type = 'info') => (typeof window.showToast === 'function' ? window.showToast(message, type) : ext()?.flash?.(message, type === 'error'));
+    async function askConfirm({ title, message, tone = 'warning', confirmText, cancelText }) {
+        if (window.AppDialog?.confirm) {
+            return window.AppDialog.confirm(message, {
+                title: title || L('请确认', 'Confirm'),
+                tone,
+                confirmText: confirmText || L('确定', 'Confirm'),
+                cancelText: cancelText || L('取消', 'Cancel')
+            });
+        }
+        if (typeof window.showPlatformConfirm === 'function') {
+            return window.showPlatformConfirm({
+                title: title || L('请确认', 'Confirm'),
+                message,
+                tone,
+                confirmText: confirmText || L('确定', 'Confirm'),
+                cancelText: cancelText || L('取消', 'Cancel')
+            });
+        }
+        return window.confirm(message);
+    }
     const currentSession = () => (window.DragonClaw?.isExternal?.() ? '' : (window.DragonClaw?.currentSessionId?.() || ''));
     const isShared = sid => Boolean(sid && window.HomeSharedConversations?.isShared?.(sid));
     const sessionPath = sid => `/session/${encodeURIComponent(sid)}`;
@@ -69,17 +89,21 @@
 .dst-pill .dst-btn{background:var(--v2-surface,#fff);border-color:var(--v2-line,#d0d7de)}
 .dst-pill .dst-btn.is-primary{background:var(--v2-accent,#10a37f);border-color:var(--v2-accent,#10a37f)}
 .dc-term-actions .dst-share.is-on{color:var(--v2-accent,#10a37f)}
+.dc-term-actions .dst-share.is-busy{color:var(--v2-accent,#10a37f);opacity:.85;cursor:wait}
+.dc-term-actions .dst-share.is-busy svg{animation:dst-spin .85s linear infinite}
 .dc-term-actions .dst-share{position:relative}
 .dc-term-actions .dst-share i{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#cf222e}
 @keyframes dst-pop{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@keyframes dst-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.dc-term-actions .dst-share.is-busy svg{animation:none}}
 html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3b341}
 `;
         document.head.append(style);
     }
 
     // ══════════════════════ 共享者 ══════════════════════
-    const owner = { sessionId: '', terminalId: '', state: null, timer: null, inflight: false, seen: new Set(), banner: null, busy: false };
-    const ownerCtx = { sessionId: '', isOwner: false };
+    const owner = { sessionId: '', terminalId: '', state: null, timer: null, inflight: false, seen: new Set(), banner: null, busy: false, opening: '' };
+    const ownerCtx = { sessionId: '', isOwner: false }; // isOwner：能共享终端（共享对话的任何成员都能）
     let shareButton = null;
 
     function terminalFocused() {
@@ -133,8 +157,11 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
         updateShareButton();
     }
 
-    async function ownerAction(path, body, { confirmText } = {}) {
-        if (confirmText && !window.confirm(confirmText)) return;
+    async function ownerAction(path, body, confirmOptions) {
+        if (confirmOptions) {
+            const opts = typeof confirmOptions === 'string' ? { message: confirmOptions } : confirmOptions;
+            if (!await askConfirm(opts)) return;
+        }
         if (owner.busy) return;
         owner.busy = true;
         try {
@@ -150,6 +177,14 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
         }
     }
 
+    const stopShareDialog = () => ({
+        title: L('停止共享终端', 'Stop sharing terminal'),
+        message: L('停止共享后，正在观看或远程控制的成员会立即断开连接。', 'Members watching or controlling this terminal will be disconnected immediately.'),
+        tone: 'danger',
+        confirmText: L('停止共享', 'Stop sharing'),
+        cancelText: L('继续共享', 'Keep sharing')
+    });
+
     function renderOwner() {
         const state = owner.state;
         const sidebar = ext();
@@ -164,7 +199,7 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
                 if (action === 'allow' || action === 'deny') ownerAction('decide', { requestId: button.dataset.id, action });
                 else if (action === 'revoke') ownerAction('revoke');
                 else if (action === 'kick') ownerAction('kick', { pid: button.dataset.pid });
-                else if (action === 'stop') ownerAction('close', {}, { confirmText: L('停止共享这个终端？正在观看 / 控制的成员会立即断开。', 'Stop sharing this terminal? Viewers will be disconnected.') });
+                else if (action === 'stop') ownerAction('close', {}, stopShareDialog());
             });
         }
         const viewers = state.viewers || [];
@@ -180,7 +215,7 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
                     : `<span class="dst-muted">${esc(L('你在控制', 'You are in control'))}</span>`}
                 <span class="dst-muted">· ${esc(L(`${viewers.length} 人观看`, `${viewers.length} watching`))}</span>
                 <span class="dst-grow"></span>
-                ${controller ? `<button type="button" class="dst-btn is-primary" data-dst="revoke" title="${esc(L('对方降为观看，你接着用这个终端', 'They go back to watching; you take over'))}">${esc(L('收回控制', 'Take back control'))}</button>` : ''}
+                ${controller ? `<button type="button" class="dst-btn is-primary" data-dst="revoke" aria-label="${esc(L('收回控制', 'Take back control'))}" title="${esc(L('对方降为观看，你接着用这个终端', 'They go back to watching; you take over'))}">${esc(L('收回控制', 'Take back control'))}</button>` : ''}
                 <button type="button" class="dst-btn is-danger" data-dst="stop">${esc(L('停止共享', 'Stop sharing'))}</button>
             </div>
             ${controller && !focused ? `<div class="dst-warn">${esc(L('这个终端不在最前面，对方的远程输入已暂停；切回这个终端标签即可恢复', 'Remote input is paused while this terminal is not in front'))}</div>` : ''}
@@ -219,33 +254,55 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
         const active = sidebar.tab(sidebar.activeId());
         const isMine = active?.kind === 'shell';
         const sharedHere = Boolean(owner.terminalId && active?.id === owner.terminalId);
-        const canShare = ownerCtx.isOwner && isMine && !active.interactiveCommand && !active.exited;
-        shareButton.hidden = !(sharedHere || canShare);
-        shareButton.classList.toggle('is-on', sharedHere);
+        const busyHere = Boolean(owner.opening && active?.id === owner.opening);
+        // 别人正在这个对话里共享终端时先不显示：同一时刻只有一个共享终端
+        const othersSharing = Boolean(part.sessionId && part.sessionId === ownerCtx.sessionId && part.state?.shared);
+        const canShare = ownerCtx.isOwner && isMine && !active.interactiveCommand && !active.exited && !othersSharing;
+        shareButton.hidden = !(sharedHere || busyHere || canShare);
+        shareButton.disabled = busyHere;
+        shareButton.setAttribute('aria-busy', busyHere ? 'true' : 'false');
+        shareButton.classList.toggle('is-busy', busyHere);
+        shareButton.classList.toggle('is-on', sharedHere && !busyHere);
         const pending = (owner.state?.requests || []).length;
-        shareButton.innerHTML = `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="10" r="2.2"/><circle cx="15" cy="5" r="2.2"/><circle cx="15" cy="15" r="2.2"/><path d="m7 9 6-3M7 11l6 3"/></svg>${pending && sharedHere ? '<i aria-hidden="true"></i>' : ''}`;
-        shareButton.title = sharedHere
-            ? L('这个终端已共享到共享对话（点击停止共享）', 'Shared to the conversation (click to stop)')
-            : L('共享这个终端到当前共享对话：成员可申请观看或控制，终端仍在你的电脑上执行', 'Share this terminal to the current shared conversation');
+        const shareIcon = '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="10" r="2.2"/><circle cx="15" cy="5" r="2.2"/><circle cx="15" cy="15" r="2.2"/><path d="m7 9 6-3M7 11l6 3"/></svg>';
+        const spinIcon = '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5" stroke-opacity=".22"/><path d="M10 3.5A6.5 6.5 0 0 1 16.5 10"/></svg>';
+        shareButton.innerHTML = busyHere ? spinIcon : `${shareIcon}${pending && sharedHere ? '<i aria-hidden="true"></i>' : ''}`;
+        shareButton.title = busyHere
+            ? L('正在开启共享…', 'Starting terminal share…')
+            : sharedHere
+                ? L('这个终端已共享到共享对话（点击停止共享）', 'Shared to the conversation (click to stop)')
+                : L('共享这个终端到当前共享对话：成员可申请观看或控制；命令仍在这个终端原来的地方执行（桌面版是你的电脑，网页版是平台服务器）', 'Share this terminal to the current shared conversation; commands still run where this terminal runs');
+        shareButton.setAttribute('aria-label', shareButton.title);
     }
 
     async function onShareClick() {
         const sidebar = ext();
         const active = sidebar?.tab(sidebar.activeId());
-        if (!active) return;
+        if (!active || owner.opening) return;
         if (owner.terminalId && active.id === owner.terminalId) {
-            ownerAction('close', {}, { confirmText: L('停止共享这个终端？正在观看 / 控制的成员会立即断开。', 'Stop sharing this terminal? Viewers will be disconnected.') });
+            ownerAction('close', {}, stopShareDialog());
             return;
         }
         const sid = ownerCtx.sessionId || currentSession();
         if (!ownerCtx.isOwner || !sid) return;
-        if (owner.sessionId && owner.sessionId !== sid && !window.confirm(L('你已经在另一个共享对话里共享了终端，改为共享到当前对话？', 'You are already sharing a terminal in another conversation. Switch to this one?'))) return;
+        if (owner.sessionId && owner.sessionId !== sid && !await askConfirm({
+            title: L('切换共享终端', 'Switch shared terminal'),
+            message: L('你已经在另一个共享对话里共享了终端，是否改为共享到当前对话？', 'You are already sharing a terminal in another conversation. Switch to this one?'),
+            tone: 'warning',
+            confirmText: L('切换共享', 'Switch'),
+            cancelText: L('取消', 'Cancel')
+        })) return;
+        owner.opening = active.id;
+        updateShareButton();
         try {
             if (owner.sessionId && owner.sessionId !== sid) await api('POST', `${sessionPath(owner.sessionId)}/owner/close`, {}).catch(() => {});
             const state = await api('POST', `${sessionPath(sid)}/owner/open`, { terminalId: active.id });
+            owner.opening = '';
             startOwner(sid, state);
             toast(L('已共享：对话成员可以申请观看或控制，由你决定是否同意；控制期间请把这个终端保持在最前面', 'Shared. Members can request to watch or control; keep this terminal in front while someone controls it'), 'success');
         } catch (error) {
+            owner.opening = '';
+            updateShareButton();
             toast(error.message, 'error');
         }
     }
@@ -297,7 +354,8 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
     async function pollParticipant() {
         const sid = currentSession();
         if (sid !== part.sessionId) { part.sessionId = sid; part.state = null; renderPill(); }
-        if (!isShared(sid) || (ownerCtx.sessionId === sid && ownerCtx.isOwner)) { part.state = null; renderPill(); return; }
+        // 我自己正在这个对话里共享终端时不用看别人的；否则不管是谁发起的对话，都看看有没有成员在共享
+        if (!isShared(sid) || owner.sessionId === sid) { part.state = null; renderPill(); updateShareButton(); return; }
         try {
             const state = await api('GET', `${sessionPath(sid)}/state`);
             if (sid !== currentSession()) return;
@@ -309,7 +367,7 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
     }
 
     function applyParticipantState(sid, state) {
-        if (sid === part.sessionId) { part.state = state; renderPill(); }
+        if (sid === part.sessionId) { part.state = state; renderPill(); updateShareButton(); }
         const viewer = viewers.get(sid);
         if (viewer) applyViewerState(viewer, state);
         // 刚被同意：自动打开对方的终端（每次批准只自动打开一次）
@@ -414,10 +472,10 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
             <div class="dst-row">
                 <span class="dst-dot${controlling ? (state.paused ? ' is-off' : '') : ' is-idle'}" aria-hidden="true"></span>
                 ${controlling
-                    ? `<span class="dst-tag${state.paused ? ' is-warn' : ''}">${esc(state.paused ? L('已暂停', 'Paused') : L('你在控制', 'In control'))}</span><span>${ownerName} ${esc(L('的终端（在对方电脑上执行）', '’s terminal (runs on their computer)'))}</span>`
+                    ? `<span class="dst-tag${state.paused ? ' is-warn' : ''}">${esc(state.paused ? L('已暂停', 'Paused') : L('你在控制', 'In control'))}</span><span>${ownerName} ${esc(L('的终端（命令在共享者那边执行）', '’s terminal (commands run on the owner’s side)'))}</span>`
                     : `<span class="dst-tag">${esc(L('观看中', 'Watching'))}</span><span>${ownerName} ${esc(L('的终端', '’s terminal'))}${state.controller ? ` <span class="dst-muted">· ${esc(state.controller.name)} ${esc(L('正在控制', 'in control'))}</span>` : ''}</span>`}
                 <span class="dst-grow"></span>
-                ${controlling ? `<button type="button" class="dst-btn" data-dst="release" title="${esc(L('交还给共享者，你继续观看', 'Hand control back; keep watching'))}">${esc(L('交还控制', 'Release control'))}</button>`
+                ${controlling ? `<button type="button" class="dst-btn" data-dst="release" aria-label="${esc(L('交还控制', 'Release control'))}" title="${esc(L('交还给共享者，你继续观看', 'Hand control back; keep watching'))}">${esc(L('交还控制', 'Release control'))}</button>`
                     : state.requested.control ? `<span class="dst-muted">${esc(L('已申请控制…', 'Requested…'))}</span><button type="button" class="dst-btn" data-dst="cancel">${esc(L('撤回', 'Withdraw'))}</button>`
                         : `<button type="button" class="dst-btn is-primary" data-dst="control">${esc(L('申请控制', 'Request control'))}</button>`}
                 <button type="button" class="dst-btn" data-dst="leave">${esc(L('停止观看', 'Stop watching'))}</button>

@@ -190,7 +190,7 @@
             const rules = danger.rules.filter(rule => rule.category === category.id);
             const global = rules.some(rule => rule.scope === 'global');
             return `<div class="nat-danger">
-                <div><div class="nat-danger-label">${esc(category.label)}</div><div class="nat-danger-desc">${esc(category.description)}</div></div>
+                <div><div class="nat-danger-label">${esc(L(category.label, category.labelEn || category.label))}</div><div class="nat-danger-desc">${esc(L(category.description, category.descriptionEn || category.description))}</div></div>
                 <div class="nat-actions">${global || !danger.manage ? '' : `<button type="button" class="nat-btn" data-action="danger-allow" data-category="${esc(category.id)}" ${view.busy ? 'disabled' : ''}>${esc(L('永久不再询问', 'Never ask'))}</button>`}</div>
                 ${rules.length ? `<div class="nat-danger-rules">${rules.map(rule => `<span class="nat-rule" title="${esc(`${rule.by || ''} ${rule.createdAt || ''}`.trim())}"><span>${esc(rule.scope === 'global' ? L('永久不再询问（含频道）', 'Never ask (incl. channels)') : L(`不再询问：${rule.root}`, `Never ask in ${rule.root}`))}</span><button type="button" data-action="danger-revoke" data-rule="${esc(rule.id)}" ${view.busy ? 'disabled' : ''}>${esc(L('撤销', 'Revoke'))}</button></span>`).join('')}</div>` : ''}
             </div>`;

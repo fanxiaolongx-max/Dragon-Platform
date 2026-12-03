@@ -416,18 +416,6 @@
     async function renderInto(content) {
         ensureStyle();
         view.content = content;
-        content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载平台推广配置…', 'Loading promotion settings…'))}</div>`;
-        try {
-            if (!view.dirty || !view.draft) {
-                view.config = await api('GET');
-                view.draft = clone(view.config);
-                view.dirty = false;
-                view.editing = null;
-            }
-        } catch (error) {
-            content.innerHTML = `<div class="nav-settings-empty">${esc(L('加载失败：', 'Failed to load: '))}${esc(error.message)}</div>`;
-            return;
-        }
         if (!content.dataset.promotionSettingsBound) {
             content.dataset.promotionSettingsBound = '1';
             const active = () => view.content === content && content.querySelector('.npp');
@@ -442,7 +430,29 @@
                 else if (event.target.type === 'checkbox' || event.target.type === 'radio') onInput(event);
             });
         }
+        const stillActive = () => view.content === content && (typeof window.__isCurrentNavSettingsRender !== 'function' || window.__isCurrentNavSettingsRender('promotions', content));
+        const hasCache = Boolean(view.config && view.draft);
         view.notice = null;
+        if (hasCache) {
+            render();
+            loadStats();
+        } else {
+            content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载平台推广配置…', 'Loading promotion settings…'))}</div>`;
+        }
+        if (view.dirty && view.draft) return;
+        try {
+            view.config = await api('GET');
+            if (!stillActive() || view.dirty) return;
+            view.draft = clone(view.config);
+            view.dirty = false;
+            view.editing = null;
+        } catch (error) {
+            if (!hasCache && stillActive()) {
+                content.innerHTML = `<div class="nav-settings-empty">${esc(L('加载失败：', 'Failed to load: '))}${esc(error.message)}</div>`;
+            }
+            return;
+        }
+        if (!stillActive()) return;
         render();
         loadStats();
     }

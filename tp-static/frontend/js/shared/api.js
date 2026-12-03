@@ -113,7 +113,11 @@ async function handleResponse(res, requestMeta = {}) {
                 if (value) loginParams.set(key, value);
             });
             const suffix = loginParams.toString() ? `?${loginParams.toString()}` : '';
-            window.location.href = `/login.html${suffix}`;
+            let target = window;
+            try {
+                if (window.top !== window.self && window.top.location.origin === window.location.origin) target = window.top;
+            } catch (_) { /* 跨域嵌入读不到 top */ }
+            target.location.href = `/login.html${suffix}`; // 嵌在侧栏右侧时整窗口去登录
         }
     }
     
@@ -353,7 +357,13 @@ html[data-theme="dark"] .tools-dialog{--td-bg:#20242c;--td-ink:#f3f4f6;--td-mute
             downloading: `Downloading update ${Math.max(0, Math.min(100, Number(next.progress) || 0))}%`,
             downloaded: 'Update downloaded. Restart to install.', installing: 'Restarting to install the update…',
             error: 'Unable to update. Please try again later.', 'dev-unavailable': 'Automatic updates are unavailable in development mode.',
-            'portable-manual': 'Download the new portable version from GitHub Releases.' })[next.state] || '';
+            'portable-manual': 'This copy was started from its temporary unpack folder (for example a pinned taskbar icon) and cannot update itself. Close it and start the original Dragon-Platform-Portable exe, then update.' })[next.state] || '';
+    }
+    // 出错时把完整原因（含文件路径）放在主提示下方，便于排查；主提示里已包含的不重复
+    function statusDetail(next) {
+        const detail = String(next.detail || '').trim();
+        if (next.state !== 'error' || !detail || String(next.message || '').includes(detail)) return '';
+        return `<p class="tools-dialog-status">${escape(detail.slice(0, 600))}</p>`;
     }
     function handleStatus(next, force = false) {
         if (!next) return; status = next;
@@ -375,7 +385,7 @@ html[data-theme="dark"] .tools-dialog{--td-bg:#20242c;--td-ink:#f3f4f6;--td-mute
             if (next.state === 'downloaded') button.textContent = tr('重启并安装', 'Restart and install');
             if (next.state === 'error') button.textContent = tr('重试', 'Retry');
         } else if (manual && !['checking', 'available'].includes(next.state)) {
-            open(`<h2 id="tools-dialog-title">${tr('检查更新', 'Check for updates')}</h2><p role="status">${escape(statusMessage(next))}</p>`);
+            open(`<h2 id="tools-dialog-title">${tr('检查更新', 'Check for updates')}</h2><p role="status" style="overflow-wrap:anywhere">${escape(statusMessage(next))}</p>${statusDetail(next)}`);
         }
         if (next.state !== 'checking') manual = false;
     }

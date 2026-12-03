@@ -211,7 +211,8 @@ function tenantNavCacheKey() {
 
 const TENANT_BROWSER_STATE_PREFIX = 'tools_tenant_browser_state:';
 const TENANT_BROWSER_GLOBAL_KEYS = new Set([
-    'tools_token', 'tools_user', 'tools_role', 'tools_super', 'tools_tenant_id', 'tools_lang', 'tools_language'
+    'tools_token', 'tools_user', 'tools_role', 'tools_super', 'tools_tenant_id', 'tools_lang', 'tools_language',
+    'tools_theme' // 深浅色是这台设备的外观偏好，切换团队不跟着变
 ]);
 
 function switchTenantBrowserState(fromTenantId, toTenantId) {
@@ -2253,6 +2254,7 @@ window.doLogout = async function () {
             key.startsWith('tools_recent_nav_tools') ||
             key.startsWith('home_sidebar_width:') ||
             key === 'tools_tenant_id' ||
+            key === 'tools_theme' || // 退出登录保留深浅色，登录页不再闪回亮色
             key === 'tools_platform_name' ||
             key === 'tools_platform_identity' ||
             key === 'builtin_tools_sync_snooze_date_v1' ||
@@ -2271,7 +2273,11 @@ window.doLogout = async function () {
     sessionStorage.clear();
     try { sessionStorage.setItem('tools_manual_logout', '1'); } catch (_) {}
     document.cookie = 'tools_token=; path=/; max-age=0';
-    window.location.href = './login.html';
+    let loginWindow = window;
+    try {
+        if (window.top !== window.self && window.top.location.origin === window.location.origin) loginWindow = window.top;
+    } catch (_) { /* 跨域嵌入读不到 top */ }
+    loginWindow.location.href = './login.html'; // 在右侧嵌入页里退出也是整个窗口退出
 };
 
 // ==========================================

@@ -1570,6 +1570,11 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             await refreshMine();
             renderThreadBar();
             closeDialog();
+            // 成员退出：副本留在侧栏普通列表里，当前对话区直接回到新对话（发起者停止共享仍留在自己的原对话）
+            if (!owner && currentSession() === d.sessionId) {
+                if (liveSessionId === d.sessionId) disconnectLive();
+                if (!window.DragonClaw?.getRunStatus?.().generating) window.DragonClaw?.newChat?.();
+            }
             toast(owner ? L('已停止共享', 'Sharing stopped') : L('已退出共享对话', 'Left the shared conversation'));
         } catch (error) { toast(error.message); }
     }
@@ -2188,6 +2193,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         const schedule = () => { clearTimeout(applyTimer); applyTimer = setTimeout(() => { if (cmtActive()) refreshComments(); else if (cmt.sessionId) resetComments(); }, 120); };
         new MutationObserver(records => {
             for (const record of records) {
+                if (record.target.closest?.('.dc-msg-body')) continue; // 流式输出只改正文，不会出现新消息或工具栏
                 for (const node of record.addedNodes) {
                     if (node.nodeType === 1 && (node.classList.contains('dc-msg') || node.classList.contains('dc-msg-tools') || node.querySelector?.('.dc-msg-tools'))) return schedule();
                 }

@@ -166,11 +166,21 @@ function openNavSettingsModal() {
         document.body.appendChild(modal);
         modal.addEventListener('click', event => { if (event.target === modal) closeNavSettingsModal(); });
         modal.addEventListener('keydown', event => { if (event.key === 'Escape' && event.target.tagName !== 'SELECT') { event.stopPropagation(); closeNavSettingsModal(); } });
+        const sidebarEl = modal.querySelector('.nav-settings-sidebar');
+        sidebarEl?.addEventListener('pointerover', event => {
+            const btn = event.target.closest('button[data-tab]');
+            if (btn?.dataset.tab) prefetchNavSettingsTab(btn.dataset.tab);
+        });
+        sidebarEl?.addEventListener('focusin', event => {
+            const btn = event.target.closest('button[data-tab]');
+            if (btn?.dataset.tab) prefetchNavSettingsTab(btn.dataset.tab);
+        });
     }
     modal.style.display = 'flex';
     document.body.classList.add('nav-settings-open');
     bindNavSettingsViewport(modal);
     renderNavSettingsSidebar();
+    scheduleNavSettingsWarmup();
     return renderNavSettingsContent();
 }
 
@@ -280,6 +290,43 @@ function getNavSettingsSubtitle() {
 // 全局设置各页签的渲染与操作（约占本文件一半）放在 shared/platform-settings.js，首次打开设置时才加载：
 // 平台页面共用设置入口，设置内容在首次打开时按需加载。
 let navSettingsPackPromise = null;
+let navSettingsRenderSeq = 0;
+let navSettingsWarmupTimer = 0;
+const NAV_TAB_PREFETCH_SCRIPTS = {
+    channels: ['./tp-static/frontend/js/shared/channel-settings.js', './tp-static/frontend/js/shared/channels.js'],
+    agentTools: ['./tp-static/frontend/js/shared/agent-tools-settings.js'],
+    vault: ['./tp-static/frontend/js/shared/vault-settings.js'],
+    promotions: ['./tp-static/frontend/js/shared/promotion-settings.js'],
+    desktopAgents: ['./tp-static/frontend/js/shared/desktop-agent-settings.js']
+};
+
+function prefetchNavSettingsTab(tab) {
+    ensureNavSettingsPack().catch(() => {});
+    const scripts = NAV_TAB_PREFETCH_SCRIPTS[tab];
+    if (!scripts) return;
+    scripts.forEach(src => { loadNavLazyScript(src, '').catch(() => {}); });
+}
+
+function scheduleNavSettingsWarmup() {
+    prefetchNavSettingsTab(navState.settingsTab);
+    if (navSettingsWarmupTimer) return;
+    const warm = () => {
+        navSettingsWarmupTimer = 0;
+        if (isNavSuperAdmin()) {
+            prefetchNavSettingsTab('channels');
+            prefetchNavSettingsTab('desktopAgents');
+        }
+        prefetchNavSettingsTab('agentTools');
+    };
+    navSettingsWarmupTimer = typeof requestIdleCallback === 'function'
+        ? requestIdleCallback(warm, { timeout: 600 })
+        : setTimeout(warm, 220);
+}
+
+window.__isCurrentNavSettingsRender = function (tab, contentEl) {
+    return navState.settingsTab === tab && document.getElementById('navSettingsContent') === contentEl;
+};
+
 function ensureNavSettingsPack() {
     if (window.__navSettingsPackLoaded) return Promise.resolve();
     navSettingsPackPromise ||= loadNavLazyScript('./tp-static/frontend/js/shared/platform-settings.js', navLocaleText('无法加载设置组件，请刷新后重试', 'Settings could not load. Refresh and try again'))
@@ -292,17 +339,23 @@ async function renderNavSettingsContent() {
     const heading = document.getElementById('navSettingsHeading');
     const subtitle = document.getElementById('navSettingsSubtitle');
     if (!content) return;
+    const renderSeq = ++navSettingsRenderSeq;
+    const targetTab = navState.settingsTab;
     if (heading) heading.textContent = getNavSettingsTitle();
     if (subtitle) subtitle.textContent = getNavSettingsSubtitle();
+    prefetchNavSettingsTab(targetTab);
     if (!window.__navSettingsPackLoaded) {
         content.innerHTML = `<div class="nav-settings-loading">${navEscape(navLocaleText('正在加载设置…', 'Loading settings…'))}</div>`;
         try {
             await ensureNavSettingsPack();
         } catch (error) {
-            content.innerHTML = `<div class="nav-settings-loading">${navEscape(error.message)}</div>`;
+            if (renderSeq === navSettingsRenderSeq) {
+                content.innerHTML = `<div class="nav-settings-loading">${navEscape(error.message)}</div>`;
+            }
             return;
         }
-        // 加载期间可能切换了页签或关闭了弹窗：按当前状态重新渲染
+        // 加载期间可能切换了页签或关闭了弹窗：只保留最新渲染请求
+        if (renderSeq !== navSettingsRenderSeq) return;
         return renderNavSettingsContent();
     }
 
@@ -340,19 +393,28 @@ window._selectedLogoFile = null;
 
 // 按需加载的设置脚本带上内容版本号：CDN 会给无版本号的脚本加数小时缓存，平台更新后仍拿到旧版
 async function loadNavLazyScript(src, errorText) {
-    let url = src;
-    try {
-        const res = await fetch(`/api/asset-version?path=${encodeURIComponent(src)}`, { cache: 'no-store' });
-        const data = res.ok ? await res.json() : null;
-        if (data && data.version) url = `${src}?v=${encodeURIComponent(data.version)}`;
-    } catch (_) { /* 拿不到版本号时按原地址加载 */ }
-    await new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = url;
-        script.onload = resolve;
-        script.onerror = () => reject(new Error(errorText));
-        document.head.appendChild(script);
+    const cache = (loadNavLazyScript._cache ||= new Map());
+    if (cache.has(src)) return cache.get(src);
+    const pending = (async () => {
+        let url = src;
+        try {
+            const res = await fetch(`/api/asset-version?path=${encodeURIComponent(src)}`, { cache: 'no-store' });
+            const data = res.ok ? await res.json() : null;
+            if (data && data.version) url = `${src}?v=${encodeURIComponent(data.version)}`;
+        } catch (_) { /* 拿不到版本号时按原地址加载 */ }
+        await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = url;
+            script.onload = resolve;
+            script.onerror = () => reject(new Error(errorText || `${src} load failed`));
+            document.head.appendChild(script);
+        });
+    })().catch(error => {
+        cache.delete(src);
+        throw error;
     });
+    cache.set(src, pending);
+    return pending;
 }
 
 
@@ -417,7 +479,7 @@ function formatSnapshotPrereqHtml(result) {
         ? `<span class="snapshot-prereq-latency ${result.latencyMs > 1000 ? 'warn' : ''}">⚡ ${result.latencyMs}ms</span>`
         : '';
     const attemptText = result.attempts ? ` · ${snapshotText('尝试', 'Attempt')} ${result.attempts}/${result.maxAttempts || 10}` : '';
-    return `<div><strong>${isReady ? navEscape(snapshotText('运行环境就绪', 'Environment ready')) : navEscape(snapshotText('运行前检查', 'Preflight check'))}${latencyHtml}</strong><p>${navEscape(result.message)}${attemptText}</p>${result.gitVersion ? `<small>${navEscape(result.gitVersion)}</small>` : ''}</div><div class="snapshot-prereq-actions">${!result.gitFound ? `<a href="https://git-scm.com/install/windows" target="_blank" rel="noopener noreferrer">${navEscape(snapshotText('Git 官方安装页', 'Official Git installer'))} ↗</a>` : ''}<a href="https://open.codehub.huawei.com/" target="_blank" rel="noopener noreferrer">${navEscape(snapshotText('打开 CodeHub · 查看右上角帮助中心', 'Open CodeHub · Help Center'))} ↗</a><button type="button" class="snapshot-prereq-log-btn" onclick="openSnapshotPrereqLogs()">${navEscape(snapshotText('详细检测日志', 'Detailed check logs'))}</button><button type="button" onclick="checkSnapshotPrerequisites({ force: true })">${navEscape(snapshotText('重新检测', 'Check again'))}</button></div>`;
+    return `<div><strong>${isReady ? navEscape(snapshotText('运行环境就绪', 'Environment ready')) : navEscape(snapshotText('运行前检查', 'Preflight check'))}${latencyHtml}</strong><p>${navEscape(snapshotText(result.message || '', result.messageEn || result.message || ''))}${attemptText}</p>${result.gitVersion ? `<small>${navEscape(result.gitVersion)}</small>` : ''}</div><div class="snapshot-prereq-actions">${!result.gitFound ? `<a href="https://git-scm.com/install/windows" target="_blank" rel="noopener noreferrer">${navEscape(snapshotText('Git 官方安装页', 'Official Git installer'))} ↗</a>` : ''}<a href="https://open.codehub.huawei.com/" target="_blank" rel="noopener noreferrer">${navEscape(snapshotText('打开 CodeHub · 查看右上角帮助中心', 'Open CodeHub · Help Center'))} ↗</a><button type="button" class="snapshot-prereq-log-btn" onclick="openSnapshotPrereqLogs()">${navEscape(snapshotText('详细检测日志', 'Detailed check logs'))}</button><button type="button" onclick="checkSnapshotPrerequisites({ force: true })">${navEscape(snapshotText('重新检测', 'Check again'))}</button></div>`;
 }
 
 let snapshotEstimateAbortController = null;
