@@ -140,6 +140,9 @@
             'uiv.category.netcareAe': 'NetCare中东',
             'uiv.category.netcareDe': 'NetCare德国',
             'uiv.category.default': '默认分类',
+            'uiv.category.topicAnalysis': '专题分析',
+            'uiv.script.builtinCaptureBadge': '内置 · 专题JSON',
+            'uiv.script.builtinCaptureTitle': '平台内置的专题分析抓取任务：批脚本执行到该站点时，自动抓取专题全量 JSON，并在数据导入时分流到「专题分析」。不需要时在批脚本范围中取消勾选「专题分析」分类。',
             'uiv.category.empty': '（空）将脚本拖拽至此',
             'uiv.category.copyTitle': '仅打包提取此组脚本',
             'uiv.category.deleteTitle': '删除此分类',
@@ -632,6 +635,9 @@
             'uiv.category.netcareAe': 'NetCare Middle East',
             'uiv.category.netcareDe': 'NetCare Germany',
             'uiv.category.default': 'Default Category',
+            'uiv.category.topicAnalysis': 'Topic Analysis',
+            'uiv.script.builtinCaptureBadge': 'Built-in · Topic JSON',
+            'uiv.script.builtinCaptureTitle': 'Built-in topic analysis capture: when the batch reaches this site it captures the full topic JSON, which the data import routes to Topic Analysis. Untick the Topic Analysis category in the batch scope to skip it.',
             'uiv.category.empty': '(Empty) Drag scripts here',
             'uiv.category.copyTitle': 'Package only this category',
             'uiv.category.deleteTitle': 'Delete this category',
@@ -1034,7 +1040,8 @@
             'NetCare中国': 'uiv.category.netcareCn',
             'NetCare中东': 'uiv.category.netcareAe',
             'NetCare德国': 'uiv.category.netcareDe',
-            '默认分类': 'uiv.category.default'
+            '默认分类': 'uiv.category.default',
+            '专题分析': 'uiv.category.topicAnalysis'
         };
         return map[category] ? t(map[category]) : category;
     }

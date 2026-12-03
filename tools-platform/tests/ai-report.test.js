@@ -308,16 +308,23 @@ test('dataset catalog turns tool JSON into tables, merges keyed groups, hides se
     assert.equal(datasets.monthOf({ name: '重急收编 2026年09月 快照' }, ['name']), '2026-09');
 
     const original = datasets.readDataset;
+    const originalList = datasets.listDatasets;
     datasets.readDataset = async (id, month) => id === 'tools|demo:state|tasks' && month === '2026-09' ? { source: '自定义工具', name: 'demo · tasks', period: 'current', headers: ['id'], rows: [{ id: 1 }] } : null;
+    datasets.listDatasets = async month => ({ datasets: month === '2026-09' ? [{ id: 'tools|demo:state|tasks' }] : [], unavailable: [] });
     try {
         const sources = model.normalizeRecipe(recipe({ sources: [{ id: 'd1', kind: 'dataset', label: '任务', dataset: 'tools|demo:state|tasks', monthOffset: -1 }] })).sources;
+        assert.deepEqual(await data.unknownSources('2026-10', sources), [], 'monthOffset dataset resolves against shifted month catalog');
         const { input, missing } = await data.recipeInput('2026-10', sources);
         assert.deepEqual(input.d1.rows, [{ id: 1 }]);
         assert.equal(input.d1.month, '2026-09');
         assert.deepEqual(missing, []);
         assert.throws(() => model.normalizeRecipe(recipe({ sources: [{ kind: 'dataset' }] })), /dataset id/);
+        const biModel = require('../frontend/js/ai-bi/model');
+        assert.equal(biModel.isDarkColor('#07111f'), true);
+        assert.equal(biModel.isDarkColor('#f4f6f9'), false);
     } finally {
         datasets.readDataset = original;
+        datasets.listDatasets = originalList;
     }
 });
 

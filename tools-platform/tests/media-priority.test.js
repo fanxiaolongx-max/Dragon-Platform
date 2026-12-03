@@ -97,7 +97,7 @@ test('媒体管理不重复渲染全部分类，根目录分类使用分类 ID �
 test('编辑媒体时可选择分类并提交到服务端', () => {
     const navbarSource = [...['platform-core.js', 'platform-dialogs.js', 'platform-settings-controller.js', 'platform-alerts.js', 'platform-services.js', 'platform-tool-updates.js', 'platform-runtime.js'], 'platform-settings.js'].map(file => fs.readFileSync(path.join(__dirname, '../frontend/js/shared', file), 'utf8')).join('\n');
 
-    assert.match(navbarSource, /name: 'category', label: '所属分类'/);
+    assert.match(navbarSource, /name: 'category', label: navLocaleText\('所属分类', 'Folder'\)/);
     assert.match(navbarSource, /category: values\.category/);
     assert.match(navbarSource, /Array\.isArray\(field\.options\)/);
 });

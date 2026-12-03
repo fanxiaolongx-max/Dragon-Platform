@@ -16,6 +16,7 @@ const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 // 项目内置的 Windows 版（backend/vendor），桌面版经 asarUnpack 解包到 app.asar.unpacked
 const BUILTIN_DIR = path.join(__dirname, '../../vendor', PACKAGE_NAME);
 const UNSUPPORTED_PLATFORM_HINT = 'welink-cli 仅支持 Windows，并需要本机运行 WeLink PC；当前系统无法使用 WeLink 个人身份。';
+const UNSUPPORTED_PLATFORM_HINT_EN = 'welink-cli runs only on Windows with WeLink PC signed in on the same computer, so the WeLink personal identity is not available on this system.';
 const INSTALL_HINT = `未检测到 welink-cli。请先安装：npm install -g ${PACKAGE_NAME} --registry=https://cmc.centralrepo.rnd.huawei.com/artifactory/api/npm/product_npm/ --strict-ssl=false，然后点击「重新检测」；也可以在「CLI 路径」里填写安装目录。`;
 const ANSI_RE = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b\][^\u0007]*\u0007/g;
 const DEFAULT_CONFIG = { enabled: false, allowWrite: false, cliPath: '', env: '', email: '', verbose: false, downloadDir: '', updatedAt: null };
@@ -210,7 +211,7 @@ async function detect({ refresh = false } = {}) {
     if (overrides.install) return overrides.install;
     if (cachedInstall && !refresh) return cachedInstall;
     if (isMacDesktop()) {
-        cachedInstall = { available: false, unsupported: true, platform: 'darwin', hint: UNSUPPORTED_PLATFORM_HINT };
+        cachedInstall = { available: false, unsupported: true, platform: 'darwin', hint: UNSUPPORTED_PLATFORM_HINT, hintEn: UNSUPPORTED_PLATFORM_HINT_EN };
         return cachedInstall;
     }
     const config = readConfig();
@@ -251,7 +252,7 @@ async function detect({ refresh = false } = {}) {
         source = 'path';
     }
     cachedInstall = found?.unsupported
-        ? { available: false, unsupported: true, source, version: found.version, platform: process.platform, hint: UNSUPPORTED_PLATFORM_HINT }
+        ? { available: false, unsupported: true, source, version: found.version, platform: process.platform, hint: UNSUPPORTED_PLATFORM_HINT, hintEn: UNSUPPORTED_PLATFORM_HINT_EN }
         : found
         ? { available: true, source, entry: found.entry, packageDir: found.packageDir, version: found.version, direct: Boolean(found.direct) }
         : { available: false, hint: config.cliPath ? `「${config.cliPath}」不是有效的 welink-cli 安装目录。${INSTALL_HINT}` : INSTALL_HINT };

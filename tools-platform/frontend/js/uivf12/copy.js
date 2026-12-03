@@ -466,6 +466,47 @@ function registerUivAutoImportBridge(autoImport) {
         }
         return latestResult || {};
     }
+    // 附加抓取内容（专题分析 JSON 等）：原文分块转交服务端暂存，由数据导入页按类型分流入库
+    window.addEventListener('message', async event => {
+        const data = event.data || {};
+        if (!data || data.type !== 'uivf12-auto-import-extra') return;
+        const sessions = window.__uivf12AutoImportBridgeSessions || {};
+        const session = sessions[data.sessionId];
+        if (!session || session.token !== data.token) return;
+        const reply = payload => {
+            try {
+                if (event.source && typeof event.source.postMessage === 'function') {
+                    event.source.postMessage(Object.assign({ type: 'uivf12-auto-import-extra-ack', requestId: data.requestId, sessionId: data.sessionId }, payload), event.origin || '*');
+                }
+            } catch (e) {}
+        };
+        try {
+            const text = typeof data.text === 'string' ? data.text : '';
+            if (!text) throw new Error('缺少附加内容');
+            const url = String(session.uploadUrl).replace('/datasets?', '/extras?');
+            const size = 256 * 1024;
+            const parts = [];
+            for (let start = 0; start < text.length;) {
+                let end = Math.min(text.length, start + size);
+                const code = text.charCodeAt(end - 1);
+                if (end < text.length && code >= 0xD800 && code <= 0xDBFF) end--;
+                parts.push(text.slice(start, end));
+                start = end;
+            }
+            const clientUploadId = makeBridgeUploadId();
+            let result = null;
+            for (let index = 0; index < parts.length; index++) {
+                result = await postJsonWithRetry(url, {
+                    kind: data.kind || '', name: data.name || 'uivf12_capture.json', text: parts[index], clientUploadId,
+                    chunkIndex: index, chunkCount: parts.length, origin: data.origin || event.origin || '', groupName: session.groupName || data.groupName || ''
+                });
+            }
+            reply({ ok: true, result });
+        } catch (error) {
+            console.warn('[UIVF12 Auto Import Bridge] extra upload failed:', data.name, error);
+            reply({ ok: false, error: error.message || '附加内容桥接上传失败' });
+        }
+    });
     window.addEventListener('message', async event => {
         const data = event.data || {};
         if (!data || data.type !== 'uivf12-auto-import-dataset') return;
@@ -555,7 +596,7 @@ function getUivSiteDisplayName(origin) {
 function groupConsoleScriptsBySite(scripts) {
     const siteMap = new Map();
     const unresolved = [];
-    (scripts || []).forEach(script => {
+    (scripts || []).filter(script => !isUivCaptureExtraScript(script)).forEach(script => {
         const resolvedUrl = resolveUivScriptUrl(script);
         const openUrl = resolveUivOpenUrl(script, resolvedUrl);
         let origin = '';
@@ -2142,6 +2183,8 @@ function buildUivDownloadRecorderScript(options = {}) {
         }
         async function uploadBlob(name, blob) {
             if (!autoImport || !autoImport.uploadUrl || !blob || !name) return;
+            // JSON 下载（专题快照等）不是表格：由 __uivf12AutoImportExtra 走附加内容通道
+            if (/[.]json$/i.test(String(name))) return;
             if (hasRecentDirectCapture(name)) return;
             try {
                 if (!window.__uivf12AutoImport) window.__uivf12AutoImport = { pending: [] };
@@ -2254,6 +2297,102 @@ function buildUivDownloadRecorderScript(options = {}) {
                 throw wrapped;
             }
         }
+        function makeExtraUploadId() {
+            const bytes = new Uint8Array(8);
+            crypto.getRandomValues(bytes);
+            return Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        }
+        function splitExtraText(text, size) {
+            const parts = [];
+            let start = 0;
+            while (start < text.length) {
+                let end = Math.min(text.length, start + size);
+                const code = text.charCodeAt(end - 1);
+                if (end < text.length && code >= 0xD800 && code <= 0xDBFF) end--;
+                parts.push(text.slice(start, end));
+                start = end;
+            }
+            return parts.length ? parts : [''];
+        }
+        function uploadExtraViaBridge(kind, name, text) {
+            return new Promise(resolve => {
+                if (!window.opener || window.opener.closed || !autoImport.bridgeOrigin) {
+                    resolve(null);
+                    return;
+                }
+                const requestId = Date.now().toString(36) + Math.random().toString(36).slice(2);
+                const timer = setTimeout(function () {
+                    window.removeEventListener('message', onMessage);
+                    resolve(null);
+                }, 180000);
+                function onMessage(event) {
+                    const data = event.data || {};
+                    if (!data || data.type !== 'uivf12-auto-import-extra-ack' || data.requestId !== requestId) return;
+                    clearTimeout(timer);
+                    window.removeEventListener('message', onMessage);
+                    resolve(data);
+                }
+                window.addEventListener('message', onMessage);
+                try {
+                    window.opener.postMessage({
+                        type: 'uivf12-auto-import-extra',
+                        requestId,
+                        sessionId: autoImport.sessionId,
+                        token: autoImport.token,
+                        kind: String(kind || ''),
+                        name: String(name),
+                        text,
+                        origin: location.origin,
+                        groupName: autoImport.groupName || ''
+                    }, autoImport.bridgeOrigin);
+                } catch (error) {
+                    clearTimeout(timer);
+                    window.removeEventListener('message', onMessage);
+                    resolve(null);
+                }
+            });
+        }
+        async function uploadExtraViaFetch(kind, name, text) {
+            const url = String(autoImport.uploadUrl).replace('/datasets?', '/extras?');
+            const parts = splitExtraText(text, 256 * 1024);
+            const clientUploadId = makeExtraUploadId();
+            for (let index = 0; index < parts.length; index++) {
+                let lastError = null;
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            mode: 'cors',
+                            headers: { 'content-type': 'application/json' },
+                            body: JSON.stringify({ kind: String(kind || ''), name: String(name), text: parts[index], clientUploadId, chunkIndex: index, chunkCount: parts.length, origin: location.origin, groupName: autoImport.groupName || '' })
+                        });
+                        const result = await res.json().catch(function () { return {}; });
+                        if (res.ok) { lastError = null; break; }
+                        lastError = new Error('HTTP ' + res.status + ': ' + (result.error || 'upload failed'));
+                        if (![408, 429, 500, 502, 503, 504].includes(res.status)) break;
+                    } catch (error) {
+                        lastError = error;
+                    }
+                    await new Promise(function (resolve) { setTimeout(resolve, 800 * (attempt + 1)); });
+                }
+                if (lastError) throw new Error((lastError.message || 'upload failed') + ' (chunk ' + (index + 1) + '/' + parts.length + ')');
+            }
+            return true;
+        }
+        async function uploadExtra(kind, name, text) {
+            if (!autoImport || !autoImport.uploadUrl || !name || !text) return false;
+            const payloadText = typeof text === 'string' ? text : JSON.stringify(text);
+            try {
+                const bridged = await uploadExtraViaBridge(kind, name, payloadText);
+                if (!bridged || !bridged.ok) await uploadExtraViaFetch(kind, name, payloadText);
+                recordAutoImportName(name);
+                return true;
+            } catch (err) {
+                console.warn('[UIVF12 Auto Import] extra upload failed:', name, err);
+                recordAutoImportFailure(name, { message: err && err.message ? err.message : '附加内容自动导入失败', approxBytes: payloadText.length });
+                return false;
+            }
+        }
         function handleDownloadLink(link) {
             if (!link || !link.download || link.__uivf12DownloadHandled) return;
             link.__uivf12DownloadHandled = true;
@@ -2337,6 +2476,7 @@ function buildUivDownloadRecorderScript(options = {}) {
             }
         }
         window.__uivf12AutoImportCapture = uploadCsvText;
+        window.__uivf12AutoImportExtra = uploadExtra;
         return 'download-recorder-ready';
     })();`;
 }
@@ -2445,6 +2585,10 @@ function buildUivTaskDownloadAuditScript(taskName, beforeVar, resultVar) {
     })();`;
 }
 
+function isUivCaptureExtraScript(script) {
+    return Boolean(window.UIVCaptureExtras && window.UIVCaptureExtras.isCaptureScript(script));
+}
+
 function buildUivBatchMacro(scriptsToRun, groupName, options = {}) {
     if (scriptsToRun.length === 0) {
         throw new Error(UIVT('uiv.copy.emptyGroup'));
@@ -2466,16 +2610,20 @@ function buildUivBatchMacro(scriptsToRun, groupName, options = {}) {
     const usableScripts = scriptsToRun
         .map((script, index) => {
             const resolvedUrl = resolveUivScriptUrl(script);
+            const captureExtra = isUivCaptureExtraScript(script);
             return {
                 index,
                 name: script.name || `Task ${index + 1}`,
                 url: resolvedUrl,
                 openUrl: resolveUivOpenUrl(script, resolvedUrl),
-                code: injectUivAutoImportCapture(script.code || ''),
-                loginProbeConfig: script.loginProbeConfig || null
+                code: captureExtra ? window.UIVCaptureExtras.buildTaskCode(script) : injectUivAutoImportCapture(script.code || ''),
+                loginProbeConfig: script.loginProbeConfig || null,
+                captureExtra
             };
         })
-        .filter(script => script.openUrl && script.code);
+        .filter(script => script.openUrl && script.code)
+        // 专题等附加抓取排在同站点 CSV 任务之后；站点登录探针沿用该站点普通脚本的配置
+        .sort((a, b) => Number(a.captureExtra) - Number(b.captureExtra) || a.index - b.index);
 
     if (usableScripts.length === 0) {
         throw new Error(UIVT('uiv.copy.noUivBatch'));
@@ -4480,6 +4628,8 @@ function wrapMasterScriptWithFloatingLauncher(masterCode, options = {}) {
 }
 
 function buildAndCopyMasterScript(scriptsToRun, groupName, options = {}) {
+    // 内置附加抓取（专题分析）只随 UI.Vision / 桌面批脚本运行；F12 浮窗里已有专题按钮可手动导出
+    scriptsToRun = (scriptsToRun || []).filter(script => !isUivCaptureExtraScript(script));
     if (scriptsToRun.length === 0) { showToast(UIVT('uiv.copy.emptyGroup'), 'warning'); return; }
 
     const taskMeta = scriptsToRun.map((script, index) => {

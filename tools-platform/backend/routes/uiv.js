@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const { execFile, execFileSync } = require('child_process');
 const categoriesRepo = require('../models/uiv-categories-repository');
 const scriptsRepo = require('../models/uiv-scripts-repository');
+const captureExtras = require('../models/uiv-capture-extras');
 const { ensureDataDir, getDataDir } = require('../models/store');
 const configChangeMonitor = require('../models/config-change-monitor');
 
@@ -276,6 +277,31 @@ async function visibleScripts(req, options, includeShared = true) {
     return { ...local, items: [...own, ...shared] };
 }
 
+// 内置附加抓取任务（专题分析等）不入库：每次读取时追加，跟随代码版本更新，不能删改
+function withBuiltinCaptureScripts(scripts, categories) {
+    const builtins = captureExtras.listBuiltinCaptureScripts();
+    const builtinIds = new Set(builtins.map(script => script.id));
+    const mergedScripts = [...(scripts || []).filter(script => !builtinIds.has(script && script.id)), ...builtins];
+    const mergedCategories = [...(categories || [])];
+    builtins.forEach(script => {
+        if (!mergedCategories.includes(script.category)) mergedCategories.push(script.category);
+    });
+    return { scripts: mergedScripts, categories: mergedCategories };
+}
+
+function rejectBuiltinCaptureScript(req, res) {
+    if (!captureExtras.isBuiltinCaptureScriptId(req.params.id)) return false;
+    res.status(400).json({ code: 'UIV_BUILTIN_SCRIPT', error: '内置专题抓取任务不能删除、重命名或移动；不需要时可在批脚本范围里取消勾选该分类' });
+    return true;
+}
+
+async function canSeeBuiltinCaptureScripts(user) {
+    const { isSuperAdmin } = require('../middleware/auth');
+    if (!user || isSuperAdmin(user)) return true;
+    const distribution = require('../models/tool-distribution');
+    return (await distribution.hasEntryAccess('page:uivf12')) && (await distribution.hasEntryAccess('page:topic-analysis'));
+}
+
 // GET /api/uiv/scripts  → 返回全部脚本 + 分类
 router.get('/scripts', async (req, res) => {
     try {
@@ -289,7 +315,9 @@ router.get('/scripts', async (req, res) => {
         res.setHeader('X-Data-Source', scriptSource);
         res.setHeader('X-Data-Source-Categories', categorySource);
         console.log(`[DATA SOURCE] GET /api/uiv/scripts -> SCRIPTS:${scriptSource.toUpperCase()} CATEGORIES:${categorySource.toUpperCase()}`);
-        res.json({ scripts, categories });
+        res.json(await canSeeBuiltinCaptureScripts(req.user)
+            ? withBuiltinCaptureScripts(scripts, categories)
+            : { scripts, categories });
     } catch (err) {
         console.error('[GET /api/uiv/scripts] failed:', err);
         res.status(500).json({ error: '加载脚本仓库失败' });
@@ -306,6 +334,7 @@ router.post('/scripts', async (req, res) => {
         return res.status(400).json({ error: decodeErr.message || '压缩脚本解码失败' });
     }
 
+    if (Array.isArray(items)) items = items.filter(item => !captureExtras.isBuiltinCaptureScriptId(item && item.id));
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: '参数错误：items 必须为非空数组' });
     }
@@ -451,6 +480,7 @@ router.post('/run-uivision-macro', async (req, res) => {
 
 // DELETE /api/uiv/scripts/:id  → 删除指定脚本
 router.delete('/scripts/:id', async (req, res) => {
+    if (rejectBuiltinCaptureScript(req, res)) return;
     try {
         await scriptsRepo.deleteScriptById(req.params.id);
         configChangeMonitor.recordConfigChangeAlert({
@@ -472,6 +502,7 @@ router.delete('/scripts/:id', async (req, res) => {
 
 // PATCH /api/uiv/scripts/:id/category  → 移动脚本到新分类（拖拽）
 router.patch('/scripts/:id/category', async (req, res) => {
+    if (rejectBuiltinCaptureScript(req, res)) return;
     const { category } = req.body;
     try {
         const script = await scriptsRepo.moveScriptCategory(req.params.id, category, { expectedRevision: req.body.expectedRevision });
@@ -495,6 +526,7 @@ router.patch('/scripts/:id/category', async (req, res) => {
 
 // PATCH /api/uiv/scripts/:id/rename  → 重命名脚本
 router.patch('/scripts/:id/rename', async (req, res) => {
+    if (rejectBuiltinCaptureScript(req, res)) return;
     const { name } = req.body;
     if (!name || !name.trim()) return res.status(400).json({ error: '脚本名称不能为空' });
     try {
@@ -547,6 +579,9 @@ router.post('/categories', async (req, res) => {
 // DELETE /api/uiv/categories/:name  → 删除分类（同时清理该分类的脚本）
 router.delete('/categories/:name', async (req, res) => {
     const catName = decodeURIComponent(req.params.name);
+    if (catName === captureExtras.BUILTIN_CAPTURE_CATEGORY) {
+        return res.status(400).json({ code: 'UIV_BUILTIN_CATEGORY', error: '内置分类不能删除；不需要时可在批脚本范围里取消勾选' });
+    }
     try {
         await categoriesRepo.deleteCategory(catName);
         await scriptsRepo.deleteScriptsByCategory(catName);

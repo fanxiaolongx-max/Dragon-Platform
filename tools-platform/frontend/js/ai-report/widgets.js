@@ -91,20 +91,43 @@
         const room=grid=>({...grid,top:Number.isFinite(Number(grid?.top))?Math.max(24,Number(grid.top)):grid?.top??24});
         return {...option,...(moved?{grid:Array.isArray(option.grid)?option.grid.map(room):room(option.grid)}:{}),...(option.series?{series:Array.isArray(option.series)?series:series[0]}:{})};
     }
-    function chartOption(spec,palette,root){
+    function chartOption(spec,palette,root,dark=false){
         const lookup=resolver(palette,root);
         const resolve=value=>typeof value==='string'?value.replace(VAR,(_,name,fallback)=>lookup(name)||(fallback||'').trim()||palette[0]):Array.isArray(value)?value.map(resolve):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,resolve(item)])):value;
         const option=targetLabels(compactDefaults(keepVisible(resolve(cleanValue(baseOption(spec))||{}))));
-        return {color:palette,textStyle:{fontFamily:'inherit'},tooltip:{trigger:'axis',confine:true},...option,animationDuration:option.animationDuration??500};
+        const isDark=Boolean(dark||root?.classList?.contains?.('is-dark')||root?.closest?.('.is-dark'));
+        return applyDarkTheme({color:palette,textStyle:{fontFamily:'inherit'},tooltip:{trigger:'axis',confine:true},...option,animationDuration:option.animationDuration??500},isDark);
+    }
+    function darkAxis(axis){
+        if(!axis)return axis;
+        const one=item=>({
+            ...item,
+            axisLabel:{color:'#9fc0e4',...(item.axisLabel||{})},
+            axisLine:{...(item.axisLine||{}),lineStyle:{color:'rgba(125,211,252,0.28)',...(item.axisLine?.lineStyle||{})}},
+            splitLine:{...(item.splitLine||{}),lineStyle:{color:'rgba(125,211,252,0.1)',...(item.splitLine?.lineStyle||{})}},
+            nameTextStyle:{color:'#9fc0e4',...(item.nameTextStyle||{})}
+        });
+        return Array.isArray(axis)?axis.map(one):one(axis);
+    }
+    function applyDarkTheme(option,dark){
+        if(!dark||!option||typeof option!=='object')return option;
+        const patch={...option,textStyle:{color:'#cfe4fa',...(option.textStyle||{})}};
+        patch.tooltip={backgroundColor:'rgba(8,19,38,0.95)',borderColor:'rgba(56,189,248,0.35)',textStyle:{color:'#e6f4ff'},...(option.tooltip||{}),trigger:option.tooltip?.trigger||'axis',confine:true};
+        if(option.legend)patch.legend=Array.isArray(option.legend)?option.legend.map(l=>({...l,textStyle:{color:'#a9c7e8',...(l.textStyle||{})}})):{...option.legend,textStyle:{color:'#a9c7e8',...(option.legend.textStyle||{})}};
+        if(option.title)patch.title=Array.isArray(option.title)?option.title.map(t=>({...t,textStyle:{color:'#e6f4ff',...(t.textStyle||{})},subtextStyle:{color:'#8bb4d9',...(t.subtextStyle||{})}})):{...option.title,textStyle:{color:'#e6f4ff',...(option.title.textStyle||{})},subtextStyle:{color:'#8bb4d9',...(option.subtextStyle||{})}};
+        if(option.xAxis)patch.xAxis=darkAxis(option.xAxis);
+        if(option.yAxis)patch.yAxis=darkAxis(option.yAxis);
+        if(option.radar)patch.radar={...option.radar,axisName:{color:'#b7d4f2',...(option.radar.axisName||{})},splitLine:{lineStyle:{color:'rgba(125,211,252,0.16)'},...(option.radar.splitLine||{})},splitArea:{areaStyle:{color:['rgba(56,189,248,0.03)','rgba(56,189,248,0.08)']},...(option.radar.splitArea||{})}};
+        return patch;
     }
     function staticTable(spec,limit=500){
         const rows=(spec.rows||[]).slice(0,limit),note=(spec.rows||[]).length>rows.length?`<div class="kit-note">共 ${spec.rows.length} 行，静态版显示前 ${rows.length} 行</div>`:'';
         return window.AiReportKit.table(rows,{columns:spec.columns})+note;
     }
-    function chartSvg(spec,palette,height){
+    function chartSvg(spec,palette,height,dark=false){
         if(!window.echarts)return '<div class="kit-empty">（交互图表）</div>';
         const chart=window.echarts.init(null,null,{renderer:'svg',ssr:true,width:720,height});
-        chart.setOption({...chartOption(spec,palette),animation:false});
+        chart.setOption({...chartOption(spec,palette,null,dark),animation:false});
         const svg=chart.renderToSVGString();chart.dispose();
         return svg.replace(/<svg /,'<svg class="kit-chart" preserveAspectRatio="xMidYMid meet" ')+(spec?.drill?'<div class="kit-note">交互版可点击下钻查看明细</div>':'');
     }
@@ -135,7 +158,7 @@
     // that name the chart opens it (at most three levels including the top). Breadcrumbs step back; data is precomputed.
     const MAX_DEPTH=2;
     const levelOf=value=>value&&typeof value==='object'?(value.option?{option:value.option,drill:value.drill||null}:{option:value,drill:null}):null;
-    function chartWidget(element,widget,palette,link,saved={}){
+    function chartWidget(element,widget,palette,link,saved={},dark=false){
         const root={option:baseOption(widget.spec),drill:widget.spec?.drill||null};
         element.innerHTML='<div class="kit-drill-bar" hidden></div><div class="kit-chart-canvas"></div>';
         const bar=element.firstElementChild,canvas=element.lastElementChild,chart=window.echarts.init(canvas,null,{renderer:'svg'});
@@ -147,7 +170,7 @@
         const reset=()=>{path=[];leaf=null;show();};
         function show(){
             saved.path=path.map(step=>step.value);saved.leaf=leaf;
-            chart.setOption(chartOption(current().option,palette,element.closest('.air-report')),true);
+            chart.setOption(chartOption(current().option,palette,element.closest('.air-report,.bi-canvas'),dark),true);
             const filters=[...path.map(step=>({field:step.field,value:step.value})),...(leaf?[leaf]:[])].filter(filter=>filter.field);
             bar.hidden=!path.length&&!leaf;
             bar.innerHTML=`<button type="button" data-depth="0">全部</button>${path.map((step,index)=>`<span>›</span><button type="button" data-depth="${index+1}">${esc(step.value)}</button>`).join('')}${leaf?`<span>›</span><b>${esc(leaf.value)}</b>`:''}`;
@@ -180,8 +203,9 @@
     }
     function dispose(){window.AiReportInteractive?.dispose();while(live.length){const item=live.pop();item.observer?.disconnect();item.chart?.dispose();}}
     // Live mode: interactive charts and tables in the page (and in exported HTML files).
-    function hydrate(root,lookup,{palette=DEFAULT_PALETTE,interactive={}}={}){
+    function hydrate(root,lookup,{palette=DEFAULT_PALETTE,interactive={},dark=false}={}){
         dispose();
+        const isDark=Boolean(dark||root?.classList?.contains?.('is-dark')||root?.closest?.('.is-dark'));
         const links=new Map(),linkOf=element=>{const cell=element.closest('[data-cell]')||root;if(!links.has(cell))links.set(cell,{tables:new Map()});return links.get(cell);};
         const charts=[];
         each(root,lookup,(element,widget)=>{
@@ -191,14 +215,15 @@
             else if(widget.type==='datatable')datatable(element,widget.spec,widget.alias?{...linkOf(element),alias:widget.alias}:null,remember(widget));
             else if(widget.type==='tabs')tabs(element,widget.spec);
         });
-        for(const [element,widget] of charts)chartWidget(element,widget,palette,linkOf(element),remember(widget));
+        for(const [element,widget] of charts)chartWidget(element,widget,palette,linkOf(element),remember(widget),isDark);
     }
     // Static mode: charts become SVG, tables show every row (up to 500), tabs stay stacked with headings.
-    function freeze(root,lookup,{palette=DEFAULT_PALETTE}={}){
+    function freeze(root,lookup,{palette=DEFAULT_PALETTE,dark=false}={}){
+        const isDark=Boolean(dark||root?.classList?.contains?.('is-dark')||root?.closest?.('.is-dark'));
         each(root,lookup,(element,widget)=>{
             element.dataset.hydrated='1';
             if(widget.type==='interactive'){element.innerHTML=window.AiReportSanitize.clean(widget.spec.snapshot||'<p>交互格子尚未加载，请打开预览后再导出 / Open preview before exporting.</p>');element.style.height='auto';}
-            else if(widget.type==='chart'){element.innerHTML=chartSvg(widget.spec,palette,parseInt(element.style.height,10)||320);element.style.height='auto';}
+            else if(widget.type==='chart'){element.innerHTML=chartSvg(widget.spec,palette,parseInt(element.style.height,10)||320,isDark);element.style.height='auto';}
             else if(widget.type==='datatable')element.innerHTML=staticTable(widget.spec);
         });
     }

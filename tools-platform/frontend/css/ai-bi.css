@@ -238,3 +238,70 @@ body.bi-presenting .bi-zoom-bar,body.bi-presenting .bi-side-resizer,body.bi-pres
 @keyframes bi-float{50%{transform:translateY(-6px)}}
 @keyframes bi-dot{0%,60%,100%{opacity:.3;transform:none}30%{opacity:1;transform:translateY(-3px)}}
 @media (prefers-reduced-motion:reduce){.ai-bi-page *,.ai-bi-page *::before,.ai-bi-page *::after{animation:none!important;transition:none!important}}
+
+
+/* ── Dark / Bigscreen Command Canvas ───────────────────────────────────────────────────────────────────── */
+.bi-canvas.is-dark{
+    box-shadow:inset 0 0 90px rgba(56,189,248,.1),0 24px 60px rgba(2,6,23,.5);
+    color:#e2eefc;
+}
+.bi-canvas.is-dark .bi-item{
+    background:linear-gradient(168deg,rgba(14,30,56,.94) 0%,rgba(8,18,36,.97) 100%);
+    border-color:rgba(56,189,248,.24);
+    box-shadow:0 10px 28px rgba(0,0,0,.45),inset 0 1px 0 rgba(125,211,252,.16);
+    color:#e2eefc;
+}
+.bi-canvas.is-dark .bi-item:not(.is-frameless)::after{
+    content:'';
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    border-radius:inherit;
+    background:
+        linear-gradient(90deg,rgba(56,189,248,.65),transparent) top left/42px 2px no-repeat,
+        linear-gradient(270deg,rgba(56,189,248,.65),transparent) top right/42px 2px no-repeat;
+}
+.bi-canvas.is-dark .bi-item.is-frameless{
+    background:transparent;
+    border-color:transparent;
+    box-shadow:none;
+}
+.bi-canvas.is-dark .bi-item.is-selected{
+    border-color:#38bdf8;
+    box-shadow:0 0 0 2px rgba(56,189,248,.35),0 14px 36px rgba(0,0,0,.55);
+}
+.bi-canvas.is-dark .bi-item-head{
+    border-bottom-color:rgba(56,189,248,.16);
+    background:linear-gradient(90deg,rgba(56,189,248,.1),transparent 72%);
+}
+.bi-canvas.is-dark .bi-item-title{
+    color:#eef6ff;
+    text-shadow:0 1px 2px rgba(0,0,0,.4);
+}
+.bi-canvas.is-dark .bi-item-actions button{
+    color:#93c5fd;
+}
+.bi-canvas.is-dark .bi-item-actions button:hover{
+    color:#fff;
+    background:rgba(56,189,248,.2);
+}
+.bi-canvas.is-dark .bi-item-note{
+    color:#8bb4d9;
+}
+.bi-canvas.is-dark .bi-empty{
+    color:#cce3fa;
+    border-color:rgba(56,189,248,.28);
+    background:rgba(11,24,46,.72);
+}
+.bi-canvas.is-dark .bi-grip{
+    background:rgba(8,22,42,.94);
+    color:#bae6fd;
+    border-color:rgba(56,189,248,.35);
+}
+.bi-canvas .bi-item-body{
+    scrollbar-width:thin;
+    scrollbar-color:rgba(100,116,139,.35) transparent;
+}
+.bi-canvas.is-dark .bi-item-body{
+    scrollbar-color:rgba(56,189,248,.35) transparent;
+}

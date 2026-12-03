@@ -460,3 +460,17 @@ dialog{border:0;border-radius:15px;padding:0;width:min(520px,calc(100vw - 30px))
 :root:not([data-theme="light"]):not(.theme-light) .analytics-cache-status{background:#123424;color:#86efac;border-color:#1c583b}
 :root:not([data-theme="light"]):not(.theme-light) .msg-pct-track{background:#23313a}
 }
+
+/* 我的微信：私有数据集（不用 theme-switch 类名：平台会统一隐藏工具自带的主题切换） */
+body.dataset-wechat .team-only{display:none!important}
+.dataset-switch{display:inline-flex;align-items:center;background:#edf2f5;border:1px solid #d3dfe6;border-radius:9px;padding:2px;gap:2px;height:34px;user-select:none}
+.dataset-switch[hidden]{display:none}
+.dataset-btn{border:0;background:transparent;color:#617280;height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;transition:all .18s ease}
+.dataset-btn:hover{color:#1f2933;background:rgba(255,255,255,.55)}
+.dataset-btn.active{background:#fff;color:var(--green);box-shadow:0 2px 6px rgba(0,0,0,.08);font-weight:700}
+.dataset-btn[data-dataset="wechat"].active{color:#7c3aed}
+:is(.dark-theme, [data-theme="dark"]) .dataset-switch{background:#11191f;border-color:#2a3842}
+:is(.dark-theme, [data-theme="dark"]) .dataset-btn{color:#8c9ca8}
+:is(.dark-theme, [data-theme="dark"]) .dataset-btn.active{background:#1e2a33;color:#57d6a5;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+:is(.dark-theme, [data-theme="dark"]) .dataset-btn[data-dataset="wechat"].active{color:#c4b5fd}
+#wechatSyncButton.syncing{opacity:.75;pointer-events:none}

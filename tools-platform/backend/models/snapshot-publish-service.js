@@ -714,6 +714,7 @@ async function getPrerequisites() {
             attempts: 1,
             maxAttempts: 10,
             message: '未检测到 Git。请安装 Git for Windows，并确认 git.exe 已加入 PATH。',
+            messageEn: 'Git was not found. Install Git for Windows and make sure git.exe is on PATH.',
             logs
         };
     }
@@ -731,6 +732,7 @@ async function getPrerequisites() {
             attempts: 0,
             maxAttempts: 10,
             message: '请先配置 CodeHub 仓库的 Git 克隆地址或本地镜像目录。',
+            messageEn: 'Set the CodeHub repository clone URL or a local mirror folder first.',
             logs
         };
     }
@@ -762,6 +764,7 @@ async function getPrerequisites() {
             attempts: 0,
             maxAttempts: 10,
             message: `配置无效：${cfgErr.message}`,
+            messageEn: `Invalid settings: ${cfgErr.message}`,
             logs
         };
     }
@@ -792,6 +795,7 @@ async function getPrerequisites() {
                 attempts: attempt,
                 maxAttempts,
                 message: `Git 可用，且分支 ${config.branch} 已就绪（延迟 ${attemptDuration}ms，尝试 ${attempt}/${maxAttempts}）。`,
+                messageEn: `Git is ready and branch ${config.branch} is reachable (${attemptDuration}ms, attempt ${attempt}/${maxAttempts}).`,
                 logs
             };
         } catch (err) {
@@ -824,6 +828,7 @@ async function getPrerequisites() {
         attempts: maxAttempts,
         maxAttempts,
         message: `无法连接远端分支（已重试 ${maxAttempts} 次）：${lastError?.message || '未知网络错误'}`,
+        messageEn: `Could not reach the remote branch after ${maxAttempts} attempts: ${lastError?.message || 'network error'}`,
         logs
     };
 }

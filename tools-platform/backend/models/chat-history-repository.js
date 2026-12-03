@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
@@ -32,6 +33,7 @@ const initializationByPath = new Map();
 const maintenanceByPath = new Map();
 const operationByPath = new Map();
 const ftsMaintenanceTimers = new Map();
+const bulkImportPaths = new Set(); // 批量同步进行中：全文索引维护顺延到同步结束，避免两个连接抢写锁
 
 function statusRecord(phase, progress, message, extra = {}) {
     return { phase, progress, message, updatedAt: new Date().toISOString(), ...extra };
@@ -76,12 +78,36 @@ function failOperation(filePath, type, error) {
     console.error(`[chat-history] ${type} failed after ${durationMs}ms: ${error.message || error}`);
 }
 
+// 「我的微信」等私有数据集各自一个库文件：与团队共享的 chat-history.db 物理隔离，
+// 现有查询无需逐条加过滤就只能读到本人数据。
+const datasetStorage = new AsyncLocalStorage();
+
+function personalDatasetPath(tenantId, username) {
+    const { BASE_DATA_DIR } = require('./tenant-context');
+    const user = String(username || '').trim();
+    if (!user) throw new Error('缺少用户身份，无法打开私有聊天库');
+    const safe = `${String(tenantId || 'default')}__${user}`.replace(/[^a-zA-Z0-9_.-]+/g, '_').slice(0, 100);
+    // 放在租户目录之外：团队的数据库浏览、AI 读表与工作区都枚举不到
+    const dir = path.join(BASE_DATA_DIR, 'private', 'chat-history');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return path.join(dir, `${safe}-${digest(`${tenantId}\0${user}`).slice(0, 10)}.db`);
+}
+
+function runWithDataset(filePath, callback) {
+    return datasetStorage.run({ filePath }, callback);
+}
+
+function currentDataset() {
+    return datasetStorage.getStore() ? 'wechat' : 'team';
+}
+
 function dbPath() {
-    return tenantPool.databasePath(DB_FILENAME);
+    return datasetStorage.getStore()?.filePath || tenantPool.databasePath(DB_FILENAME);
 }
 
 function db() {
-    return tenantPool.getConnection(DB_FILENAME);
+    const store = datasetStorage.getStore();
+    return store ? tenantPool.getConnectionByPath(store.filePath) : tenantPool.getConnection(DB_FILENAME);
 }
 
 function run(sql, params = []) {
@@ -141,8 +167,12 @@ function getServiceStatus() {
 async function maintainFtsIndex(filePath) {
     ftsMaintenanceTimers.delete(filePath);
     if (!fs.existsSync(filePath)) return;
+    if (bulkImportPaths.has(filePath)) {
+        scheduleFtsMaintenance(filePath, 30000);
+        return;
+    }
     const connection = new sqlite3.Database(filePath);
-    connection.configure('busyTimeout', 5000);
+    connection.configure('busyTimeout', 60000);
     const startedAt = Date.now();
     console.log(`[chat-history] Background database/index diagnosis started for ${path.basename(filePath)}`);
     try {
@@ -234,6 +264,8 @@ function normalizeRelativePath(value) {
 }
 
 function classifyConversation(relativePath) {
+    const wechat = /^wechat\/(.+)$/.exec(String(relativePath || ''));
+    if (wechat) return /@chatroom$/.test(wechat[1]) ? 'group' : 'single';
     const parts = String(relativePath || '').replace(/\\/g, '/').split('/');
     const directories = parts.slice(0, -1).map(item => cleanInline(item).toLowerCase());
     if (directories.some(item => ['联系人', '单聊', 'contact', 'contacts', 'single', 'direct'].includes(item))) return 'single';
@@ -291,7 +323,8 @@ async function ensureReady() {
             const connection = db();
             connection.configure('busyTimeout', 5000);
             setInitialization(filePath, 'connecting', 5, '正在打开聊天数据库');
-            await run('PRAGMA busy_timeout = 10000');
+            // 私有微信库有后台增量同步在写，读写请求宁可多等也不要直接报 SQLITE_BUSY
+            await run(`PRAGMA busy_timeout = ${currentDataset() === 'wechat' ? 60000 : 10000}`);
             setInitialization(filePath, 'journal', 12, '正在恢复 SQLite 日志并启用 WAL');
             await run('PRAGMA journal_mode = WAL');
             await run('PRAGMA foreign_keys = ON');
@@ -392,6 +425,16 @@ async function ensureReady() {
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 deleted_at TEXT
+            )`);
+            await run(`CREATE TABLE IF NOT EXISTS chat_sync_cursors (
+                cursor_key TEXT PRIMARY KEY,
+                last_value INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            )`);
+            await run(`CREATE TABLE IF NOT EXISTS chat_sync_meta (
+                meta_key TEXT PRIMARY KEY,
+                meta_value TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
             )`);
             const seedTime = new Date().toISOString();
             for (const rule of DEFAULT_PARSER_EXCLUSION_RULES) {
@@ -933,20 +976,24 @@ async function listConversations(userId, filters = {}) {
     }
     if (filters.pinned === '1') conditions.push('COALESCE(us.pinned,0)=1');
     if (filters.unread === '1') conditions.push(`EXISTS(SELECT 1 FROM chat_messages unread
-        WHERE unread.conversation_id=c.id AND unread.sender_id<>?
-        AND (us.last_read_time IS NULL OR unread.message_time>us.last_read_time))`), params.push(settings.my_sender_id || '');
+        WHERE unread.conversation_id=c.id AND unread.message_time>COALESCE(us.last_read_time,'')
+        AND unread.sender_id<>?)`), params.push(settings.my_sender_id || '');
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const rows = await all(`SELECT c.id,c.display_name,c.conversation_type,c.last_message,c.last_message_time,
-        c.first_message_time,c.message_count,c.participant_count,s.relative_path,s.imported_at,
-        COALESCE(us.pinned,0) AS pinned,us.last_read_time,
-        (SELECT COUNT(*) FROM chat_messages unread WHERE unread.conversation_id=c.id
-            AND unread.sender_id<>? AND (us.last_read_time IS NULL OR unread.message_time>us.last_read_time)) AS unread_count
-        FROM chat_conversations c
-        JOIN chat_sources s ON s.id=c.source_id
-        LEFT JOIN chat_user_states us ON us.conversation_id=c.id AND us.user_id=?
-        ${where}
-        ORDER BY COALESCE(us.pinned,0) DESC,c.last_message_time DESC,c.id
-        LIMIT ? OFFSET ?`, [settings.my_sender_id || '', userId, ...params.slice(2), limit, offset]);
+    // 先分页再只给这一页算未读：未读数是逐会话计数，对全部会话先算再排序会扫完整个消息表。
+    // message_time>COALESCE(...) 让计数走 (conversation_id,message_time) 索引的范围扫描。
+    const rows = await all(`SELECT page.*,
+        (SELECT COUNT(*) FROM chat_messages unread WHERE unread.conversation_id=page.id
+            AND unread.message_time>COALESCE(page.last_read_time,'') AND unread.sender_id<>?) AS unread_count
+        FROM (SELECT c.id,c.display_name,c.conversation_type,c.last_message,c.last_message_time,
+            c.first_message_time,c.message_count,c.participant_count,s.relative_path,s.imported_at,
+            COALESCE(us.pinned,0) AS pinned,us.last_read_time
+            FROM chat_conversations c
+            JOIN chat_sources s ON s.id=c.source_id
+            LEFT JOIN chat_user_states us ON us.conversation_id=c.id AND us.user_id=?
+            ${where}
+            ORDER BY COALESCE(us.pinned,0) DESC,c.last_message_time DESC,c.id
+            LIMIT ? OFFSET ?) page
+        ORDER BY page.pinned DESC,page.last_message_time DESC,page.id`, [settings.my_sender_id || '', userId, ...params.slice(2), limit, offset]);
     const count = await get(`SELECT COUNT(*) AS count FROM chat_conversations c
         JOIN chat_sources s ON s.id=c.source_id
         LEFT JOIN chat_user_states us ON us.conversation_id=c.id AND us.user_id=?
@@ -1357,7 +1404,9 @@ async function getRelationshipGraph(userId, options = {}) {
     const filePath = dbPath();
     setOperation(filePath, 'relationship-graph', 'settings', 8, '正在读取我的工号设置', { active: true });
     try {
-        const result = await buildRelationshipGraph(userId, options);
+        const settings = await getUserSettings(userId);
+        const cacheKey = `graph:${digest(JSON.stringify([userId, settings.my_sender_id || '', parsePositiveInt(options.limit, 120, 300)])).slice(0, 40)}`;
+        const result = await cachedAnalyticsResult(cacheKey, () => buildRelationshipGraph(userId, options));
         finishOperation(filePath, 'relationship-graph', '聊天关系图数据已生成');
         return result;
     } catch (error) {
@@ -1779,9 +1828,161 @@ async function syncConversationTypes() {
     return updated;
 }
 
+async function getOverviewCounts() {
+    await ensureReady();
+    const row = await get(`SELECT (SELECT COUNT(*) FROM chat_conversations) AS conversations,
+        (SELECT COALESCE(SUM(message_count),0) FROM chat_conversations) AS messages`);
+    return { conversations: Number(row.conversations) || 0, messages: Number(row.messages) || 0 };
+}
+
+async function getSyncCursors() {
+    await ensureReady();
+    const rows = await all('SELECT cursor_key,last_value FROM chat_sync_cursors');
+    return Object.fromEntries(rows.map(row => [row.cursor_key, Number(row.last_value) || 0]));
+}
+
+async function getSyncMeta() {
+    await ensureReady();
+    const rows = await all('SELECT meta_key,meta_value,updated_at FROM chat_sync_meta');
+    return Object.fromEntries(rows.map(row => [row.meta_key, row.meta_value]));
+}
+
+async function setSyncMeta(values = {}) {
+    await ensureReady();
+    const now = new Date().toISOString();
+    for (const [key, value] of Object.entries(values)) {
+        await run(`INSERT INTO chat_sync_meta(meta_key,meta_value,updated_at) VALUES(?,?,?)
+            ON CONFLICT(meta_key) DO UPDATE SET meta_value=excluded.meta_value,updated_at=excluded.updated_at`, [key, String(value ?? ''), now]);
+    }
+}
+
+// 外部来源（微信本地库）按游标增量追加：只插新消息，不像 TXT 导入那样整段重建会话。
+// conversations: [{ key, name, type }]；messages: [{ conv, key, senderId, senderName, time, content }]
+async function appendExternalMessages({ sourcePrefix, dataKind = 'external', conversations = [], messages = [], cursors = {} }) {
+    await ensureReady();
+    const prefix = cleanInline(sourcePrefix).replace(/[^a-zA-Z0-9_-]+/g, '_') || 'external';
+    return withImportQueue(async () => {
+        const now = new Date().toISOString();
+        const idOf = key => {
+            const relativePath = `${prefix}/${key}`;
+            return { relativePath, sourceId: `src_${digest(relativePath).slice(0, 24)}`, conversationId: `chat_${digest(relativePath).slice(0, 24)}` };
+        };
+        let inserted = 0;
+        await run('BEGIN IMMEDIATE');
+        try {
+            const maxBefore = Number((await get('SELECT COALESCE(MAX(id),0) AS id FROM chat_messages')).id) || 0;
+            const touched = new Set();
+            for (const conversation of conversations) {
+                const ids = idOf(conversation.key);
+                const type = ['single', 'group', 'discussion'].includes(conversation.type) ? conversation.type : 'other';
+                await run(`INSERT INTO chat_sources(id,relative_path,source_hash,file_size,modified_at,imported_at,message_count,parser_signature,data_kind)
+                    VALUES(?,?,'',0,0,?,0,'',?)
+                    ON CONFLICT(relative_path) DO UPDATE SET imported_at=excluded.imported_at`, [ids.sourceId, ids.relativePath, now, dataKind]);
+                await run(`INSERT INTO chat_conversations(id,source_id,display_name,conversation_type,updated_at) VALUES(?,?,?,?,?)
+                    ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name,conversation_type=excluded.conversation_type,updated_at=excluded.updated_at`,
+                [ids.conversationId, ids.sourceId, cleanInline(conversation.name).slice(0, 300) || conversation.key, type, now]);
+            }
+            const byConversation = new Map();
+            messages.forEach(message => {
+                if (!byConversation.has(message.conv)) byConversation.set(message.conv, []);
+                byConversation.get(message.conv).push(message);
+            });
+            for (const [key, list] of byConversation) {
+                const { conversationId } = idOf(key);
+                touched.add(conversationId);
+                let ordinal = Number((await get('SELECT COALESCE(MAX(ordinal),0) AS n FROM chat_messages WHERE conversation_id=?', [conversationId])).n) || 0;
+                for (let index = 0; index < list.length; index += 100) {
+                    const chunk = list.slice(index, index + 100);
+                    const params = chunk.flatMap(message => {
+                        ordinal += 1;
+                        return [conversationId, ordinal, `${prefix}:${message.key}`, cleanInline(message.senderName).slice(0, 200),
+                            cleanInline(message.senderId).slice(0, 200), message.time, String(message.content || '')];
+                    });
+                    const result = await run(`INSERT OR IGNORE INTO chat_messages(
+                        conversation_id,ordinal,stable_key,sender_name,sender_id,message_time,content
+                    ) VALUES ${chunk.map(() => '(?,?,?,?,?,?,?)').join(',')}`, params);
+                    inserted += Number(result.changes) || 0;
+                }
+            }
+            if (inserted && isFtsAvailable()) {
+                await run(`INSERT INTO chat_messages_fts(message_id,conversation_id,sender_name,sender_id,content)
+                    SELECT id,conversation_id,sender_name,sender_id,content FROM chat_messages WHERE id>?`, [maxBefore]);
+            }
+            for (const conversationId of touched) {
+                const summary = await get(`SELECT COUNT(*) AS message_count,
+                    COUNT(DISTINCT CASE WHEN sender_id<>'' THEN sender_id ELSE sender_name END) AS participant_count,
+                    MIN(message_time) AS first_message_time, MAX(message_time) AS last_message_time
+                    FROM chat_messages WHERE conversation_id=?`, [conversationId]);
+                const last = await get('SELECT content FROM chat_messages WHERE conversation_id=? ORDER BY message_time DESC,id DESC LIMIT 1', [conversationId]);
+                await run(`UPDATE chat_conversations SET last_message=?,last_message_time=?,first_message_time=?,message_count=?,participant_count=?,updated_at=?
+                    WHERE id=?`, [last && last.content || null, summary.last_message_time, summary.first_message_time,
+                    Number(summary.message_count) || 0, Number(summary.participant_count) || 0, now, conversationId]);
+                await run('UPDATE chat_sources SET message_count=? WHERE id=(SELECT source_id FROM chat_conversations WHERE id=?)', [Number(summary.message_count) || 0, conversationId]);
+            }
+            for (const [key, value] of Object.entries(cursors)) {
+                await run(`INSERT INTO chat_sync_cursors(cursor_key,last_value,updated_at) VALUES(?,?,?)
+                    ON CONFLICT(cursor_key) DO UPDATE SET last_value=MAX(chat_sync_cursors.last_value,excluded.last_value),updated_at=excluded.updated_at`,
+                [key, Number(value) || 0, now]);
+            }
+            await run('COMMIT');
+        } catch (error) {
+            await run('ROLLBACK').catch(() => {});
+            throw error;
+        }
+        return { inserted, conversations: conversations.length };
+    });
+}
+
+// 批量追加结束后再统一刷新人员目录和统计缓存（全量首导时每批都刷太慢）
+function beginBulkImport() {
+    bulkImportPaths.add(dbPath());
+}
+
+function endBulkImport() {
+    bulkImportPaths.delete(dbPath());
+}
+
+// 首次全量导入后把历史消息记为已读，之后新到的消息才显示未读
+async function markAllConversationsRead(userId) {
+    await ensureReady();
+    const now = new Date().toISOString();
+    await run(`INSERT INTO chat_user_states(user_id,conversation_id,pinned,last_read_time,updated_at)
+        SELECT ?,id,0,last_message_time,? FROM chat_conversations WHERE last_message_time IS NOT NULL
+        ON CONFLICT(user_id,conversation_id) DO UPDATE SET last_read_time=excluded.last_read_time,updated_at=excluded.updated_at`, [userId, now]);
+}
+
+async function finalizeExternalAppend() {
+    await syncPersonDirectory();
+    await invalidateAnalyticsCache();
+    // 全文索引不完整时（首次大批量导入）放到最后统一补，避免导入期间两个连接抢写锁
+    if (!isFtsAvailable()) scheduleFtsMaintenance(dbPath(), 1000);
+}
+
+async function dropCurrentDatasetFile() {
+    if (currentDataset() !== 'wechat') throw new Error('只能删除私有数据集');
+    const filePath = dbPath();
+    await withImportQueue(() => tenantPool.closeFile(filePath));
+    const timer = ftsMaintenanceTimers.get(filePath);
+    if (timer) clearTimeout(timer);
+    ftsMaintenanceTimers.delete(filePath);
+    [readyByPath, ftsByPath, initializationByPath, maintenanceByPath, operationByPath].forEach(map => map.delete(filePath));
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(`${filePath}${suffix}`, { force: true });
+}
+
 module.exports = {
     DB_FILENAME,
+    appendExternalMessages,
+    beginBulkImport,
+    endBulkImport,
     classifyConversation,
+    currentDataset,
+    dropCurrentDatasetFile,
+    finalizeExternalAppend,
+    getSyncCursors,
+    getSyncMeta,
+    personalDatasetPath,
+    runWithDataset,
+    setSyncMeta,
     createParserExclusionRule,
     deleteParserExclusionRule,
     deleteAllSources,
@@ -1791,6 +1992,7 @@ module.exports = {
     getConversation,
     getGroupDetailedAnalysis,
     getGroupStats,
+    getOverviewCounts,
     getOverviewStats,
     getPeopleStats,
     getRelationshipGraph,
@@ -1802,6 +2004,7 @@ module.exports = {
     isFtsAvailable,
     isExcludedHeaderLine,
     listConversations,
+    markAllConversationsRead,
     listMessages,
     listParserExclusionRules,
     listPersonDirectory,

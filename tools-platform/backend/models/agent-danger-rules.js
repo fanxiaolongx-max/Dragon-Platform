@@ -15,11 +15,11 @@ const MAX_RULES = 200;
 const SCOPES = ['session', 'workspace', 'global'];
 
 const CATEGORIES = {
-    'secret-read': { label: '读取密钥与凭据', description: 'SSH 私钥、云账号凭据、钥匙串、浏览器 Cookie 与登录数据、.env 等密钥文件' },
-    'platform-data': { label: '用命令直接动平台数据', description: '用 Shell 直接读写平台数据库、数据目录或备份（平台的数据库工具不受影响）' },
-    upload: { label: '把文件或数据发到外部', description: 'curl/wget 上传文件、scp/rsync/sftp 远程传输、nc 发送、对象存储上传等' },
-    'delete-outside': { label: '删除工作目录之外的内容', description: '递归删除工作目录以外的路径、工作目录本身或主目录（工作目录内的改动可在「更改」里撤销）' },
-    system: { label: '改系统设置或提权', description: 'sudo、launchctl/systemctl、defaults write、crontab、写系统目录、pm2 重启或停止服务、结束进程等' }
+    'secret-read': { label: '读取密钥与凭据', description: 'SSH 私钥、云账号凭据、钥匙串、浏览器 Cookie 与登录数据、.env 等密钥文件', labelEn: 'Read secrets and credentials', descriptionEn: 'SSH keys, cloud credentials, the keychain, browser cookies and saved logins, .env and other secret files' },
+    'platform-data': { label: '用命令直接动平台数据', description: '用 Shell 直接读写平台数据库、数据目录或备份（平台的数据库工具不受影响）', labelEn: 'Touch platform data from the shell', descriptionEn: 'Reading or writing the platform databases, data folder or backups from the shell (the platform database tools are not affected)' },
+    upload: { label: '把文件或数据发到外部', description: 'curl/wget 上传文件、scp/rsync/sftp 远程传输、nc 发送、对象存储上传等', labelEn: 'Send files or data out', descriptionEn: 'curl/wget uploads, scp/rsync/sftp transfers, nc, object-storage uploads and similar' },
+    'delete-outside': { label: '删除工作目录之外的内容', description: '递归删除工作目录以外的路径、工作目录本身或主目录（工作目录内的改动可在「更改」里撤销）', labelEn: 'Delete outside the working folder', descriptionEn: 'Recursive deletes outside the working folder, of the folder itself or of the home folder (changes inside the folder can be undone under Changes)' },
+    system: { label: '改系统设置或提权', description: 'sudo、launchctl/systemctl、defaults write、crontab、写系统目录、pm2 重启或停止服务、结束进程等', labelEn: 'Change system settings or elevate', descriptionEn: 'sudo, launchctl/systemctl, defaults write, crontab, writing system folders, restarting or stopping services with pm2, killing processes and similar' }
 };
 
 // 主目录下的凭据位置（相对主目录）

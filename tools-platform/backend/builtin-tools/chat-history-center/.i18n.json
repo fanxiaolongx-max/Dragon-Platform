@@ -375,5 +375,13 @@
   "确认删除": "Confirm Delete",
   "高危操作": "High Risk Action",
   "数据源已成功删除": "Data source deleted successfully",
-  "该数据源及其导入的所有历史消息将从当前租户中永久移除，相关统计将同步重置。": "This data source and all its imported history messages will be permanently removed from the current tenant, and related statistics will be reset."
+  "该数据源及其导入的所有历史消息将从当前租户中永久移除，相关统计将同步重置。": "This data source and all its imported history messages will be permanently removed from the current tenant, and related statistics will be reset.",
+  "团队数据": "Team data",
+  "🔒 我的微信": "🔒 My WeChat",
+  "团队共享的导入数据": "Imported data shared with the team",
+  "本机微信聊天记录，仅自己可见": "WeChat history on this machine, visible only to you",
+  "立即同步": "Sync now",
+  "同步中…": "Syncing…",
+  "从本机微信库立即增量同步": "Pull new messages from the local WeChat vault now",
+  "在左侧打开聊天；本机微信的新消息会自动同步进来，只有你自己能看到。": "Open a chat on the left. New WeChat messages on this machine sync in automatically and are visible only to you."
 }

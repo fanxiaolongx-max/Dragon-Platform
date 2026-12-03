@@ -11,6 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { ensureDataDir, getDataDir } = require('../models/store');
 const { DEFAULT_TENANT_ID } = require('../models/tenant-context');
+const captureExtras = require('../models/uiv-capture-extras');
 
 const router = express.Router();
 const SESSION_TTL_MS = 48 * 60 * 60 * 1000;
@@ -233,6 +234,114 @@ router.post('/:sessionId/datasets', (req, res) => {
     }
 });
 
+// ── 附加抓取内容（专题分析 JSON 等）──────────────────────────────
+// 不是表格，不进 CSV 分流：分块暂存原文，等数据导入页处理会话时按 kind 分流到各自数据库。
+const MAX_EXTRA_BYTES = 45 * 1024 * 1024;
+const MAX_EXTRA_CHUNKS = 400;
+
+function getExtrasDir(sessionDir) {
+    const dir = path.join(sessionDir, 'extras');
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+}
+
+function extraPartPath(sessionDir, extraId, index) {
+    return path.join(getExtrasDir(sessionDir), `${extraId}-${String(index).padStart(5, '0')}.part`);
+}
+
+function extraPayloadPath(sessionDir, extraId) {
+    return path.join(getExtrasDir(sessionDir), `${extraId}.json`);
+}
+
+function publicExtra(extra) {
+    return {
+        id: extra.id,
+        kind: extra.kind,
+        label: extra.label,
+        name: extra.name,
+        bytes: extra.bytes || 0,
+        status: extra.status,
+        uploadedAt: extra.uploadedAt,
+        result: extra.result || null,
+        error: extra.error || ''
+    };
+}
+
+router.post('/:sessionId/extras', (req, res) => {
+    try {
+        const access = assertSessionAccess(req, res);
+        if (!access) return;
+        if (access.meta?.importStatus === 'completed') return res.status(409).json({ error: '自动导入已完成' });
+        const body = req.body || {};
+        const text = typeof body.text === 'string' ? body.text : '';
+        const chunkCount = Math.floor(Number(body.chunkCount) || 1);
+        const chunkIndex = Math.floor(Number(body.chunkIndex) || 0);
+        const clientUploadId = String(body.clientUploadId || '');
+        if (!text) return res.status(400).json({ error: '缺少附加内容' });
+        if (!/^[a-f0-9]{16}$/.test(clientUploadId)) return res.status(400).json({ error: '附加内容上传 ID 无效' });
+        if (chunkCount < 1 || chunkCount > MAX_EXTRA_CHUNKS || chunkIndex < 0 || chunkIndex >= chunkCount) return res.status(400).json({ error: '附加内容分块参数无效' });
+
+        const now = new Date().toISOString();
+        const sessionDir = access.sessionDir;
+        const meta = readMeta(sessionDir) || access.meta || { id: access.sessionId, token: access.token, createdAt: now, datasets: [] };
+        meta.updatedAt = now;
+        meta.origin = body.origin || meta.origin || '';
+        meta.groupName = body.groupName || meta.groupName || '';
+        meta.extras = Array.isArray(meta.extras) ? meta.extras : [];
+        const name = safeName(body.name || 'uivf12_capture.json');
+        let extra = meta.extras.find(item => item && item.clientUploadId === clientUploadId);
+        if (!extra) {
+            // 桌面端补传（fallback）晚于页面内上传时，同名内容已经在了就跳过
+            if (body.fallback === true && meta.extras.some(item => item && item.name === name && item.status !== 'failed')) {
+                return res.json({ success: true, skipped: true, sessionId: access.sessionId });
+            }
+            if (body.fallback === true) meta.extras = meta.extras.filter(item => !(item && item.name === name && item.status === 'failed'));
+            extra = { id: clientUploadId, clientUploadId, kind: String(body.kind || '').slice(0, 60), name, chunkCount, received: [], bytes: 0, status: 'uploading', uploadedAt: now };
+            meta.extras.push(extra);
+        }
+        if (extra.status !== 'uploading') return res.json({ success: true, skipped: true, sessionId: access.sessionId, extra: publicExtra(extra) });
+        if (!extra.received.includes(chunkIndex)) {
+            extra.bytes += Buffer.byteLength(text, 'utf8');
+            if (extra.bytes > MAX_EXTRA_BYTES) {
+                extra.status = 'failed';
+                extra.error = '附加内容超过 45MB 上限';
+            } else {
+                fs.writeFileSync(extraPartPath(sessionDir, extra.id, chunkIndex), text, 'utf8');
+                extra.received.push(chunkIndex);
+            }
+        }
+        if (extra.status === 'uploading' && extra.received.length >= extra.chunkCount) {
+            const parts = [];
+            for (let index = 0; index < extra.chunkCount; index++) {
+                const partPath = extraPartPath(sessionDir, extra.id, index);
+                parts.push(fs.readFileSync(partPath, 'utf8'));
+            }
+            for (let index = 0; index < extra.chunkCount; index++) fs.rmSync(extraPartPath(sessionDir, extra.id, index), { force: true });
+            const fullText = parts.join('');
+            try {
+                const payload = JSON.parse(fullText);
+                const kind = captureExtras.resolveKind(extra.kind, payload);
+                if (!kind) throw new Error('无法识别的附加抓取内容');
+                fs.writeFileSync(extraPayloadPath(sessionDir, extra.id), fullText, 'utf8');
+                extra.kind = kind;
+                extra.label = captureExtras.describeKind(kind).label;
+                extra.status = 'staged';
+            } catch (error) {
+                extra.status = 'failed';
+                extra.error = error.message || '附加内容解析失败';
+            }
+            extra.received = [];
+        }
+        extra.updatedAt = now;
+        writeMeta(sessionDir, meta);
+        if (extra.status === 'failed') return res.status(400).json({ error: extra.error, extra: publicExtra(extra) });
+        res.json({ success: true, sessionId: access.sessionId, complete: extra.status === 'staged', extra: publicExtra(extra), dataset: { name: extra.name } });
+    } catch (err) {
+        console.error('[UIV AUTO IMPORT] extra upload failed:', err);
+        res.status(500).json({ error: err.message || '附加内容暂存失败' });
+    }
+});
+
 router.get('/:sessionId/status', (req, res) => {
     const access = assertSessionAccess(req, res);
     if (!access) return;
@@ -252,7 +361,10 @@ router.post('/:sessionId/status', (req, res) => {
         access.meta.updatedAt = new Date().toISOString();
         if (status === 'completed') access.meta.datasets = [];
         writeMeta(access.sessionDir, access.meta);
-        if (status === 'completed') fs.rmSync(path.join(access.sessionDir, 'datasets'), { recursive: true, force: true });
+        if (status === 'completed') {
+            fs.rmSync(path.join(access.sessionDir, 'datasets'), { recursive: true, force: true });
+            fs.rmSync(path.join(access.sessionDir, 'extras'), { recursive: true, force: true });
+        }
     }
     res.json({ status: access.meta.importStatus });
 });
@@ -275,7 +387,8 @@ router.get('/:sessionId', (req, res) => {
             rowCount: dataset.rowCount,
             uploadedAt: dataset.uploadedAt,
             rows: readDatasetRows(access.sessionDir, dataset)
-        }))
+        })),
+        extras: (access.meta.extras || []).filter(extra => extra && extra.status !== 'uploading').map(publicExtra)
     });
 });
 
@@ -286,6 +399,43 @@ function readSession(sessionId, token) {
     const meta = readMeta(sessionDir);
     if (!meta || !timingSafeEqualText(meta.token, token)) return null;
     return { ...meta, datasets: (meta.datasets || []).map(dataset => ({ id: dataset.id, name: dataset.name, rows: readDatasetRows(sessionDir, dataset) })) };
+}
+
+/**
+ * 供已登录的数据导入流程调用：把会话里已暂存的附加内容按 kind 分流导入到目标库。
+ * 在登录后的请求里执行，写入的是当前团队空间；导入过的条目会记住结果，重复调用不会重复写入。
+ */
+async function importSessionExtras(sessionId, token, options = {}) {
+    if (!isSafeId(sessionId) || !isSafeId(token)) return null;
+    const sessionDir = getSessionDir(sessionId);
+    const meta = readMeta(sessionDir);
+    if (!meta || !timingSafeEqualText(meta.token, token)) return null;
+    const extras = Array.isArray(meta.extras) ? meta.extras : [];
+    const results = [];
+    for (const extra of extras) {
+        if (!extra || extra.status === 'uploading') continue;
+        if (extra.status === 'staged') {
+            try {
+                const payload = JSON.parse(fs.readFileSync(extraPayloadPath(sessionDir, extra.id), 'utf8'));
+                extra.result = await (options.importExtra || captureExtras.importExtra)(extra.kind, payload, { name: extra.name.replace(/\.json$/i, '') });
+                extra.status = 'imported';
+                fs.rmSync(extraPayloadPath(sessionDir, extra.id), { force: true });
+            } catch (error) {
+                extra.status = 'failed';
+                extra.error = error.message || '附加内容导入失败';
+            }
+            extra.updatedAt = new Date().toISOString();
+        }
+        results.push(publicExtra(extra));
+    }
+    if (extras.length) {
+        // 导入期间抓取页仍可能在追加数据集：以磁盘上最新的会话为准，只更新附加内容
+        const latest = readMeta(sessionDir) || meta;
+        const updated = new Map(extras.map(extra => [extra && extra.id, extra]));
+        latest.extras = (Array.isArray(latest.extras) ? latest.extras : extras).map(extra => updated.get(extra && extra.id) || extra);
+        writeMeta(sessionDir, latest);
+    }
+    return results;
 }
 
 /** 导入完成后删掉临时会话，不必等 48 小时过期 */
@@ -304,3 +454,4 @@ router.delete('/:sessionId', (req, res) => {
 module.exports = router;
 module.exports.readSession = readSession;
 module.exports.removeSession = removeSession;
+module.exports.importSessionExtras = importSessionExtras;

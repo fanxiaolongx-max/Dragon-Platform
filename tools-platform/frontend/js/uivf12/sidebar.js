@@ -3,7 +3,7 @@
  * 负责：加载脚本数据、渲染折叠分类列表、拖拽分类、双击回填等
  */
 
-const DEFAULT_CATEGORIES = ['DataFab', 'NetCare中国', 'NetCare中东', 'NetCare德国', '默认分类'];
+const DEFAULT_CATEGORIES = ['DataFab', 'NetCare中国', 'NetCare中东', 'NetCare德国', '默认分类', '专题分析'];
 
 // 展开状态仅保留在内存（不再用 localStorage，服务端不存此状态）
 let expandedCategories = [];
@@ -563,7 +563,31 @@ function renderSidebar(scripts, categories) {
 // ──────────────────────────────────────────────────────────
 // 构建单个脚本条目
 // ──────────────────────────────────────────────────────────
+// 内置附加抓取任务（专题分析等）：由平台随版本提供，只读展示；批量执行时自动生成抓取代码
+function buildBuiltinCaptureItem(script) {
+    const item = document.createElement('div');
+    item.className = 'script-item script-item-builtin';
+    item.title = UIVT('uiv.script.builtinCaptureTitle');
+    const itemTitle = document.createElement('div');
+    itemTitle.className = 'script-item-title';
+    itemTitle.innerText = '🧩 ' + script.name;
+    const actionsDiv = document.createElement('div');
+    actionsDiv.className = 'sidebar-actions';
+    const badge = document.createElement('span');
+    badge.style.cssText = 'font-size:10px;color:#93c5fd;border:1px solid rgba(147,197,253,.45);border-radius:999px;padding:1px 7px;';
+    badge.innerText = UIVT('uiv.script.builtinCaptureBadge');
+    const site = document.createElement('span');
+    site.style.cssText = 'font-size:10px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+    try { site.innerText = new URL(script.url).hostname; } catch (e) { site.innerText = script.url || ''; }
+    actionsDiv.appendChild(badge);
+    actionsDiv.appendChild(site);
+    item.appendChild(itemTitle);
+    item.appendChild(actionsDiv);
+    return item;
+}
+
 function buildScriptItem(script) {
+    if (script && script.builtin && script.captureExtra) return buildBuiltinCaptureItem(script);
     const item = document.createElement('div');
     item.className = 'script-item';
     item.draggable = true;

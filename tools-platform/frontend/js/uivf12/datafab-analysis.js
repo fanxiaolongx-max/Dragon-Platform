@@ -440,9 +440,12 @@
             if (reviewing && dashboardData) { const rawCount = Object.values(dashboardData.detailsByMonth || {}).reduce((total, rows) => total + (Array.isArray(rows) ? rows.length : 0), 0); status.textContent = tr('回顾数据时间：', 'Snapshot time: ') + formatSnapshotTime(reviewInfo.capturedAt) + tr(' · 导出时间：', ' · Exported: ') + formatSnapshotTime(reviewInfo.exportedAt) + tr(' · 月度汇总 ', ' · Monthly summaries ') + dashboardData.months.length + tr(' 个月 · 全年原始明细 ', ' months · All raw detail ') + rawCount + tr(' 条 · 当前查看 ', ' rows · Viewing ') + settings.year + '-' + String(settings.month).padStart(2, '0') + (simulationMode ? tr(' · 离线模拟，不访问正式接口', ' · Offline simulation; live APIs are disabled') : tr(' · 点击“刷新专题”返回实时模式', ' · Refresh to return to live mode')); }
             jsonExportButton.disabled = !dashboardData || loading;
         }
+        function buildTopicSnapshot() {
+            const exportedAt = new Date().toISOString();
+            return { schema: 'uivf12-topic-snapshot', version: 1, platform: 'datafab', exportedAt, capturedAt: reviewInfo && reviewInfo.capturedAt || capturedAt || exportedAt, scope: { region: CONFIG.region, office: CONFIG.office, country: CONFIG.country }, settings: { year: settings.year, month: settings.month, excludeIct: settings.excludeIct, excludePendingScore: settings.excludePendingScore, targets: settings.targets, activeTopic }, data: dashboardData };
+        }
         function downloadTopicSnapshot() {
-            if (!dashboardData) return; const exportedAt = new Date().toISOString();
-            const snapshot = { schema: 'uivf12-topic-snapshot', version: 1, platform: 'datafab', exportedAt, capturedAt: reviewInfo && reviewInfo.capturedAt || capturedAt || exportedAt, scope: { region: CONFIG.region, office: CONFIG.office, country: CONFIG.country }, settings: { year: settings.year, month: settings.month, excludeIct: settings.excludeIct, excludePendingScore: settings.excludePendingScore, targets: settings.targets, activeTopic }, data: dashboardData };
+            if (!dashboardData) return; const snapshot = buildTopicSnapshot(); const exportedAt = snapshot.exportedAt;
             const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'DataFab专题全量数据_' + exportedAt.slice(0, 19).replace(/[-:T]/g, '') + '.json'; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href);
         }
         function importTopicSnapshot(file) {
@@ -500,7 +503,15 @@
         jsonImportButton.addEventListener('click', () => jsonFileInput.click());
         jsonFileInput.addEventListener('change', () => { if (jsonFileInput.files && jsonFileInput.files[0]) importTopicSnapshot(jsonFileInput.files[0]); });
         refresh.addEventListener('click', () => { if (simulationMode) { status.textContent = tr('模拟浮窗不访问正式接口，请导入 JSON 回顾历史数据。', 'Simulation does not call live APIs. Import JSON to review historical data.'); return; } dashboardData = null; loadDashboard(); });
-        return { showCsv: function () { if (active) setMode(false); }, isLoading: function () { return loading; }, destroy: function () { destroyed = true; loadToken++; style.remove(); mode.remove(); button.remove(); } };
+        return { showCsv: function () { if (active) setMode(false); }, isLoading: function () { return loading; },
+            // 批脚本「专题分析」任务：不打开浮窗，按页面已保存的年份与口径抓取全年数据并返回快照
+            captureSnapshot: async function () {
+                if (simulationMode) throw new Error(tr('模拟浮窗不访问正式接口', 'Simulation does not call live APIs'));
+                dashboardData = null; reviewInfo = null;
+                await loadDashboard();
+                if (!dashboardData) throw new Error(status.textContent || tr('专题获取失败', 'Failed to load insights'));
+                return buildTopicSnapshot();
+            }, destroy: function () { destroyed = true; loadToken++; style.remove(); mode.remove(); button.remove(); } };
     }
 
     window.UIVDataFabAnalysis = {

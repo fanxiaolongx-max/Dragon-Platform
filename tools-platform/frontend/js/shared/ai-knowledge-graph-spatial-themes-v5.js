@@ -2690,6 +2690,13 @@
         }
     }
 
+    // 聊天记录中心切到「我的微信」时（同源 localStorage），关系图谱也读本人私有库
+    function chatApi(path) {
+        let wechat = false;
+        try { wechat = localStorage.getItem('chat_history_dataset') === 'wechat'; } catch (_error) {}
+        return wechat ? `${path}${path.includes('?') ? '&' : '?'}dataset=wechat` : path;
+    }
+
     function chatRecordEndpoint() {
         const record = state.chatRecord;
         const node = record.node;
@@ -2697,7 +2704,7 @@
         if (!useSearch) {
             const query = new URLSearchParams({ limit:String(CHAT_RECORD_PAGE_SIZE) });
             if (record.before) query.set('before', String(record.before));
-            return { endpoint:`/api/chat-history/conversations/${encodeURIComponent(node.conversationId)}/messages?${query}`, search:false };
+            return { endpoint:chatApi(`/api/chat-history/conversations/${encodeURIComponent(node.conversationId)}/messages?${query}`), search:false };
         }
         const query = new URLSearchParams({ limit:String(CHAT_RECORD_PAGE_SIZE), offset:String(record.offset) });
         if (record.keyword) query.set('keyword', record.keyword);
@@ -2707,7 +2714,7 @@
             if (node.scopeConversationId) query.set('conversationId', node.scopeConversationId);
         }
         else query.set('senderName', nodeLabel(node));
-        return { endpoint:`/api/chat-history/search?${query}`, search:true };
+        return { endpoint:chatApi(`/api/chat-history/search?${query}`), search:true };
     }
 
     async function loadChatRecordPage({ initial = false } = {}) {
@@ -3459,7 +3466,7 @@
             if (stopped || polling || signal.aborted) return;
             polling = true;
             try {
-                const response = await fetch(`/api/chat-history/status?_=${Date.now()}`, {
+                const response = await fetch(chatApi(`/api/chat-history/status?_=${Date.now()}`), {
                     headers: authHeaders(),
                     cache: 'no-store',
                     signal
@@ -3484,7 +3491,7 @@
         await poll();
         const timer = setInterval(poll, 700);
         try {
-            const response = await fetch('/api/chat-history/relationship-graph', { headers: authHeaders(), signal });
+            const response = await fetch(chatApi('/api/chat-history/relationship-graph'), { headers: authHeaders(), signal });
             return await readJsonResponse(response, kgT('graphLoadFailed'));
         } finally {
             stopped = true;
@@ -3508,7 +3515,7 @@
             const endpoint = isMetricMode()
                 ? `/api/ai/knowledge/metric-graph${state.month ? `?month=${state.month}` : ''}`
                 : isChatMode()
-                ? '/api/chat-history/relationship-graph'
+                ? chatApi('/api/chat-history/relationship-graph')
                 : '/api/ai/knowledge/graph-stream';
             let data;
             if (!isMetricMode() && !isChatMode()) {

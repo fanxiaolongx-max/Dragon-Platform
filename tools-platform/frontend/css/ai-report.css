@@ -754,3 +754,132 @@ html.air-marking .air-cell-body *{cursor:crosshair}
 @media (prefers-reduced-motion:reduce){.air-view-panel *,.air-mark-pop,.air-mark-hint,.air-view-extract button{animation:none!important;transition:none!important}}
 .air-mark-pin{animation:air-pin-drop .24s cubic-bezier(.2,.8,.2,1)}
 @keyframes air-pin-drop{from{opacity:0;transform:translateY(-10px) rotate(-45deg)}to{opacity:1;transform:rotate(-45deg)}}
+
+
+/* ── Dark & High-Density AI BI Widget Overrides ────────────────────────────────────────────────────────── */
+.bi-canvas .kit-kpis{
+    gap:10px;
+}
+.bi-canvas .kit-kpi{
+    padding:10px 12px;
+    font-variant-numeric:tabular-nums;
+}
+.bi-canvas .kit-kpi-value{
+    font-size:22px;
+    line-height:1.15;
+    font-variant-numeric:tabular-nums;
+}
+.bi-canvas .kit-table th,
+.bi-canvas .kit-table td,
+.bi-canvas .kit-dt-table th,
+.bi-canvas .kit-dt-table td{
+    padding:5px 8px;
+    font-size:12px;
+    line-height:1.35;
+}
+.bi-canvas.is-dark{
+    --air-ink:#e2eefc;
+    --air-muted:#8ea9c8;
+    --air-line:rgba(56,189,248,.18);
+    --air-soft:rgba(15,32,60,.72);
+    --air-accent:#38bdf8;
+    --air-good:#34d399;
+    --air-bad:#fb7185;
+}
+.bi-canvas.is-dark .kit-kpi{
+    background:linear-gradient(155deg,rgba(18,38,70,.92),rgba(10,22,44,.95));
+    border:1px solid rgba(56,189,248,.22);
+    border-radius:10px;
+    box-shadow:inset 0 1px 0 rgba(125,211,252,.12);
+}
+.bi-canvas.is-dark .kit-kpi-label{
+    color:#9cc0e6;
+}
+.bi-canvas.is-dark .kit-kpi-value{
+    color:#ffffff;
+    text-shadow:0 0 16px rgba(56,189,248,.24);
+}
+.bi-canvas.is-dark .kit-kpi.kit-good .kit-kpi-value{color:#34d399}
+.bi-canvas.is-dark .kit-kpi.kit-bad .kit-kpi-value{color:#fb7185}
+.bi-canvas.is-dark .kit-table tr.kit-row-bad td,
+.bi-canvas.is-dark .kit-dt-table tr.kit-row-bad td,
+.bi-canvas.is-dark .kit-table td.kit-cell-bad{color:#fb7185;background:rgba(244,63,94,.08)}
+.bi-canvas.is-dark .kit-table tr.kit-row-good td,
+.bi-canvas.is-dark .kit-table td.kit-cell-good{color:#34d399}
+.bi-canvas.is-dark .kit-kpi-delta{
+    color:#93c5fd;
+}
+.bi-canvas.is-dark .kit-kpi-delta.is-up{color:#34d399}
+.bi-canvas.is-dark .kit-kpi-delta.is-down{color:#fb7185}
+.bi-canvas.is-dark .kit-text,
+.bi-canvas.is-dark .kit-note,
+.bi-canvas.is-dark .air-output p{
+    color:#c9def7;
+}
+.bi-canvas.is-dark .kit-em,
+.bi-canvas.is-dark strong{
+    color:#7dd3fc;
+}
+.bi-canvas.is-dark .kit-table,
+.bi-canvas.is-dark .kit-dt-table table{
+    color:#dceafa;
+    background:transparent;
+}
+.bi-canvas.is-dark .kit-table th,
+.bi-canvas.is-dark .kit-dt-table th{
+    background:rgba(18,41,76,.94);
+    color:#7dd3fc;
+    border-bottom:1px solid rgba(56,189,248,.28);
+}
+.bi-canvas.is-dark .kit-table td,
+.bi-canvas.is-dark .kit-dt-table td{
+    border-bottom:1px solid rgba(56,189,248,.11);
+    color:#dceafa;
+}
+.bi-canvas.is-dark .kit-table tr:nth-child(even) td,
+.bi-canvas.is-dark .kit-dt-table tr:nth-child(even) td{
+    background:rgba(16,34,62,.42);
+}
+.bi-canvas.is-dark .kit-table tr:hover td,
+.bi-canvas.is-dark .kit-dt-table tr:hover td{
+    background:rgba(56,189,248,.13);
+}
+.bi-canvas.is-dark .kit-dt-bar input{
+    background:rgba(10,23,44,.9);
+    color:#e6f4ff;
+    border-color:rgba(56,189,248,.28);
+}
+.bi-canvas.is-dark .kit-dt-bar input::placeholder{
+    color:#7ea1c7;
+}
+.bi-canvas.is-dark .kit-dt-count,
+.bi-canvas.is-dark .kit-dt-pager{
+    color:#9cc0e6;
+}
+.bi-canvas.is-dark .kit-dt-pager button{
+    background:rgba(14,31,58,.92);
+    color:#cde3fc;
+    border-color:rgba(56,189,248,.28);
+}
+.bi-canvas.is-dark .kit-dt-chip{
+    background:rgba(56,189,248,.16);
+    color:#bae6fd;
+    border-color:rgba(56,189,248,.32);
+}
+.bi-canvas.is-dark .kit-tabs{
+    border-bottom-color:rgba(56,189,248,.2);
+}
+.bi-canvas.is-dark .kit-tabs button{
+    color:#9ec0e6;
+    background:rgba(14,31,58,.6);
+    border-color:rgba(56,189,248,.2);
+}
+.bi-canvas.is-dark .kit-tabs button[aria-selected="true"]{
+    color:#fff;
+    background:rgba(14,165,233,.28);
+    border-color:#38bdf8;
+}
+.bi-canvas.is-dark .kit-badge.is-ok{background:rgba(16,185,129,.18);color:#34d399;border-color:rgba(16,185,129,.35)}
+.bi-canvas.is-dark .kit-badge.is-warn{background:rgba(245,158,11,.18);color:#fbbf24;border-color:rgba(245,158,11,.35)}
+.bi-canvas.is-dark .kit-badge.is-bad{background:rgba(244,63,94,.2);color:#fb7185;border-color:rgba(244,63,94,.38)}
+.bi-canvas.is-dark .kit-badge.is-info{background:rgba(56,189,248,.18);color:#7dd3fc;border-color:rgba(56,189,248,.35)}

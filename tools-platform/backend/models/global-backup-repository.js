@@ -53,6 +53,7 @@ const PRIMARY_PRESERVED_DIRS = ['images', 'slide-library', 'tenants'];
 const PRIMARY_OPERATIONAL_DIRS = ['backups', 'tmp', 'quarantine', 'runtime', 'cache', 'agent-browser'];
 const DEFAULT_MACHINE_FILES = [
     'vault', // 保险箱（密文库 + 本机密钥）：绑定这台机器，不随备份外流
+    'private', // 个人私有库（如「我的微信」聊天库）：只属于本机本人，不随备份外流，恢复时也不覆盖
     'desktop-license-registry.json',
     'desktop-license-signing-key.json',
     'f12-extension-identities.json',

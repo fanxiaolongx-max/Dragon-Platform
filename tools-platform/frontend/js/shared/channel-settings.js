@@ -591,8 +591,8 @@
                 ${field('Tool Version', input('toolVersion', d.toolVersion, `${isUnsupported ? 'disabled ' : ''}maxlength="40"`))}
                 ${field('AK', input('ak', d.ak, `${isUnsupported ? 'disabled ' : ''}maxlength="200" autocomplete="off" spellcheck="false"`))}
                 ${field('SK', `<input type="password" data-path="sk" value="" maxlength="200" autocomplete="new-password" ${isUnsupported ? 'disabled ' : ''}placeholder="${esc(view.config.hasSk ? L(`已保存 ${view.config.maskedSk}，留空不修改`, `Saved ${view.config.maskedSk}; leave blank to keep`) : L('未设置', 'Not set'))}">`, L('只在服务端保存，界面与日志只显示掩码', 'Stored server-side only; masked in UI and logs'))}
-                ${field(L('网关地址（可选）', 'Gateway URL (optional)'), input('gatewayUrl', d.gatewayUrl, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="默认使用 SDK 内置地址"`))}
-                ${field(L('SDK 路径（可选）', 'SDK path (optional)'), input('sdkPath', d.sdkPath, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="welink-cli 安装目录或 node_modules"`), L('留空时依次使用平台内置 SDK、项目依赖、npm 全局目录', 'Blank = built-in SDK, then project and npm global modules'), true)}
+                ${field(L('网关地址（可选）', 'Gateway URL (optional)'), input('gatewayUrl', d.gatewayUrl, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="${esc(L('默认使用 SDK 内置地址', 'Uses the SDK default'))}"`))}
+                ${field(L('SDK 路径（可选）', 'SDK path (optional)'), input('sdkPath', d.sdkPath, `${isUnsupported ? 'disabled ' : ''}maxlength="500" placeholder="${esc(L('welink-cli 安装目录或 node_modules', 'welink-cli install folder or node_modules'))}"`), L('留空时依次使用平台内置 SDK、项目依赖、npm 全局目录', 'Blank = built-in SDK, then project and npm global modules'), true)}
             </div>
             <div class="nch-row">
                 <button type="button" class="nch-btn primary" data-action="qr" ${qr && qr.running || isUnsupported ? 'disabled' : ''}>📱 ${esc(qr && qr.running ? L('等待扫码…', 'Waiting for scan…') : L('扫码授权', 'Scan to authorize'))}</button>

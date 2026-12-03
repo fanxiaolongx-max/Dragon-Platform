@@ -1,5 +1,10 @@
 {
   "zh": [
+    "AI BI 深色指挥大屏与多库实库分析升级：新增 report.db（大屏与历史快照评分）、requirements.db（需求管理与流转）及平台访问/AI 会话/频道消息数据集连接器，并修复跨月数据集校验；补齐 AI BI 深色画布玻璃态指挥面板及 ECharts/HTML 导出的暗色主题支持。",
+    "UIVF12 批脚本新增「专题分析」内置抓取与自动分流：提供 NetCare / DataFab 全量专题 JSON 抓取任务，执行后自动经独立通道写入专题分析快照库，不混入 CSV 分流，并随页面权限受控展示。",
+    "聊天记录中心新增「我的微信」私有实时同步与独立图谱检索：超级管理员可开启本机微信增量同步至机器绑定隔离私有库（不随全局备份外流），支持在聊天浏览、全文检索与关系图谱中切换查看个人微信数据，同时增强同步游标与数据库表目录文档。",
+    "退出登录、切换团队、恢复出厂后保留深浅色设置，登录页不再闪回亮色（Web 与桌面端一致）。",
+    "全局设置体验巡检与修复：补齐暗色下缺失的配色变量，修复媒体资源、账号审计日志、平台推广、AI 助手、平台标识、初始化等页的白底按钮与低对比文字（34 个页签暗色下已无难以辨认的文字）；媒体资源页、智能体工具危险操作规则、备份恢复状态、频道对接与斜杠命令表单、静态推送检测提示补齐英文；审计日志操作列不再竖排；静态推送体积预估先估屏幕内的工具并缩短排队间隔。",
     "桌面端「用户与设备全景画像」升级：卡片排版更紧凑专业，支持按授权状态快捷筛选与一键跳转台账，并为有效、临期、待生效、已过期、已撤销、未绑定等状态配置清晰语义配色。",
     "「全局设置」菜单加载提速：频道对接改为并发请求与配置/状态即时首绘（不再被内网探测或二维码脚本阻塞），支持懒加载脚本去重、悬停预取与常用页签缓存秒开。",
     "共享终端与弹窗体验优化：点击分享按钮新增旋转处理动画并在真正共享成功后点亮状态；将终端停止共享、数据库选表提示及一键催办停止发送升级为统一的平台模态弹窗。",
@@ -9,6 +14,11 @@
     "WeLink 扫码登录页：英文界面不再出现中文提示和按钮；扫码超时会区分“二维码未扫码已失效”和“welink-cli 无响应”；出错时点击红字可展开详情（错误码、原始报错、命令、排队与耗时、过程时间线、welink-cli 最后 20 行输出），并可一键复制。"
   ],
   "en": [
+    "AI BI Dark Command Canvas & Multi-DB Connectors: added live dataset connectors for report.db (bigscreen and historical score snapshots), requirements.db (requirements & transitions), and platform usage / AI sessions / channel messages, plus fixed cross-month dataset validation; added full dark-canvas glass panel styling and dark ECharts/HTML export support.",
+    "UIVF12 Batch Built-in Topic Capture & Routing: added built-in NetCare and DataFab topic-snapshot JSON capture tasks that route through a dedicated extras endpoint into Topic Analysis without entering CSV routing, gated by page distribution access.",
+    "Chat History Private 'My WeChat' Real-Time Sync: super admins can enable incremental local WeChat chat sync into a machine-bound isolated SQLite dataset (excluded from global backup transfers) and switch between team history, search, and relationship graphs seamlessly.",
+    "Signing out, switching teams or factory resetting now keeps your light/dark choice, so the sign-in page no longer flashes back to light (Web and desktop).",
+    "Global Settings polish: defined the missing dark-mode color variables and fixed white buttons and low-contrast text across Media, account audit log, Promotions, AI Assistant, Branding and Initialize (no hard-to-read text left in dark mode across all 34 tabs); translated the Media tab, agent dangerous-action rules, backup status, channel and slash-command forms and snapshot preflight messages; audit-log actions no longer wrap one character per line; snapshot size estimates start with the tools on screen and queue faster.",
     "Refined Desktop License Users & Devices Panorama: denser, cleaner cards with quick status filters, one-click registry lookup, and semantic status color accents across active, expiring, scheduled, expired, revoked, and unbound states.",
     "Accelerated Global Settings loading: removed serial waterfalls in Channel Settings so config and runtime status render immediately without waiting on intranet probes or qr-code.js, added lazy-script deduplication/hover prefetching, and enabled instant cached renders with silent background refresh.",
     "Improved Shared Terminal & Modal UX: added a smooth spinner state on the Share button until sharing succeeds, and replaced legacy browser confirm/alert prompts across Shared Terminal, DB Explorer, and Expedite WeLink Sender with themed platform dialogs.",

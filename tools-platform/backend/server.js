@@ -934,6 +934,7 @@ async function startServer() {
         require('./models/lan-share').start().catch(error => console.warn('[lan-share] 启动失败：', error.message || error));
         require('./models/channels/welink-cli-runner').startDesktopAutoLogin(); // 桌面版内网：开机借 WeLink PC 静默登录 welink-cli，过期自动续
         require('./models/shared-conversations').backfillFileRegistry().catch(error => console.warn('[shared-files] 补登记失败：', error.message || error));
+        require('./models/wechat-chat-sync').start(); // 「我的微信」私有聊天库：开启后跟随本机微信明文库增量同步
         require('./models/agent-mcp').warmup().catch(error => console.warn('[agent] MCP 预连接失败：', error.message || error));
         console.log(`\n✅ Dragon Claw 已启动`);
         console.log(`   🌐 访问地址: http://localhost:${PORT}`);

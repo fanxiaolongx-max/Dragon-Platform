@@ -272,8 +272,14 @@ async function unknownSources(month, sources = []) {
         }
     }
     if (sets.length) {
-        const ids = new Set((await datasets.listDatasets(month)).datasets.map(item => item.id));
-        for (const source of sets) if (!ids.has(source.dataset)) unknown.push(`数据集 ${source.label || source.id}（id: ${source.dataset || '空'}）`);
+        const cache = new Map();
+        for (const source of sets) {
+            const targetMonth = rules.shift(month, Number(source.monthOffset) || 0);
+            if (!cache.has(targetMonth)) {
+                cache.set(targetMonth, new Set((await datasets.listDatasets(targetMonth)).datasets.map(item => item.id)));
+            }
+            if (!cache.get(targetMonth).has(source.dataset)) unknown.push(`数据集 ${source.label || source.id}（id: ${source.dataset || '空'}）`);
+        }
     }
     return unknown;
 }

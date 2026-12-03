@@ -36,7 +36,7 @@
         <button class="top-tab active" data-view="chat">会话</button>
         <button class="top-tab" data-view="search">搜索</button>
         <button class="top-tab" data-view="analytics">数据洞察</button>
-        <button class="top-tab admin-only" data-view="manage" hidden>数据管理</button>
+        <button class="top-tab admin-only team-only" data-view="manage" hidden>数据管理</button>
     </nav>
     <div class="header-actions">
         <div class="theme-switch" role="radiogroup" aria-label="外观主题">
@@ -50,8 +50,13 @@
                 <span class="theme-icon">🌓</span><span class="theme-label">跟随系统</span>
             </button>
         </div>
+        <div id="datasetSwitch" class="dataset-switch" role="radiogroup" aria-label="数据来源" hidden>
+            <button type="button" class="dataset-btn" data-dataset="team" title="团队共享的导入数据">团队数据</button>
+            <button type="button" class="dataset-btn" data-dataset="wechat" title="本机微信聊天记录，仅自己可见">🔒 我的微信</button>
+        </div>
+        <button id="wechatSyncButton" class="btn" hidden title="从本机微信库立即增量同步">立即同步</button>
         <button id="settingsButton" class="btn">我的工号</button>
-        <button id="importButton" class="btn btn-primary admin-only" hidden>选择聊天目录</button>
+        <button id="importButton" class="btn btn-primary admin-only team-only" hidden>选择聊天目录</button>
     </div>
 </header>
 
@@ -77,7 +82,7 @@
                 <span>💬</span>
                 <h2>选择一个会话</h2>
                 <p>在左侧打开聊天，或由管理员导入 TXT 记录。</p>
-                <div class="empty-actions admin-only" hidden>
+                <div class="empty-actions admin-only team-only" hidden>
                     <button id="emptyImportTestData" class="btn btn-primary">⚡ 一键导入测试聊天数据</button>
                     <button id="emptyImportDirectory" class="btn">选择聊天目录</button>
                 </div>
@@ -557,6 +562,6 @@
 <script src="/js/shared/api.js"></script>
 <script src="/js/shared/xlsx.full.min.js"></script>
 <script src="./chat-test-data.js?v=20260901-4"></script>
-<script src="./chat-viewer.js?v=20260908-01"></script>
+<script src="./chat-viewer.js?v=20261203-01"></script>
 </body>
 </html>

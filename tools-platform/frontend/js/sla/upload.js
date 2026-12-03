@@ -738,6 +738,46 @@ function applyAutoImportTargetMonth(targetMonth) {
     }
 }
 
+// 批脚本里的附加抓取内容（专题分析 JSON 等）不进 CSV 分流：交给服务端按类型写入各自的数据库
+async function importUivAutoSessionExtras(params, meta) {
+    const extras = Array.isArray(meta && meta.extras) ? meta.extras : [];
+    if (!extras.length) return null;
+    const en = String(window.ToolsI18n?.getLanguage?.() || '').startsWith('en');
+    let results = extras;
+    try {
+        const response = await API.post('/api/upload/auto-import-extras', { sessionId: params.sessionId, token: params.token });
+        results = Array.isArray(response && response.extras) ? response.extras : extras;
+    } catch (error) {
+        logSLAUploadError('UIVF12 附加内容导入', error, { sessionId: params.sessionId });
+        results = extras.map(extra => ({ ...extra, status: 'failed', error: error.message || String(error) }));
+    }
+    const imported = results.filter(extra => extra.status === 'imported');
+    const failed = results.filter(extra => extra.status === 'failed');
+    if (imported.length && typeof showToast === 'function') {
+        showToast(en ? `✅ ${imported.length} topic analysis snapshot(s) imported` : `✅ 已分流导入 ${imported.length} 份专题分析快照`);
+    }
+    if (failed.length && typeof showToast === 'function') {
+        showToast((en ? '⚠️ Some captured extras failed: ' : '⚠️ 部分附加内容导入失败：') + failed.map(extra => `${extra.name}（${extra.error || ''}）`).join('；'), 'warning');
+    }
+    const rows = results.map(extra => {
+        const ok = extra.status === 'imported';
+        const detail = ok ? (extra.result && extra.result.message) || '' : (extra.error || extra.status || '');
+        return `<li style="margin:4px 0;">${ok ? '✅' : '⚠️'} <b>${escapeHTML(extra.label || extra.kind || '')}</b> · ${escapeHTML(extra.name || '')}${detail ? ` <span style="color:#64748b;">— ${escapeHTML(detail)}</span>` : ''}</li>`;
+    }).join('');
+    const targets = [...new Set(results.map(extra => extra.result && extra.result.target).filter(Boolean))];
+    const links = (targets.length ? targets : ['/topic-analysis']).map(href => `<a href="${escapeHTML(href)}" target="_top" style="font-weight:800;">${en ? 'Open Topic Analysis' : '打开专题分析'} →</a>`).join(' ');
+    return {
+        imported: imported.length,
+        failed: failed.length,
+        html: `<div style="max-width:720px;margin:24px auto;padding:20px 22px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1e3a8a;line-height:1.6;">
+            <div style="font-size:16px;font-weight:900;margin-bottom:6px;">${en ? 'Captured extras routed' : '附加抓取内容已分流导入'}</div>
+            <div style="font-size:13px;color:#334155;">${en ? 'This batch had no table data; the items below were written to their own databases.' : '本批没有表格数据；以下内容已直接写入对应数据库。'}</div>
+            <ul style="margin:10px 0;padding-left:4px;list-style:none;font-size:13px;">${rows}</ul>
+            ${links}
+        </div>`
+    };
+}
+
 async function importUivAutoSession() {
     const params = getUivAutoImportParams();
     if (!params) return false;
@@ -770,6 +810,13 @@ async function importUivAutoSession() {
         }
         await reportStatus('processing').catch(() => {});
         const datasets = Array.isArray(meta.datasets) ? meta.datasets : [];
+        const extrasNote = await importUivAutoSessionExtras(params, meta);
+        if (!datasets.length && extrasNote) {
+            await reportStatus('completed').catch(() => {});
+            if (mainWrapper) mainWrapper.innerHTML = extrasNote.html;
+            window.history.replaceState({}, document.title, `${window.location.pathname}${window.location.hash || ''}`);
+            return true;
+        }
         if (!datasets.length) throw new Error('自动导入会话中没有可导入数据集');
         const sources = datasets.map(dataset => ({
             name: dataset.name || `${dataset.id}.csv`,

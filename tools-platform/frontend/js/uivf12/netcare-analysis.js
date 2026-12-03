@@ -264,16 +264,19 @@
             if (reviewing && dashboardCache) modeStatus.textContent = tr('回顾数据时间：', 'Snapshot time: ') + formatSnapshotTime(reviewInfo.capturedAt) + tr(' · 导出时间：', ' · Exported: ') + formatSnapshotTime(reviewInfo.exportedAt) + ' · ' + snapshotCounts(dashboardCache) + (simulationMode ? tr(' · 离线模拟，不访问正式接口', ' · Offline simulation; live APIs are disabled') : tr(' · 点击“刷新专题”返回实时模式', ' · Refresh to return to live mode'));
             jsonExportButton.disabled = !dashboardCache || loading;
         }
-        function downloadTopicSnapshot() {
-            if (!dashboardCache) return;
+        function buildTopicSnapshot() {
             const exportedAt = new Date().toISOString();
-            const snapshot = {
+            return {
                 schema: 'uivf12-topic-snapshot', version: 1, platform: 'netcare', exportedAt,
                 capturedAt: reviewInfo && reviewInfo.capturedAt || capturedAt || exportedAt,
                 scope: { regionCode: CONFIG.regionCode, officeCode: CONFIG.officeCode, certificateYear: CONFIG.certificateYear, productIncorporationYear: CONFIG.productIncorporationYear },
                 settings: { eos: JSON.parse(JSON.stringify(eosSettings)), changeBus: changeBuSelection, changeProductLines: changeProductLineSelection, srTypes: srTypeSelection, srProductLines: srProductLineSelection },
                 data: { certificate: dashboardCache[0], eosProduct: dashboardCache[1], eosVersion: dashboardCache[2], change: dashboardCache[3], interception: dashboardCache[4], sr: dashboardCache[5] }
             };
+        }
+        function downloadTopicSnapshot() {
+            if (!dashboardCache) return;
+            const snapshot = buildTopicSnapshot(); const exportedAt = snapshot.exportedAt;
             const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8' });
             const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = 'NetCare专题全量数据_' + exportedAt.slice(0, 19).replace(/[-:T]/g, '') + '.json'; document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(link.href);
         }
@@ -1285,6 +1288,14 @@
         return {
             showCsv: function () { if (active) setMode(false); },
             isLoading: function () { return loading || changeLoading || srLoading; },
+            // 批脚本「专题分析」任务：不打开浮窗，按页面已保存的筛选设置抓取实时全量数据并返回快照
+            captureSnapshot: async function () {
+                if (simulationMode) throw new Error(tr('模拟浮窗不访问正式接口', 'Simulation does not call live APIs'));
+                dashboardCache = null; reviewInfo = null;
+                await loadDashboard();
+                if (!dashboardCache) throw new Error(modeStatus.textContent || tr('专题获取失败', 'Failed to load insights'));
+                return buildTopicSnapshot();
+            },
             destroy: function () { destroyed = true; document.body.classList.remove('nc-eos-fullscreen-open'); style.remove(); mode.remove(); button.remove(); }
         };
     }

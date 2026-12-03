@@ -121,8 +121,233 @@ const connectors = {
             }
         }
         return documents;
-    } }
+    } },
+    reportDb: { label: '月度评分与大屏快照', documents: month => readReportDbDocuments(month) },
+    requirementsDb: { label: '需求管理看板', documents: () => readRequirementsDbDocuments() },
+    platformOps: { label: '平台使用与 AI 活跃度', documents: month => readPlatformOpsDocuments(month) }
 };
+
+function sqliteAll(connection, sql, params = []) {
+    return new Promise((resolve, reject) => {
+        connection.all(sql, params, (error, rows) => error ? reject(error) : resolve(rows || []));
+    });
+}
+
+function snapPeriod(monthNum, createdAt) {
+    const year = Number(String(createdAt || '').slice(0, 4)) || new Date().getUTCFullYear();
+    const createdMonth = Number(String(createdAt || '').slice(5, 7)) || monthNum;
+    const adjustedYear = monthNum > createdMonth + 5 ? year - 1 : year;
+    return `${adjustedYear}-${String(monthNum).padStart(2, '0')}`;
+}
+
+async function readReportDbDocuments(month) {
+    const fs = require('node:fs');
+    const pool = require('./tenant-sqlite-pool');
+    const dbPath = pool.databasePath('report.db', 'report');
+    if (!fs.existsSync(dbPath) || fs.statSync(dbPath).size === 0) return [];
+    const conn = pool.getConnection('report.db', 'report');
+    const existing = new Set((await sqliteAll(conn, "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('ReportSnapshots', 'ReportCategoryScores', 'ReportMetricData')")).map(r => r.name));
+    if (!existing.has('ReportSnapshots') || !existing.has('ReportMetricData')) return [];
+
+    const snapshotsRaw = await sqliteAll(conn, `
+        SELECT s.id AS seq, s.snapshot_id, s.month, substr(s.created_at, 1, 10) AS date, s.created_at,
+               COUNT(m.id) AS total_metrics,
+               SUM(CASE WHEN m.is_failing = 1 THEN 1 ELSE 0 END) AS fail_count,
+               SUM(CASE WHEN m.is_failing = 0 THEN 1 ELSE 0 END) AS pass_count,
+               SUM(CASE WHEN m.cat_name != '整体' THEN 1 ELSE 0 END) AS group_metrics,
+               SUM(CASE WHEN m.cat_name != '整体' AND m.is_failing = 1 THEN 1 ELSE 0 END) AS group_fails
+        FROM ReportSnapshots s
+        LEFT JOIN ReportMetricData m ON m.snapshot_id = s.snapshot_id
+        GROUP BY s.snapshot_id
+        ORDER BY s.id DESC
+        LIMIT 120
+    `);
+    if (!snapshotsRaw.length) return [];
+
+    const snapshots = snapshotsRaw.slice().reverse().map(row => {
+        const total = Number(row.total_metrics) || 0;
+        const fails = Number(row.fail_count) || 0;
+        const gTotal = Number(row.group_metrics) || 0;
+        const gFails = Number(row.group_fails) || 0;
+        const period = row.month ? snapPeriod(Number(row.month), row.created_at) : String(row.date || '').slice(0, 7);
+        return {
+            snapshot_id: row.snapshot_id,
+            month: row.month,
+            period,
+            date: row.date,
+            total_metrics: total,
+            fail_count: fails,
+            pass_count: Number(row.pass_count) || 0,
+            pass_rate: total ? Number((((total - fails) / total) * 100).toFixed(1)) : 0,
+            group_metrics: gTotal,
+            group_fails: gFails,
+            group_pass_rate: gTotal ? Number((((gTotal - gFails) / gTotal) * 100).toFixed(1)) : 0
+        };
+    });
+
+    const targetMonthNum = /^\d{4}-(0[1-9]|1[0-2])$/.test(month || '') ? Number(month.slice(5, 7)) : 0;
+    const activeSnap = (targetMonthNum && snapshotsRaw.find(s => Number(s.month) === targetMonthNum)) || snapshotsRaw[0];
+    const resolvedPeriod = activeSnap.month ? snapPeriod(Number(activeSnap.month), activeSnap.created_at) : (month || 'latest');
+
+    const catScores = existing.has('ReportCategoryScores')
+        ? await sqliteAll(conn, `
+            SELECT c.snapshot_id, substr(s.created_at, 1, 10) AS date, c.month, c.cat_name,
+                   ROUND(c.base_score, 2) AS base_score,
+                   ROUND(c.manual_score, 2) AS manual_score,
+                   ROUND(c.final_score, 2) AS final_score
+            FROM ReportCategoryScores c
+            JOIN ReportSnapshots s ON s.snapshot_id = c.snapshot_id
+            ORDER BY s.id ASC, c.final_score DESC
+        `)
+        : [];
+
+    const metrics = await sqliteAll(conn, `
+        SELECT snapshot_id, cat_name, metric_label, weight, target_val, raw_val, num_val,
+               is_failing, gap, ROUND(earned_score, 2) AS earned_score,
+               proportional_scoring, ROUND(completion_ratio, 4) AS completion_ratio, month
+        FROM ReportMetricData
+        WHERE snapshot_id = ?
+        ORDER BY is_failing DESC, weight DESC, cat_name ASC
+    `, [activeSnap.snapshot_id]);
+
+    const metricStatsByCat = new Map();
+    for (const row of metrics) {
+        const entry = metricStatsByCat.get(row.cat_name) || { total: 0, fail: 0, pass: 0 };
+        entry.total += 1;
+        if (Number(row.is_failing) === 1) entry.fail += 1;
+        else entry.pass += 1;
+        metricStatsByCat.set(row.cat_name, entry);
+    }
+
+    const latestScores = catScores
+        .filter(row => row.snapshot_id === activeSnap.snapshot_id)
+        .map(row => {
+            const stat = metricStatsByCat.get(row.cat_name) || { total: 0, fail: 0, pass: 0 };
+            return {
+                ...row,
+                total_metrics: stat.total,
+                fail_count: stat.fail,
+                pass_count: stat.pass,
+                pass_rate: stat.total ? Number(((stat.pass / stat.total) * 100).toFixed(1)) : 0
+            };
+        })
+        .sort((a, b) => Number(b.final_score) - Number(a.final_score));
+
+    return [
+        { scope: 'snapshots', name: '运营质量 · 历史快照趋势', period: resolvedPeriod, value: { rows: snapshots } },
+        { scope: 'latestScores', name: `运营质量 · 客户群得分 (${resolvedPeriod})`, period: resolvedPeriod, value: { rows: latestScores } },
+        { scope: 'categoryScores', name: '运营质量 · 客户群历史得分', period: resolvedPeriod, value: { rows: catScores } },
+        { scope: 'metrics', name: `运营质量 · 指标达标明细 (${resolvedPeriod})`, period: resolvedPeriod, value: { rows: metrics } }
+    ];
+}
+
+async function readRequirementsDbDocuments() {
+    const fs = require('node:fs');
+    const tenant = require('./tenant-context');
+    const pool = require('./tenant-sqlite-pool');
+    if (tenant.getTenantId() !== tenant.DEFAULT_TENANT_ID) return [];
+    const dbPath = pool.databasePath('requirements.db', 'data');
+    if (!fs.existsSync(dbPath) || fs.statSync(dbPath).size === 0) return [];
+    const conn = pool.getConnection('requirements.db', 'data');
+    const existing = new Set((await sqliteAll(conn, "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('Requirements', 'RequirementLogs')")).map(r => r.name));
+    if (!existing.has('Requirements')) return [];
+
+    const items = await sqliteAll(conn, `
+        SELECT id, title, status, creator, assignee, category, urgent,
+               substr(created_at, 1, 10) AS created_date,
+               substr(created_at, 1, 7) AS created_month,
+               substr(updated_at, 1, 10) AS updated_date,
+               substr(updated_at, 1, 7) AS updated_month,
+               CASE WHEN skill_publication IS NOT NULL AND skill_publication != '' THEN 1 ELSE 0 END AS has_skill_pub
+        FROM Requirements
+        ORDER BY id DESC
+    `);
+    const logs = existing.has('RequirementLogs')
+        ? await sqliteAll(conn, `
+            SELECT req_id, old_status, new_status, operator,
+                   substr(created_at, 1, 10) AS date,
+                   substr(created_at, 1, 7) AS month
+            FROM RequirementLogs
+            ORDER BY id DESC
+            LIMIT 500
+        `)
+        : [];
+    return [{ scope: 'board', name: '需求管理看板', period: 'current', value: { items, logs } }];
+}
+
+const BUILTIN_TOOL_LABELS = {
+    uivf12: '数据抓取 (UIVF12)',
+    monthly: '月报页面',
+    sla: '数据导入 (SLA)',
+    report: '报表看板',
+    requirements: '需求管理',
+    expedite: '一键催办',
+    bigscreen: '大屏看板',
+    'ai-bi': 'AI BI',
+    'ai-report': 'AI 智能月报',
+    'topic-analysis': '专题分析',
+    'duty-roster': '夜间值班表',
+    'db-explorer': '数据库浏览',
+    frt: 'FRT 分析',
+    praudit: '变更稽查'
+};
+
+async function readPlatformOpsDocuments(month) {
+    const appDb = require('./app-db');
+    const tables = new Set((await appDb.all("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('platform_usage_daily', 'ai_chat_sessions', 'channel_messages', 'custom_tools')")).map(r => r.name));
+    const customNames = new Map();
+    if (tables.has('custom_tools')) {
+        for (const row of await appDb.all('SELECT slug, name FROM custom_tools')) {
+            if (row.slug) customNames.set(`custom:${row.slug}`, row.name || row.slug);
+        }
+    }
+    const toolUsage = tables.has('platform_usage_daily')
+        ? (await appDb.all(`
+            SELECT tool_key, SUM(open_count) AS opens, COUNT(DISTINCT usage_date) AS active_days,
+                   MIN(usage_date) AS first_day, MAX(usage_date) AS last_day
+            FROM platform_usage_daily
+            GROUP BY tool_key
+            ORDER BY opens DESC
+        `)).map(row => ({
+            ...row,
+            label: customNames.get(row.tool_key) || BUILTIN_TOOL_LABELS[row.tool_key] || String(row.tool_key || '').replace(/^custom:/, ''),
+            is_custom: String(row.tool_key || '').startsWith('custom:') ? 1 : 0
+        }))
+        : [];
+    const dailyUsage = tables.has('platform_usage_daily')
+        ? await appDb.all(`
+            SELECT usage_date AS day, substr(usage_date, 1, 7) AS month,
+                   SUM(open_count) AS opens, COUNT(DISTINCT tool_key) AS active_tools
+            FROM platform_usage_daily
+            GROUP BY usage_date
+            ORDER BY usage_date ASC
+        `)
+        : [];
+    const aiSessions = tables.has('ai_chat_sessions')
+        ? await appDb.all(`
+            SELECT page_path, page_title, substr(updated_at, 1, 7) AS month,
+                   COUNT(*) AS sessions,
+                   SUM(CASE WHEN is_archived = 1 THEN 1 ELSE 0 END) AS archived
+            FROM ai_chat_sessions
+            GROUP BY page_path, page_title, month
+            ORDER BY month ASC, sessions DESC
+        `)
+        : [];
+    const channelMessages = tables.has('channel_messages')
+        ? await appDb.all(`
+            SELECT channel, direction, substr(created_at, 1, 7) AS month, status, COUNT(*) AS count
+            FROM channel_messages
+            GROUP BY channel, direction, month, status
+            ORDER BY month ASC
+        `)
+        : [];
+    const docs = [];
+    if (toolUsage.length) docs.push({ scope: 'toolUsage', name: '平台工具使用热度', period: month || 'current', value: { rows: toolUsage } });
+    if (dailyUsage.length) docs.push({ scope: 'dailyUsage', name: '平台每日访问趋势', period: month || 'current', value: { rows: dailyUsage } });
+    if (aiSessions.length) docs.push({ scope: 'aiSessions', name: 'AI 对话会话统计', period: month || 'current', value: { rows: aiSessions } });
+    if (channelMessages.length) docs.push({ scope: 'channelMessages', name: '外部频道消息触达', period: month || 'current', value: { rows: channelMessages } });
+    return docs;
+}
 
 function slaMonth(item) {
     const target = Number(item.selectedTargetMonth);

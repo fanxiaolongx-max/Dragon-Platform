@@ -36,6 +36,13 @@ router.post('/source-batches/from-auto-import',handle(async(req,res)=>{
     }
     res.json({batchId:batch.id,uploadOriginals:true,files});
 }));
+// UIVF12 自动导入里的附加抓取内容（专题分析 JSON 等）：按 kind 分流写入各自的数据库，不进 CSV 分流
+router.post('/auto-import-extras',handle(async(req,res)=>{
+    const {sessionId,token}=req.body||{};
+    const extras=await require('./uiv-auto-import').importSessionExtras(String(sessionId||''),String(token||''));
+    if(!extras)return res.status(404).json({error:'自动导入会话不存在或已过期',code:'AUTO_IMPORT_SESSION_MISSING'});
+    res.json({extras});
+}));
 router.put('/source-files/:id/sheets',handle(async(req,res)=>{await repo.saveSheets(req.params.id,req.body.sheets,req.body.parseError);res.json({success:true});}));
 router.get('/source-search',async(req,res)=>{
     const controller=new AbortController(),stop=()=>{if(!res.writableEnded)controller.abort();};res.once('close',stop);if(res.destroyed)controller.abort();res.setHeader('Cache-Control','no-store');res.setHeader('X-Data-Source','sqlite');

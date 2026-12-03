@@ -13,7 +13,11 @@ function databasePath(filename, scope = 'data') {
 }
 
 function getConnection(filename, scope = 'data') {
-    const filePath = databasePath(filename, scope);
+    return getConnectionByPath(databasePath(filename, scope));
+}
+
+// 不在租户目录里的私有库（例如超级管理员个人微信聊天库）按绝对路径打开
+function getConnectionByPath(filePath) {
     if (!pools.has(filePath)) {
         const connection = new sqlite3.Database(filePath);
         connection.configure('busyTimeout', 5000);
@@ -68,4 +72,11 @@ async function closeTenant(tenantId) {
     await closeConnections(matching.map(([, connection]) => connection));
 }
 
-module.exports = { closeAll, closeTenant, createDatabaseProxy, databasePath, getConnection, openExistingConnection };
+async function closeFile(filePath) {
+    const connection = pools.get(filePath);
+    if (!connection) return;
+    pools.delete(filePath);
+    await closeConnections([connection]);
+}
+
+module.exports = { closeAll, closeFile, closeTenant, createDatabaseProxy, databasePath, getConnection, getConnectionByPath, openExistingConnection };

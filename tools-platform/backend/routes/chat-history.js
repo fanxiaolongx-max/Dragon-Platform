@@ -5,7 +5,9 @@ const multer = require('multer');
 const crypto = require('crypto');
 const repo = require('../models/chat-history-repository');
 const { getDataDir } = require('../models/store');
-const { requireAdmin } = require('../middleware/auth');
+const { requireAdmin, requireSuperAdmin } = require('../middleware/auth');
+const wechatSync = require('../models/wechat-chat-sync');
+const { getTenantId, runWithTenant } = require('../models/tenant-context');
 
 const router = express.Router();
 
@@ -37,6 +39,41 @@ const upload = multer({
 function asyncRoute(handler) {
     return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
+
+// ---- 我的微信（仅本人可见的私有数据集）----
+router.get('/wechat/status', asyncRoute(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await wechatSync.getStatus(req.user));
+}));
+
+router.post('/wechat/enable', requireSuperAdmin, (req, res) => {
+    if (!wechatSync.vaultAvailable()) return res.status(400).json({ error: '本机没有可用的微信明文库（检查 wechat-realtime 服务和 ~/.config/wechat-local-vault.json）' });
+    wechatSync.enable(req.user, getTenantId());
+    res.json({ success: true });
+});
+
+router.post('/wechat/sync', requireSuperAdmin, (req, res) => {
+    wechatSync.syncNow(req.user);
+    res.json({ success: true });
+});
+
+router.post('/wechat/disable', requireSuperAdmin, (req, res) => {
+    wechatSync.disable(req.user);
+    res.json({ success: true });
+});
+
+router.delete('/wechat/data', requireSuperAdmin, asyncRoute(async (req, res) => {
+    res.json({ success: await wechatSync.removeData(req.user) });
+}));
+
+// ?dataset=wechat：本请求改读当前账号的私有微信库（库文件按账号划分，别人带这个参数也只会打开自己的）
+router.use((req, res, next) => {
+    if (req.query.dataset !== 'wechat') return next();
+    const target = wechatSync.datasetPathFor(req.user);
+    if (!target) return res.status(404).json({ error: '尚未开启「我的微信」同步', code: 'WECHAT_DATASET_DISABLED' });
+    // 用开启时所在的租户：超级管理员进入其他团队排障时仍读同一份库
+    runWithTenant(target.tenantId, () => repo.runWithDataset(target.filePath, next));
+});
 
 // This endpoint deliberately does not call ensureReady(). It must stay responsive
 // while a long SQLite initialization or analytics query is still running.

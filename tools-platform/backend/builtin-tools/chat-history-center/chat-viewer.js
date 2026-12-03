@@ -1,6 +1,19 @@
 (() => {
     'use strict';
 
+    // 数据来源：团队共享库 / 我的微信（私有库）。所有 /api/chat-history 请求自动带上 dataset 参数。
+    const DATASET_KEY = 'chat_history_dataset';
+    let dataset = 'team';
+    try { dataset = localStorage.getItem(DATASET_KEY) === 'wechat' ? 'wechat' : 'team'; } catch (_error) {}
+    function withDataset(path) {
+        if (dataset !== 'wechat' || !/^\/api\/chat-history\//.test(path) || /^\/api\/chat-history\/wechat\//.test(path)) return path;
+        return `${path}${path.includes('?') ? '&' : '?'}dataset=wechat`;
+    }
+    ['get', 'post', 'put', 'delete'].forEach(method => {
+        const original = API[method].bind(API);
+        API[method] = (path, ...rest) => original(withDataset(path), ...rest);
+    });
+
     const state = {
         user: null,
         settings: { mySenderId: '' },
@@ -249,7 +262,7 @@
         document.documentElement.setAttribute('data-theme', pref);
         document.documentElement.classList.toggle('dark-theme', isDark);
 
-        document.querySelectorAll('.theme-btn').forEach(btn => {
+        document.querySelectorAll('.theme-btn[data-theme]').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.theme === pref);
         });
     }
@@ -774,7 +787,7 @@
         const headers = {};
         const token = localStorage.getItem('tools_token');
         if (token) headers.Authorization = `Bearer ${token}`;
-        const response = await fetch(path, { method: 'POST', headers, body: formData });
+        const response = await fetch(withDataset(path), { method: 'POST', headers, body: formData });
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
         return body;
@@ -2251,6 +2264,76 @@
         } catch (error) { showToast(error.message, true); }
     }
 
+    function wechatHint(username, status) {
+        if (!status) return `${username} · 我的微信 · 仅自己可见`;
+        const parts = [`${username} · 我的微信 · 仅自己可见`];
+        if (status.running) parts.push(`同步中${status.progress && status.progress.inserted ? ` +${status.progress.inserted.toLocaleString()} 条` : '…'}`);
+        else parts.push(`${Number(status.messages || 0).toLocaleString()} 条消息`);
+        if (status.lastSyncAt && !status.running) parts.push(`同步于 ${new Date(status.lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+        if (status.lastError) parts.push(`⚠️ ${status.lastError}`);
+        return parts.join(' · ');
+    }
+
+    function setupDatasetSwitch(status) {
+        const usable = Boolean(status && (status.enabled || (status.canManage && status.available)));
+        if (dataset === 'wechat' && !(status && status.enabled)) {
+            dataset = 'team';
+            try { localStorage.setItem(DATASET_KEY, 'team'); } catch (_error) {}
+        }
+        document.body.classList.toggle('dataset-wechat', dataset === 'wechat');
+        if (dataset === 'wechat') {
+            const hint = document.querySelector('#chatEmpty p');
+            if (hint) hint.textContent = '在左侧打开聊天；本机微信的新消息会自动同步进来，只有你自己能看到。';
+        }
+        $('datasetSwitch').hidden = !usable;
+        $('wechatSyncButton').hidden = !(dataset === 'wechat' && status && status.canManage);
+        document.querySelectorAll('#datasetSwitch .dataset-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.dataset === dataset);
+            btn.onclick = () => switchDataset(btn.dataset.dataset, status);
+        });
+    }
+
+    async function switchDataset(next, status) {
+        if (next === dataset) return;
+        if (next === 'wechat' && !(status && status.enabled)) {
+            const ok = window.confirm('开启「我的微信」：把本机微信聊天记录（文字消息，图片/语音等显示为占位）导入一个只有你本人能看到的私有库，之后跟随微信实时增量同步。\n\n团队其他成员看不到这份数据，它也不进入全局备份。首次导入在后台进行，可能需要几分钟。是否开启？');
+            if (!ok) return;
+            try {
+                await API.post('/api/chat-history/wechat/enable', {});
+            } catch (error) {
+                showToast(error.message, true);
+                return;
+            }
+        }
+        try { localStorage.setItem(DATASET_KEY, next); } catch (_error) {}
+        window.location.reload();
+    }
+
+    let wechatWatchTimer = null;
+    function watchWechatSync() {
+        clearTimeout(wechatWatchTimer);
+        $('wechatSyncButton').classList.add('syncing');
+        $('wechatSyncButton').textContent = '同步中…';
+        wechatWatchTimer = setTimeout(async () => {
+            const status = await API.get('/api/chat-history/wechat/status').catch(() => null);
+            if (state.user) $('tenantHint').textContent = wechatHint(state.user.username, status);
+            if (status && status.running) return watchWechatSync();
+            $('wechatSyncButton').classList.remove('syncing');
+            $('wechatSyncButton').textContent = '立即同步';
+            await loadConversations(true).catch(() => {});
+            if (status && status.lastError) showToast(status.lastError, true);
+        }, 3000);
+    }
+
+    $('wechatSyncButton').addEventListener('click', async () => {
+        try {
+            await API.post('/api/chat-history/wechat/sync', {});
+            watchWechatSync();
+        } catch (error) {
+            showToast(error.message, true);
+        }
+    });
+
     async function initialize() {
         if (window.location.protocol === 'file:') {
             document.body.innerHTML = '<div class="empty-state" style="height:100vh"><span>🔒</span><h2>请从 Tools Platform 内打开</h2><p>此工具依赖平台的租户数据、登录鉴权和聊天服务。</p></div>';
@@ -2262,7 +2345,7 @@
                 if (state.theme === 'system') applyTheme('system');
             });
         }
-        document.querySelectorAll('.theme-btn').forEach(btn => {
+        document.querySelectorAll('.theme-btn[data-theme]').forEach(btn => {
             btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
         });
         setupInteractiveTableHeads();
@@ -2270,6 +2353,8 @@
         setupConversationPaneResize();
         setLoading(true, '正在连接聊天记录服务…');
         try {
+            const wechat = await API.get('/api/chat-history/wechat/status').catch(() => null);
+            setupDatasetSwitch(wechat);
             const [user, settings] = await Promise.all([
                 API.get('/api/auth/me'),
                 withServiceProgress(API.get('/api/chat-history/settings'))
@@ -2277,7 +2362,10 @@
             state.user = user;
             state.settings = settings;
             document.querySelectorAll('.admin-only').forEach(element => { element.hidden = user.role !== 'admin'; });
-            $('tenantHint').textContent = `${user.username} · 租户共享数据 · 个人状态独立`;
+            $('tenantHint').textContent = dataset === 'wechat'
+                ? wechatHint(user.username, wechat)
+                : `${user.username} · 租户共享数据 · 个人状态独立`;
+            if (dataset === 'wechat' && wechat && wechat.running) watchWechatSync();
             $('mySenderId').value = settings.mySenderId || '';
             await loadConversations(true);
         } catch (error) {

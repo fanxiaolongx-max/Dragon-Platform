@@ -313,35 +313,35 @@
                 <div class="nch-grid" style="grid-template-columns:repeat(auto-fill, minmax(200px, 1fr));gap:10px;">
                     <div class="nch-field">
                         <span>${esc(L('命令英文标识 (触发词)', 'Identifier (Trigger)'))} *</span>
-                        <input type="text" data-field="name" value="${esc(form.name)}" placeholder="如 dragonclaw（输入 /dragonclaw）" />
+                        <input type="text" data-field="name" value="${esc(form.name)}" placeholder="${esc(L('如 dragonclaw（输入 /dragonclaw）', 'e.g. dragonclaw (type /dragonclaw)'))}" />
                         <small class="nch-muted">${esc(L('小写字母、数字或下划线', 'Lowercase letters, digits, underscores'))}</small>
                     </div>
                     <div class="nch-field">
                         <span>${esc(L('中文显示名称', 'Chinese Name'))} *</span>
-                        <input type="text" data-field="nameZh" value="${esc(form.nameZh)}" placeholder="如 龙爪平台" />
+                        <input type="text" data-field="nameZh" value="${esc(form.nameZh)}" placeholder="${esc(L('如 龙爪平台', 'e.g. Dragon Claw'))}" />
                     </div>
                     <div class="nch-field">
                         <span>${esc(L('命令类型', 'Command Type'))} *</span>
                         <select data-field="type">
-                            <option value="1" ${Number(form.type) === 1 ? 'selected' : ''}>1 - 直接打开网页 / We码（推荐，轻量）</option>
-                            <option value="2" ${Number(form.type) === 2 ? 'selected' : ''}>2 - 在聊天中返回网页卡片</option>
-                            <option value="3" ${Number(form.type) === 3 ? 'selected' : ''}>3 - 本地 Python 命令（需 ace serve）</option>
+                            <option value="1" ${Number(form.type) === 1 ? 'selected' : ''}>1 - ${esc(L('直接打开网页 / We码（推荐，轻量）', 'Open a web page / We code (recommended, lightweight)'))}</option>
+                            <option value="2" ${Number(form.type) === 2 ? 'selected' : ''}>2 - ${esc(L('在聊天中返回网页卡片', 'Reply with a web card in chat'))}</option>
+                            <option value="3" ${Number(form.type) === 3 ? 'selected' : ''}>3 - ${esc(L('本地 Python 命令（需 ace serve）', 'Local Python command (needs ace serve)'))}</option>
                         </select>
                     </div>
                     <div class="nch-field">
                         <span>${esc(L('入口范围', 'Scope'))} *</span>
                         <div style="display:flex;gap:12px;height:32px;align-items:center;">
                             <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--v2-ink, inherit);">
-                                <input type="checkbox" data-scope="user" ${form.scopes.includes('user') ? 'checked' : ''} /> IM 单聊
+                                <input type="checkbox" data-scope="user" ${form.scopes.includes('user') ? 'checked' : ''} /> ${esc(L('IM 单聊', 'Direct chat'))}
                             </label>
                             <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer;color:var(--v2-ink, inherit);">
-                                <input type="checkbox" data-scope="group" ${form.scopes.includes('group') ? 'checked' : ''} /> IM 群聊
+                                <input type="checkbox" data-scope="group" ${form.scopes.includes('group') ? 'checked' : ''} /> ${esc(L('IM 群聊', 'Group chat'))}
                             </label>
                         </div>
                     </div>
                     <div class="nch-field nch-wide" style="grid-column:1/-1;">
                         <span>${esc(L('中文描述', 'Description'))}</span>
-                        <input type="text" data-field="descZh" value="${esc(form.descZh)}" placeholder="如 龙爪自动化工具平台快捷入口" />
+                        <input type="text" data-field="descZh" value="${esc(form.descZh)}" placeholder="${esc(L('如 龙爪自动化工具平台快捷入口', 'e.g. Shortcut to the Dragon Claw tool platform'))}" />
                     </div>
                     ${isTypeWeb ? `
                     <div class="nch-field nch-wide" style="grid-column:1/-1;">

@@ -6,6 +6,8 @@
 const fs = require('fs');
 
 const MAX_CSV_BYTES = 40 * 1024 * 1024;
+const MAX_JSON_BYTES = 45 * 1024 * 1024;
+const JSON_CHUNK_CHARS = 1024 * 1024;
 
 // 与 UIVF12 下载拦截脚本里的解析保持一致，导入页拿到的行结构才相同
 function parseCsvTable(text) {
@@ -52,6 +54,33 @@ function forwardRunDownloads({ webContents, autoImport, baseUrl, post = (url, in
     const url = new URL(`/api/uiv-auto-import/${autoImport.sessionId}/datasets`, baseUrl);
     url.searchParams.set('token', autoImport.token);
 
+    const extrasUrl = new URL(`/api/uiv-auto-import/${autoImport.sessionId}/extras`, baseUrl);
+    extrasUrl.searchParams.set('token', autoImport.token);
+    // 专题分析等附加 JSON：原文分块补传，服务端识别类型；页面内已上传的同名内容会被跳过
+    async function forwardJson(file, name, origin) {
+        const { size } = await fs.promises.stat(file);
+        if (!size || size > MAX_JSON_BYTES) return;
+        const text = await fs.promises.readFile(file, 'utf8');
+        try { if (JSON.parse(text)?.schema !== 'uivf12-topic-snapshot') return; } catch { return; }
+        const clientUploadId = require('crypto').randomBytes(8).toString('hex');
+        const parts = [];
+        for (let start = 0; start < text.length;) {
+            let end = Math.min(text.length, start + JSON_CHUNK_CHARS);
+            const code = text.charCodeAt(end - 1);
+            if (end < text.length && code >= 0xD800 && code <= 0xDBFF) end--;
+            parts.push(text.slice(start, end));
+            start = end;
+        }
+        for (let index = 0; index < parts.length; index++) {
+            const response = await post(extrasUrl, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ kind: 'topic-snapshot', name, text: parts[index], clientUploadId, chunkIndex: index, chunkCount: parts.length, origin, fallback: true })
+            });
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            if (index === 0 && (await response.clone().json().catch(() => ({}))).skipped) return;
+        }
+    }
     async function forward(file, name, origin) {
         const { size } = await fs.promises.stat(file);
         if (!size || size > MAX_CSV_BYTES) return;
@@ -67,11 +96,12 @@ function forwardRunDownloads({ webContents, autoImport, baseUrl, post = (url, in
     function onDownload(_event, item, source) {
         if (source !== webContents) return;
         const name = item.getFilename();
-        if (!/\.csv$/i.test(name)) return;
+        const isJson = /\.json$/i.test(name);
+        if (!/\.csv$/i.test(name) && !isJson) return;
         const origin = pageOrigin(webContents);
         item.once('done', (_doneEvent, state) => {
             if (state !== 'completed') return;
-            const job = forward(item.getSavePath(), name, origin)
+            const job = (isJson ? forwardJson : forward)(item.getSavePath(), name, origin)
                 .catch(error => onError(name, error))
                 .finally(() => pending.delete(job));
             pending.add(job);

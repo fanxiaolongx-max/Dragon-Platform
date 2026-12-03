@@ -20,6 +20,12 @@
     const int=(value,min,max,fallback)=>{const number=Math.round(Number(value));return Number.isFinite(number)?Math.min(max,Math.max(min,number)):fallback;};
     const snap=value=>Math.round(value/GRID)*GRID;
     const color=value=>/^#[0-9a-f]{6}$/i.test(String(value||''))?String(value).toLowerCase():'';
+    function isDarkColor(value){
+        const hex=color(value);
+        if(!hex)return false;
+        const r=parseInt(hex.slice(1,3),16),g=parseInt(hex.slice(3,5),16),b=parseInt(hex.slice(5,7),16);
+        return (0.299*r+0.587*g+0.114*b)<128;
+    }
     const validMonth=value=>/^\d{4}-(0[1-9]|1[0-2])$/.test(value||'');
     function canvas(input={}){
         return {width:int(input.width,320,7680,1920),height:int(input.height,240,8000,1080),background:color(input.background)||'#f4f6f9',gap:int(input.gap,0,64,16)};
@@ -126,5 +132,5 @@
         return {name:str(reply?.name,LIMITS.name).trim()||current.name,canvas:size,items:resolveOverlaps(items,size)};
     }
 
-    return {autoScale,scaleOf,PLAN_PROMPT,planCatalog,boardBrief,fromPlan,LIMITS,PRESETS,GRID,uid,snap,canvas,item,normalize,fitView,resolveOverlaps,validMonth};
+    return {autoScale,scaleOf,isDarkColor,PLAN_PROMPT,planCatalog,boardBrief,fromPlan,LIMITS,PRESETS,GRID,uid,snap,canvas,item,normalize,fitView,resolveOverlaps,validMonth};
 });

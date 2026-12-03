@@ -138,6 +138,8 @@
     function layoutCanvas(){
         if(!state.board)return;
         const size=state.board.canvas,k=scale();
+        const dark=Boolean(B.isDarkColor?.(size.background));
+        canvasNode.classList.toggle('is-dark',dark);
         Object.assign(canvasNode.style,{width:size.width+'px',height:size.height+'px',transform:`scale(${k})`,background:size.background});
         canvasNode.style.backgroundImage=state.presenting?'none':'';
         Object.assign(scaler.style,{width:size.width*k+'px',height:size.height*k+'px'});
@@ -158,10 +160,11 @@
     function paintCanvas(){
         if(!state.board)return;
         layoutCanvas();
+        const dark=Boolean(B.isDarkColor?.(state.board.canvas?.background));
         canvasNode.innerHTML=state.board.items.map(itemHtml).join('')+(state.board.items.length?'':`<div class="bi-empty"><span class="bi-empty-icon" aria-hidden="true">🧩</span>${t('说一句话，就有一块看板','One sentence, one board')}<small>${t('在右边说说想看什么，或点一个例子；也可以双击画布自己加格子','Describe it on the right, pick an example, or double-click to add a cell')}</small><div class="bi-empty-picks">${EXAMPLES().slice(0,3).map(text=>`<button type="button" data-choice="${esc(text)}">${esc(text.split('：')[0])}</button>`).join('')}</div></div>`);
         fresh.clear();
         fitBodies(canvasNode);
-        window.AiReportWidgets.hydrate(canvasNode,(cellId,widgetId)=>item(cellId)?.output?.widgets?.find(widget=>widget.id===widgetId),{palette:palette(),interactive:{editing:false,lang:lang()}});
+        window.AiReportWidgets.hydrate(canvasNode,(cellId,widgetId)=>item(cellId)?.output?.widgets?.find(widget=>widget.id===widgetId),{palette:palette(),interactive:{editing:false,lang:lang()},dark});
     }
     // Content taller than its cell is scaled down to fit (never below 60% of the cell's size), so nothing is cut off.
     function fitBodies(root){
@@ -664,14 +667,14 @@
         status(t('正在导出…','Exporting…'));
         try{
             const holder=document.createElement('div');holder.style.cssText='position:absolute;left:-100000px;top:0';
-            const size=state.board.canvas;
-            holder.innerHTML=`<div class="bi-canvas is-clean" style="position:relative;transform:none;width:${size.width}px;height:${size.height}px;background:${size.background}">${state.board.items.filter(entry=>entry.output?.html&&!entry.output.error).map(entry=>`<div class="bi-item${entry.frame===false?' is-frameless':''}" data-cell="${esc(entry.id)}" style="left:${entry.x}px;top:${entry.y}px;width:${entry.w}px;height:${entry.h}px"><div class="bi-item-body air-output" data-zoom="${B.scaleOf(entry,size)}" style="zoom:${B.scaleOf(entry,size)}">${entry.output.html}</div></div>`).join('')}</div>`;
+            const size=state.board.canvas,dark=Boolean(B.isDarkColor?.(size.background));
+            holder.innerHTML=`<div class="bi-canvas is-clean${dark?' is-dark':''}" style="position:relative;transform:none;width:${size.width}px;height:${size.height}px;background:${size.background}">${state.board.items.filter(entry=>entry.output?.html&&!entry.output.error).map(entry=>`<div class="bi-item${entry.frame===false?' is-frameless':''}" data-cell="${esc(entry.id)}" style="left:${entry.x}px;top:${entry.y}px;width:${entry.w}px;height:${entry.h}px"><div class="bi-item-body air-output" data-zoom="${B.scaleOf(entry,size)}" style="zoom:${B.scaleOf(entry,size)}">${entry.output.html}</div></div>`).join('')}</div>`;
             document.body.append(holder);fitBodies(holder);
-            window.AiReportWidgets.freeze(holder,(cellId,widgetId)=>item(cellId)?.output?.widgets?.find(widget=>widget.id===widgetId),{palette:palette()});
+            window.AiReportWidgets.freeze(holder,(cellId,widgetId)=>item(cellId)?.output?.widgets?.find(widget=>widget.id===widgetId),{palette:palette(),dark});
             const css=(await Promise.all([...document.querySelectorAll('link[rel=stylesheet][href*="ai-report.css"],link[rel=stylesheet][href*="ai-bi.css"]')].map(link=>fetch(link.href).then(response=>response.text()).catch(()=>'')))).join('\n');
             const vars=palette().map((color,index)=>`--kit-c${index}:${color}`).join(';');
             const markup=holder.innerHTML;holder.remove();
-            const html=`<!doctype html><html lang="${lang()==='en'?'en':'zh-CN'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(state.board.name)}</title><style>${css}\nbody{margin:0;background:#e9edf2;display:flex;justify-content:center;padding:24px}.bi-canvas{${vars};--air-accent:${palette()[0]}}</style></head><body>${markup}</body></html>`;
+            const html=`<!doctype html><html lang="${lang()==='en'?'en':'zh-CN'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(state.board.name)}</title><style>${css}\nbody{margin:0;background:${dark?'#040a14':'#e9edf2'};display:flex;justify-content:center;padding:24px}.bi-canvas{${vars};--air-accent:${palette()[0]}}</style></head><body>${markup}</body></html>`;
             const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));link.download=`${state.board.name.replace(/[\\/:*?"<>|]/g,'_')}-${month()}.html`;document.body.append(link);link.click();setTimeout(()=>{URL.revokeObjectURL(link.href);link.remove();},1000);
             status(t('已导出','Exported'));
         }catch(error){status(t('导出失败：','Export failed: ')+error.message);}
