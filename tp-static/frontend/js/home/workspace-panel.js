@@ -1463,6 +1463,7 @@
         if (tool === 'diff_files') return `${args.path || 'A'} ⇄ ${args.otherPath || 'B'}`;
         if (tool === 'multi_edit') return `${args.path || ''}${Array.isArray(args.edits) ? ` · ${args.edits.length}` : ''}`;
         if (tool === 'zip_files') return `${Array.isArray(args.paths) ? args.paths.join(', ') : ''} → ${args.output || ''}`;
+        if (tool === 'inspect_zip') return args.path || '';
         if (tool === 'unzip_file') return `${args.path || ''}${args.to ? ` → ${args.to}` : ''}`;
         if (tool === 'memory') return `${args.action || ''}${args.id ? ` #${args.id}` : ''} ${args.content || ''}`.trim();
         if (tool === 'search') return `"${args.query || ''}"${args.path && args.path !== '.' ? ` in ${args.path}` : ''}`;
@@ -1500,7 +1501,7 @@
     }
 
     function toolIcon(tool) {
-        return { save_skill: '🧬', read_skill: '📜', find_platform_tools: '🧭', read_tool_guide: '📘', search_my_conversations: '🕘', read_my_conversation: '🕘', list_directory: '📂', read_file: '📄', search: '🔍', list_databases: '🗄', database_schema: '🗄', read_database_table: '🗄', write_file: '✏️', edit_file: '✏️', delete_path: '🗑', rename_path: '↪', run_command: '⌘', welink_list_targets: '👥', welink_send_message: '📨', welink_query: '💼', welink_action: '📤', tool_search: '🧰', calculate: '🧮', read_document: '📑', query_data: '📊', diff_files: '⇄', multi_edit: '✏️', zip_files: '🗜', unzip_file: '🗜', memory: '🧠', view_image: '🖼', browser_navigate: '🌐', browser_snapshot: '🌐', browser_click: '🖱', browser_type: '⌨️', browser_login: '🔐', browser_scroll: '🌐', browser_wait: '⏳', browser_network: '📡', browser_network_body: '📡', browser_console: '🧾', browser_screenshot: '📸', browser_tabs: '🗂', browser_evaluate: '⚡', load_skill: '✨', ops_send_draft: '📣', ops_test_send: '📣', netcare_tables: '🧭', netcare_describe: '🧭', netcare_query: '🧭', netcare_sql: '🧭' }[tool] || '⚙';
+        return { save_skill: '🧬', read_skill: '📜', find_platform_tools: '🧭', read_tool_guide: '📘', search_my_conversations: '🕘', read_my_conversation: '🕘', list_directory: '📂', read_file: '📄', search: '🔍', list_databases: '🗄', database_schema: '🗄', read_database_table: '🗄', write_file: '✏️', edit_file: '✏️', delete_path: '🗑', rename_path: '↪', run_command: '⌘', welink_list_targets: '👥', welink_send_message: '📨', welink_query: '💼', welink_action: '📤', tool_search: '🧰', calculate: '🧮', read_document: '📑', query_data: '📊', diff_files: '⇄', multi_edit: '✏️', zip_files: '🗜', inspect_zip: '🗜', unzip_file: '🗜', memory: '🧠', view_image: '🖼', browser_navigate: '🌐', browser_snapshot: '🌐', browser_click: '🖱', browser_type: '⌨️', browser_login: '🔐', browser_scroll: '🌐', browser_wait: '⏳', browser_network: '📡', browser_network_body: '📡', browser_console: '🧾', browser_screenshot: '📸', browser_tabs: '🗂', browser_evaluate: '⚡', load_skill: '✨', ops_send_draft: '📣', ops_test_send: '📣', netcare_tables: '🧭', netcare_describe: '🧭', netcare_query: '🧭', netcare_sql: '🧭' }[tool] || '⚙';
     }
 
     // ── 对话内：写入 / 编辑后的文件卡片（预览 / 代码） ─────
@@ -1954,7 +1955,11 @@
                     if (/\.(mp4|webm|mov)$/i.test(name)) return cf.chipHtml(file, name);
                     return cf.imageHtml(cf.fileUrl(file), name, cf.fileUrl(file, true), name);
                 }).join('');
-                (belowFold(row) || row).insertAdjacentHTML('afterend', `<div class="dc-tool-images">${thumbnails}</div>`);
+                // 同一个文件反复生成（改版、修页）时只保留最后一次的预览图，避免一屏重复的总览图
+                if (event.previewOf) {
+                    messageEl.querySelectorAll('.dc-tool-images[data-preview-of]').forEach(node => { if (node.dataset.previewOf === event.previewOf) node.remove(); });
+                }
+                (belowFold(row) || row).insertAdjacentHTML('afterend', `<div class="dc-tool-images"${event.previewOf ? ` data-preview-of="${escapeHtml(event.previewOf)}"` : ''}>${thumbnails}</div>`);
                 if (event.ok && (row.dataset.tool === 'generate_image' || row.dataset.tool === 'generate_video')) {
                     const previews = messageEl.dcGeneratedMedia ||= new Set();
                     for (const file of files) previews.add(cf.cleanPath(file));

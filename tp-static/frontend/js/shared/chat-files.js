@@ -10,6 +10,7 @@
     const LOCAL_PATH_RE = /^(?:file:\/\/)?(?:~\/|\/(?:Volumes|Users|private|tmp|home|var|opt|mnt|srv|data|root|Applications|workspace)\/|[A-Za-z]:[\\/])/;
     const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico'];
     const VIDEO_EXT = ['mp4', 'webm', 'mov'];
+    const OFFICE_EXT = new Set(['pptx', 'ppt', 'docx', 'doc', 'xlsx', 'xls', 'xlsm', 'odt', 'odp', 'ods', 'rtf']);
     const TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'log', 'yaml', 'yml', 'xml', 'sql', 'ndjson', 'html', 'htm', 'py', 'js', 'ts', 'sh', 'ps1', 'css', 'jsx', 'tsx', 'vue', 'svelte', 'toml', 'ini', 'cfg', 'conf', 'c', 'h', 'cpp', 'hpp', 'java', 'kt', 'kts', 'swift', 'rb', 'go', 'rs', 'r', 'lua', 'bash', 'zsh']);
     // 正文里不带链接的裸路径只认常见产出物扩展名，避免把普通文字误判成文件
     const BARE_EXT = [...IMAGE_EXT, ...TEXT_EXT, 'pdf', 'xlsx', 'xls', 'xlsm', 'csv', 'tsv', 'docx', 'doc', 'pptx', 'ppt', 'zip', '7z', 'rar', 'gz', 'tgz', 'html', 'htm', 'md', 'txt', 'json', 'log', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a'];
@@ -22,6 +23,10 @@
             prev: '上一张', next: '下一张', reset: '原始大小', preview: '点击放大',
             filePreview: '文件预览', loading: '正在读取…',
             unsupported: '此类型暂不支持内嵌预览，请下载查看', tooLarge: '文件超过 5 MB，请下载查看',
+            officeConverting: '正在生成预览…', officeUnavailable: '预览 Office 文件需要本机安装免费的 LibreOffice，装好后重新点开即可预览，无需重启。现在也可以直接下载用 Office 打开。', officeInstall: '下载 LibreOffice',
+            runtimeOffer: '预览 Office 文件需要一个免费的预览组件（LibreOffice，约 360 MB，只需下载一次，存放在本机用户目录，不影响电脑上已装的 Office）。现在也可以直接下载文件用 Office 打开。',
+            runtimeButton: '一键下载预览组件', runtimeResolving: '正在连接官方下载站…', runtimeDownloading: '正在下载预览组件', runtimeVerifying: '正在校验安装包…',
+            runtimeExtracting: '正在解压安装（约 1–2 分钟）…', runtimeDone: '预览组件已就绪，正在打开预览…', runtimeError: '下载失败：', runtimeRetry: '重试', runtimeKeep: '可以关闭面板继续使用，下载会在后台继续。',
             resize: '拖动调整预览宽度（方向键微调）',
             tabPreview: '预览', tabCode: '源码', tabDiff: '对比',
             diffEmpty: '当前文件与基准版本一致，暂无改动差异',
@@ -34,6 +39,10 @@
             prev: 'Previous', next: 'Next', reset: 'Reset zoom', preview: 'Click to zoom',
             filePreview: 'File preview', loading: 'Loading…',
             unsupported: 'Preview is unavailable for this file type. Download to view it.', tooLarge: 'File exceeds 5 MB. Download to view it.',
+            officeConverting: 'Preparing preview…', officeUnavailable: 'Previewing Office files needs the free LibreOffice on this computer. Install it and open the file again, no restart needed. You can also download the file and open it in Office.', officeInstall: 'Get LibreOffice',
+            runtimeOffer: 'Previewing Office files needs a free preview component (LibreOffice, about 360 MB, downloaded once into your user folder; it does not touch any Office already installed). You can also download the file and open it in Office.',
+            runtimeButton: 'Download preview component', runtimeResolving: 'Contacting the official download site…', runtimeDownloading: 'Downloading preview component', runtimeVerifying: 'Verifying the package…',
+            runtimeExtracting: 'Unpacking (about 1–2 minutes)…', runtimeDone: 'Preview component ready, opening the preview…', runtimeError: 'Download failed: ', runtimeRetry: 'Retry', runtimeKeep: 'You can close this panel; the download continues in the background.',
             resize: 'Drag to resize preview (arrow keys to adjust)',
             tabPreview: 'Preview', tabCode: 'Source', tabDiff: 'Diff',
             diffEmpty: 'No changes against baseline.',
@@ -233,6 +242,76 @@
         statCache.set(filePath, { at: Date.now(), promise });
         return promise;
     }
+    // Windows 桌面端：一键下载预览组件（LibreOffice）到用户目录，显示进度，完成后自动打开预览
+    function runtimeOffer(body, filePath) {
+        body.textContent = '';
+        const box = document.createElement('div');
+        box.style.cssText = 'max-width:460px;margin:40px auto;line-height:1.7;text-align:center;';
+        const text = document.createElement('p');
+        text.textContent = t('runtimeOffer');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = t('runtimeButton');
+        button.className = 'btn btn-primary';
+        button.style.cssText = 'margin-top:12px;padding:8px 18px;border-radius:8px;cursor:pointer;';
+        const status = document.createElement('div');
+        status.style.cssText = 'margin-top:14px;font-size:13px;opacity:.85;';
+        const bar = document.createElement('div');
+        bar.style.cssText = 'height:6px;border-radius:3px;background:rgba(127,127,127,.2);overflow:hidden;margin-top:8px;display:none;';
+        const fill = document.createElement('div');
+        fill.style.cssText = 'height:100%;width:0;background:#14b8a6;transition:width .3s;';
+        bar.append(fill);
+        box.append(text, button, bar, status);
+        body.append(box);
+        const mb = n => `${Math.round(n / 1048576)} MB`;
+        let timer = null;
+        const show = state => {
+            if (!body.isConnected) { clearInterval(timer); return; }
+            if (state.status === 'done' || state.canPreview) {
+                clearInterval(timer);
+                status.textContent = t('runtimeDone');
+                setTimeout(() => { if (body.isConnected) openPreview(filePath); }, 600);
+                return;
+            }
+            if (state.status === 'error') {
+                clearInterval(timer);
+                status.textContent = `${t('runtimeError')}${state.error || ''}`;
+                button.textContent = t('runtimeRetry');
+                button.style.display = '';
+                bar.style.display = 'none';
+                return;
+            }
+            if (['resolving', 'downloading', 'verifying', 'extracting'].includes(state.status)) {
+                button.style.display = 'none';
+                bar.style.display = '';
+                const pct = state.total ? Math.min(100, Math.round((state.received || 0) * 100 / state.total)) : 0;
+                fill.style.width = `${state.status === 'downloading' ? pct : state.status === 'resolving' ? 2 : 100}%`;
+                status.textContent = state.status === 'downloading'
+                    ? `${t('runtimeDownloading')} ${pct}%（${mb(state.received || 0)} / ${state.total ? mb(state.total) : '…'}）。${t('runtimeKeep')}`
+                    : t(state.status === 'resolving' ? 'runtimeResolving' : state.status === 'verifying' ? 'runtimeVerifying' : 'runtimeExtracting');
+            }
+        };
+        const poll = async () => {
+            try {
+                const response = await fetch('/api/agent-files/office-runtime', { credentials: 'same-origin', headers: authHeaders() });
+                show(await response.json());
+            } catch (_error) { /* 下次再试 */ }
+        };
+        button.addEventListener('click', async () => {
+            button.style.display = 'none';
+            try {
+                const response = await fetch('/api/agent-files/office-runtime/install', { method: 'POST', credentials: 'same-origin', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: '{}' });
+                const state = await response.json();
+                if (!response.ok) { show({ status: 'error', error: state.error || response.status }); return; }
+                show(state);
+            } catch (error) { show({ status: 'error', error: error.message }); return; }
+            clearInterval(timer);
+            timer = setInterval(poll, 1000);
+        });
+        // 之前已经在下载：直接显示进度
+        poll().then(() => { if (bar.style.display !== 'none') timer = setInterval(poll, 1000); });
+    }
+
     function authHeaders() {
         const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
         return token ? { Authorization: `Bearer ${token}` } : {};
@@ -629,6 +708,35 @@
             if (filePreview !== current) return;
             if (info.error) throw new Error(info.error);
             const ext = extOf(filePath);
+            // PPT / Word / Excel：服务端用 LibreOffice 转成 PDF 再预览
+            if (OFFICE_EXT.has(ext)) {
+                if (!info.officePreview && info.officeInstall) { runtimeOffer(body, filePath); return; }
+                if (!info.officePreview) {
+                    body.textContent = t('officeUnavailable');
+                    const link = document.createElement('a');
+                    link.href = 'https://www.libreoffice.org/download/download-libreoffice/';
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.textContent = t('officeInstall');
+                    link.style.cssText = 'display:inline-block;margin-top:10px;';
+                    body.append(document.createElement('br'), link);
+                    return;
+                }
+                body.textContent = t('officeConverting');
+                const response = await fetch(`/api/agent-files/office-pdf?path=${encodeURIComponent(cleanPath(filePath))}`, { credentials: 'same-origin', headers: authHeaders(), signal: current.controller.signal });
+                if (!response.ok) {
+                    const detail = await response.json().catch(() => ({}));
+                    throw new Error(detail.error || t('missing'));
+                }
+                const pdf = await response.blob();
+                if (filePreview !== current) return;
+                current.url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' }));
+                const frame = document.createElement('iframe');
+                frame.title = baseName(filePath);
+                frame.src = current.url;
+                body.replaceChildren(frame);
+                return;
+            }
             if (!TEXT_EXT.has(ext) && ext !== 'pdf') { body.textContent = t('unsupported'); return; }
             if (info.size > PREVIEW_LIMIT) { body.textContent = t('tooLarge'); return; }
             const response = await fetch(fileUrl(filePath), { credentials: 'same-origin', headers: authHeaders(), signal: current.controller.signal });

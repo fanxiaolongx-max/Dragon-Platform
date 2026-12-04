@@ -305,3 +305,11 @@ body.bi-presenting .bi-zoom-bar,body.bi-presenting .bi-side-resizer,body.bi-pres
 .bi-canvas.is-dark .bi-item-body{
     scrollbar-color:rgba(56,189,248,.35) transparent;
 }
+/* 选中格子时：这个格子是怎么做出来的 */
+.bi-cell-story{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid #e1e8f0;border-radius:12px;background:#fafcfe}
+.bi-cell-story[open]{padding-bottom:12px}
+.bi-cell-story summary{cursor:pointer;font-size:12px;font-weight:600;color:#2f6fae;list-style-position:inside}
+.bi-cell-story .bi-msg{margin-top:8px;font-size:12.5px}
+.bi-cell-story .bi-msg.is-ai{display:block;max-width:100%}
+.bi-msg.is-prompt{background:#eef5fc;border:1px dashed #b9d3ec;color:#24425f}
+.bi-msg.is-prompt b{display:block;margin-bottom:4px;font-size:11px;color:#2f6fae;letter-spacing:.02em}
