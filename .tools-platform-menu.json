@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "995f74c541f2a3b51159a1d5cb1dbdc7cc6380117f3d1a43b3da3e354f3f8814",
-      "updatedAt": "2026-12-07T11:11:57.566Z"
+      "fingerprint": "e51a95f794a58c34f913dd952d90772079c58a1598ad6e82654e1b52622e6b3b",
+      "updatedAt": "2026-12-07T21:11:58.516Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "22aa749b063273c10ed6fa12ae007705a7537b22eb27e0180c85cfa1013b1edd",
-      "updatedAt": "2026-12-07T11:11:58.422Z"
+      "fingerprint": "899af99bc26974bedfb38d1f41a89705b855ecc333d666e48d2cbab5de993fdd",
+      "updatedAt": "2026-12-07T21:11:59.358Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "ce780a146db1722cf40c63acd653d9d914d5ee74d455ee8e2236b0222b77d428",
-      "updatedAt": "2026-12-07T11:11:58.694Z"
+      "fingerprint": "90483442c1c180b622d0e1e9de65b2cd778cb6cefd309b78d7b4d7fa563a968b",
+      "updatedAt": "2026-12-07T21:11:59.615Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "e1aa98ba1269305896f73fd1d8bba442eef96e2e679a7175cc77f9dafafcef2f",
-      "updatedAt": "2026-12-07T11:11:58.831Z"
+      "fingerprint": "2cae59e4dd50702a86ac0f1cad1cea95de749a4b01eba0ccc43be773b29d42cd",
+      "updatedAt": "2026-12-07T21:11:59.751Z"
     },
     {
       "slug": "monthly",
