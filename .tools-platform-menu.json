@@ -71,8 +71,8 @@
       "description": "用于维护部门负向事件与违规记录、扣罚规则、人员名册与操作审计日志，支持草稿发布、规则分类筛选和人员 CSV 导入导出。",
       "href": "./department-reward-penalty/index.html",
       "encrypted": false,
-      "fingerprint": "17f1e17436b1d803b25535312244ea0cb008529ceb620248d95b04d166ba52c8",
-      "updatedAt": "2026-12-04T03:12:05.903Z"
+      "fingerprint": "edc6aaff8351264e768613ecd63f25483baa2e2934b386a40a82635e03773dd1",
+      "updatedAt": "2026-12-12T21:12:08.706Z"
     },
     {
       "slug": "reward-program",
@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "92835d2d3dc85bb690edf82fe732dfc29732385ba3e1ce5509f2ed7fb649bd5e",
-      "updatedAt": "2026-12-12T11:11:59.681Z"
+      "fingerprint": "53e8df94f720d16dc7663fbf482fb79a8d5fb48ad77331104c5a2e6a5e8d80c2",
+      "updatedAt": "2026-12-12T21:11:59.720Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "6ecc68eafa3062b186271e99657168ca9c21f9bb6542a9cd08a1bdf3b493bfa0",
-      "updatedAt": "2026-12-12T11:12:00.552Z"
+      "fingerprint": "ff90dc6c1c93b40bbdce96df3b91d317507afa66b15b1e39ef2fc770b8c44373",
+      "updatedAt": "2026-12-12T21:12:00.569Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "129269140c522f692aea65c31854ccf8e6d57c4f346353988866e5fb9fc2a8c2",
-      "updatedAt": "2026-12-12T11:12:00.843Z"
+      "fingerprint": "03751fde1dfcda10dd7c95939282446dd96d70f669fe60619c00ef5f7941b838",
+      "updatedAt": "2026-12-12T21:12:00.853Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "d9404b589a13c5ac14fcdf265aa969fa5fb360c3272de0aa849ef96cbac2982a",
-      "updatedAt": "2026-12-12T11:12:00.973Z"
+      "fingerprint": "928e47afab9f06a840e818107e56394974f0e63d1f2f7cfb540acfb6ea1564ac",
+      "updatedAt": "2026-12-12T21:12:01.011Z"
     },
     {
       "slug": "monthly",
