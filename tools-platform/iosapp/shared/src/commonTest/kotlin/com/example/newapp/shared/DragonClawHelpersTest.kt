@@ -764,4 +764,15 @@ class DragonClawHelpersTest {
         assertEquals("3 steps", done.title)
         assertEquals("read_file ×2 · Run command", done.kinds)
     }
+
+    @Test
+    fun isAuthExpiredErrorRecognizesChineseEnglishAndCodes() {
+        assertTrue(DragonClawHelpers.isAuthExpiredError("登录已过期，请重新登录"))
+        assertTrue(DragonClawHelpers.isAuthExpiredError("[登录已过期，请重新登录]"))
+        assertTrue(DragonClawHelpers.isAuthExpiredError("AUTH_EXPIRED"))
+        assertTrue(DragonClawHelpers.isAuthExpiredError("Session expired. Please sign in again."))
+        assertFalse(DragonClawHelpers.isAuthExpiredError("Request timeout has expired"))
+        assertFalse(DragonClawHelpers.isAuthExpiredError(null))
+        assertFalse(DragonClawHelpers.isAuthExpiredError(""))
+    }
 }

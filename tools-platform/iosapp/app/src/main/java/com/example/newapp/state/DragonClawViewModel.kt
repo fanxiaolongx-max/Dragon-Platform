@@ -381,6 +381,16 @@ class DragonClawViewModel : ViewModel() {
 
     init {
         sdk.setUnauthorizedHandler { handleUnauthorized() }
+        sdk.setTokenRefreshedHandler { newToken, newUser, newRole, newIsSuper ->
+            lastReauthAtMs = System.currentTimeMillis()
+            token = newToken
+            if (newUser.isNotBlank()) username = newUser
+            if (newRole.isNotBlank()) role = newRole
+            isSuper = newIsSuper
+            if (sdk.isAuthExpiredError(chatErrorBanner)) {
+                chatErrorBanner = null
+            }
+        }
         loadPlatformIdentity()
         restoreSessionIfPossible()
     }
@@ -557,6 +567,15 @@ class DragonClawViewModel : ViewModel() {
     /** Called (via the API client) whenever an authenticated request comes back 401. */
     private fun handleUnauthorized() {
         if (!isAuthenticated || reauthInFlight) return
+        val latestSaved = sdk.getSavedToken()
+        if (latestSaved.isNotBlank() && latestSaved != token) {
+            token = latestSaved
+            lastReauthAtMs = System.currentTimeMillis()
+            if (sdk.isAuthExpiredError(chatErrorBanner)) {
+                chatErrorBanner = null
+            }
+            return
+        }
         // A 401 right after a fresh login is a permission problem, not an expired token: don't loop.
         if (System.currentTimeMillis() - lastReauthAtMs < 60_000L) return
         if (!sdk.canReauthenticate()) {
@@ -582,6 +601,10 @@ class DragonClawViewModel : ViewModel() {
                     autoLogin = autoLogin
                 )
                 token = sdk.getSavedToken()
+                if (res.isSuper != null) isSuper = res.isSuper == true
+                if (sdk.isAuthExpiredError(chatErrorBanner)) {
+                    chatErrorBanner = null
+                }
                 bootstrapWorkspace()
             } else {
                 expireSession()

@@ -2,6 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const core = require('../backend/builtin-tools/supplier-quotation-comparison/comparison-core');
 
+// 报价比对会过滤离今天过远的日期行，样例日期必须跟随当前日期，否则测试会随时间失效。
+const RECENT_DATE = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+})();
+
 function sampleSheets() {
     return [
         {
@@ -9,8 +15,8 @@ function sampleSheets() {
             matrix: [
                 ['SV 2026年报价单'],
                 ['日期', "SUPPLIER'S NAME", 'DESCRIPTION OF GOODS', 'BIG SERIES', '单位', '采购量'],
-                ['2026/9/5', 'yummy', '干海带', '干货调味品', 'kg', 4],
-                ['2026/9/5', 'pyramids', '鸡精', '干货调味品', '件', 1]
+                [RECENT_DATE, 'yummy', '干海带', '干货调味品', 'kg', 4],
+                [RECENT_DATE, 'pyramids', '鸡精', '干货调味品', '件', 1]
             ]
         },
         {
@@ -18,7 +24,7 @@ function sampleSheets() {
             matrix: [
                 ['登记表 SV2026年'],
                 ['DATE', 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量', '厨师备注', '埃镑报价（税前价）', '规格', '是否加税'],
-                ['2026/9/5', '干货调味品', '干海带', 'kg', 4, '', 600, '1kg', '加']
+                [RECENT_DATE, '干货调味品', '干海带', 'kg', 4, '', 600, '1kg', '加']
             ]
         },
         {
@@ -26,7 +32,7 @@ function sampleSheets() {
             matrix: [
                 ['登记表 SV2026年'],
                 ['DATE', 'BIG SERIES', 'DESCRIPTION OF GOODS', '采购量', '厨师备注', '埃镑报价（税前价）', '结算价格'],
-                ['2026/9/5', '干货调味品', '鸡精', '1件', '200克', 350, '']
+                [RECENT_DATE, '干货调味品', '鸡精', '1件', '200克', 350, '']
             ]
         },
         {

@@ -2,6 +2,74 @@ const crypto = require('crypto');
 const authSessionsRepo = require('../models/auth-sessions-repository');
 
 const SALT = 'tools_platform_salt';
+const DEFAULT_SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_SETTINGS_CACHE_MS = 60 * 1000;
+const SESSION_RENEW_THROTTLE_MS = 60 * 1000;
+let cachedSessionMaxAgeMs = null;
+let cachedSessionMaxAgeAt = 0;
+const sessionRenewedAt = new Map();
+
+function clearSessionRenewalCache() {
+    cachedSessionMaxAgeMs = null;
+    cachedSessionMaxAgeAt = 0;
+    sessionRenewedAt.clear();
+}
+
+async function getConfiguredSessionMaxAgeMs() {
+    const now = Date.now();
+    if (cachedSessionMaxAgeMs !== null && now - cachedSessionMaxAgeAt < SESSION_SETTINGS_CACHE_MS) {
+        return cachedSessionMaxAgeMs;
+    }
+    try {
+        const { runWithTenant, DEFAULT_TENANT_ID } = require('../models/tenant-context');
+        const authSecuritySettingsRepo = require('../models/auth-security-settings-repository');
+        const settings = await runWithTenant(DEFAULT_TENANT_ID, () => authSecuritySettingsRepo.getSettings());
+        const hours = Number(settings?.sessionMaxAgeHours);
+        cachedSessionMaxAgeMs = Math.max(1, Number.isFinite(hours) && hours > 0 ? hours : 168) * 60 * 60 * 1000;
+        cachedSessionMaxAgeAt = now;
+        return cachedSessionMaxAgeMs;
+    } catch {
+        return DEFAULT_SESSION_MAX_AGE_MS;
+    }
+}
+
+function isSecureAuthRequest(req) {
+    const forwardedProto = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    return Boolean(req?.secure || forwardedProto === 'https');
+}
+
+// 活跃滑动续期：会话有效且剩余有效期不足一半时自动往后顺延，避免连续使用中途突然过期。
+async function maybeRenewSession(req, res, token, session, { viaCookie = false } = {}) {
+    if (!token || !session || typeof session.expiresAt !== 'number') return;
+    const now = Date.now();
+    const lastRenewed = sessionRenewedAt.get(token) || 0;
+    if (now - lastRenewed < SESSION_RENEW_THROTTLE_MS) return;
+    try {
+        const maxAgeMs = await getConfiguredSessionMaxAgeMs();
+        const remainingMs = session.expiresAt - now;
+        if (remainingMs <= 0 || remainingMs >= maxAgeMs / 2) return;
+        const nextExpiresAt = now + maxAgeMs;
+        sessionRenewedAt.set(token, now);
+        if (sessionRenewedAt.size > 5000) {
+            const cutoff = now - SESSION_RENEW_THROTTLE_MS * 10;
+            for (const [k, ts] of sessionRenewedAt) if (ts < cutoff) sessionRenewedAt.delete(k);
+        }
+        await authSessionsRepo.updateSessionExpiry(token, nextExpiresAt);
+        session.expiresAt = nextExpiresAt;
+        if (viaCookie && res && typeof res.cookie === 'function' && !res.headersSent) {
+            res.cookie('tools_token', token, {
+                path: '/',
+                httpOnly: true,
+                sameSite: 'lax',
+                secure: isSecureAuthRequest(req),
+                maxAge: maxAgeMs
+            });
+        }
+    } catch (err) {
+        sessionRenewedAt.delete(token);
+        console.warn('[AUTH] sliding session renewal failed:', err?.message || err);
+    }
+}
 
 async function tryTempTerminalAuth(req) {
     if (!req.path.startsWith('/terminal') || req.path === '/terminal/loopback') return false;
@@ -32,9 +100,10 @@ async function checkAuth(req, res, next) {
     if (req.method === 'GET' && req.path === '/platform-logo/status') return next();
 
     const authHeader = req.headers.authorization;
+    const hasBearer = Boolean(authHeader && authHeader.startsWith('Bearer '));
     const cookieToken = String(req.headers.cookie || '').split(';').map(item => item.trim()).find(item => item.startsWith('tools_token='))?.slice('tools_token='.length);
     // 只认 Authorization 头与 HttpOnly Cookie：查询串里的令牌会进访问日志、浏览历史和 Referer
-    const token = authHeader && authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : cookieToken;
+    const token = hasBearer ? authHeader.split(' ')[1] : cookieToken;
     if (!token) {
         if (await tryTempTerminalAuth(req)) return next();
         return res.status(401).json({ error: '请先登录', code: 'AUTH_REQUIRED' });
@@ -51,6 +120,7 @@ async function checkAuth(req, res, next) {
             return res.status(401).json({ error: '登录已过期，请重新登录', code: 'AUTH_EXPIRED' });
         }
 
+        await maybeRenewSession(req, res, token, session, { viaCookie: !hasBearer && Boolean(cookieToken) });
         req.user = session.user; // { username, role, tenantId, homeTenantId, isSuper }
         req.authToken = token;
         next();
@@ -152,6 +222,7 @@ async function checkHtmlAuth(req, res, next, onGuest = redirectHtmlLogin) {
             if (session) await authSessionsRepo.deleteSession(token);
             return onGuest(req, res);
         }
+        await maybeRenewSession(req, res, token, session, { viaCookie: true });
         req.user = session.user;
         const { runWithTenant } = require('../models/tenant-context');
         runWithTenant(session.user.tenantId, next);
@@ -196,6 +267,7 @@ function verifyUserPassword(password, stored) {
 
 module.exports = {
     checkAuth,
+    clearSessionRenewalCache,
     requireAdmin,
     checkHtmlAuth,
     redirectHtmlLogin,

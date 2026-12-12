@@ -871,7 +871,7 @@ fun ChatScreen(vm: DragonClawViewModel) {
 
                 vm.chatErrorBanner?.let { err ->
                     LiquidGlassSurface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(16.dp),
                         tint = palette.danger,
                         tintAlpha = 0.14f,
                         elevation = 3.dp,
@@ -880,14 +880,14 @@ fun ChatScreen(vm: DragonClawViewModel) {
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
                         ) {
                             Icon(Icons.Rounded.Error, contentDescription = null, tint = palette.danger, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(DragonClawHelpers.readableProviderFailure(err, lang), color = palette.danger, fontSize = 12.sp,
                                 maxLines = 4, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { vm.chatErrorBanner = null }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.inkMuted, modifier = Modifier.size(15.dp))
+                            IconButton(onClick = { vm.chatErrorBanner = null }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = tr(lang, "关闭错误提示", "Dismiss error"), tint = palette.inkSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -904,13 +904,13 @@ fun ChatScreen(vm: DragonClawViewModel) {
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                         ) {
                             CircularProgressIndicator(strokeWidth = 1.8.dp, color = palette.accentStrong, modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(status, color = palette.accentStrong, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                            IconButton(onClick = { vm.chatStatusBanner = null }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.inkMuted, modifier = Modifier.size(15.dp))
+                            IconButton(onClick = { vm.chatStatusBanner = null }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = tr(lang, "关闭状态提示", "Dismiss status"), tint = palette.inkSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }

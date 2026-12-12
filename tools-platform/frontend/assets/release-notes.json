@@ -1,10 +1,14 @@
 {
   "zh": [
     "修复 AI 月报在个别格子数据异常时整份月报打不开的问题：出错的格子、图表或表格单独显示原因，其余内容照常打开。",
-    "优化页面启动加载卡片：某一步加载失败时直接显示具体原因，不再被“加载时间较长”的提示覆盖。"
+    "优化页面启动加载卡片：某一步加载失败时直接显示具体原因，不再被“加载时间较长”的提示覆盖。",
+    "登录会话改为活跃滑动续期：持续使用时有效期自动顺延，不再在使用途中突然提示登录过期。",
+    "移动端遇到登录过期时自动沿用最新凭证或静默重新登录，并清除过期提示；聊天错误提示条的关闭按钮更容易点到。"
   ],
   "en": [
     "Fixed AI reports failing to open when one cell holds unexpected data: the affected cell, chart or table now shows its own error while the rest of the report opens normally.",
-    "Improved the page loading card: when a step fails it now shows the actual reason instead of being replaced by the generic “taking longer” message."
+    "Improved the page loading card: when a step fails it now shows the actual reason instead of being replaced by the generic “taking longer” message.",
+    "Sign-in sessions now renew while you keep using the platform, so you are no longer logged out in the middle of active work.",
+    "The mobile apps now pick up a refreshed sign-in automatically after an expiry and clear the stale error; the chat error banner's close button is easier to tap."
   ]
 }

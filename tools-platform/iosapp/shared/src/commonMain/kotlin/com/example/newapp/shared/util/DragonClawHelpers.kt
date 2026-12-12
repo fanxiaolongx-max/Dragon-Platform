@@ -784,6 +784,16 @@ object DragonClawHelpers {
             raw.contains("AGENT_RUN_BUSY", ignoreCase = true)
     }
 
+    fun isAuthExpiredError(errorText: String?): Boolean {
+        val raw = errorText?.trim().orEmpty()
+        if (raw.isEmpty()) return false
+        return raw.contains("登录已过期") ||
+            raw.contains("请重新登录") ||
+            raw.contains("AUTH_EXPIRED", ignoreCase = true) ||
+            raw.contains("Session expired", ignoreCase = true) ||
+            raw.contains("Unauthorized", ignoreCase = true)
+    }
+
     private fun extractThinkingFromEvents(events: kotlinx.serialization.json.JsonArray?): String {
         if (events == null) return ""
         val sb = StringBuilder()

@@ -810,27 +810,43 @@ struct ChatView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 if let error = store.chatErrorBanner ?? speechManager.errorMessage {
-                    HStack(spacing: 8) {
+                    HStack(alignment: .center, spacing: 8) {
                         Image(systemName: "exclamationmark.circle.fill")
                             .foregroundStyle(palette.danger)
                         Text(DragonClawHelpers.shared.readableProviderFailure(text: error, language: lang))
                             .font(.caption)
                             .foregroundStyle(palette.danger)
                             .lineLimit(4)
-                        Spacer()
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         Button {
-                            store.chatErrorBanner = nil
-                            speechManager.errorMessage = nil
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                store.chatErrorBanner = nil
+                                speechManager.errorMessage = nil
+                            }
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(palette.inkMuted)
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundStyle(palette.inkSecondary)
+                                .frame(width: 36, height: 36)
+                                .background(palette.danger.opacity(0.10), in: Circle())
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr(lang, zh: "关闭错误提示", en: "Dismiss error"))
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.leading, 12)
+                    .padding(.trailing, 6)
                     .padding(.vertical, 8)
-                    .glassEffect(.regular.tint(palette.danger.opacity(0.12)), in: Capsule())
+                    .background(
+                        Color.black.opacity(0.001),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .glassEffect(
+                        .regular.tint(palette.danger.opacity(0.12)).interactive(),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
                 }
 
                 if let desktop = store.activeDesktopSession {
@@ -869,19 +885,29 @@ struct ChatView: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.accentStrong)
                             .lineLimit(1)
-                        Spacer()
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         Button {
-                            store.chatStatusBanner = nil
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            withAnimation(.easeOut(duration: 0.16)) {
+                                store.chatStatusBanner = nil
+                            }
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(palette.inkMuted)
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(palette.inkSecondary)
+                                .frame(width: 32, height: 32)
+                                .background(palette.accent.opacity(0.10), in: Circle())
+                                .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr(lang, zh: "关闭状态提示", en: "Dismiss status"))
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .glassEffect(.regular.tint(palette.accent.opacity(0.12)), in: Capsule())
+                    .padding(.leading, 12)
+                    .padding(.trailing, 6)
+                    .padding(.vertical, 6)
+                    .background(Color.black.opacity(0.001), in: Capsule())
+                    .contentShape(Capsule())
+                    .glassEffect(.regular.tint(palette.accent.opacity(0.12)).interactive(), in: Capsule())
                 }
 
                 if store.activeDesktopSession != nil &&

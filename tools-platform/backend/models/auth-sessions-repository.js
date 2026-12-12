@@ -83,6 +83,12 @@ async function setActiveTenant(token, tenantId) {
     return result.changes > 0;
 }
 
+async function updateSessionExpiry(token, expiresAt) {
+    await ensureReady();
+    const result = await run('UPDATE auth_sessions SET expires_at = ? WHERE token = ?', [expiresAt, token]);
+    return result.changes > 0;
+}
+
 async function deleteSession(token) {
     await ensureReady();
     await run('DELETE FROM auth_sessions WHERE token = ?', [token]);
@@ -100,5 +106,6 @@ module.exports = {
     getSession,
     listSessions,
     saveSession,
-    setActiveTenant
+    setActiveTenant,
+    updateSessionExpiry
 };

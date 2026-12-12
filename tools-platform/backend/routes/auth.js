@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
-const { checkAuth, requireSuperAdmin, hashUserPassword, isLegacyPasswordHash, verifyUserPassword } = require('../middleware/auth');
+const { checkAuth, clearSessionRenewalCache, requireSuperAdmin, hashUserPassword, isLegacyPasswordHash, verifyUserPassword } = require('../middleware/auth');
 const authUsersRepo = require('../models/auth-users-repository');
 const authSessionsRepo = require('../models/auth-sessions-repository');
 const authSecurityMonitor = require('../models/auth-security-monitor');
@@ -245,7 +245,9 @@ router.get('/security/settings', checkAuth, requireSuperAdmin, async (req, res) 
 
 router.put('/security/settings', checkAuth, requireSuperAdmin, async (req, res) => {
     try {
-        res.json(await authSecuritySettingsRepo.saveSettings(req.body || {}));
+        const saved = await authSecuritySettingsRepo.saveSettings(req.body || {});
+        clearSessionRenewalCache();
+        res.json(saved);
     } catch (err) {
         console.error('[auth] save security settings failed:', err);
         res.status(err.statusCode || 500).json({ error: err.message || '保存安全配置失败' });

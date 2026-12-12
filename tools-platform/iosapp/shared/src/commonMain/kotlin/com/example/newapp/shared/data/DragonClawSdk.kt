@@ -44,6 +44,9 @@ class DragonClawSdk(
     val api: DragonClawApiClient = DragonClawApiClient(settings)
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val reauthMutex = Mutex()
+    private var lastSilentReauthAtMs = 0L
+    private var onTokenRefreshed: ((String, String, String, Boolean) -> Unit)? = null
 
     // --- Persisted Settings ---
 
@@ -512,6 +515,69 @@ class DragonClawSdk(
         }
     }
 
+    /** Registers a callback invoked on the main thread whenever silent re-authentication obtains a fresh token. */
+    fun setTokenRefreshedHandler(handler: (String, String, String, Boolean) -> Unit) {
+        onTokenRefreshed = handler
+    }
+
+    fun isAuthExpiredError(errorText: String?): Boolean = DragonClawHelpers.isAuthExpiredError(errorText)
+
+    /**
+     * Attempts a single mutex-serialized silent re-login when an active request hits 401.
+     * Returns the fresh token if re-authentication succeeded (or if another request already refreshed it).
+     */
+    suspend fun trySilentReauthenticate(failedToken: String): String? = reauthMutex.withLock {
+        val cleanFailed = DragonClawHelpers.stripBearerPrefix(failedToken)
+        val savedNow = getSavedToken()
+        if (savedNow.isNotBlank() && savedNow != cleanFailed) {
+            return@withLock savedNow
+        }
+        if (!canReauthenticate()) return@withLock null
+        val now = currentEpochMillis()
+        if (lastSilentReauthAtMs > 0L && (now - lastSilentReauthAtMs) in 0L..15_000L) {
+            return@withLock null
+        }
+        val savedUser = getSavedUsername()
+        val savedPass = getSavedPassword()
+        val response = runCatching {
+            api.login(LoginRequest(username = savedUser, password = savedPass))
+        }.getOrNull() ?: return@withLock null
+        val newToken = response.token?.trim().orEmpty()
+        if (!response.success || newToken.isBlank()) return@withLock null
+        lastSilentReauthAtMs = currentEpochMillis()
+        val finalUser = response.username?.takeIf { it.isNotBlank() } ?: savedUser
+        val finalRole = response.role?.takeIf { it.isNotBlank() } ?: getSavedRole()
+        saveSessionAuth(
+            token = newToken,
+            username = finalUser,
+            password = savedPass,
+            role = finalRole,
+            rememberMe = getRememberMe(),
+            autoLogin = getAutoLogin()
+        )
+        val freshToken = getSavedToken().ifBlank { DragonClawHelpers.stripBearerPrefix(newToken) }
+        val isSuper = response.isSuper == true
+        onTokenRefreshed?.let { callback ->
+            withContext(Dispatchers.Main) {
+                callback(freshToken, finalUser, finalRole, isSuper)
+            }
+        }
+        freshToken
+    }
+
+    private suspend inline fun <T> withSilentReauth(
+        token: String,
+        crossinline block: suspend (String) -> T
+    ): T {
+        return try {
+            block(token)
+        } catch (e: com.example.newapp.shared.network.ApiHttpException) {
+            if (e.statusCode != 401) throw e
+            val freshToken = trySilentReauthenticate(token) ?: throw e
+            block(freshToken)
+        }
+    }
+
     /**
      * Cold-start verification that tells a rejected token apart from a network failure,
      * so being offline never triggers a password re-login or a bounce to the login screen.
@@ -668,8 +734,37 @@ class DragonClawSdk(
                     onEvent(evt)
                 }
             }
+            var emittedAnyEvent = false
             try {
-                api.streamChat(token, request) { evt -> coalescer.offer(evt) }
+                try {
+                    api.streamChat(
+                        token = token,
+                        request = request,
+                        suppressUnauthorizedCallback = canReauthenticate()
+                    ) { evt ->
+                        emittedAnyEvent = true
+                        coalescer.offer(evt)
+                    }
+                } catch (e: com.example.newapp.shared.network.ApiHttpException) {
+                    if (e.statusCode == 401 && !emittedAnyEvent) {
+                        val freshToken = trySilentReauthenticate(token)
+                        if (freshToken != null) {
+                            api.streamChat(
+                                token = freshToken,
+                                request = request,
+                                suppressUnauthorizedCallback = false
+                            ) { evt ->
+                                emittedAnyEvent = true
+                                coalescer.offer(evt)
+                            }
+                        } else {
+                            api.notifyUnauthorized()
+                            throw e
+                        }
+                    } else {
+                        throw e
+                    }
+                }
                 coalescer.finish()
                 withContext(Dispatchers.Main) {
                     onComplete()
@@ -1197,14 +1292,16 @@ class DragonClawSdk(
         onError: (String) -> Unit
     ): TaskHandle = runAsync(
         block = {
-            api.getDesktopAgentMessages(
-                token = token,
-                provider = provider,
-                sessionId = sessionId,
-                passive = passive,
-                limit = limit.takeIf { it > 0 },
-                before = before
-            )
+            withSilentReauth(token) { activeToken ->
+                api.getDesktopAgentMessages(
+                    token = activeToken,
+                    provider = provider,
+                    sessionId = sessionId,
+                    passive = passive,
+                    limit = limit.takeIf { it > 0 },
+                    before = before
+                )
+            }
         },
         onSuccess = onSuccess,
         onError = onError
@@ -1248,12 +1345,14 @@ class DragonClawSdk(
         onError: (String) -> Unit
     ): TaskHandle = runAsync(
         block = {
-            api.sendDesktopAgentMessage(
-                token = token,
-                provider = provider,
-                sessionId = sessionId,
-                request = DesktopAgentSendRequest(text = text, requestId = requestId, mode = mode, model = model)
-            )
+            withSilentReauth(token) { activeToken ->
+                api.sendDesktopAgentMessage(
+                    token = activeToken,
+                    provider = provider,
+                    sessionId = sessionId,
+                    request = DesktopAgentSendRequest(text = text, requestId = requestId, mode = mode, model = model)
+                )
+            }
         },
         onSuccess = onSuccess,
         onError = onError

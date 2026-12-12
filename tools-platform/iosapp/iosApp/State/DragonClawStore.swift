@@ -239,6 +239,19 @@ final class DragonClawStore {
                 self?.handleUnauthorized()
             }
         }
+        sdk.setTokenRefreshedHandler { [weak self] newToken, newUser, newRole, newIsSuper in
+            dispatchToMain { [weak self] in
+                guard let self else { return }
+                self.lastReauthAt = Date()
+                self.token = newToken
+                if !newUser.isEmpty { self.username = newUser }
+                if !newRole.isEmpty { self.role = newRole }
+                self.isSuper = newIsSuper.boolValue
+                if self.sdk.isAuthExpiredError(errorText: self.chatErrorBanner) {
+                    self.chatErrorBanner = nil
+                }
+            }
+        }
         loadPlatformIdentity()
         restoreSessionIfPossible()
         syncWindowInterfaceStyle()
@@ -419,6 +432,16 @@ final class DragonClawStore {
     /// Called (via the API client) whenever an authenticated request comes back 401.
     private func handleUnauthorized() {
         guard isAuthenticated, !reauthInFlight else { return }
+        // If another concurrent request (e.g. streamChat silent retry) already refreshed the saved token, adopt it.
+        let latestSaved = sdk.getSavedToken()
+        if !latestSaved.isEmpty && latestSaved != token {
+            token = latestSaved
+            lastReauthAt = Date()
+            if sdk.isAuthExpiredError(errorText: chatErrorBanner) {
+                chatErrorBanner = nil
+            }
+            return
+        }
         // A 401 right after a fresh login is a permission problem, not an expired token: don't loop.
         if let last = lastReauthAt, Date().timeIntervalSince(last) < 60 { return }
         guard sdk.canReauthenticate() else {
@@ -443,6 +466,12 @@ final class DragonClawStore {
                     )
                     let savedToken = self.sdk.getSavedToken()
                     self.token = savedToken.isEmpty ? newToken : savedToken
+                    if let sup = response.isSuper {
+                        self.isSuper = sup.boolValue
+                    }
+                    if self.sdk.isAuthExpiredError(errorText: self.chatErrorBanner) {
+                        self.chatErrorBanner = nil
+                    }
                     self.bootstrapWorkspace()
                 } else {
                     self.expireSession()

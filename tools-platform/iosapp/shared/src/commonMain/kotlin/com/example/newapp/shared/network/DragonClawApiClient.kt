@@ -80,7 +80,7 @@ class DragonClawApiClient(
     var onUnauthorized: (() -> Unit)? = null
     private var lastUnauthorizedAtMs = 0L
 
-    private fun notifyUnauthorized() {
+    internal fun notifyUnauthorized() {
         val now = com.example.newapp.shared.currentEpochMillis()
         if (now - lastUnauthorizedAtMs < 1_000L) return
         lastUnauthorizedAtMs = now
@@ -304,6 +304,7 @@ class DragonClawApiClient(
     suspend fun streamChat(
         token: String,
         request: ChatStreamRequest,
+        suppressUnauthorizedCallback: Boolean = false,
         onEvent: suspend (ChatStreamEvent) -> Unit
     ) {
         val bodyJson = DragonClawHelpers.lenientJson.encodeToString(ChatStreamRequest.serializer(), request)
@@ -311,7 +312,7 @@ class DragonClawApiClient(
             streamChatLines(token, bodyJson, onEvent)
         } catch (e: ApiHttpException) {
             // The iOS stream bypasses Ktor, so the response validator above never sees it.
-            if (e.statusCode == 401) notifyUnauthorized()
+            if (e.statusCode == 401 && !suppressUnauthorizedCallback) notifyUnauthorized()
             throw e
         }
     }
