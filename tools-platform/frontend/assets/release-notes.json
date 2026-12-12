@@ -1,10 +1,10 @@
 {
   "zh": [
-    "新增只读压缩包查看工具 inspect_zip：支持分页查看 ZIP 文件清单，对话提到 .zip 附件或文件时自动加载，中文、空格路径及大小写 .ZIP 扩展名均可正常解压且防覆盖冲突。",
-    "优化微信与 WeLink 等频道对话体验：简单问答直接一行输出结论、独立算式本地直算返回，不再主动带回无关历史文件或客套追问，保持上下文聚焦当前问题。"
+    "修复 AI 月报在个别格子数据异常时整份月报打不开的问题：出错的格子、图表或表格单独显示原因，其余内容照常打开。",
+    "优化页面启动加载卡片：某一步加载失败时直接显示具体原因，不再被“加载时间较长”的提示覆盖。"
   ],
   "en": [
-    "Added read-only inspect_zip tool for paginated ZIP content listings, auto-loading archive tools when .zip files are mentioned and supporting uppercase .ZIP extensions, spaces, Chinese filenames, and safe non-overwriting extraction.",
-    "Improved WeChat and channel chat replies: concise one-line direct answers for simple questions and direct evaluation of standalone arithmetic expressions without pulling in unrelated old files or filler prompts."
+    "Fixed AI reports failing to open when one cell holds unexpected data: the affected cell, chart or table now shows its own error while the rest of the report opens normally.",
+    "Improved the page loading card: when a step fails it now shows the actual reason instead of being replaced by the generic “taking longer” message."
   ]
 }

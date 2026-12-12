@@ -202,20 +202,25 @@
         root.querySelectorAll('[data-widget]').forEach(element=>{if(element.dataset.hydrated)return;const cellId=element.closest('[data-cell]')?.dataset.cell,widget=lookup(cellId,element.dataset.widget);if(widget)visit(element,widget);});
     }
     function dispose(){window.AiReportInteractive?.dispose();while(live.length){const item=live.pop();item.observer?.disconnect();item.chart?.dispose();}}
+    // A widget that cannot be drawn (odd saved data) is replaced by a short note; the rest of the report still opens.
+    function guard(element,draw){
+        try{draw();}
+        catch(error){console.error('[ai-report] widget failed',error);const note=document.createElement('div');note.className='air-error';note.textContent='图表/表格显示失败 / Could not draw: '+(error?.message||error);element.replaceChildren(note);element.style.height='auto';}
+    }
     // Live mode: interactive charts and tables in the page (and in exported HTML files).
     function hydrate(root,lookup,{palette=DEFAULT_PALETTE,interactive={},dark=false}={}){
         dispose();
         const isDark=Boolean(dark||root?.classList?.contains?.('is-dark')||root?.closest?.('.is-dark'));
         const links=new Map(),linkOf=element=>{const cell=element.closest('[data-cell]')||root;if(!links.has(cell))links.set(cell,{tables:new Map()});return links.get(cell);};
         const charts=[];
-        each(root,lookup,(element,widget)=>{
+        each(root,lookup,(element,widget)=>guard(element,()=>{
             element.dataset.hydrated='1';
             if(widget.type==='interactive')window.AiReportInteractive?.mount(element,widget,interactive);
             else if(widget.type==='chart'&&window.echarts)charts.push([element,widget]);
             else if(widget.type==='datatable')datatable(element,widget.spec,widget.alias?{...linkOf(element),alias:widget.alias}:null,remember(widget));
             else if(widget.type==='tabs')tabs(element,widget.spec);
-        });
-        for(const [element,widget] of charts)chartWidget(element,widget,palette,linkOf(element),remember(widget),isDark);
+        }));
+        for(const [element,widget] of charts)guard(element,()=>chartWidget(element,widget,palette,linkOf(element),remember(widget),isDark));
     }
     // Static mode: charts become SVG, tables show every row (up to 500), tabs stay stacked with headings.
     function freeze(root,lookup,{palette=DEFAULT_PALETTE,dark=false}={}){

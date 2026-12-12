@@ -44,6 +44,11 @@
         }
         return parts.join('');
     }
+    // One broken cell (odd saved output, a bad widget spec) shows its own error instead of failing the whole report.
+    function safeCellBody(cell,options){
+        try{return cellBody(cell,options);}
+        catch(error){console.error('[ai-report] cell render failed',cell?.id,error);return `<div class="air-error">${esc(options.t('这个格子显示失败：','This cell could not be shown: ')+(error?.message||error))}</div>`;}
+    }
     // Progress ring: the lit share of the cell's perimeter is how far the work has got; the colour is the stage.
     const STAGES=[['queued',/等待|Queued/i,8],['think',/查数据|思考|thinking|reading data/i,20],['prompt',/总结对话|最终提示词|写进提示词|Summariz|final prompt|into the prompt/i,40],['narrative',/写总结|writing the summary/i,95],['compile',/配方|新尺寸|修改后|主题|recipe|Regenerating|edited prompt|theme/i,65],['compute',/计算|恢复|Computing|Restoring/i,85]];
     function stageOf(label){const found=STAGES.find(([,pattern])=>pattern.test(String(label||'')));return found?{stage:found[0],to:found[2]}:{stage:'compile',to:50};}
@@ -56,7 +61,7 @@
         const style=`grid-column:span ${cell.span};${cell.height?`${cell.fit?'height':'min-height'}:${cell.height}px;`:''}`;
         const tools=options.mode==='edit'?`<div class="air-cell-tools"><button type="button" data-cell-drag="${cell.id}" title="${esc(t('拖动换位置','Drag to move'))}" aria-label="${esc(t('拖动','Move'))}">⠿</button><button type="button" data-cell-chat="${cell.id}">${t('对话','Chat')}</button><button type="button" data-cell-focus="${cell.id}" title="${esc(t('放大编辑','Enlarge cell'))}" aria-label="${esc(t('放大编辑','Enlarge cell'))}" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3H3v6M15 3h6v6M3 15v6h6M21 15v6h-6"/></svg></button><button type="button" data-cell-copy="${cell.id}" title="${esc(t('复制这个格子（含对话、提示词和内容），放在它后面','Duplicate this cell with its conversation, prompt and content'))}" aria-label="${esc(t('复制格子','Duplicate cell'))}">⧉</button>${cell.recipe?`<button type="button" data-cell-run="${cell.id}" title="${esc(t('按本月数据重新生成','Regenerate with this month\'s data'))}">⟳</button>`:''}<button type="button" data-cell-delete="${cell.id}" title="${esc(t('删除格子','Delete cell'))}" aria-label="${esc(t('删除格子','Delete cell'))}">×</button></div><div class="air-resize" data-resize="${cell.id}" title="${esc(t('拖动调整宽高，双击恢复自动高度','Drag to resize; double-click for auto height'))}"></div>`:'';
         const ring=options.rings?.get(cell.id),busy=options.busy?.get(cell.id);
-        return `<div class="air-cell${selected?' is-selected':''}${cell.height?' has-height':''}${cell.fit?' is-fit':''}" id="air-cell-${cell.id}" data-cell="${cell.id}" style="${style}"${busy?` aria-busy="true" title="${esc(busy)}"`:''}>${ring?ringMarkup(ring):''}${tools}<div class="air-cell-body"${cell.scale&&cell.scale!==1?` style="zoom:${cell.scale}"`:''}>${cellBody(cell,options)}</div></div>`;
+        return `<div class="air-cell${selected?' is-selected':''}${cell.height?' has-height':''}${cell.fit?' is-fit':''}" id="air-cell-${cell.id}" data-cell="${cell.id}" style="${style}"${busy?` aria-busy="true" title="${esc(busy)}"`:''}>${ring?ringMarkup(ring):''}${tools}<div class="air-cell-body"${cell.scale&&cell.scale!==1?` style="zoom:${cell.scale}"`:''}>${safeCellBody(cell,options)}</div></div>`;
     }
     // Theme variables scope colours, font and corners to the report (and its exports); the editor chrome keeps its own.
     function themeStyle(theme){

@@ -32,7 +32,7 @@
    screen.querySelector('h2').textContent=fatal?tr('页面加载未完成','Page loading is incomplete'):tr('正在准备'+config.title[0],'Preparing '+config.title[1]);
    const loading=[...tasks.values()].find(task=>task.state==='loading');screen.querySelector('.startup-message').textContent=fatal|| (loading?tr(loading.zh,loading.en)+'…':tr('连接服务器，准备页面…','Connecting to the server and preparing the page…'));
    screen.querySelector('summary').textContent=tr('加载详情','Loading details');screen.querySelector('[data-startup-continue]').textContent=tr(fatal?'进入页面':'停止等待',fatal?'Open page':'Stop waiting');screen.querySelector('[data-startup-retry]').textContent=tr('重新加载','Reload');
-   screen.querySelector('ul').replaceChildren(...[...tasks.values()].map(task=>{const li=document.createElement('li'),label=document.createElement('span'),state=document.createElement('small');li.dataset.state=task.state;label.textContent=tr(task.zh,task.en);state.textContent=task.state==='ready'?tr('完成','Ready'):task.state==='error'?tr('未能加载','Unavailable'):task.state==='loading'?tr('正在加载','Loading'):tr('等待','Waiting');li.title=task.error;li.append(label,state);return li;}));
+   screen.querySelector('ul').replaceChildren(...[...tasks.values()].map(task=>{const li=document.createElement('li'),label=document.createElement('span'),state=document.createElement('small');li.dataset.state=task.state;label.textContent=tr(task.zh,task.en);state.textContent=task.state==='ready'?tr('完成','Ready'):task.state==='error'?tr('未能加载','Unavailable'):task.state==='loading'?tr('正在加载','Loading'):tr('等待','Waiting');li.title=task.error;li.append(label,state);if(task.state==='error'&&task.error){const reason=document.createElement('p');reason.className='startup-error-reason';reason.textContent=task.error;li.append(reason);}return li;}));
   }
   function step(key,state='ready'){if(closed)return;const task=tasks.get(key);if(!task||task.state==='error')return;task.state=state;paint();}
   function issue(key,error){if(closed)return;const task=tasks.get(key);if(task){task.state='error';task.error=String(error?.message||error||tr('请求未完成','Request incomplete'));}paint();}
@@ -47,7 +47,7 @@
     const remaining=Math.max(0,350-(performance.now()-started));setTimeout(dismiss,remaining);
    }catch(error){fail(error);}
   }
-  const watchdog=setTimeout(()=>{slow=true;fail(tr('加载时间较长。可查看加载详情、继续等待，或进入页面。','Loading is taking longer. Check the details, keep waiting, or open the page.'));},30000);
+  const watchdog=setTimeout(()=>{slow=true;if(screen.dataset.state==='error')return;/* a real error is already shown: keep it */fail(tr('加载时间较长。可查看加载详情、继续等待，或进入页面。','Loading is taking longer. Check the details, keep waiting, or open the page.'));},30000);
   screen.querySelector('[data-startup-continue]').onclick=dismiss;screen.querySelector('[data-startup-retry]').onclick=()=>location.reload();
   window.addEventListener('resize',position);window.addEventListener('scroll',position,{passive:true});window.addEventListener('tools:languagechange',paint);mutation.observe(document.body,{childList:true});position();paint();
   window.addEventListener('error',event=>{if(closed)return;const src=event.target?.src||event.filename||'';if(src.includes('/js/')&&!src.includes('/js/shared/platform-'))fail(tr('页面脚本未能启动，请重新加载。','A page script could not start. Reload the page.'));},{capture:true});

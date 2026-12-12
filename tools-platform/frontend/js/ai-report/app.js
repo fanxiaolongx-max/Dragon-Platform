@@ -88,6 +88,7 @@
         }
         return state.preview||state.printing?[]:changed;
     }
+    let layoutError='';
     function render(){
         if(state.preview||state.printing)focusEditor?.close({animate:false});
         focusEditor?.beforeRender();
@@ -103,17 +104,20 @@
         focusEditor?.sync();
         // Widgets are interactive in the page; printing freezes them so every row and chart lands on paper.
         const widgetOptions={palette:AiReportWidgets.paletteOf(state.doc.style.theme),interactive:{editing:!state.preview,lang:state.lang,onChange:saveInteractiveChange}};
-        AiReportLayout.apply(reportRoot,cellId=>find(cellId)?.cell?.layout);
-        if(state.printing)AiReportWidgets.freeze(reportRoot,widgetLookup,widgetOptions);else{AiReportWidgets.hydrate(reportRoot,widgetLookup,widgetOptions);AiReportLayout.fitRows(reportRoot);fitCells();if(!state.preview){decorateSlots();paintSettling();}}
-        AiReportLayout.drawDividers(reportRoot);
-        // Everything above measured the report at full size; a zoomed-out view (moving chapters) comes back last.
-        applyZoom();
-        if(splashLayer)reportRoot.append(splashLayer);AiReportSplash.play(reportRoot,splash);
-        if(!state.preview&&!state.printing&&M.cells(state.doc).some(cell=>AiReportRunner.readsReport(cell)))followReport();
+        // Layout polish must never hide an already rendered report: a failure here is logged and shown in the status line.
+        try{
+            AiReportLayout.apply(reportRoot,cellId=>find(cellId)?.cell?.layout);
+            if(state.printing)AiReportWidgets.freeze(reportRoot,widgetLookup,widgetOptions);else{AiReportWidgets.hydrate(reportRoot,widgetLookup,widgetOptions);AiReportLayout.fitRows(reportRoot);fitCells();if(!state.preview){decorateSlots();paintSettling();}}
+            AiReportLayout.drawDividers(reportRoot);
+            // Everything above measured the report at full size; a zoomed-out view (moving chapters) comes back last.
+            applyZoom();
+            if(splashLayer)reportRoot.append(splashLayer);AiReportSplash.play(reportRoot,splash);
+            if(!state.preview&&!state.printing&&M.cells(state.doc).some(cell=>AiReportRunner.readsReport(cell)))followReport();
+        }catch(error){console.error('[ai-report] layout failed',error);layoutError=t('部分排版未完成：','Part of the layout could not be applied: ')+(error?.message||error);}
         for(const input of reportRoot.querySelectorAll('[data-ask] textarea')){const id=input.closest('[data-ask]').dataset.ask;if(state.drafts.get(id))input.value=state.drafts.get(id);if(caret?.id===id){input.focus({preventScroll:true});input.setSelectionRange(caret.start,caret.end);}}
         chat.render(state.preview?null:state.selected);
         document.body.classList.toggle('air-chat-open',!chatRoot.hidden);
-        toolbar();status();
+        toolbar();status(layoutError,{persist:Boolean(layoutError)});layoutError='';
     }
     const isCurrentDefault=()=>Boolean(state.doc?.id&&(state.doc.isDefault||state.reports.find(item=>item.id===state.doc.id)?.isDefault));
     function toolbar(){
@@ -1278,7 +1282,7 @@
         const requestedId=query.get('id')||query.get('report')||'';
         const initialId=(requestedId&&state.reports.some(item=>item.id===requestedId)?requestedId:'')||state.reports.find(item=>item.isDefault)?.id||state.reports[0]?.id||'';
         try{await step('report',()=>initialId?openReport(initialId):newReport());}
-        catch(error){reportRoot.innerHTML=`<p class="air-error">${esc(t('月报加载失败：','Could not load the report: ')+error.message)}</p>`;}
+        catch(error){console.error('[ai-report] open failed',error);reportRoot.innerHTML=`<p class="air-error">${esc(t('月报加载失败：','Could not load the report: ')+error.message)}</p>`;}
         document.body.classList.remove('air-booting');
         await startup?.finish();
     })();
