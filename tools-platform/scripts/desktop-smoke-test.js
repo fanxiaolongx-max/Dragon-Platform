@@ -2,9 +2,10 @@
 // 打包产物冒烟测试：在 CI 构建机上真正启动打包好的桌面程序，只通过 HTTP / 文件观察结果，
 // 不关心后端是在主进程里 require 还是在独立进程（utilityProcess）里运行。
 //
-// 阶段一（完整启动）：启动打包程序（绿色版 / 安装版 exe）。全新机器没有 License，程序会停在激活窗口；
-//   只要进程存活、写出授权状态文件，就说明主进程所有模块都已加载。若有可用授权（以后 CI 有 License 时），
-//   程序会继续启动内置服务——此时读 local-port.json 拿端口，直接按阶段二的标准检查 HTTP。
+// 阶段一（完整启动）：启动打包程序（绿色版 / 安装版 exe）。
+//   设置了 DRAGON_CI_LICENSE_SECRET 时，先用构建机的机器码向授权服务器换一张 2 小时短期 License 写进 userData，
+//   程序必须越过激活界面、启动内置服务（后端须在独立进程里运行），再按阶段二的标准检查 HTTP。
+//   没有密钥（如 fork 仓库）或换授权失败时退回旧标准：停在激活窗口、进程存活、写出授权状态文件即通过。
 // 阶段二（打包后端）：用打包内的 Electron 以 Node 模式运行 app.asar 里的 backend/server.js，
 //   检查 /api/health、首页、/monthly（AI 月报）及页面引用的本地脚本与样式都能返回，
 //   覆盖「打包漏文件」「原生模块 ABI 不匹配」「asar 路径」这类只在打包后出现的问题。
@@ -230,8 +231,59 @@ function dumpLogs(dirs) {
     }
 }
 
+// CI 短期授权：绑定构建机机器码，2 小时过期；拿不到时返回 null（退回到激活界面标准）
+async function provisionCiLicense() {
+    const secret = String(process.env.DRAGON_CI_LICENSE_SECRET || '').trim();
+    if (!secret) { log('未配置 DRAGON_CI_LICENSE_SECRET：阶段一只检查到激活界面'); return null; }
+    try {
+        const root = path.join(__dirname, '..');
+        const config = JSON.parse(fs.readFileSync(path.join(root, 'frontend', 'desktop-license-client-config.json'), 'utf8'));
+        const url = String(process.env.DRAGON_CI_LICENSE_URL || config.validationUrl || '').replace(/\/validate\/?$/, '/ci-issue');
+        const identity = await require(path.join(root, 'desktop-machine-id')).getDesktopMachineIdentity();
+        const run = [process.env.GITHUB_REPOSITORY, process.env.GITHUB_RUN_ID, process.env.GITHUB_SHA && process.env.GITHUB_SHA.slice(0, 8)].filter(Boolean).join(' ');
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${secret}` },
+            body: JSON.stringify({ machineCode: identity.machineCode, run }),
+            signal: AbortSignal.timeout(20000)
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok || !body.token) throw new Error(`HTTP ${response.status} ${body.code || ''} ${body.error || ''}`.trim());
+        // 打包版 userData 目录名取自 productName；两个候选都写，找不到的那个不会被读取
+        const roots = process.platform === 'win32' ? [process.env.APPDATA]
+            : process.platform === 'darwin' ? [path.join(os.homedir(), 'Library', 'Application Support')]
+                : [process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config')];
+        for (const base of roots.filter(Boolean)) {
+            for (const name of ['Dragon Claw', 'tools-platform']) {
+                const dir = path.join(base, name);
+                fs.mkdirSync(dir, { recursive: true });
+                fs.writeFileSync(path.join(dir, 'desktop-license.json'), JSON.stringify({ token: body.token }), 'utf8');
+            }
+        }
+        log(`已为构建机签发 CI 短期 License ${body.licenseId}（机器 ${identity.machineId.slice(0, 8)}…，${identity.source}，有效至 ${new Date(body.expiresAt).toISOString()}）`);
+        return { licenseId: body.licenseId };
+    } catch (error) {
+        log(`申请 CI 短期 License 失败，阶段一退回到激活界面标准：${error.message || error}`);
+        return null;
+    }
+}
+
+// 后端应当运行在独立进程（utilityProcess）里；兼容模式由环境变量显式指定时不检查
+function checkBackendProcess(dir) {
+    if (process.env.TOOLS_BACKEND_MODE) return [];
+    const status = readJson(path.join(dir, 'logs', 'runtime-status.json'));
+    const backend = status && status.backend;
+    if (!backend) return ['runtime-status.json 里没有后端进程状态'];
+    log(`后端进程：模式 ${backend.mode}（${backend.modeSource}），状态 ${backend.state}，pid ${backend.pid}，自动重启 ${backend.restarts || 0} 次`);
+    const failures = [];
+    if (backend.mode !== 'utility') failures.push(`后端没有在独立进程运行（mode=${backend.mode}，可能是 utilityProcess 启动失败后自动退回了进程内模式）`);
+    else if (backend.state !== 'running') failures.push(`后端进程状态异常：${backend.state}`);
+    if (backend.restarts) failures.push(`后端进程启动期间自动重启了 ${backend.restarts} 次：${(backend.stderrTail || []).slice(-3).join(' | ')}`);
+    return failures;
+}
+
 // 阶段一：启动真实打包程序
-async function fullLaunch(appPath, timeoutSec) {
+async function fullLaunch(appPath, timeoutSec, { licensed = false } = {}) {
     log(`阶段一：启动打包程序 ${appPath}`);
     const startedAt = Date.now();
     let output = '';
@@ -261,11 +313,12 @@ async function fullLaunch(appPath, timeoutSec) {
                 if (await waitForHealth(base, Math.min(deadline, Date.now() + 90000))) {
                     log(`内置服务已在 ${base} 就绪（已授权，完整启动）`);
                     result.failures.push(...await checkHttp(base));
+                    result.failures.push(...checkBackendProcess(dir));
                     result.reached = 'server';
                 }
             }
             const license = readJson(path.join(dir, 'desktop-license-public-status.json'));
-            if (!result.reached && license && license.valid === false) {
+            if (!result.reached && license && license.valid === false && !licensed) {
                 // 停在激活窗口：再观察 15 秒确认没有随后崩溃
                 log(`已到达 License 激活界面（${license.reasonCode || 'unlicensed'}），观察 15 秒…`);
                 await sleep(15000);
@@ -280,7 +333,10 @@ async function fullLaunch(appPath, timeoutSec) {
     const logText = result.userDataDirs.map(dir => collectLogs(dir).map(file => fs.readFileSync(file, 'utf8')).join('\n')).join('\n');
     const fatal = [...fatalLines(output), ...fatalLines(logText)];
     if (fatal.length) result.failures.push(...fatal.slice(0, 20).map(line => `日志致命错误：${line.trim()}`));
-    if (!result.reached) result.failures.push(`${timeoutSec}s 内程序既没有到达激活界面，也没有启动内置服务（启动器退出：${exited ? JSON.stringify(exited) : '否'}）`);
+    if (!result.reached && licensed) {
+        const license = result.userDataDirs.map(dir => readJson(path.join(dir, 'desktop-license-public-status.json'))).find(Boolean);
+        result.failures.push(`已注入 CI License，但 ${timeoutSec}s 内内置服务没有就绪（授权状态：${license ? `${license.valid ? '有效' : '无效'} ${license.reasonCode || ''}` : '未写出'}；启动器退出：${exited ? JSON.stringify(exited) : '否'}）`);
+    } else if (!result.reached) result.failures.push(`${timeoutSec}s 内程序既没有到达激活界面，也没有启动内置服务（启动器退出：${exited ? JSON.stringify(exited) : '否'}）`);
     if (result.failures.length) {
         if (output.trim()) console.log(`----- 程序输出 -----\n${output.split(/\r?\n/).slice(-120).join('\n')}`);
         dumpLogs(result.userDataDirs);
@@ -364,7 +420,8 @@ async function main() {
     }
     const failures = [];
     if (args.app && !args.skipFullLaunch) {
-        const full = await fullLaunch(path.resolve(args.app), args.timeout);
+        const licensed = Boolean(await provisionCiLicense());
+        const full = await fullLaunch(path.resolve(args.app), args.timeout, { licensed });
         log(`阶段一结果：${full.ok ? '通过' : '失败'}（${full.reached || '未就绪'}）`);
         failures.push(...full.failures.map(item => `[完整启动] ${item}`));
     }

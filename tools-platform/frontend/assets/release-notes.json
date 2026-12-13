@@ -8,7 +8,8 @@
     "修复 AI 月报拖动格子排序时，被越过的格子不再平滑让位、月报区域跳动的问题。",
     "修正 Windows 打包冒烟测试在构建机上启动打包后端时的工作目录，冒烟检查可以完整跑完。",
     "桌面端本地服务改为在独立进程中运行：后端繁忙或卡住时窗口和托盘不再一起卡死，后端异常退出会自动重启且不会带崩整个应用；连续失败时弹窗显示错误原因，可一键重试或切换到兼容模式（托盘「兼容模式」或环境变量 TOOLS_BACKEND_MODE=inprocess）。",
-    "更新了聊天记录中心、数通协议专家等内置工具的使用指南。"
+    "更新了聊天记录中心、数通协议专家等内置工具的使用指南。",
+    "Windows 打包冒烟测试可为构建机签发绑定其机器码、2 小时有效的临时授权，让绿色版在 CI 上越过激活界面完整启动，并确认本地服务运行在独立进程中。"
   ],
   "en": [
     "Fixed AI reports failing to open when one cell holds unexpected data: the affected cell, chart or table now shows its own error while the rest of the report opens normally.",
@@ -19,6 +20,7 @@
     "Fixed dragging cells in AI reports: the cells you pass over slide aside smoothly again instead of the report area jumping.",
     "Fixed the working directory used by the Windows packaged-app smoke test, so the packaged backend check runs to completion.",
     "The desktop app now runs its local service in a separate process: a busy or stuck backend no longer freezes windows and the tray, and a crashed backend restarts automatically without taking the app down. Repeated failures show the actual error with one-click retry or a switch to compatibility mode (tray \"Compatibility mode\" or TOOLS_BACKEND_MODE=inprocess).",
-    "Updated the built-in guides for Chat History Center, Datacom Protocol Expert and other tools."
+    "Updated the built-in guides for Chat History Center, Datacom Protocol Expert and other tools.",
+    "The Windows packaged-app smoke test can now obtain a 2-hour license bound to the build machine, so the portable app starts fully on CI past activation and the local service is confirmed to run in its own process."
   ]
 }

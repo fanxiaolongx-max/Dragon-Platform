@@ -133,6 +133,21 @@ router.post('/requests/:requestId/status', async (req, res) => {
     }
 });
 
+// CI 冒烟测试：用构建机机器码换 2 小时短期授权（独立 CI 密钥；未配置密钥时返回 404）
+const ciIssuer = require('../models/desktop-license-ci').createCiLicenseIssuer({ authority, registry });
+router.post('/ci-issue', (req, res) => {
+    if (!allow(clientIp(req))) return res.status(429).json({ error: '请求过于频繁', code: 'RATE_LIMITED' });
+    const header = String(req.headers.authorization || '');
+    const result = ciIssuer.issue({
+        secret: header.startsWith('Bearer ') ? header.slice(7).trim() : '',
+        machineCode: req.body && req.body.machineCode,
+        run: req.body && req.body.run
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    if (result.status === 200) console.log(`[desktop-license] CI 短期授权已签发 ${result.body.licenseId}（${String(req.body && req.body.run || '').slice(0, 80)}）`);
+    res.status(result.status).json(result.body);
+});
+
 router.post('/requests/:requestId/cancel', async (req, res) => {
     if (!allow(clientIp(req))) return res.status(429).json({ error: '请求过于频繁', code: 'RATE_LIMITED' });
     try {

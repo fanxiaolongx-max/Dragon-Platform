@@ -174,13 +174,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Launch what was just built: the portable exe for real (it stops at the license window on a fresh
-      # runner, or serves pages if licensed), then the packaged backend from win-unpacked over HTTP
-      # (health, home, /monthly and their scripts/styles). Fails the release on startup errors or timeout.
+      # Launch what was just built: the portable exe for real, then the packaged backend from win-unpacked
+      # over HTTP (health, home, /monthly and their scripts/styles). With DRAGON_CI_LICENSE_SECRET the
+      # runner first gets a 2-hour license bound to its own machine code, so the portable exe must get
+      # past activation and serve pages with the backend in its utility process; without the secret it
+      # only has to reach the license window. Fails the release on startup errors or timeout.
       - name: Smoke Test Packaged App (Windows)
         working-directory: tools-platform
         shell: pwsh
         timeout-minutes: 15
+        env:
+          DRAGON_CI_LICENSE_SECRET: ${{ secrets.DRAGON_CI_LICENSE_SECRET }}
         run: |
           $portable = Get-ChildItem dist -Filter 'Dragon-Platform-Portable-*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $portable) { Write-Error 'Portable exe not found in dist'; exit 1 }
