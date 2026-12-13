@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-tools-native-i18n><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="tools-tool-theme" content="dark"><title>训练工作台 · 体能手记</title><style data-studio-style>dialog{max-width:min(92vw,420px);border:1px solid #527264;border-radius:16px;background:#1d3029;color:inherit;padding:20px}dialog input{width:100%;font:inherit;margin:9px 0}dialog button{margin:6px}dialog::backdrop{background:#05100bd1}
+:root{color-scheme:dark;font:15px/1.45 system-ui,sans-serif;background:#102020;color:#e3efe5}*{box-sizing:border-box}body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column}header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));border-bottom:1px solid #31483d}a,button{font:inherit;color:inherit;background:transparent;border:1px solid #536d5e;border-radius:9px;padding:9px 11px;text-decoration:none;cursor:pointer}a:focus-visible,button:focus-visible{outline:2px solid #b8e99e}strong{margin-right:auto}#msg{font-size:12px;color:#c6d6cc}iframe{flex:1;min-height:0;width:100%;border:0;background:#102020}[hidden]{display:none!important}@media(max-width:540px){header{gap:6px}header strong{font-size:15px}header a,header button{font-size:13px}#msg:empty{display:none}}
+
+header{background:#16251c;border-bottom-color:#354b39}header strong{font-weight:750;letter-spacing:-.035em}header a,header button{border-radius:20px;padding:8px 13px}#back{background:#273e2c;border-color:transparent}#msg{order:5}#msg:not(:empty){flex-basis:100%;padding-left:4px}#msg:empty{display:none}
+
+@media (max-width:768px){
+  html,body{max-width:100%;overflow-x:clip;overscroll-behavior-x:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  html{touch-action:pan-y}
+  input:not([type=range]):not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}
+}
+
+.premium-member header{background:#28241b;border-bottom-color:#65543a}
+.premium-member header :is(a,button){border-color:#786646}
+.premium-member #back{background:#473921;color:#f1dcab}
+@media(max-width:768px){#__tools_html_meta_watermark__{display:none}}
+.studio-surface{position:relative;display:flex;flex:1;min-height:0}#studioLoading{position:absolute;inset:0;z-index:1;display:grid;place-items:center;color:#c7d5c9;background:#15221b;padding:24px;text-align:center}</style><script src="mobile-viewport.js"></script></head><body><header><a id="back" href="index.html?standalone=1">‹ 手记</a><strong id="title">训练工作台</strong><span id="msg" role="status"></span><button id="retry" hidden>重试</button><button id="send" hidden>互传</button><button id="download" disabled>离线包 ↓</button></header><div class="studio-surface"><div id="studioLoading" role="status">正在准备课表与动作库…</div><iframe id="engine" title="训练工作台" sandbox="allow-scripts allow-downloads"></iframe></div><script src="studio.js"></script></body></html>

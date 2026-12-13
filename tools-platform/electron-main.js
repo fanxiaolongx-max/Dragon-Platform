@@ -3,9 +3,11 @@ const path = require('path');
 const fs = require('fs');
 const util = require('util');
 const WINDOWS_APP_ID = 'com.toolsplatform.app';
-const userDataPath = app.getPath('userData');
+const smokeProfile = process.env.DRAGON_SMOKE_PROFILE;
+const userDataPath = smokeProfile || app.getPath('userData');
 // Keep existing userData folder for backwards compatibility while setting OS/native UI name to Dragon Claw.
 app.setPath('userData', userDataPath);
+if (smokeProfile) app.setPath('sessionData', userDataPath);
 app.setName('Dragon Claw');
 if (process.platform === 'win32') app.setAppUserModelId(WINDOWS_APP_ID);
 const electronLogRoot = path.join(userDataPath, 'logs');
@@ -25,6 +27,9 @@ if (!hasSingleInstanceLock) {
     app.quit();
     process.exit(0);
 }
+
+// Windows 绿色版启动器可能先退出，给冒烟脚本留下本次桌面主进程的 PID。
+if (smokeProfile) fs.writeFileSync(path.join(userDataPath, 'smoke-main.pid'), String(process.pid));
 
 // 首页推广视频需要带声音自动播放；桌面端不要求先有用户手势（浏览器端会自动降级为静音播放）
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');

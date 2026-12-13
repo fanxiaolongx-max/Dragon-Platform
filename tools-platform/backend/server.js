@@ -324,6 +324,9 @@ function shouldProtectHtmlEntry(req) {
     return true;
 }
 
+// The journal's canonical mobile link uses the tool's own distribution and guest gate.
+app.get('/tools/motion-journal', (_req, res) =>
+    res.set('Cache-Control', 'no-store').redirect('/custom-tools/motion-journal/index.html?standalone=1'));
 if (desktopLicenseAdminRoutes) app.use(desktopLicenseAdminRoutes.pageRouter);
 app.use((req, res, next) => {
     if (!shouldProtectHtmlEntry(req)) return next();
@@ -430,6 +433,12 @@ const summitSyncRouter = require('./routes/summit-slide-sync').createSummitSlide
     })
 });
 app.use('/api/public/summit-view', summitSyncRouter.publicViewer);
+
+// This journal supports public devices when its distribution and public-access switches are on.
+app.use('/api/motion-journal', (req, res, next) => {
+    if (req.headers.authorization) return checkAuth(req, res, next);
+    return checkHtmlAuth(req, res, next, () => next());
+}, tenantMiddleware, require('./routes/motion-journal'));
 
 app.use('/api', checkAuth); // Protect all /api/* (except login, which is handled inside checkAuth)
 app.use('/api', tenantMiddleware);
@@ -842,6 +851,7 @@ app.get('/custom-tools/:slug/index.html', async (req, res, next) => {
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
         res.type('html').send(assetVersioning.versionAssetUrls(assetVersioning.injectPlatformTheme(customToolI18nService.injectLanguageRuntime(html, tool.slug, {
+            includeInbox: Boolean(req.user) && req.query.standalone !== '1',
             mtime: stat ? stat.mtime : null,
             filePath,
             tool
@@ -885,6 +895,7 @@ app.use('/custom-tools/:slug', (req, res, next) => runWithTenant(req.distributed
             }
             const stat = fs.statSync(assetPath);
             return res.type('html').send(assetVersioning.versionAssetUrls(assetVersioning.injectPlatformTheme(customToolI18nService.injectLanguageRuntime(html, req.params.slug, {
+                includeInbox: Boolean(req.user) && req.query.standalone !== '1',
                 mtime: stat.mtime,
                 filePath: assetPath,
                 tool: req.distributedTool.tool

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><meta name="tools-tool-theme" content="light"><title>体能手记 · Motion Journal</title><link rel="stylesheet" href="journal.css"><link rel="stylesheet" href="input-controls.css"><script defer src="input-controls.js"></script><script defer src="journal.js"></script><script src="mobile-viewport.js"></script></head>
+<body><main data-tools-i18n-ignore>
+<header><div class="brand"><i aria-hidden="true">Ⅲ</i><h1 id="brand">体能手记</h1></div><button type="button" id="memberBadge" hidden></button><label class="date"><span id="dateLabel"></span><input id="date" type="date" required></label></header>
+<div id="status" role="status"></div><button id="retry" hidden></button>
+<div id="workspace" hidden>
+<section class="hero"><div class="lanes" aria-hidden="true"></div><div class="heroBody"><small id="heroDate"></small><div class="split"><h2 id="heroTitle"></h2><a id="studioShortcut" href="studio.html?standalone=1"></a></div><div class="metrics" id="metrics"></div></div></section>
+<section class="week"><div class="split"><h2 id="weekLabel"></h2><div><button class="arrow" id="prev">‹</button><button class="arrow" id="next">›</button></div></div><div id="days"></div></section>
+<nav id="tabs"></nav><section id="content"></section>
+</div></main><dialog id="sheet" data-tools-i18n-ignore><div class="split"><h2 id="sheetTitle"></h2><button id="closeSheet">×</button></div><div id="sheetContent"></div></dialog>
+<dialog id="memberSheet" aria-labelledby="memberTitle" data-tools-i18n-ignore>
+<h2 id="memberTitle"></h2>
+<section><h3 id="basicTitle"></h3><strong>¥0</strong><p id="basicText"></p><button type="button" data-tier="basic"></button></section>
+<section class="premium-offer"><h3 id="premiumTitle"></h3><strong>¥399</strong><p id="premiumText"></p><p id="premiumCoach"></p><button type="button" data-tier="premium"></button></section>
+<p id="memberTerms"></p><p id="memberError" role="status"></p></dialog></body></html>

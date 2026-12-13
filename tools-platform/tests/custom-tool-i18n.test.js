@@ -53,6 +53,8 @@ test('Datacom owns localization in served pages and downloaded snapshots', () =>
         assert.match(html, /id="langBtn"/);
         assert.match(html, /__tools_html_meta_watermark__/);
     }
+    const guest = i18nService.injectLanguageRuntime(source, 'datacom-protocol-expert', { includeInbox: false });
+    assert.doesNotMatch(guest, /ops-inbox\.js/);
     assert.match(served, /ops-inbox\.js/);
     assert.doesNotMatch(downloaded, /ops-inbox\.js/);
 });

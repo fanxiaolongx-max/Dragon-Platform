@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "tool": {
+    "slug": "motion-journal",
+    "name": "体能手记",
+    "nameEn": "Motion Journal",
+    "icon": "🏋️",
+    "description": "随手记组，按周期规划训练，查看动作示范、负荷与恢复趋势，也可导出离线训练包。",
+    "descriptionEn": "Log sets, plan training cycles, explore exercise demos and recovery trends, and take your training studio offline.",
+    "tags": [
+      "训练",
+      "健康",
+      "运动"
+    ],
+    "href": "/tools/motion-journal",
+    "filePath": "/custom-tools/motion-journal/index.html",
+    "publicAccess": true,
+    "createdAt": "2026-12-13T09:05:48.685Z",
+    "updatedAt": "2026-12-13T15:11:05.627Z"
+  },
+  "history": null
+}

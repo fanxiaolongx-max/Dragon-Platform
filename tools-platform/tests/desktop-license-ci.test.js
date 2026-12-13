@@ -72,3 +72,39 @@ test('冒烟脚本与工作流：有密钥时先换短期授权，并要求后�
     const route = fs.readFileSync(path.join(__dirname, '..', 'backend', 'routes', 'desktop-license-public.js'), 'utf8');
     assert.match(route, /router\.post\('\/ci-issue'/);
 });
+
+test('冒烟测试签发失败即退出，已签发的授权只写入本次启动的临时目录', async () => {
+    const { promisify } = require('node:util');
+    const execFile = promisify(require('node:child_process').execFile);
+    const runner = fs.mkdtempSync(path.join(dir, 'runner-'));
+    const capture = path.join(dir, 'launched.json');
+    const preload = path.join(dir, 'smoke-fixture.cjs');
+    const fixtureToken = 'fixture-license';
+    fs.writeFileSync(preload, `
+        const fs = require('node:fs'), path = require('node:path');
+        global.fetch = async () => Response.json(
+            process.env.FIXTURE_ISSUE === 'ok' ? { token: 'fixture-license', expiresAt: 7200000 } : {},
+            { status: process.env.FIXTURE_ISSUE === 'ok' ? 200 : 503 }
+        );
+        if (process.env.DRAGON_SMOKE_PROFILE) {
+            const profile = process.env.DRAGON_SMOKE_PROFILE;
+            const license = JSON.parse(fs.readFileSync(path.join(profile, 'desktop-license.json')));
+            fs.writeFileSync(process.env.FIXTURE_CAPTURE, JSON.stringify({ profile, license }));
+            fs.writeFileSync(path.join(profile, 'desktop-license-public-status.json'), JSON.stringify({ valid: false }));
+        }
+    `);
+    const run = issue => execFile(process.execPath, [
+        path.join(__dirname, '../scripts/desktop-smoke-test.js'), '--app', process.execPath,
+        '--unpacked', runner, '--timeout', '1'
+    ], { env: { ...process.env, DRAGON_SMOKE_PROFILE: '', DRAGON_CI_LICENSE_SECRET: 'fixture-secret',
+        FIXTURE_ISSUE: issue, FIXTURE_CAPTURE: capture, RUNNER_TEMP: runner,
+        HOME: dir, APPDATA: dir, XDG_CONFIG_HOME: dir, NODE_OPTIONS: '--require ' + JSON.stringify(preload.split(path.sep).join('/')) } });
+    await assert.rejects(run('failed'), error => error.code === 1 && /HTTP 503/.test(error.stderr));
+    assert.equal(fs.existsSync(capture), false);
+    assert.deepEqual(fs.readdirSync(runner), []);
+    await assert.rejects(run('ok'), error => error.code === 1 && /已注入 CI License/.test(error.stderr));
+    const launched = JSON.parse(fs.readFileSync(capture));
+    assert.equal(path.dirname(launched.profile), runner);
+    assert.deepEqual(launched.license, { token: fixtureToken });
+    assert.deepEqual(fs.readdirSync(runner), []);
+});
