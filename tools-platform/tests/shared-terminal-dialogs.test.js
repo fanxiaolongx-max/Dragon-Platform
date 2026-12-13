@@ -24,7 +24,9 @@ test('shared-terminal and expedite-welink-send use platform modal confirm instea
 
 test('Electron app display name and legacy status/cinema titles use Dragon branding while preserving userDataPath', () => {
     const electronMain = read('electron-main.js');
-    assert.match(electronMain, /const userDataPath = app\.getPath\('userData'\);\n[\s\S]*?app\.setPath\('userData', userDataPath\);\napp\.setName\('Dragon Claw'\);/);
+    assert.match(electronMain, /const smokeProfile = process\.env\.DRAGON_SMOKE_PROFILE;/);
+    assert.match(electronMain, /const userDataPath = smokeProfile \|\| app\.getPath\('userData'\);/);
+    assert.match(electronMain, /app\.setPath\('userData', userDataPath\);[\s\S]*?app\.setName\('Dragon Claw'\);/);
 
     const services = read('frontend/js/shared/platform-services.js');
     assert.match(services, /DRAGON CLAW STATUS/);

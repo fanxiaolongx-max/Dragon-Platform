@@ -1,28 +1,12 @@
 {
   "zh": [
-    "修复 AI 月报在个别格子数据异常时整份月报打不开的问题：出错的格子、图表或表格单独显示原因，其余内容照常打开。",
-    "优化页面启动加载卡片：某一步加载失败时直接显示具体原因，不再被“加载时间较长”的提示覆盖。",
-    "登录会话改为活跃滑动续期：持续使用时有效期自动顺延，不再在使用途中突然提示登录过期。",
-    "移动端遇到登录过期时自动沿用最新凭证或静默重新登录，并清除过期提示；聊天错误提示条的关闭按钮更容易点到。",
-    "发布流程新增 Windows 打包冒烟测试：构建出绿色版后在构建机上实际启动，并检查内置服务、首页与 AI 月报页面及其脚本样式都能正常打开，启动报错或超时即阻止发布。",
-    "修复 AI 月报拖动格子排序时，被越过的格子不再平滑让位、月报区域跳动的问题。",
-    "修正 Windows 打包冒烟测试在构建机上启动打包后端时的工作目录，冒烟检查可以完整跑完。",
-    "桌面端本地服务改为在独立进程中运行：后端繁忙或卡住时窗口和托盘不再一起卡死，后端异常退出会自动重启且不会带崩整个应用；连续失败时弹窗显示错误原因，可一键重试或切换到兼容模式（托盘「兼容模式」或环境变量 TOOLS_BACKEND_MODE=inprocess）。",
-    "更新了聊天记录中心、数通协议专家等内置工具的使用指南。",
-    "Windows 打包冒烟测试可为构建机签发绑定其机器码、2 小时有效的临时授权，让绿色版在 CI 上越过激活界面完整启动，并确认本地服务运行在独立进程中。",
-    "Windows 冒烟测试在授权启动后会用临时初始管理员登录，再检查首页与 AI 月报，不再把未登录时跳转登录页误判为失败。"
+    "新增体能手记，支持记录训练与恢复、按周期排课和按日期安排专项弱点练习。",
+    "训练工作台按需加载解剖模型和离线素材，减少手机首屏下载量。",
+    "Windows 打包冒烟测试使用独立的临时应用目录，避免沿用构建机上的旧状态。"
   ],
   "en": [
-    "Fixed AI reports failing to open when one cell holds unexpected data: the affected cell, chart or table now shows its own error while the rest of the report opens normally.",
-    "Improved the page loading card: when a step fails it now shows the actual reason instead of being replaced by the generic “taking longer” message.",
-    "Sign-in sessions now renew while you keep using the platform, so you are no longer logged out in the middle of active work.",
-    "The mobile apps now pick up a refreshed sign-in automatically after an expiry and clear the stale error; the chat error banner's close button is easier to tap.",
-    "Windows releases now pass a packaged-app smoke test: the portable build is launched on the build machine and the built-in service, home page and AI report page (with their scripts and styles) must load, otherwise the release is stopped.",
-    "Fixed dragging cells in AI reports: the cells you pass over slide aside smoothly again instead of the report area jumping.",
-    "Fixed the working directory used by the Windows packaged-app smoke test, so the packaged backend check runs to completion.",
-    "The desktop app now runs its local service in a separate process: a busy or stuck backend no longer freezes windows and the tray, and a crashed backend restarts automatically without taking the app down. Repeated failures show the actual error with one-click retry or a switch to compatibility mode (tray \"Compatibility mode\" or TOOLS_BACKEND_MODE=inprocess).",
-    "Updated the built-in guides for Chat History Center, Datacom Protocol Expert and other tools.",
-    "The Windows packaged-app smoke test can now obtain a 2-hour license bound to the build machine, so the portable app starts fully on CI past activation and the local service is confirmed to run in its own process.",
-    "After a licensed start, the Windows smoke test now signs in with a temporary initial admin before checking the home and AI report pages, instead of failing on the expected redirect to the login page."
+    "Added Motion Journal for logging workouts and recovery, planning training cycles, and scheduling targeted drills.",
+    "The training studio loads anatomy models and offline media on demand, reducing its initial mobile download.",
+    "Windows packaged-app smoke tests use an isolated temporary profile so each run starts with clean app state."
   ]
 }
