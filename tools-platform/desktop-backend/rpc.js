@@ -41,7 +41,6 @@ function createRpc({ post, handlers = {}, onEvent = () => {}, onStream = null, l
                     error.code = 'RPC_TIMEOUT';
                     reject(error);
                 }, timeoutMs);
-                timer.unref?.();
             }
             pending.set(id, { resolve, reject, timer, method });
             try { send({ t: 'call', id, method, args }); }
