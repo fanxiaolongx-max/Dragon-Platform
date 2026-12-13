@@ -379,7 +379,8 @@ body.air-printing,body.air-printing .air-layout,body.air-printing .air-report-pa
 @keyframes air-placeholder-in{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 body.air-moving,body.air-moving *{cursor:grabbing!important;user-select:none}
 /* Without this the browser scrolls to keep a card in view when the placeholder moves above it, so the page jumps. */
-html:has(body.air-moving){overflow-anchor:none}
+/* 拖动时不让滚动锚定把被越过的卡片钉在原处（月报在 .air-report-pane 内滚动） */
+html:has(body.air-moving),body.air-moving .air-report-pane{overflow-anchor:none}
 .air-cell-tools [data-cell-drag]{touch-action:none}
 @media(prefers-reduced-motion:reduce){.air-cell-placeholder{animation:none}}
 /* Content change splash: the old content blurs away as dots, which gather where the new content's ink is. */
