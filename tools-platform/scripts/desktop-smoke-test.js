@@ -314,7 +314,7 @@ async function packagedBackend(unpackedDir, timeoutSec) {
     }));
     let output = '';
     const child = spawn(path.join(unpackedDir, exe), [entry], {
-        cwd: path.dirname(entry),
+        cwd: unpackedDir, // app.asar 里的目录不是真实目录，不能当工作目录（spawn 会报 ENOENT）
         env: {
             ...process.env,
             ELECTRON_RUN_AS_NODE: '1',

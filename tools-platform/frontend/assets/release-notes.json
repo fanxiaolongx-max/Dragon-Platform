@@ -5,7 +5,8 @@
     "登录会话改为活跃滑动续期：持续使用时有效期自动顺延，不再在使用途中突然提示登录过期。",
     "移动端遇到登录过期时自动沿用最新凭证或静默重新登录，并清除过期提示；聊天错误提示条的关闭按钮更容易点到。",
     "发布流程新增 Windows 打包冒烟测试：构建出绿色版后在构建机上实际启动，并检查内置服务、首页与 AI 月报页面及其脚本样式都能正常打开，启动报错或超时即阻止发布。",
-    "修复 AI 月报拖动格子排序时，被越过的格子不再平滑让位、月报区域跳动的问题。"
+    "修复 AI 月报拖动格子排序时，被越过的格子不再平滑让位、月报区域跳动的问题。",
+    "修正 Windows 打包冒烟测试在构建机上启动打包后端时的工作目录，冒烟检查可以完整跑完。"
   ],
   "en": [
     "Fixed AI reports failing to open when one cell holds unexpected data: the affected cell, chart or table now shows its own error while the rest of the report opens normally.",
@@ -13,6 +14,7 @@
     "Sign-in sessions now renew while you keep using the platform, so you are no longer logged out in the middle of active work.",
     "The mobile apps now pick up a refreshed sign-in automatically after an expiry and clear the stale error; the chat error banner's close button is easier to tap.",
     "Windows releases now pass a packaged-app smoke test: the portable build is launched on the build machine and the built-in service, home page and AI report page (with their scripts and styles) must load, otherwise the release is stopped.",
-    "Fixed dragging cells in AI reports: the cells you pass over slide aside smoothly again instead of the report area jumping."
+    "Fixed dragging cells in AI reports: the cells you pass over slide aside smoothly again instead of the report area jumping.",
+    "Fixed the working directory used by the Windows packaged-app smoke test, so the packaged backend check runs to completion."
   ]
 }
