@@ -30,7 +30,7 @@ function parseRepo(releaseUrl) {
 
 function createPortableUpdater({
     exePath, currentVersion, releaseUrl, userDataDir, fetchImpl, spawnImpl, quit, onStatus = () => {},
-    fsImpl = fs, now = () => Date.now(), pid = process.pid, ppid = process.ppid
+    fsImpl = fs, now = () => Date.now(), pid = process.pid, ppid = process.ppid, extraPids = () => []
 }) {
     const repo = parseRepo(releaseUrl);
     let release = null;
@@ -118,7 +118,10 @@ function createPortableUpdater({
     function install() {
         if (!downloadedPath) throw new Error('更新尚未下载完成');
         onStatus({ state: 'installing', message: '正在重启并安装更新...', progress: 100 });
-        const args = [`${WAIT_ARG}${[pid, ppid].filter(Boolean).join(',')}`, `${SWAP_ARG}${Buffer.from(exePath).toString('base64url')}`];
+        // 后端独立进程也要等它退出（它握着数据库和 EXE 映像）
+        let others = [];
+        try { others = (extraPids() || []).map(Number).filter(n => Number.isInteger(n) && n > 0); } catch (_error) { others = []; }
+        const args = [`${WAIT_ARG}${[pid, ppid, ...others].filter(Boolean).join(',')}`, `${SWAP_ARG}${Buffer.from(exePath).toString('base64url')}`];
         spawnImpl(downloadedPath, args, { detached: true, stdio: 'ignore', cwd: path.dirname(exePath) }).unref?.();
         quit();
     }

@@ -52,6 +52,7 @@
       "frontend/**/*",
       "desktop-pet/**/*",
       "desktop-promo/**/*",
+      "desktop-backend/**/*",
       "scripts/generate-custom-tool-i18n.js",
       "electron-main.js",
       "electron-preload.js",

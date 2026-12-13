@@ -10,7 +10,8 @@ const router = express.Router();
 function syncDesktop(config) {
     const desktop = getDesktopPromotions();
     if (!desktop) return;
-    try { desktop.sync(config); } catch (error) { console.warn('[platform-promotions] 同步桌面推广卡片失败：', error.message || error); }
+    // 桌面后端在独立进程时控制器是 RPC 代理，返回 Promise
+    try { Promise.resolve(desktop.sync(config)).catch(error => console.warn('[platform-promotions] 同步桌面推广卡片失败：', error.message || error)); } catch (error) { console.warn('[platform-promotions] 同步桌面推广卡片失败：', error.message || error); }
 }
 
 router.get('/', async (req, res) => {
@@ -96,17 +97,21 @@ desktop.use((req, res, next) => {
     next();
 });
 
-desktop.get('/', (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({ available: true, ...req.desktopPromotions.status() });
+desktop.get('/', async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ available: true, ...(await req.desktopPromotions.status()) });
+    } catch (error) {
+        res.status(500).json({ error: error.message || '读取桌面推广状态失败' });
+    }
 });
 
 // 首页登录后调用：按当前配置打开 / 更新右下角卡片堆
 desktop.post('/sync', async (req, res) => {
     try {
         rememberOwner(getTenantId(), req.user.username);
-        req.desktopPromotions.sync(await repo.getConfig());
-        res.json({ available: true, ...req.desktopPromotions.status() });
+        await req.desktopPromotions.sync(await repo.getConfig());
+        res.json({ available: true, ...(await req.desktopPromotions.status()) });
     } catch (error) {
         res.status(500).json({ error: error.message || '同步桌面推广失败' });
     }
@@ -128,7 +133,7 @@ desktop.post('/open/:id', async (req, res) => {
         const config = await repo.getConfig();
         const link = config.links.find(item => item.id === req.params.id && item.enabled);
         if (!link) return res.status(404).json({ error: '推广链接不存在或已隐藏' });
-        const opened = req.desktopPromotions.open(link, config) !== false;
+        const opened = (await req.desktopPromotions.open(link, config)) !== false;
         if (opened) await clicks.record({ promoId: link.id, kind: 'link', channel: 'desktop', username: req.user.username }).catch(() => false);
         res.json({ success: opened });
     } catch (error) {
@@ -137,24 +142,32 @@ desktop.post('/open/:id', async (req, res) => {
 });
 
 // 浮窗脚本：数据抓取页生成脚本后交给桌面浏览器，打开站点并在登录完成后自动运行（等同于在 F12 控制台粘贴运行）
-desktop.get('/site-scripts', (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.json({ items: req.desktopPromotions.listSiteScripts() });
+desktop.get('/site-scripts', async (req, res) => {
+    try {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ items: await req.desktopPromotions.listSiteScripts() });
+    } catch (error) {
+        res.status(500).json({ error: error.message || '读取浮窗脚本失败' });
+    }
 });
 
-desktop.post('/site-scripts', (req, res) => {
+desktop.post('/site-scripts', async (req, res) => {
     req.suppressBodyLog = true;
     try {
         const { origin, name, url, code, run } = req.body || {};
-        res.json({ success: true, item: req.desktopPromotions.putSiteScript({ origin, name, url, code }, { run: run !== false }) });
+        res.json({ success: true, item: await req.desktopPromotions.putSiteScript({ origin, name, url, code }, { run: run !== false }) });
     } catch (error) {
         res.status(400).json({ error: error.message || '保存浮窗脚本失败' });
     }
 });
 
-desktop.post('/site-scripts/run', (req, res) => {
-    if (!req.desktopPromotions.runSiteScript(String(req.body && req.body.origin || ''))) return res.status(404).json({ error: '没有这个站点的浮窗脚本' });
-    res.json({ success: true });
+desktop.post('/site-scripts/run', async (req, res) => {
+    try {
+        if (!(await req.desktopPromotions.runSiteScript(String(req.body && req.body.origin || '')))) return res.status(404).json({ error: '没有这个站点的浮窗脚本' });
+        res.json({ success: true });
+    } catch (error) {
+        res.status(500).json({ error: error.message || '运行浮窗脚本失败' });
+    }
 });
 
 router.use('/desktop', desktop);

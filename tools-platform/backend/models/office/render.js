@@ -49,7 +49,7 @@ function windowsCandidates() {
             for (const name of fs.readdirSync(root)) if (/^LibreOffice/i.test(name)) list.push(path.join(root, name, 'program', 'soffice.exe'));
         } catch (_error) { /* 目录不可读 */ }
     }
-    const nearby = [process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(process.execPath)].filter(Boolean);
+    const nearby = [process.env.PORTABLE_EXECUTABLE_DIR, path.dirname(process.env.TOOLS_APP_EXEC_PATH || process.execPath)].filter(Boolean);
     for (const dir of nearby) {
         list.push(path.join(dir, 'LibreOfficePortable', 'App', 'libreoffice', 'program', 'soffice.exe'));
         list.push(path.join(dir, 'LibreOffice', 'program', 'soffice.exe'));

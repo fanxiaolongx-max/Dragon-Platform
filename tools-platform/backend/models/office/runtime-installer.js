@@ -30,7 +30,8 @@ function fetcher() {
     // 桌面端走 Electron 的网络栈：跟随系统代理设置
     try {
         const { net, app } = require('electron');
-        if (net?.fetch && app?.isReady?.()) return (url, init) => net.fetch(url, init);
+        // 主进程：app 就绪后可用；后端独立进程（utilityProcess）：net 直接可用，同样跟随系统代理
+        if (net?.fetch && (app?.isReady?.() || process.type === 'utility')) return (url, init) => net.fetch(url, init);
     } catch (_error) { /* 非 Electron */ }
     return (url, init) => fetch(url, init);
 }

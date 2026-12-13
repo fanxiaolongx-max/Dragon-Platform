@@ -4,6 +4,10 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
+// 后端在独立进程（utilityProcess）里时没有 BrowserWindow：转给主进程执行
+let remote = null;
+function configureRemote(fn) { remote = typeof fn === 'function' ? fn : null; }
+
 function electron() {
     if (!process.versions.electron) return null;
     try {
@@ -17,6 +21,7 @@ function pdfjsDir() {
 }
 
 function supported() {
+    if (remote) return Boolean(pdfjsDir());
     const e = electron();
     return Boolean(e && e.app.isReady() && pdfjsDir());
 }
@@ -49,6 +54,7 @@ window.__raster = async (opts) => {
 // 同一时间只开一个隐藏窗口
 let queue = Promise.resolve();
 function run(pdf, opts) {
+    if (remote) return remote(pdf, opts);
     const task = queue.then(() => runNow(pdf, opts));
     queue = task.catch(() => {});
     return task;
@@ -98,4 +104,4 @@ async function toPngs(pdf, outDir, { first = 1, last = 0, scaleTo = 480 } = {}) 
     return files;
 }
 
-module.exports = { supported, pageCount, toPngs };
+module.exports = { supported, pageCount, toPngs, configureRemote, _run: run };

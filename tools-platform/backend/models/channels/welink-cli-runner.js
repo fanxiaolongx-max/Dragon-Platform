@@ -198,7 +198,7 @@ async function resolveNode() {
     const lookup = process.platform === 'win32' ? 'where' : 'which';
     const systemNode = (await execText(lookup, ['node'])).split(/\r?\n/).map(line => line.trim()).find(Boolean);
     if (systemNode) return { command: systemNode, env: {} };
-    return { command: process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } };
+    return { command: process.env.TOOLS_APP_EXEC_PATH || process.execPath, env: { ELECTRON_RUN_AS_NODE: '1' } };
 }
 
 /** 打包后 app.asar 内的路径换成解包目录：exe 与脚本必须在真实文件系统上才能被启动。 */

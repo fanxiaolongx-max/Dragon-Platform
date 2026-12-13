@@ -142,7 +142,7 @@ function createPromoStack({ statePath, extensionsStatePath, siteScriptsPath, get
             let legacy = null;
             try { legacy = createBrowserCredentials(path.join(path.dirname(statePath), 'dragon-browser-credentials.db'), require('electron').safeStorage); legacy.ready.catch(() => {}); } catch (_) { /* 没有旧库也不影响 */ }
             browserCredentials = getVaultOwner
-                ? createVaultCredentials({ vault: require('../backend/models/password-vault').vault(), getOwner: getVaultOwner, legacy })
+                ? createVaultCredentials({ vault: require('../desktop-backend/link').vault(), getOwner: getVaultOwner, legacy })
                 : legacy;
         } catch (_) { /* Browsing still works when the local credential store is unavailable. */ }
         try {

@@ -258,7 +258,7 @@ async function getOrCreateDesktopPetToken() {
     if (cachedPetToken) return cachedPetToken;
     try {
         const crypto = require('crypto');
-        const authSessionsRepo = require('../backend/models/auth-sessions-repository');
+        const authSessionsRepo = require('../desktop-backend/link').authSessions();
         cachedPetToken = 'pet_' + crypto.randomBytes(24).toString('hex');
         const expiresAt = Date.now() + 365 * 24 * 60 * 60 * 1000;
         await authSessionsRepo.saveSession(cachedPetToken, 'desktop_pet', 'admin', expiresAt, 'default');

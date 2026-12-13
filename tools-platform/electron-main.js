@@ -37,26 +37,46 @@ const http = require('http');
 process.env.TOOLS_DATA_DIR = path.join(userDataPath, 'data');
 process.env.TOOLS_BRANDING_DIR = path.join(userDataPath, 'branding');
 process.env.TOOLS_PROMO_CACHE_DIR = path.join(userDataPath, 'cache', 'home-videos');
-// Electron networking follows the system/enterprise proxy, including GitHub redirects.
-require('./backend/models/home-promo-videos').configurePromoVideoFetch((url, init) => net.fetch(url, init));
-// 模型接口同样走 Electron 网络栈：企业内网常要经系统代理 / PAC 才能出网，Node 自带 fetch 不认系统代理会直连超时。
+// 后端运行模式：默认在独立进程（utilityProcess）里运行，主线程卡顿 / 后端崩溃不再冻结或带崩整个应用。
+// 兼容模式（进程内，与拆分前完全一致）：环境变量 TOOLS_BACKEND_MODE=inprocess，或托盘勾选「兼容模式」（写入 backend-mode.json）。
+const backendModeStatePath = path.join(userDataPath, 'backend-mode.json');
+const backendModeChoice = require('./desktop-backend/mode').resolveBackendMode({ statePath: backendModeStatePath });
+let backendMode = backendModeChoice.mode;
+const backendLink = require('./desktop-backend/link');
+let backendSupervisor = null;
+let backendFailure = null;
+// 模型接口走 Electron 网络栈：企业内网常要经系统代理 / PAC 才能出网，Node 自带 fetch 不认系统代理会直连超时。
 // 单独的会话分区：不带主窗口的 Cookie；未勾选“校验证书”的模型用接受自签证书的分区（与原先直连时的行为一致）。
-if (process.env.TOOLS_AI_DIRECT_FETCH !== '1') {
-    const aiUpstreamSessions = {};
-    const aiUpstreamSession = verifySsl => {
-        const key = verifySsl ? 'strict' : 'insecure';
-        if (!aiUpstreamSessions[key]) {
-            const ses = session.fromPartition(`dragon-ai-upstream-${key}`);
-            if (!verifySsl) ses.setCertificateVerifyProc((_request, callback) => callback(0));
-            aiUpstreamSessions[key] = ses;
-        }
-        return aiUpstreamSessions[key];
-    };
-    require('./backend/models/ai-provider-client').configureUpstreamFetch((url, init = {}, { verifySsl = false } = {}) => {
-        // 明文 http://（尤其带域名的内网网关）无需走跳过 HTTPS 证书校验的分区，避免自定义 cert-verify 分区在代理/PAC 下异常阻塞
-        const effectiveVerify = /^http:\/\//i.test(String(url)) ? true : verifySsl === true;
-        return aiUpstreamSession(effectiveVerify).fetch(url, { ...init, credentials: 'omit', bypassCustomProtocolHandlers: true });
-    });
+// 后端在独立进程时，模型请求经 desktop-backend/fetch-bridge 转到这里执行。
+const aiUpstreamSessions = {};
+function aiUpstreamSession(verifySsl) {
+    const key = verifySsl ? 'strict' : 'insecure';
+    if (!aiUpstreamSessions[key]) {
+        const ses = session.fromPartition(`dragon-ai-upstream-${key}`);
+        if (!verifySsl) ses.setCertificateVerifyProc((_request, callback) => callback(0));
+        aiUpstreamSessions[key] = ses;
+    }
+    return aiUpstreamSessions[key];
+}
+function aiUpstreamFetch(url, init = {}, { verifySsl = false } = {}) {
+    // 明文 http://（尤其带域名的内网网关）无需走跳过 HTTPS 证书校验的分区，避免自定义 cert-verify 分区在代理/PAC 下异常阻塞
+    const effectiveVerify = /^http:\/\//i.test(String(url)) ? true : verifySsl === true;
+    return aiUpstreamSession(effectiveVerify).fetch(url, { ...init, credentials: 'omit', bypassCustomProtocolHandlers: true });
+}
+// 兼容模式：把桥接直接装在主进程里的后端模块上（即拆分前的做法）
+let inProcessBackendConfigured = false;
+function configureInProcessBackend() {
+    if (inProcessBackendConfigured) return;
+    inProcessBackendConfigured = true;
+    backendLink.configureRemote(null);
+    // Electron networking follows the system/enterprise proxy, including GitHub redirects.
+    require('./backend/models/home-promo-videos').configurePromoVideoFetch((url, init) => net.fetch(url, init));
+    if (process.env.TOOLS_AI_DIRECT_FETCH !== '1') require('./backend/models/ai-provider-client').configureUpstreamFetch(aiUpstreamFetch);
+    if (typeof desktopPromotions.openAgentPage === 'function') {
+        require('./backend/models/platform-promotions-desktop').configureDesktopPromotions(desktopPromotions);
+        // Dragon Claw 浏览器工具在桌面端使用 Dragon 浏览器（页面显示在用户眼前，沿用已登录的站点）
+        require('./backend/models/agent-browser').configureDesktopBrowser({ openPage: options => desktopPromotions.openAgentPage({ ...options, revealReason: 'automatic' }) });
+    }
 }
 if (app.isPackaged) {
     process.env.TOOLS_MEDIA_DIR = path.join(userDataPath, 'media');
@@ -133,7 +153,7 @@ const desktopPromotions = (() => {
                 const host = mainWindow.window;
                 if (!host || host.isDestroyed()) return null;
                 const cookies = await host.webContents.session.cookies.get({ url: getAppBaseUrl(), name: 'tools_token' });
-                const sessions = require('./backend/models/auth-sessions-repository');
+                const sessions = backendLink.authSessions();
                 for (const cookie of cookies) {
                     const session = await sessions.getSession(cookie.value).catch(() => null);
                     if (session && session.expiresAt > Date.now() && session.user?.username) return String(session.user.username);
@@ -142,7 +162,7 @@ const desktopPromotions = (() => {
             },
             getLanguage: () => require('./backend/models/desktop-language').getLanguage(),
             onChange: () => refreshTrayMenu(),
-            onCardOpen: link => require('./backend/models/platform-promotions-desktop').recordCardClick(link),
+            onCardOpen: link => backendLink.promotions().recordCardClick(link),
             openAppPath: target => openAppPath(target),
             getSidebarHost: () => {
                 const host=mainWindow.window;let home=false;try{home=['/','/index.html'].includes(new URL(host?.webContents.getURL()).pathname);}catch{}
@@ -150,9 +170,7 @@ const desktopPromotions = (() => {
                 return mainWindow.window;
             }
         });
-        require('./backend/models/platform-promotions-desktop').configureDesktopPromotions(stack);
-        // Dragon Claw 浏览器工具在桌面端使用 Dragon 浏览器（页面显示在用户眼前，沿用已登录的站点）
-        require('./backend/models/agent-browser').configureDesktopBrowser({ openPage: options => stack.openAgentPage({ ...options, revealReason: 'automatic' }) });
+        // 后端如何拿到这个控制器：兼容模式见 configureInProcessBackend()，独立进程见 startBackendProcess()
         return stack;
     } catch (error) {
         console.warn('[Electron] Desktop promotions disabled:', error.message || error);
@@ -883,6 +901,7 @@ function getPortableUpdater() {
         userDataDir: userDataPath,
         fetchImpl: (url, init) => net.fetch(url, init),
         spawnImpl: spawn,
+        extraPids: () => (backendSupervisor && backendSupervisor.pid ? [backendSupervisor.pid] : []),
         quit: () => { isQuitting = true; app.quit(); },
         onStatus: patch => {
             if (patch.state === 'available') {
@@ -1505,6 +1524,10 @@ async function waitForLocalServer(port, timeoutMs = 45000) {
     let attempt = 0;
     while (Date.now() - startedAt < timeoutMs) {
         attempt += 1;
+        if (backendFailure) {
+            const tail = (backendFailure.stderrTail || []).slice(-3).join(' | ');
+            throw new Error(`本地服务连续异常退出${tail ? `：${tail.slice(0, 300)}` : ''}`);
+        }
         if (await probeLocalHealth(port)) return;
         const elapsed = Date.now() - startedAt;
         // 紧接"服务加载"(80%) 之后渐近逼近 94%，保证进度只进不退
@@ -1596,6 +1619,11 @@ function writeRuntimeStatusSnapshot() {
             version: app.getVersion(),
             packaged: app.isPackaged,
             updateStatus,
+            backend: {
+                mode: backendMode,
+                modeSource: backendModeChoice.source,
+                ...(backendSupervisor ? backendSupervisor.status : {})
+            },
             commandPath: runtimeCommandPath,
             logs: getRecentLogFiles()
                 .filter((item) => item.filePath)
@@ -1634,6 +1662,8 @@ async function handleRuntimeCommand(command) {
         await downloadUpdateFromTray({ showDialog: false });
     } else if (command.action === 'install-update') {
         installUpdateFromTray();
+    } else if (command.action === 'restart-backend') {
+        await restartBackend();
     }
 }
 
@@ -2325,6 +2355,13 @@ function installUpdateFromTray() {
     autoUpdater.quitAndInstall(false, true);
 }
 
+function backendStatusLabel() {
+    const status = backendSupervisor ? backendSupervisor.status : null;
+    if (!status) return '进程内';
+    const names = { idle: '未启动', starting: '启动中', running: '运行中', restarting: '重启中', crashed: '已退出', stopped: '已停止', failed: '异常' };
+    return `${names[status.state] || status.state}${status.pid ? ` · pid ${status.pid}` : ''}${status.restarts ? ` · 已自动重启 ${status.restarts} 次` : ''}`;
+}
+
 function restartApp() {
     isQuitting = true;
     app.relaunch();
@@ -2444,7 +2481,9 @@ function refreshTrayMenu() {
         ...(isPortableWindows ? [{ label: '打开 GitHub 绿色版下载页', click: openLatestReleasePage }] : []),
         { type: 'separator' },
         ...(!isPortableWindows ? [{ label: '开机自启动', type: 'checkbox', checked: !!loginSettings.openAtLogin, click: toggleOpenAtLogin }] : []),
-        { label: '重启本地服务', click: restartApp },
+        ...(backendMode === 'utility' && backendSupervisor ? [{ label: `本地服务：${backendStatusLabel()}`, enabled: false }] : []),
+        { label: '重启本地服务', click: () => { restartBackend().catch(error => console.warn('[Electron] Restart backend failed:', error.message || error)); } },
+        { label: '兼容模式（后端在主进程运行，需重启）', type: 'checkbox', checked: backendModeChoice.mode === 'inprocess', click: item => setBackendModeAndRelaunch(item.checked ? 'inprocess' : 'utility') },
         { label: '完全退出程序', click: () => {
             isQuitting = true;
             app.quit();
@@ -2482,7 +2521,7 @@ async function startTrayApp() {
         if (!localServerStarted) {
             updateStartupProgress(80, '正在加载核心服务', '启动数据库、备份恢复与系统工具模块…', '阶段 2/2 · 服务加载');
             localServerStarted = true;
-            require('./backend/server.js');
+            startBackend();
         }
 
         if (!tray) {
@@ -2517,12 +2556,169 @@ async function startTrayApp() {
     } catch (err) {
         updateStartupProgress(100, '启动未完成', err.message || String(err), '阶段 2/2 · 启动失败', false, 'error');
         setTimeout(() => closeStartupWindow(false), 1600);
-        dialog.showErrorBox('Server Startup Failed', `Failed to start the local server: ${err.message}`);
+        if (backendFailure && backendMode === 'utility') {
+            showBackendFailureDialog(backendFailure, { startup: true });
+        } else {
+            const tail = backendSupervisor ? backendSupervisor.stderrTail().slice(-8).join('\n') : '';
+            dialog.showErrorBox('Server Startup Failed', `Failed to start the local server: ${err.message}${tail ? `\n\n${tail}` : ''}`);
+        }
     }
+}
+
+// ── 本地后端：独立进程（默认）或进程内（兼容模式）────────────────────────
+function startBackend() {
+    console.log(`[Electron] Backend mode: ${backendMode} (${backendModeChoice.source})`);
+    if (backendMode === 'utility') {
+        try {
+            startBackendProcess();
+            return;
+        } catch (error) {
+            console.error('[Electron] Backend process unavailable, falling back to in-process:', error);
+            backendMode = 'inprocess';
+        }
+    }
+    startBackendInProcess();
+}
+
+function startBackendInProcess() {
+    configureInProcessBackend();
+    require('./backend/server.js');
+}
+
+function backendProcessEnv() {
+    const env = { ...process.env, TOOLS_BACKEND_MODE: 'utility', TOOLS_APP_PID: String(process.pid), TOOLS_APP_EXEC_PATH: process.execPath };
+    delete env.ELECTRON_RUN_AS_NODE;
+    return env;
+}
+
+function startBackendProcess() {
+    const { utilityProcess } = require('electron');
+    if (!utilityProcess || typeof utilityProcess.fork !== 'function') throw new Error('utilityProcess unavailable');
+    const { createBackendSupervisor } = require('./desktop-backend/supervisor');
+    const { createFetchServer } = require('./desktop-backend/fetch-bridge');
+    const { createBrowserServer } = require('./desktop-backend/browser-bridge');
+    const { prepareVaultKey } = require('./desktop-backend/vault-key');
+    const getRpc = () => backendSupervisor && backendSupervisor.rpc;
+    const fetchServer = createFetchServer({ getRpc, fetchFor: aiUpstreamFetch });
+    const browserServer = createBrowserServer({ getRpc, getController: () => desktopPromotions });
+    const promotionHandlers = {};
+    for (const method of ['status', 'sync', 'frame', 'open', 'listSiteScripts', 'putSiteScript', 'runSiteScript', 'runUivMacro']) {
+        promotionHandlers[`promotions.${method}`] = (...args) => {
+            if (typeof desktopPromotions[method] !== 'function') throw new Error('桌面浏览器不可用，请重新启动桌面应用 / Desktop browser unavailable');
+            return desktopPromotions[method](...args);
+        };
+    }
+    const handlers = {
+        ...fetchServer.handlers,
+        ...browserServer.handlers,
+        ...promotionHandlers,
+        'raster.run': (pdf, opts) => require('./backend/models/office/electron-raster')._run(pdf, opts)
+    };
+    backendLink.configureRemote((name, method, args) => backendSupervisor.call('module.call', [name, method, args], { timeoutMs: 30000 }));
+    backendSupervisor = createBackendSupervisor({
+        fork: (entry, args, options) => utilityProcess.fork(entry, args, options),
+        entry: path.join(__dirname, 'desktop-backend', 'host.js'),
+        env: backendProcessEnv(),
+        handlers,
+        onEvent: (name, payload) => {
+            fetchServer.onEvent(name, payload);
+            if (name === 'desktop.language') {
+                console.log(`[Electron] Desktop language from backend: ${payload}`);
+                require('./backend/models/desktop-language').setLanguage(payload);
+            }
+            else if (name === 'desktop.logo') require('./backend/models/platform-logo-runtime').events.emit('change');
+            else if (name === 'host.error') console.error('[Electron] Backend bridge error:', payload);
+        },
+        getBootPayload: async () => ({
+            vault: prepareVaultKey({ safeStorage: require('electron').safeStorage, dataDir: process.env.TOOLS_DATA_DIR, log: line => console.warn(line) })
+        }),
+        onLog: (kind, line) => appendElectronLog(kind, [line]),
+        onStatus: () => { writeRuntimeStatusSnapshot(); },
+        onBootFailure: info => {
+            // utilityProcess 本身起不来（还没走到 server.js）：本次改用进程内模式，保证能用
+            if (backendMode !== 'utility') return false;
+            console.error('[Electron] Backend process failed before boot, falling back to in-process for this run:', info.reason, info.code ?? '', info.error ? (info.error.message || info.error) : '');
+            backendMode = 'inprocess';
+            fetchServer.abortAll();
+            setImmediate(() => {
+                try { startBackendInProcess(); } catch (error) { console.error('[Electron] In-process backend failed:', error); }
+                refreshTrayMenu();
+            });
+            return true;
+        },
+        onGiveUp: info => {
+            backendFailure = info;
+            // 启动阶段由 startTrayApp 统一提示；运行中崩溃在这里提示
+            if (!startupWindow || startupWindow.isDestroyed()) showBackendFailureDialog(info);
+            refreshTrayMenu();
+        }
+    });
+    backendSupervisor.start();
+}
+
+function showBackendFailureDialog(info, { startup = false } = {}) {
+    const tail = (info && info.stderrTail || []).slice(-8).join('\n');
+    const buttons = ['重试', '切换到兼容模式并重启', '打开日志文件夹', '关闭'];
+    console.warn(`[Electron] Showing backend failure dialog (${startup ? 'startup' : 'runtime'})`);
+    const parent = mainWindow.window && !mainWindow.window.isDestroyed() ? mainWindow.window : null;
+    const options = {
+        type: 'error',
+        title: 'Dragon Claw',
+        message: startup ? '本地服务启动失败' : '本地服务连续异常退出，已停止自动重启',
+        detail: `${tail ? `最后的错误输出：\n${tail}\n\n` : ''}可以先重试；如果在本机反复出现，可切换到兼容模式（后端在主进程运行，与旧版相同）。\n日志：${electronLogRoot}`,
+        buttons,
+        defaultId: 0,
+        cancelId: 3,
+        noLink: true
+    };
+    (parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options)).then(({ response }) => {
+        if (response === 0) restartBackend();
+        else if (response === 1) setBackendModeAndRelaunch('inprocess');
+        else if (response === 2) openLogsFolder();
+    }).catch(() => {});
+}
+
+async function restartBackend() {
+    if (backendMode !== 'utility' || !backendSupervisor) { restartApp(); return; }
+    backendFailure = null;
+    console.log('[Electron] Restarting backend process on user request');
+    backendSupervisor.resetCrashes();
+    await backendSupervisor.restart();
+    refreshTrayMenu();
+    if (localPort) {
+        try { await waitForBackendHealthy(localPort, 45000); } catch (error) { console.warn('[Electron] Backend not healthy after restart:', error.message || error); return; }
+        const host = mainWindow.window;
+        if (host && !host.isDestroyed()) host.webContents.reload();
+    }
+}
+
+async function waitForBackendHealthy(port, timeoutMs) {
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < timeoutMs) {
+        if (backendFailure) throw new Error('本地服务连续异常退出');
+        if (await probeLocalHealth(port)) return;
+        await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    throw new Error(`本地服务在 ${Math.round(timeoutMs / 1000)} 秒内未就绪`);
+}
+
+function setBackendModeAndRelaunch(mode) {
+    try {
+        require('./desktop-backend/mode').writeBackendMode(backendModeStatePath, mode, { reason: 'user' });
+    } catch (error) {
+        dialog.showErrorBox('Dragon Claw', `无法保存运行模式：${error.message || error}`);
+        return;
+    }
+    if (backendModeChoice.source === 'env') {
+        dialog.showMessageBox({ type: 'info', message: '当前由环境变量 TOOLS_BACKEND_MODE 指定运行模式，设置会在去掉该变量后生效。' }).catch(() => {});
+    }
+    restartApp();
 }
 
 app.on('before-quit', () => {
     isQuitting = true;
+    // 后端进程先收到退出指令（同步，不阻塞退出）；will-quit 时仍在的直接结束
+    if (backendSupervisor) { try { backendSupervisor.stop({ timeoutMs: 1500 }); } catch (_) {} }
     try {
         petManager.cleanupDesktopPet();
     } catch (_) {}
@@ -2531,7 +2727,11 @@ app.on('before-quit', () => {
     } catch (_) {}
 });
 
-// 卡顿诊断：窗口页面无响应、主进程（内置后端也在这里）事件循环被占住时写日志，
+app.on('will-quit', () => {
+    if (backendSupervisor) { try { backendSupervisor.killNow(); } catch (_) {} }
+});
+
+// 卡顿诊断：窗口页面无响应、主进程（兼容模式下内置后端也在这里）事件循环被占住时写日志，
 // 只记路径和时长，不记查询参数（里面可能有导入会话 token）。
 app.on('browser-window-created', (_event, win) => {
     configurePortableTaskbar(win);

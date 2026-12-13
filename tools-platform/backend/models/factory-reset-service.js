@@ -77,7 +77,8 @@ async function prepareFactoryReset(options = {}) {
     const planPath = path.join(RESET_ROOT, `pending-${process.pid}-${Date.now()}.json`);
     writePrivateJson(planPath, {
         schemaVersion: 1,
-        parentPid: process.pid,
+        // 桌面端后端在独立进程里：等整个应用（主进程）退出后再动数据，与拆分前一致
+        parentPid: Number(process.env.TOOLS_APP_PID) || process.pid,
         createdAt: new Date().toISOString(),
         dataDir: path.resolve(getDataDir()),
         reportDataDir: path.resolve(getReportDataDir()),
@@ -85,7 +86,7 @@ async function prepareFactoryReset(options = {}) {
         admin: { username, role: 'admin', passwordHash: admin.passwordHash }
     });
 
-    const child = spawn(process.execPath, [WORKER_PATH, planPath], {
+    const child = spawn(process.env.TOOLS_APP_EXEC_PATH || process.execPath, [WORKER_PATH, planPath], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,

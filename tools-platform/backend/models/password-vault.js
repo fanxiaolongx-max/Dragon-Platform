@@ -38,7 +38,12 @@ function originOf(value) {
     } catch (_error) { return null; }
 }
 
+// 桌面端后端在独立进程（utilityProcess）里运行时拿不到 safeStorage：由主进程解开主密钥后通过这里注入
+let protectorOverride = null;
+function configureProtector(fn) { protectorOverride = typeof fn === 'function' ? fn : null; }
+
 function safeStorage() {
+    if (protectorOverride) return protectorOverride();
     try {
         const storage = require('electron').safeStorage;
         if (!storage || typeof storage.isEncryptionAvailable !== 'function' || !storage.isEncryptionAvailable()) return null;
@@ -349,4 +354,4 @@ function maskUsername(value) {
     return `${text.slice(0, 2)}***${text.length > 5 ? text.slice(-1) : ''}`;
 }
 
-module.exports = { createVault, vault, ownerOf, originOf, maskUsername, vaultError, LIMITS };
+module.exports = { createVault, vault, configureProtector, ownerOf, originOf, maskUsername, vaultError, LIMITS };
