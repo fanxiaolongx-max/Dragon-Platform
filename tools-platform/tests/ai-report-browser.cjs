@@ -44,6 +44,7 @@ const evaluate=(fn,...args)=>win.webContents.executeJavaScript(`(${fn.toString()
 async function until(fn,label='condition'){for(let i=0;i<250;i++){if(await evaluate(fn))return;await wait(40);}throw new Error('Timed out: '+label+' '+fn);}
 
 app.whenReady().then(async()=>{
+    await require('./helpers/ai-report-no-examples.cjs').removeBundledExampleReports(); // 从空白月报开始，不带内置示例
     for(const [month,levels] of [[9,['高','高','中']],[10,['高','中','中','低','低']]]){
         const batch=await repo.createBatch({targetMonth:month});const file=await repo.saveFile(batch.id,{name:`整改详单-2026-${String(month).padStart(2,'0')}.csv`,buffer:Buffer.from('级别\n'+levels.join('\n'))});
         await repo.saveSheets(file.id,[{name:'Sheet1',headers:['级别'],rows:levels.map(level=>({级别:level}))}]);
@@ -64,7 +65,9 @@ app.whenReady().then(async()=>{
     assert.ok(await evaluate(()=>document.querySelectorAll('.air-chapter').length>=5));
     await evaluate(()=>{const input=document.getElementById('airMonth');input.value='2026-09';input.dispatchEvent(new Event('change'));});
     await until(()=>AiReportApp.state.doc.reportMonth==='2026-09','month');
-    assert.equal(await evaluate(()=>document.querySelectorAll('.air-toolbar > button:not([hidden]), .air-toolbar > details').length),5,'Toolbar keeps five actions');
+    // 顶部栏动作：月报菜单、语言、标记、预览、导出菜单、导出 SKILL、保存（「叙事」按钮按数据显隐，不计入）
+    assert.deepEqual(await evaluate(()=>[...document.querySelectorAll('.air-toolbar > button:not([hidden]), .air-toolbar > details')].filter(node=>node.dataset.air!=='narratives').map(node=>node.dataset.air||(node.classList.contains('air-report-menu')?'report-menu':'export-menu'))),
+        ['report-menu','language','mark','preview','export-menu','export-skill','save'],'Toolbar keeps its fixed actions');
 
     // Empty cells: the input fills the cell and the start button stays tidy at any width; cell tools wait for the top-right corner.
     const emptyCell=await evaluate(async()=>{const cell=AiReportApp.state.doc.chapters[0].cells[0],node=()=>document.querySelector(`[data-cell="${cell.id}"]`),measure=()=>{const box=node().getBoundingClientRect(),area=node().querySelector('.air-ask textarea').getBoundingClientRect(),button=node().querySelector('.air-ask button').getBoundingClientRect();return {fills:Math.abs(area.width-box.width)<4,buttonInside:button.right<=box.right&&button.bottom<=box.bottom&&button.left>=box.left,overlap:button.top<area.bottom-46};};
@@ -141,15 +144,16 @@ app.whenReady().then(async()=>{
     // The small text link still regenerates the prompt by hand.
     assert.equal(await evaluate(()=>document.querySelector('#airChat [data-make-prompt]').tagName),'A','Regenerating the prompt is a small text link, not a button');
     // The top bars fold away from a small tab (and come back); the report and the chat move up into the space.
+    // 月报在 .air-report-pane 内滚动（窗口本身不滚动），回到顶部要滚这个容器
     const chrome=await evaluate(async()=>{const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),toggle=document.querySelector('[data-air=chrome]'),measure=()=>({toolbar:Math.round(document.querySelector('.air-toolbar').getBoundingClientRect().height),report:Math.round(document.getElementById('airReport').getBoundingClientRect().top),chat:Math.round(document.getElementById('airChat').getBoundingClientRect().top),tab:Math.round(toggle.getBoundingClientRect().top)});
-        scrollTo(0,0);const open=measure();toggle.click();await wait(450);const folded={...measure(),hidden:document.documentElement.classList.contains('air-chrome-hidden'),pressed:toggle.getAttribute('aria-pressed'),saved:localStorage.getItem('air-chrome-hidden')};
+        document.querySelector('.air-report-pane').scrollTo(0,0);const open=measure();toggle.click();await wait(450);const folded={...measure(),hidden:document.documentElement.classList.contains('air-chrome-hidden'),pressed:toggle.getAttribute('aria-pressed'),saved:localStorage.getItem('air-chrome-hidden')};
         toggle.click();await wait(450);return {open,folded,back:measure(),saved:localStorage.getItem('air-chrome-hidden')};});
     assert.equal(chrome.folded.hidden,true);assert.equal(chrome.folded.toolbar,0,'The toolbar folds away');assert.equal(chrome.folded.tab,0,'The tab waits at the top edge');assert.equal(chrome.folded.pressed,'true');assert.equal(chrome.folded.saved,'1');
     assert.equal(chrome.folded.chat,chrome.folded.report,'Folded, the chat still starts level with the report');assert.ok(chrome.folded.report<chrome.open.report-40,'The report moves up');
     assert.deepEqual(chrome.back,chrome.open,'Unfolding restores the layout');assert.equal(chrome.saved,'0');
     // The chat starts level with the report, ends just above the window edge and stays put while the report scrolls.
     const chatBox=await evaluate(async()=>{const box=()=>{const chat=document.getElementById('airChat').getBoundingClientRect();return {top:Math.round(chat.top),bottom:Math.round(chat.bottom),report:Math.round(document.getElementById('airReport').getBoundingClientRect().top)};};
-        scrollTo(0,0);await new Promise(resolve=>setTimeout(resolve,50));const top=box();scrollTo(0,500);await new Promise(resolve=>setTimeout(resolve,50));const scrolled=box();scrollTo(0,0);return {top,scrolled,inner:innerHeight};});
+        document.querySelector('.air-report-pane').scrollTo(0,0);await new Promise(resolve=>setTimeout(resolve,50));const top=box();document.querySelector('.air-report-pane').scrollTo(0,500);await new Promise(resolve=>setTimeout(resolve,50));const scrolled=box();document.querySelector('.air-report-pane').scrollTo(0,0);return {top,scrolled,inner:innerHeight};});
     assert.equal(chatBox.top.top,chatBox.top.report,'Chat top lines up with the report');assert.equal(chatBox.top.bottom,chatBox.inner-12,'Chat bottom sits just above the window edge');
     assert.equal(chatBox.scrolled.top,chatBox.top.top,'Chat stays in place while scrolling');assert.equal(chatBox.scrolled.bottom,chatBox.top.bottom);
     // Work in progress shows as a ring around the cell (colour = stage, lit share of the edge = progress), not as text in it.
@@ -305,7 +309,7 @@ app.whenReady().then(async()=>{
     assert.match(await evaluate(()=>document.querySelector('#airChat .air-dev').textContent),/还没有记录/);
     await evaluate(()=>document.querySelector('#airChat [data-try]').click());
     await wait(50);await until(()=>!AiReportApp.state.busy.size&&AiReportTrace.list(AiReportApp.state.selected).some(entry=>entry.kind==='call'&&entry.steps.length),'trace recorded');
-    const dev=await evaluate(()=>{const list=AiReportTrace.list(AiReportApp.state.selected),call=list.find(entry=>entry.kind==='call'&&entry.steps.some(step=>step.kind==='ai'));const ai=call.steps.find(step=>step.kind==='ai');return {label:call.label,system:ai.system.slice(0,40),hasReply:'reply' in ai,tool:call.steps.some(step=>step.kind==='tool'&&step.name==='list_sources'),entries:document.querySelectorAll('#airChat .air-dev-entry').length,note:list.some(entry=>entry.kind==='note'&&/运行配方/.test(entry.label))};});
+    const dev=await evaluate(()=>{const list=AiReportTrace.list(AiReportApp.state.selected),call=list.find(entry=>entry.kind==='call'&&entry.steps.some(step=>step.kind==='ai'));const ai=call.steps.find(step=>step.kind==='ai');return {label:call.label,system:ai.system,hasReply:'reply' in ai,tool:call.steps.some(step=>step.kind==='tool'&&step.name==='list_sources'),entries:document.querySelectorAll('#airChat .air-dev-entry').length,note:list.some(entry=>entry.kind==='note'&&/运行配方/.test(entry.label))};});
     assert.match(dev.label,/编译配方/);assert.match(dev.system,/编译成一个可以每月重复运行的配方/);assert.equal(dev.hasReply,true);assert.equal(dev.tool,true,'Tool calls are recorded');assert.ok(dev.entries>=2);assert.equal(dev.note,true,'Local sandbox runs are recorded');
     // Full screen: the whole text, an AI summary, and asking about a selected passage.
     await evaluate(()=>document.querySelector('#airChat .air-dev-entry [data-dev-full]').click());

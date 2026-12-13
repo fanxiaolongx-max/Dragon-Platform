@@ -174,6 +174,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Launch what was just built: the portable exe for real (it stops at the license window on a fresh
+      # runner, or serves pages if licensed), then the packaged backend from win-unpacked over HTTP
+      # (health, home, /monthly and their scripts/styles). Fails the release on startup errors or timeout.
+      - name: Smoke Test Packaged App (Windows)
+        working-directory: tools-platform
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $portable = Get-ChildItem dist -Filter 'Dragon-Platform-Portable-*.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $portable) { Write-Error 'Portable exe not found in dist'; exit 1 }
+          node scripts/desktop-smoke-test.js --app $portable.FullName --unpacked dist/win-unpacked --timeout 240
+          exit $LASTEXITCODE
+
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:

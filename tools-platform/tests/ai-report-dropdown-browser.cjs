@@ -25,6 +25,7 @@ async function until(fn, label = 'condition', ...args) {
 }
 
 app.whenReady().then(async () => {
+    await require('./helpers/ai-report-no-examples.cjs').removeBundledExampleReports(); // 从空白月报开始，不带内置示例
     const reports = require('../backend/models/ai-report-repository');
     const seeded = [];
     for (const [name, month] of [
@@ -87,7 +88,7 @@ app.whenReady().then(async () => {
     await evaluate(id => document.querySelector(`[data-set-default="${id}"]`).click(), targetDefault.id);
     await until(id => document.querySelector(`[data-set-default="${id}"]`)?.getAttribute('aria-pressed') === 'true', 'inline default set', targetDefault.id);
     await wait(80);
-    const screenshotPath = '/Users/dragon/.gemini/antigravity/brain/2ebb7a64-0ca4-4c81-be84-4877e5b58992/scratch/air-dropdown-default.png';
+    const screenshotPath = path.join(temp, 'air-dropdown-default.png');
     fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
     fs.writeFileSync(screenshotPath, (await win.webContents.capturePage()).toPNG());
 

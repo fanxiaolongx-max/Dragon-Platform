@@ -46,7 +46,7 @@ app.whenReady().then(async()=>{
     assert.equal(await ev(()=>{const step=AiReportTrace.list(AiReportApp.state.selected).at(-1).steps.find(s=>s.kind==='tool');return step.status==='success'&&Array.isArray(step.result)&&!step.result.length;}),true);
     await turn('long');
     const full=await ev(()=>{const call=AiReportTrace.list(AiReportApp.state.selected).at(-1),tool=call.steps.find(s=>s.kind==='tool');return {length:tool.result[0].text.length,truncated:tool.modelTruncated,secret:tool.result[0].password,request:call.request.message,response:call.response.text,id:call.requestId};});
-    assert.equal(full.length,long.length);assert.equal(full.truncated,true);assert.equal(full.secret,'[REDACTED]');assert.equal(full.request,'再检查一次');assert.equal(full.response,'已检查数据来源');assert.equal(full.id,'ui-fixture-request');
+    assert.equal(full.length,long.length);assert.equal(full.truncated,true);assert.equal(full.secret,'fixture-private');// AI 调用记录保留原始值（2026-11-27 起不再脱敏）assert.equal(full.request,'再检查一次');assert.equal(full.response,'已检查数据来源');assert.equal(full.id,'ui-fixture-request');
     await ev(()=>document.querySelectorAll('.air-dev-entry').forEach(entry=>{entry.open=true;entry.querySelectorAll('.air-dev-step').forEach(s=>{s.open=true;});}));
     assert.match(await ev(()=>document.querySelector('.air-dev').textContent),/请求参数[\s\S]*实际返回/);
     await wait(100);
@@ -55,7 +55,7 @@ app.whenReady().then(async()=>{
     fs.writeFileSync(path.join(temp,'call-log.png'),(await win.webContents.capturePage()).toPNG());
     const download=new Promise((resolve,reject)=>win.webContents.session.once('will-download',(_event,item)=>{const target=path.join(temp,item.getFilename());item.setSavePath(target);item.once('done',(_e,status)=>status==='completed'?resolve(target):reject(Error(status)));}));
     await ev(()=>document.querySelector('[data-dev-export]').click());
-    const log=JSON.parse(fs.readFileSync(await download,'utf8'));assert.equal(log.format,'aiops-report-diagnostics');assert.equal(log.entries.length,2);assert.doesNotMatch(JSON.stringify(log),/fixture-private/);assert.equal(log.context.month,await ev(()=>AiReportApp.state.doc.reportMonth));
+    const log=JSON.parse(fs.readFileSync(await download,'utf8'));assert.equal(log.format,'aiops-report-diagnostics');assert.equal(log.entries.length,2);assert.match(JSON.stringify(log),/fixture-private/);assert.equal(log.context.month,await ev(()=>AiReportApp.state.doc.reportMonth));
     await turn('error');
     assert.equal(await ev(()=>AiReportTrace.list(AiReportApp.state.selected).at(-1).steps.some(s=>s.kind==='tool'&&s.status==='error'&&s.error==='Fixture tool failed')),true);
     await ev(()=>document.querySelector('[data-dev-toggle]').click());
@@ -68,5 +68,5 @@ app.whenReady().then(async()=>{
     assert.equal(await ev(()=>{const r=document.querySelector('[data-dev-export]').getBoundingClientRect();return r.right<=innerWidth&&r.left>=0;}),true);
     await ev(()=>document.getElementById('airChat').scrollIntoView({block:'start'}));
     win.webContents.invalidate();await wait(150);fs.writeFileSync(path.join(temp,'narrow-en.png'),(await win.webContents.capturePage()).toPNG());
-    console.log('PASS: real live stages with logging off/on, empty/success/error tool records, full payloads, redaction, JSON download, expansion persistence, English and narrow screens. Preview: '+temp);
+    console.log('PASS: real live stages with logging off/on, empty/success/error tool records, full raw payloads, JSON download, expansion persistence, English and narrow screens. Preview: '+temp);
 }).catch(async error=>{console.error(error);if(win)fs.writeFileSync(path.join(temp,'failure.png'),(await win.webContents.capturePage()).toPNG());process.exitCode=1;}).finally(async()=>{win?.destroy();if(server)await new Promise(r=>server.close(r));await require('../backend/models/app-db').closeDatabase();await require('../backend/models/tenant-sqlite-pool').closeAll();app.exit(process.exitCode||0);});
