@@ -78,7 +78,7 @@ const get = (url, timeoutMs = 15000, headers = {}) => request(url, { timeoutMs, 
 
 // 全新数据库的初始管理员由 INITIAL_ADMIN_* 决定（见 auth-users-repository）；登录后才能真正打开首页与 /monthly
 async function login(base, credentials) {
-    if (!credentials) return {};
+    if (!credentials) return undefined; // 不登录：页面检查不判断是否被重定向到登录页
     const body = JSON.stringify(credentials);
     const res = await request(`${base}/api/auth/login`, {
         method: 'POST',
@@ -120,7 +120,7 @@ function localAssets(html) {
 async function checkHttp(base, credentials = null) {
     const failures = [];
     const headers = await login(base, credentials);
-    if (!headers) failures.push('初始管理员登录失败');
+    if (credentials && !headers) failures.push('初始管理员登录失败');
     const health = await get(`${base}/api/health`);
     log(`GET /api/health → ${health.status}`);
     if (health.status !== 200) failures.push(`/api/health 返回 ${health.status} ${health.error || ''}`);
@@ -287,9 +287,17 @@ async function fullLaunch(appPath, timeoutSec, { licensed = false } = {}) {
     log(`阶段一：启动打包程序 ${appPath}`);
     const startedAt = Date.now();
     let output = '';
+    // 全新构建机上的数据目录没有账号：与阶段二一样给一次性随机的初始管理员，授权通过后登录检查页面
+    const credentials = { username: 'smoke-admin', password: require('crypto').randomBytes(18).toString('base64url') };
     const child = spawn(appPath, [], {
         cwd: path.dirname(appPath),
-        env: { ...process.env, ELECTRON_ENABLE_LOGGING: '1', ELECTRON_NO_ATTACH_CONSOLE: '1' },
+        env: {
+            ...process.env,
+            ELECTRON_ENABLE_LOGGING: '1',
+            ELECTRON_NO_ATTACH_CONSOLE: '1',
+            INITIAL_ADMIN_USERNAME: credentials.username,
+            INITIAL_ADMIN_PASSWORD: credentials.password
+        },
         stdio: ['ignore', 'pipe', 'pipe'],
         detached: process.platform !== 'win32',
         windowsHide: false
@@ -312,7 +320,7 @@ async function fullLaunch(appPath, timeoutSec, { licensed = false } = {}) {
                 const base = `http://127.0.0.1:${portState.port}`;
                 if (await waitForHealth(base, Math.min(deadline, Date.now() + 90000))) {
                     log(`内置服务已在 ${base} 就绪（已授权，完整启动）`);
-                    result.failures.push(...await checkHttp(base));
+                    result.failures.push(...await checkHttp(base, credentials));
                     result.failures.push(...checkBackendProcess(dir));
                     result.reached = 'server';
                 }
