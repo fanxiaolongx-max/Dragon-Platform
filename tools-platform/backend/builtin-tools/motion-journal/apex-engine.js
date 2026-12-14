@@ -4084,7 +4084,10 @@ function updateInlineSetField(dIdx, iIdx, sIdx, field, rawVal) {
   const rec = SetEngine.ensureRecord(ex, item, APP.telemetry[key]);
   const row = rec.sets_data[sIdx];
   if (!row) return;
-  if (field === "done") row.done = !!rawVal;
+  if (field === "done") {
+    row.done = !!rawVal;
+    if (row.done) beep(740, 0.12, true);
+  }
   else if (field === "weight") row.weight = Math.max(0, parseFloat(rawVal) || 0);
   else if (field === "reps") row.reps = Math.max(0, parseInt(rawVal, 10) || 0);
   else if (field === "mv") { const v = parseFloat(rawVal); row.mv = (!isNaN(v) && v > 0) ? v : null; }
@@ -4126,6 +4129,7 @@ function markAllInlineSetsDone(dIdx, iIdx) {
   const rec = SetEngine.ensureRecord(ex, item, APP.telemetry[key]);
   const allDone = rec.sets_data.every(s => s.done);
   rec.sets_data.forEach(s => { s.done = !allDone; });
+  if (!allDone) beep(880, 0.16, true);
   SetEngine.commitRecord(key, ex, item, rec);
   renderSchedule();
 }
@@ -4585,48 +4589,44 @@ function renderSchedule() {
       if (isInlineOpen) {
         const iRec = normRec || SetEngine.ensureRecord(ex, item, tel, adjSets);
         const im = calcM || SetEngine.computeMetrics(ex, item, iRec);
-        const showVbtCols = (ex.domains || []).includes("vbt") || item.is_primary || iRec.sets_data.some(s => s.mv !== null || s.vloss !== null);
+        const allDone=im.done_sets===im.total_sets;
+        const fields=[
+          ["weight","kg","kg",0.5,0],
+          ["reps","次/秒","Reps/s",1,0],
+          ["rpe","RPE","RPE",0.5,1,10]
+        ];
         inlineTableHtml = `
-          <div class="inline-sets-box" onclick="event.stopPropagation()">
-            <div class="set-tbl-wrap">
-              <table class="set-tbl">
-                <thead>
-                  <tr>
-                    <th>${t("组","#")}</th><th>✓</th><th>kg</th><th>${t("次/秒","Reps")}</th>
-                    ${showVbtCols ? `<th>MV</th><th>VL%</th>` : ""}
-                    <th>RPE</th><th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${iRec.sets_data.map((s, si) => `
-                    <tr class="${s.done ? "set-row-done" : ""}">
-                      <td style="color:var(--muted);">#${si + 1}</td>
-                      <td><input type="checkbox" class="set-done-cb" ${s.done ? "checked" : ""} onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, 'done', this.checked)" /></td>
-                      <td><input type="number" step="0.5" class="set-inp" value="${s.weight}" onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, 'weight', this.value)" /></td>
-                      <td><input type="number" step="1" class="set-inp sm" value="${s.reps}" onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, 'reps', this.value)" /></td>
-                      ${showVbtCols ? `
-                        <td><input type="number" step="0.01" class="set-inp mv" value="${s.mv ?? ""}" placeholder="0.42" onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, 'mv', this.value)" /></td>
-                        <td><input type="number" step="1" class="set-inp sm" value="${s.vloss ?? ""}" placeholder="12" onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, 'vloss', this.value)" /></td>
-                      ` : ""}
-                      <td><input type="number" step="0.5" min="5" max="10" class="set-inp sm" value="${s.rpe ?? ""}" placeholder="8" onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, 'rpe', this.value)" /></td>
-                      <td><button type="button" class="btn btn-sm" style="padding:2px 5px;" onclick="removeInlineSetRow(${dIdx}, ${iIdx}, ${si})">✕</button></td>
-                    </tr>
-                  `).join("")}
-                </tbody>
-              </table>
+          <div class="inline-sets-box quick-sets" id="quick-sets-${dIdx}-${iIdx}">
+            <div class="quick-sets-head">
+              <strong>${t("逐组记录","Set log")}</strong>
+              <span>${t("已完成","Done")} ${im.done_sets}/${im.total_sets}</span>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
-              <div style="display:flex; gap:5px; flex-wrap:wrap;">
-                <button type="button" class="btn btn-sm btn-emerald" onclick="addInlineSetRow(${dIdx}, ${iIdx})">${t("＋ 加一组","+ Add Set")}</button>
-                <button type="button" class="btn btn-sm" onclick="markAllInlineSetsDone(${dIdx}, ${iIdx})">${t("⚡ 全部打钩","⚡ All Done")}</button>
-                <button type="button" class="btn btn-sm" onclick="openTelemModal(${dIdx}, ${iIdx})">${t("📝 完整表/备注","📝 Full / Notes")}</button>
-              </div>
-              <span style="font-size:10.5px; font-family:var(--mono); color:var(--cyan);">
-                ${t("RTS中枢","RTS CS")} ${im.rts_central} / ${t("外周","PS")} ${im.rts_peripheral}
-              </span>
+            <progress class="sets-progress" aria-label="${t('完成组数','Completed sets')}" max="${im.total_sets||1}" value="${im.done_sets}"></progress>
+            <div class="quick-set-line quick-set-labels" aria-hidden="true">
+              <span>${t("组","Set")}</span>
+              ${fields.map(([,zh,en])=>`<span>${t(zh,en)}</span>`).join("")}<span></span>
             </div>
-          </div>
-        `;
+            ${iRec.sets_data.map((set,si)=>`
+              <div class="quick-set-line ${set.done?"set-row-done":""}">
+                <label class="quick-set-check">
+                  <input type="checkbox" ${set.done?"checked":""} aria-label="${t("完成第 "+(si+1)+" 组","Complete set "+(si+1))}"
+                    onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, 'done', this.checked)" />
+                  <span>${set.done?"✓":si+1}</span>
+                </label>
+                ${fields.map(([key,zh,en,step,min,max])=>`
+                  <input type="number" class="set-inp" aria-label="${t("第 "+(si+1)+" 组 · "+zh,"Set "+(si+1)+" · "+en)}"
+                    step="${step}" min="${min}" ${max?'max="'+max+'"':""} value="${set[key]??""}" placeholder="—"
+                    data-previous="${iRec.sets_data[si-1]?.[key]??""}"
+                    onchange="updateInlineSetField(${dIdx}, ${iIdx}, ${si}, '${key}', this.value)" />`).join("")}
+                <button type="button" class="btn quick-remove" ${iRec.sets_data.length===1?"disabled":""}
+                  aria-label="${t("删除第 "+(si+1)+" 组","Remove set "+(si+1))}" onclick="removeInlineSetRow(${dIdx}, ${iIdx}, ${si})">×</button>
+              </div>`).join("")}
+            <div class="quick-set-actions">
+              <button type="button" class="btn btn-primary" onclick="addInlineSetRow(${dIdx}, ${iIdx})">${t("＋ 复制末组","+ Repeat last")}</button>
+              <button type="button" class="btn" onclick="markAllInlineSetsDone(${dIdx}, ${iIdx})">${allDone?t("取消全选","Clear all"):t("全部完成","Mark all done")}</button>
+              <button type="button" class="btn quick-details" onclick="openTelemModal(${dIdx}, ${iIdx})">${t("完整记录","Full log")}</button>
+            </div>
+          </div>`;
       }
 
       return `
@@ -4637,25 +4637,30 @@ function renderSchedule() {
               <div style="flex:1; min-width:0;">
                 <div class="ex-link" onclick="openDrawer('${ex.id}')"><span>${exName(ex)}</span>${strapBadge}</div>
                 <div class="ex-meta"><span>${adjSets}${isEn() ? (adjSets === 1 ? " set" : " sets") : "组"} × ${formatItemReps(item.reps)}</span><span>🎯 ${loadStr}</span></div>
-                ${telemHtml}
+                ${isInlineOpen?"":telemHtml}
                 ${item.note ? `<div class="ex-note">${formatItemNote(item.note)}</div>` : ""}
                 ${warnMsg ? `<div class="${aborted ? "ex-danger" : "ex-warn"}">${warnMsg}</div>` : ""}
                 <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:5px;">
-                  <button type="button" class="btn btn-sm ${isInlineOpen ? "btn-primary" : ""}" style="padding:2px 8px; font-size:11px;" onclick="toggleInlineSets(${dIdx}, ${iIdx})">
+                  <button type="button" class="btn btn-sm ${isInlineOpen ? "btn-primary" : ""}" aria-expanded="${isInlineOpen}" aria-controls="quick-sets-${dIdx}-${iIdx}" onclick="toggleInlineSets(${dIdx}, ${iIdx})">
                     ${isInlineOpen ? t("▴ 收起逐组","▴ Hide Sets") : `${t("📊 逐组录入","📊 Log Sets")}${calcM ? ` (${calcM.done_sets}/${calcM.total_sets})` : ""}`}
                   </button>
                   ${regActionHtml}${undoRegHtml}
                 </div>
-                ${inlineTableHtml}
-              </div>
+                              </div>
             </div>
-            <div style="display:flex; gap:3px; flex-shrink:0;">
-              <button class="btn btn-sm" title="打开完整逐组录入弹窗" onclick="openTelemModal(${dIdx}, ${iIdx})">📝</button>
+            <div class="exercise-actions">
               ${timerBtn}
-              <button class="btn btn-sm" title="替换动作" onclick="openSwapModal(${dIdx}, ${iIdx})">⇄</button>
-              <button class="btn btn-sm" title="移除" onclick="removeScheduleItem(${dIdx}, ${iIdx})">✕</button>
+              <details class="exercise-menu">
+                <summary class="btn" aria-label="${t("动作操作","Exercise actions")}">•••</summary>
+                <div>
+                  <button type="button" class="btn" onclick="openTelemModal(${dIdx}, ${iIdx})">${t("完整记录","Full log")}</button>
+                  <button type="button" class="btn" onclick="openSwapModal(${dIdx}, ${iIdx})">${t("替换动作","Replace")}</button>
+                  <button type="button" class="btn" onclick="removeScheduleItem(${dIdx}, ${iIdx})">${t("移除动作","Remove")}</button>
+                </div>
+              </details>
             </div>
           </div>
+          ${inlineTableHtml}
         </div>
       `;
     }).join("");
@@ -4844,11 +4849,11 @@ function renderTelemModalSets() {
     <tr class="${s.done ? "set-row-done" : ""}">
       <td style="color:var(--muted); font-weight:700;">#${si + 1}</td>
       <td><input type="checkbox" class="set-done-cb" ${s.done ? "checked" : ""} onchange="modalSetField(${si}, 'done', this.checked)" /></td>
-      <td><input type="number" step="0.5" class="set-inp" value="${s.weight}" oninput="modalSetField(${si}, 'weight', this.value)" /></td>
-      <td><input type="number" step="1" class="set-inp sm" value="${s.reps}" oninput="modalSetField(${si}, 'reps', this.value)" /></td>
-      <td><input type="number" step="0.01" class="set-inp mv" value="${s.mv ?? ""}" placeholder="0.42" oninput="modalSetField(${si}, 'mv', this.value)" /></td>
-      <td><input type="number" step="1" class="set-inp sm" value="${s.vloss ?? ""}" placeholder="12" oninput="modalSetField(${si}, 'vloss', this.value)" /></td>
-      <td><input type="number" step="0.5" min="5" max="10" class="set-inp sm" value="${s.rpe ?? ""}" placeholder="8" oninput="modalSetField(${si}, 'rpe', this.value)" /></td>
+      <td data-field-label="${t("重量 kg","Load kg")}"><input aria-label="${t("重量 kg","Load kg")}" type="number" step="0.5" class="set-inp" value="${s.weight}" oninput="modalSetField(${si}, 'weight', this.value)" /></td>
+      <td data-field-label="${t("次数","Reps")}"><input aria-label="${t("次数","Reps")}" type="number" step="1" class="set-inp sm" value="${s.reps}" oninput="modalSetField(${si}, 'reps', this.value)" /></td>
+      <td data-field-label="${t("均速 m/s","MV m/s")}"><input aria-label="${t("均速 m/s","MV m/s")}" type="number" step="0.01" class="set-inp mv" value="${s.mv ?? ""}" placeholder="0.42" oninput="modalSetField(${si}, 'mv', this.value)" /></td>
+      <td data-field-label="${t("掉速 %","Loss %")}"><input aria-label="${t("掉速 %","Loss %")}" type="number" step="1" class="set-inp sm" value="${s.vloss ?? ""}" placeholder="12" oninput="modalSetField(${si}, 'vloss', this.value)" /></td>
+      <td data-field-label="${t("RPE","RPE")}"><input aria-label="${t("RPE","RPE")}" type="number" step="0.5" min="1" max="10" class="set-inp sm" value="${s.rpe ?? ""}" placeholder="8" oninput="modalSetField(${si}, 'rpe', this.value)" /></td>
       <td style="white-space:nowrap;">
         <button type="button" class="btn btn-sm" style="padding:2px 5px;" title="复制此组" onclick="modalCopySetRow(${si})">⧉</button>
         <button type="button" class="btn btn-sm" style="padding:2px 5px;" title="删除此组" onclick="modalRemoveSetRow(${si})">✕</button>
@@ -4861,7 +4866,10 @@ function modalSetField(sIdx, field, rawVal) {
   const { ex, item, rec } = APP.telemContext;
   const row = rec.sets_data[sIdx];
   if (!row) return;
-  if (field === "done") row.done = !!rawVal;
+  if (field === "done") {
+    row.done = !!rawVal;
+    if (row.done) beep(740, 0.12, true);
+  }
   else if (field === "weight") row.weight = Math.max(0, parseFloat(rawVal) || 0);
   else if (field === "reps") row.reps = Math.max(0, parseInt(rawVal, 10) || 0);
   else if (field === "mv") { const v = parseFloat(rawVal); row.mv = (!isNaN(v) && v > 0) ? v : null; }
@@ -6838,7 +6846,7 @@ function renderSwapList() {
   document.getElementById("swapList").innerHTML = rows.map(({ ex: e, score }) => {
     const _mUrl = mediaSrc(e.media_file);
     const thumbHtml = _mUrl
-      ? `<img src="${_mUrl}" loading="lazy" alt="" />`
+      ? `<img src="${_mUrl}" loading="lazy" decoding="async" onload="this.parentElement.dataset.thumb='ready'" onerror="this.hidden=true;this.parentElement.dataset.thumb='error'" alt="" />`
       : (hasVerified3D(e) ? `<span>🧊</span>` : `<span>📋</span>`);
     const scoreBadge = score >= 90
       ? `<span class="eq-score">${score}% ${t("等价","Match")}</span>`
@@ -6850,7 +6858,7 @@ function renderSwapList() {
     return `
       <div class="swap-item ${score >= 90 ? "swap-top" : ""}" onclick="${clickAction}">
         <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">
-          <div class="swap-thumb">${thumbHtml}</div>
+          <div class="swap-thumb" ${_mUrl ? 'data-thumb="loading"' : ''}>${thumbHtml}</div>
           <div style="min-width:0;">
             <div style="font-size:13px; font-weight:700; display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
               <span>${exName(e)}</span>
@@ -11445,11 +11453,23 @@ function pauseDemo(button) {
   else {canvas.hidden=true;img.hidden=false;}
   button.textContent=canvas.hidden?t('定格观察','Freeze frame'):t('继续播放','Resume');
 }
-function demoUnavailable(){
-  const ex=APP.exMap[APP.currentDrawerExId];
-  if(ex && hasVerified3D(ex)){APP.drawerView='rig3d';renderDrawerContent();return;}
-  document.querySelector('.demo-controls button')?.setAttribute('disabled','');
-  const stage=document.getElementById('guideStage');if(stage)stage.textContent=t('演示图暂不可用，可在下方逐步查看动作要领。','Animation unavailable. Follow the movement steps below.');
+function setDemoStatus(media, state) {
+  const stage = media.closest('.guide-stage');
+  if (!stage?.isConnected) return;
+  stage.dataset.state = state;
+  stage.setAttribute('aria-busy', String(state === 'loading'));
+  const status = stage.querySelector('[role="status"]');
+  status.textContent = state === 'error'
+    ? t('演示未能载入，可重试或查看下方动作分解。','Could not load the demo. Retry or use the steps below.')
+    : state === 'loading' ? t('正在载入动作演示…','Loading movement demo…') : '';
+  const freeze = stage.parentElement.querySelector('.demo-controls button');
+  if (freeze) freeze.disabled = state !== 'ready';
+}
+function retryDemo(button) {
+  const media = button.closest('.guide-stage').querySelector('img,video');
+  setDemoStatus(media, 'loading');
+  if (media.tagName === 'VIDEO') media.load();
+  else media.src = media.src;
 }
 let requestedRecoveryWeek = '';
 function labelWeekCells(table){
@@ -11537,12 +11557,15 @@ function renderDrawerContent() {
     const resolvedUrl = mediaSrc(ex.media_file) || remoteDemo(ex);
     if (resolvedUrl) {
       const ext = ex.media_file.split(".").pop().toLowerCase();
-      const cls = activeView === "gif_light" ? "gif-light" : "gif-dark";
+      const url = teachingEscape(resolvedUrl);
       const mediaTag = (ext === "mp4" || ext === "webm")
-        ? `<video src="${resolvedUrl}" autoplay loop muted playsinline controls></video>`
-        : `<img id="guideGif" referrerpolicy="no-referrer" onerror="demoUnavailable()" src="${resolvedUrl}" alt="${teachingEscape(ex.name)}" /><canvas id="guideStill" hidden></canvas>`;
-      stageInner = `<div id="guideStage" class="guide-stage">${mediaTag}</div>`;
-      footerToolbar = `<div class="demo-controls"><span>${remoteDemo(ex) && !mediaSrc(ex.media_file) ? 'ExerciseDB · AscendAPI' : t('本地演示','Local demo')}</span>${ext==="gif" ? `<button class="btn" onclick="pauseDemo(this)">${t('定格观察','Freeze frame')}</button>` : ''}</div>`;
+        ? `<video src="${url}" onloadeddata="setDemoStatus(this,'ready')" onerror="setDemoStatus(this,'error')" autoplay loop muted playsinline controls></video>`
+        : `<img id="guideGif" referrerpolicy="no-referrer" onload="setDemoStatus(this,'ready')" onerror="setDemoStatus(this,'error')" src="${url}" alt="${teachingEscape(ex.name)}" /><canvas id="guideStill" hidden></canvas>`;
+      stageInner = `<div id="guideStage" class="guide-stage" data-state="loading" aria-busy="true">${mediaTag}
+        <div class="demo-status"><span role="status">${t('正在载入动作演示…','Loading movement demo…')}</span>
+          <button type="button" class="btn" onclick="retryDemo(this)">${t('重新加载','Retry')}</button>
+        </div></div>`;
+      footerToolbar = `<div class="demo-controls"><span>${remoteDemo(ex) && !mediaSrc(ex.media_file) ? 'ExerciseDB · AscendAPI' : t('本地演示','Local demo')}</span>${ext==="gif" ? `<button class="btn" disabled onclick="pauseDemo(this)">${t('定格观察','Freeze frame')}</button>` : ''}</div>`;
     } else {
       stageInner = `<div class="gif-viewport gif-dark" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:24px;color:var(--muted);font-size:12.5px;text-align:center;">
         <div style="font-size:26px;">📦</div>
@@ -11584,6 +11607,7 @@ function renderDrawerContent() {
             <button class="${activeView !== "rig3d" ? "active" : ""}" onclick="setDrawerView('gif_light')">${t("动作动图","Animation")}</button>
           ` : ""}
         </div>
+        <details class="demo-assets"><summary>${t('演示素材','Demo media')}</summary><div>
         ${isStandalone() ? `<button class="btn btn-sm" onclick="openGifPicker('${ex.id}')">${t("选择动图","Choose GIF")}</button><label class="btn btn-sm">${t("添加图片","Add image")}<input type="file" accept="image/gif,image/webp,image/jpeg,image/png" hidden onchange="uploadMediaFile(this, '${ex.id}')"></label>` : `<div style="display:flex; gap:5px; flex-wrap:wrap;">
           <button type="button" class="btn btn-sm" onclick="openGifPicker('${ex.id}')" title="从本地 GitHub 动图库重新挑选最准的 GIF，或一键解绑">${t("🔍 重绑本地GIF","🔍 Pick GIF")}</button>
           <label class="btn btn-sm btn-emerald" style="cursor:pointer;">
@@ -11591,6 +11615,7 @@ function renderDrawerContent() {
             <input type="file" accept=".gif,.mp4,.webm,.webp,.png,.jpg" style="display:none;" onchange="uploadMediaFile(this, '${ex.id}')" />
           </label>
         </div>`}
+        </div></details>
       </div>
 
       ${stageInner}
@@ -11810,8 +11835,8 @@ function renderGifPickerList() {
     const isCur = targetEx && targetEx.media_file === e.media_file;
     return `
       <div class="lib-card" style="padding:9px; gap:6px; ${isCur ? "border-color:var(--emerald); background:rgba(16,185,129,0.08);" : ""}" onclick="bindGifFromPicker('${e.media_file.replace(/'/g, "\'")}', '${(e.en_name || "").replace(/'/g, "\'")}')">
-        <div class="gif-viewport gif-dark" style="min-height:115px; max-height:125px; padding:4px;">
-          <img src="${mediaSrc(e.media_file)}" loading="lazy" alt="${e.en_name}" style="max-height:115px;" />
+        <div class="gif-viewport gif-dark" data-thumb="loading" style="min-height:115px; max-height:125px; padding:4px;">
+          <img src="${mediaSrc(e.media_file)}" loading="lazy" decoding="async" onload="this.parentElement.dataset.thumb='ready'" onerror="this.hidden=true;this.parentElement.dataset.thumb='error'" alt="${e.en_name}" style="max-height:115px;" />
         </div>
         <div style="font-size:11.5px; font-weight:700; line-height:1.3;">${exName(e)}</div>
         <div style="font-size:10px; font-family:var(--mono); color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${e.en_name}">${e.en_name}</div>
@@ -12063,23 +12088,41 @@ async function saveProfile(silent = false) {
 
 // Web Audio Timer
 let TM = { running: false, phase: "work", rem: 45, round: 1, totalRounds: 3, work: 45, rest: 105, interval: null, label: "自定义" };
-function beep(freq = 880, dur = 0.16) {
+let soundMode = studioStart.sound || 'timer';
+let trainingAudio;
+function beep(freq = 880, dur = 0.16, interaction = false) {
+  if (soundMode === 'mute' || (interaction && soundMode !== 'all')) return;
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.type = "sine"; osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.18, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    trainingAudio ||= new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = trainingAudio;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const now = ctx.currentTime, osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(interaction ? 0.05 : 0.11, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + dur);
+    osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+    osc.start(now); osc.stop(now + dur);
   } catch {}
+}
+function chooseTrainingSound(mode) {
+  soundMode = mode;
+  parent.postMessage({type:'motion-sound',mode}, '*');
+  beep(740, 0.12);
 }
 function formatClock(sec) { return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`; }
 function updateTimerUI() {
+  const phaseLength = TM.phase === "work" ? TM.work : TM.rest;
+  const progress = document.getElementById("tmProgress");
+  progress.max = Math.max(1, phaseLength);
+  progress.value = Math.max(0, phaseLength - TM.rem);
   document.getElementById("tmDisplay").textContent = formatClock(TM.rem);
   document.getElementById("tmRoundInfo").textContent = `${TM.label} · 第 ${TM.round} / ${TM.totalRounds} 轮`;
   const ph = document.getElementById("tmPhase");
-  if (!TM.running && TM.rem === TM.work && TM.round === 1 && TM.phase === "work") { ph.textContent = "准备就绪"; ph.style.color = "var(--cyan)"; }
+  const complete = !TM.running && TM.rem === 0 && TM.round === TM.totalRounds;
+  if (complete) { ph.textContent = t("全部完成", "Session complete"); ph.style.color = "var(--cyan)"; }
+  else if (!TM.running && TM.rem === TM.work && TM.round === 1 && TM.phase === "work") { ph.textContent = "准备就绪"; ph.style.color = "var(--cyan)"; }
   else if (TM.phase === "work") { ph.textContent = "🔥 WORK / 发力执行"; ph.style.color = "var(--emerald)"; }
   else { ph.textContent = "🌬️ REST / 组间恢复"; ph.style.color = "var(--amber)"; }
 
@@ -12088,8 +12131,8 @@ function updateTimerUI() {
     document.getElementById("dockTmClock").textContent = formatClock(TM.rem);
     document.getElementById("dockTmLabel").textContent = `${TM.label} · 第 ${TM.round}/${TM.totalRounds} 轮`;
     const dPh = document.getElementById("dockTmPhase");
-    dPh.textContent = TM.phase === "work" ? "🔥 WORK / 发力" : "🌬️ REST / 休息";
-    dPh.style.color = TM.phase === "work" ? "var(--emerald)" : "var(--amber)";
+    dPh.textContent = complete ? t("全部完成", "Session complete") : TM.phase === "work" ? "🔥 WORK / 发力" : "🌬️ REST / 休息";
+    dPh.style.color = complete ? "var(--cyan)" : TM.phase === "work" ? "var(--emerald)" : "var(--amber)";
     const dBtn = document.getElementById("dockTmToggleBtn");
     if (dBtn) dBtn.textContent = TM.running ? "⏸" : "▶";
     if (TM.running) dock.classList.add("open");
@@ -12118,9 +12161,10 @@ function quickLaunchTimer(exId) {
 }
 function startTimer() {
   if (TM.running) return;
+  if (TM.rem === 0) resetTimer();
   if (TM.rem === TM.work && TM.round === 1 && TM.phase === "work") {
     TM.work = Math.max(1, Number(document.getElementById("tmWork").value) || 45);
-    TM.rest = Math.max(0, Number(document.getElementById("tmRest").value) || 60);
+    TM.rest = Math.max(0, Number(document.getElementById("tmRest").value || 60));
     TM.totalRounds = Math.max(1, Number(document.getElementById("tmRounds").value) || 3);
     TM.rem = TM.work;
   }
@@ -12131,9 +12175,8 @@ function startTimer() {
     if (TM.rem <= 0) {
       if (TM.phase === "work") {
         if (TM.round >= TM.totalRounds) {
-          beep(1046, 0.4); pauseTimer();
-          document.getElementById("tmPhase").textContent = "✅ 全部完成！";
-          document.getElementById("tmPhase").style.color = "var(--cyan)"; return;
+          beep(1046, 0.4); pauseTimer(); updateTimerUI();
+          return;
         }
         if (TM.rest > 0) { TM.phase = "rest"; TM.rem = TM.rest; beep(440, 0.25); }
         else { TM.round++; TM.rem = TM.work; beep(880, 0.2); }
@@ -12146,7 +12189,7 @@ function pauseTimer() { TM.running = false; if (TM.interval) clearInterval(TM.in
 function resetTimer() {
   pauseTimer();
   TM.work = Math.max(1, Number(document.getElementById("tmWork").value) || 45);
-  TM.rest = Math.max(0, Number(document.getElementById("tmRest").value) || 60);
+  TM.rest = Math.max(0, Number(document.getElementById("tmRest").value || 60));
   TM.totalRounds = Math.max(1, Number(document.getElementById("tmRounds").value) || 3);
   TM.phase = "work"; TM.round = 1; TM.rem = TM.work; updateTimerUI();
 }
@@ -12246,18 +12289,29 @@ function switchTab(tab) {
   names.forEach(t => { document.getElementById("tab-" + t).style.display = t === tab ? "block" : "none"; });
   document.querySelectorAll(".nav-btn").forEach((b, idx) => b.classList.toggle("active", names[idx] === tab));
   document.querySelectorAll(".mb-nav-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-tab") === tab));
-  if (tab === "planner") {renderPlanner();FocusPlan.render();}
+  if (tab === "planner") {
+    const manual = document.getElementById("manualPlanner");
+    if (!manual.dataset.initialized) {
+      manual.open = !premium;
+      manual.dataset.initialized = "true";
+    }
+    renderPlanner();
+    FocusPlan.render();
+  }
   if(tab === "recovery") document.getElementById("recoveryJournalLink").hidden = studioStart.offline;
   if (tab === "recovery") setTimeout(() => renderRecoveryDashboard(), 25);
   if (tab === "analytics" && studioStart.tier==="premium") setTimeout(() => renderAnalytics(), 30);
-  if (tab === "tools") renderProfile();
+  if (tab === "tools") {
+    document.getElementById("trainingSound").value = soundMode;
+    renderProfile();
+  }
 }
 
 
 /* =========================================================
    FULL-STACK BILINGUAL DOM + CANVAS + TOAST ENGINE (v5.7 — ZERO LEFTOVER CHINESE IN EN MODE)
    ========================================================= */
-const I18N_EXACT = {"查看我的恢复记录":"My recovery log","按可用日自动排课":"Plan around available days","力量":"Strength","攀岩":"Climbing","有氧":"Cardio","生成周草案":"Build weekly draft","检查并激活":"Review and activate","选择训练目标":"Training goal","切换训练周":"Change training week","课表操作":"Schedule actions","筛选动作":"Filters","动作教学":"Exercise guide","个人纪录与训练基准":"Personal records & baselines","恢复曲线 · 模型估算":"Recovery curves · Model estimates","训练工作台 · APEX v7":"Training studio · APEX v7","体能手记":"Motion Journal","连接本地后端...":"Connecting to local backend...","📱 随身模式":"📱 Pocket Mode","🖥️ 完整桌面":"🖥️ Full Desktop","切换手机/随身极简模式与完整桌面模式":"Toggle Pocket Focus Mode / Full Desktop Mode","点击查看 iPhone 局域网直连地址与离线同步队列":"Click for iPhone LAN URL & offline sync queue","📅 动态周课表":"📅 Weekly Plan","🎯 周期与排班规划":"🎯 Meso & Planner","📈 恢复曲线看板":"📈 Recovery Curve","📊 科学负荷统计":"📊 Analytics","⚡ PR · 计时 · 日志":"⚡ PR · Timer · Logs","课表":"Plan","排班":"Meso","恢复":"Recov","统计":"Stats","动作":"Lib","PR/计":"PR","PRO v7.0 · 全功能单文件离线OS (内置1346动作库 · GLB可选内嵌 · 勾选式双向回传)":"PRO v5.7 · Full Bilingual (ZH/EN) + 3D Offline Weekly Pack","🎛️ 当前激活周期课表":"🎛️ Active Mesocycle Schedule","✈️ 旅游 / 🤒 生病动态调课":"✈️ Travel / 🤒 Sick Adjust","🎯 调整周几练啥 / 1–10配额":"🎯 Edit Schedule & Quotas","📦 本周离线HTML (含GIF)":"📦 Export Offline HTML","📥 导入手机回传":"📥 Import Mobile Log","📝 Obsidian (.md)":"📝 Obsidian (.md)","📝 导出本周 .md":"📝 Export Week .md","周期时间窗":"Mesocycle Window","HRV / WHOOP 恢复状态":"HRV / WHOOP Readiness","Enode Pro 热身首动速度":"Enode Pro Warmup Velocity","手指 A2/A4 滑轮晨僵 (0-10)":"Finger A2/A4 Pulley Stiffness (0-10)","髌腱 / 膝前痛感评分 (0-10)":"Patellar / Knee Pain Score (0-10)","绿灯":"Green","黄灯":"Yellow","红灯":"Red","🟢 绿灯":"🟢 Green","🟡 黄灯":"🟡 Yellow","🔴 红灯":"🔴 Red","正常":"Normal","掉 >0.06m/s":"Drop >0.06m/s","掉 >20%":"Drop >20%","📊 本周 RTS 应力指数 & 预估 sRPE 负荷监控":"📊 Weekly RTS Stress & Est. Foster sRPE Monitor","查看完整 RTS / EWMA 统计图表 →":"View Full RTS / EWMA Analytics →","PR与生理基准":"PR & Baseline","发展侧重与配额":"Focus & Quotas","每周7天排班":"7-Day Schedule","冲突溯源与一键优化":"Audit & Optimize","🚀 生成并激活本周期":"🚀 Generate & Activate Cycle","⚡ 步骤 1：确认运动员 PR 与生理基准 (实时驱动工作重量与 RTS 应力)":"⚡ Step 1: Athlete PRs, Climbing Grade & Baseline (Drives Loads & RTS)","⚡ 步骤 1：确认运动员 PR、攀岩等级与生理基准 (实时驱动工作重量与滑轮负荷)":"⚡ Step 1: Athlete PRs, Climbing Grade & Baseline (Drives Loads & Pulleys)","💾 保存训练基准":"💾 Save to profile.json","💾 保存基准至训练档案":"💾 Save Baseline to profile.json","折叠":"Collapse","展开修改 PR":"Expand PRs","🎯 步骤 2：周期时间窗与七大体系发展侧重 (1 = 最低维持 MV · 10 = 最高冲刺 MRV)":"🎯 Step 2: Mesocycle Dates & 7-Domain Quotas (1=MV · 10=MRV)","⚖️ 锁定主项自动配平预算":"⚖️ Auto-Balance Budget","周期名称":"Mesocycle Name","开始日期 (X日 · 建议周一)":"Start Date (Mon rec.)","结束日期 (Y日)":"End Date","恢复槽位上限 (同步调整中枢安全线)":"Recovery Budget Cap (Syncs CNS Limit)","保守恢复 (32分 · RTS安全线 ≤21)":"Conservative (32 pts · RTS ≤21)","标准混合运动员 (38分 · RTS安全线 ≤25)":"Standard Hybrid (38 pts · RTS ≤25)","职业级恢复槽位 (44分 · RTS安全线 ≤29)":"High-Capacity (44 pts · RTS ≤29)","末周自动减载 (Deload)":"Auto Final-Week Deload","✅ 开启（末周自动 50% 减载）":"✅ Enabled (50% Final Deload Week)","❌ 关闭（全程负荷周）":"❌ Disabled (All Loading Weeks)","一键切换发展侧重预设（其余体系不低于维持底线 1）：":"Quick Focus Presets (non-focus domains stay ≥ MV 1):","📡 侧重 VBT 绝对力量":"📡 Focus: VBT Strength","🦍 侧重纯增肌 (含微量给药)":"🦍 Focus: Hypertrophy","🛡️ 侧重 ATG + 肌腱修复":"🛡️ Focus: ATG & Tendon","❤️ 侧重混合心肺 (Z2/4/5)":"❤️ Focus: Cardio Z2/4/5","🧠 系统恢复预算消耗 (Systemic Budget)":"🧠 Systemic Recovery Budget","✈️ 旅游 / 🤒 生病中断与后续周期动态重排 (支持多段事件 · 自动计算重启阶梯)":"✈️ Travel / 🤒 Illness Interruptions & Dynamic Re-Ramp","＋ 添加旅游 / 生病中断事件":"+ Add Travel / Illness Event","🧱 步骤 3：每周 7 天「先选大框架 → 再填小类」排班蓝图":"🧱 Step 3: 7-Day Composable Weekly Blueprint (Macro → Sub-Modules)","每天只需两步：":"Two simple steps per day:","① 点选大框架":"① Pick Macro Category","（力量 / 攀岩 / 心肺 / ATG·肌腱 / 灵活·休息）→":"(Strength / Climb / Cardio / ATG / Mobility) →","② 在展开的小类托盘里直接勾选或取消":"② Toggle Sub-Modules in the Tray","，支持跨大框架任意叠加（如「上肢推 + Zone 4 划船 + 髌腱等长」）。系统自动按生物力学最优顺序排课并实时做 6 维冲突审计。":". Stack modules freely across categories; auto-ordered biomechanically with live 6-axis conflict auditing.","🩺 步骤 4：排班实时体检、冲突精确溯源与智能优化":"🩺 Step 4: Live 6-Axis Audit, Root-Cause Trace & Auto-Optimizer","🛠️ 一键智能优化排班与配额":"🛠️ Auto-Optimize Schedule & Quotas","🚀 确认无冲突，生成并激活周期":"🚀 Confirm & Activate Mesocycle","🧬 全周纵向部位容量与结构均衡体检 (负荷周 A/B 均值 · 对比 MV/MEV/MAV/MRV)":"🧬 Weekly Muscle Volume & Structural Balance Audit (A/B Avg vs MV–MRV)","📈 7天 168h 多组织动态恢复曲线 (Banister 超量恢复 + EIMD延迟谷 + Magnusson 滑轮胶原模型)":"📈 7-Day 168h Multi-Tissue Recovery Curve (Banister + EIMD + Magnusson)","🔍 打开完整恢复曲线 Dashboard →":"🔍 Open Full Recovery Dashboard →","🌊 全周期自动波浪负荷预览 (点击任意周直接激活跳转)":"🌊 Mesocycle Undulating Wave Preview (Click any week to jump)","📈 6维多组织生理恢复曲线控制台 (Multi-Compartment Recovery Dashboard)":"📈 6-Compartment Multi-Tissue Recovery Dashboard","🛠️ 当前排班草稿":"🛠️ Draft Plan","📅 已激活周期":"📅 Active Cycle","A周 (深蹲/卧推/Z4)":"Week A (Squat/Bench/Z4)","B周 (硬拉/OHP/Z5)":"Week B (Deadlift/OHP/Z5)","🫀 叠加实时 HRV/滑轮状态":"🫀 Overlay Live HRV/Pulley","← 返回排班微调":"← Back to Planner","🌊 168小时周期稳态恢复曲线 (周一 00:00 → 周日 24:00 · 自动衔接周日→周一残留疲劳)":"🌊 168h Steady-State Recovery Curves (Mon 00:00 → Sun 24:00, wrap-around fatigue)","■ >100% 超量恢复":"■ >100% Supercomp.","■ 80–100% 满血峰值":"■ 80–100% Peak Ready","■ 65–80% 疲劳警戒":"■ 65–80% Caution","■ <65% 碰撞红区":"■ <65% Collision Red","生理模型：双指数延迟谷脉冲响应 (Acute + EIMD/DOMS 延迟谷 + Magnusson 滑轮双相胶原周转 + Banister 超量恢复波) × 恢复手段 τ 加速矩阵 − 力量日冰浴/Cryo 适应钝化惩罚。":"Physiological Model: Dual-exponential delayed-trough impulse response (Acute + EIMD/DOMS + Magnusson biphasic tendon collagen + Banister supercompensation) × Modality τ boost − Cold blunting penalty on strength days.","🗓️ 7天 × 6大系统「战前准备度」热力矩阵":"🗓️ 7-Day × 6-System Pre-Session Readiness Matrix","每次开练前各组织的估算准备度 %":"Estimated pre-session readiness % before each workout","🔋 恢复手段 ROI 提速审计 & 冲突诊断":"🔋 Recovery Modality ROI & Timing Audit","量化桑拿/BEMER/漂浮/Compex/NSDR 的模型估算收益":"Quantifies recovery speed boosts from Sauna/BEMER/Float/Compex/NSDR","📐 计划周期多维审计 (RTS Stress + RP 地标)":"📐 Planned Cycle Audit (RTS + RP Landmarks)","🔥 已训练实战统计 (Foster sRPE + EWMA ACWR + VBT)":"🔥 Executed Training Stats (sRPE + EWMA ACWR + VBT)","🕸️ 七大体系配额 vs 最低维持底线雷达":"🕸️ 7-Domain Quota vs MV Floor Radar","青色=当前配额 · 绿虚线=最低维持底线":"Cyan = Current Quota · Green Dash = MV Floor","🧠 各周 RTS 中枢应力 (CS) vs 外周肌肥大应力 (PS)":"🧠 Weekly RTS Central (CS) vs Peripheral (PS) Stress","基于 %1RM · RPE · VBT 掉速非线性惩罚精确计算":"Computed from %1RM · RPE · Nonlinear VBT Velocity-Loss Penalty","RTS 公式：Central = f(%1RM^2.2) × σ(RPE) × VL_Penalty(掉速>15%非线性放大) | Peripheral = σ(RPE) × 容量系数":"RTS Formula: Central = f(%1RM^2.2) × σ(RPE) × VL_Penalty (>15% VL nonlinear) | Peripheral = σ(RPE) × Volume Factor","💪 各部位周有效容量 vs RP Hypertrophy 地标 (MV / MEV / MAV / MRV)":"💪 Weekly Muscle Volume vs RP Hypertrophy Landmarks (MV / MEV / MAV / MRV)","📋 全周期分周部位容量、RTS 应力、预估 sRPE、骨冲击与心肺分布总表":"📋 Full Mesocycle Weekly Volume, RTS, Est. sRPE, Bone & Cardio Matrix","🏆 已执行训练核心指标看板 (Foster sRPE · Unified EWMA ACWR · RTS)":"🏆 Executed Training KPI Dashboard (Foster sRPE · EWMA ACWR · RTS)","统一口径：日综合负荷 = Foster sRPE (整体RPE × 有效时长分钟 × 岩壁地形系数) | ATL = 7日EWMA (λ=0.25) | CTL = 28日EWMA (λ=0.069) | ACWR = ATL / CTL | TSB = CTL − ATL":"Unified Load: Daily = Foster sRPE (RPE × min × Wall Terrain Mult) | ATL = 7d EWMA (λ=0.25) | CTL = 28d EWMA (λ=0.069) | ACWR = ATL / CTL | TSB = CTL − ATL","📈 28 日 Foster sRPE 与统一 EWMA 急慢性负荷 (ATL / CTL)":"📈 28-Day Foster sRPE & EWMA Acute/Chronic Load (ATL / CTL)","柱=日sRPE · 蓝=7日ATL · 绿=28日CTL":"Bar = Daily sRPE · Blue = 7d ATL · Green = 28d CTL","📡 Enode Pro VBT 速度-负荷 & 预估 e1RM 趋势":"📡 Enode Pro VBT Velocity-Load & Est. e1RM Trend","标准杠铃背蹲":"Barbell Back Squat","传统杠铃硬拉":"Conventional Barbell Deadlift","暂停平板卧推":"Paused Flat Bench Press","站姿过头推举 OHP":"Strict Standing OHP","负重引体向上":"Weighted Pull-Up","🎯 实际完成肌群组数 vs 周期计划目标 (Adherence)":"🎯 Completed Muscle Sets vs Planned Target (Adherence)","❤️ 心肺极化分布 (Zone 2 vs Zone 4/5 黄金80/20校验)":"❤️ Polarized Cardio Split (Zone 2 vs Zone 4/5 80/20 Check)","🗓️ 近 12 周训练一致性与 sRPE 负荷热力图":"🗓️ 12-Week Training Consistency & sRPE Heatmap","颜色越深=当日sRPE负荷越高":"Brighter = Higher Daily sRPE Load","🧗 攀岩地形加权负荷与手指滑轮风险监控":"🧗 Climbing Terrain-Weighted Load & Pulley Risk Monitor","📚 多维全系动作库 (1,346 个内置动作)":"📚 Multi-Domain Exercise Library (data/exercises.json)","➕ 新增自定义动作":"+ Add Custom Exercise","按器械分类 (Equipment)":"Filter by Equipment","按训练体系分类 (Domain)":"Filter by Training Domain","动作库层级 (Core vs 1,300+ 扩展动图库)":"Library Tier (Core vs 1,300+ Extended GIFs)","点击任意动作打开 Three.js 360° 3D 肌肉人偶 / 暗夜融合 GIF":"Click any exercise for 360° 3D Mannequin or Dark-Blended GIF","⚡ 运动员 PR 与生理基准编辑器 (修改后全周期与动作库实时联动)":"⚡ Athlete PRs, Climbing Grade & Physiological Baseline Editor","⏱️ Web Audio 专项间歇计时器 (离线蜂鸣)":"⏱️ Web Audio Interval Timer (Offline Beeps)","髌腱等长 45s/105s":"Patellar Iso 45s/105s","40%悬垂 10s/50s×10":"40% Hang 10s/50s×10","极限悬垂 7s/3m":"Max Hang 7s/3m","工作(秒)":"Work (s)","休息(秒)":"Rest (s)","轮数":"Rounds","准备就绪":"Ready","▶ 开始 / 继续":"▶ Start / Resume","⏸ 暂停":"⏸ Pause","↺ 重置":"↺ Reset","📒 训练历史明细日志 (data/logs.json)":"📒 Training History Logs (data/logs.json)","逐组实测录入 (自动计算吨位 / e1RM / VBT / RTS)":"Per-Set Logger (Auto Tonnage / e1RM / VBT / RTS)","组":"Set","完成":"Done","负重(kg)":"Load(kg)","次/秒":"Reps/s","操作":"Act","＋ 加一组 (复制上一组)":"+ Add Set (Copy Last)","⚡ 全部标记完成":"⚡ Mark All Done","* 系统自动逐组累加吨位与 RTS 应力，无需手算均值":"* Auto-sums tonnage & per-set RTS stress — no manual averages needed","有氧 / 爬墙时长 (分钟，非有氧填0)":"Cardio / Climbing Duration (min, 0 if none)","攀岩完攀最高难度 / 本项备注":"Top Send Grade / Exercise Note","如 f6c 3把完攀 / 左脚略滑":"e.g. f6c sent in 3 tries / slippery foothold","取消":"Cancel","✅ 保存全部组数并双端同步":"✅ Save All Sets & Sync","💾 结算本日训练 (Foster sRPE & RTS)":"💾 Log Day Session (Foster sRPE & RTS)","当日整体 Session RPE (1–10 · Foster模型)":"Overall Session RPE (1–10 · Foster)","当日有效训练时长 (分钟)":"Effective Duration (min)","🧗 抱石岩壁地形系数 (精准加权背部/滑轮)":"🧗 Bouldering Wall Terrain Multiplier","平衡板 / 脚法主导 (0.65× 负荷)":"Slab / Footwork (0.65× Load)","垂直板 / 混合技术 (1.00× 标准)":"Vertical / Mixed (1.00× Standard)","大仰角 / 屋檐 / 小扣点 (1.40× 高载)":"Overhang / Roof / Crimps (1.40× High)","WHOOP 当日 Strain (可选, 0–21)":"WHOOP Daily Strain (optional, 0–21)","如 14.6":"e.g. 14.6","实时计算当日 Foster sRPE 综合负荷：":"Live Daily Foster sRPE Load:","训练备注（VBT手感 / 岩馆线路 / 恢复状态）":"Session Notes (VBT feel / boulders / recovery)","可选备注...":"Optional notes...","✅ 写入日志并更新 ACWR 曲线":"✅ Save Log & Update ACWR","新增动作至后端动作库":"Add Custom Exercise to Library","中文名称 *":"Chinese Name *","英文名称 *":"English Name *","如：单臂壶铃推举":"e.g. Single-Arm KB Press","器械分类 *":"Equipment *","自由重量-杠铃":"Barbell","自由重量-哑铃/壶铃":"Dumbbell / KB","绳索":"Cable","固定器械":"Machine","自重":"Bodyweight","专项器械":"Specialty","动作模式":"Movement Pattern","CNS 消耗":"CNS Load","握力负担":"Grip Load","高":"High","中":"Med","低":"Low","强制助力带":"Straps Req.","目标肌群/组织":"Target Muscles / Tissues","股四头肌 / 髌腱...":"Quads / Patellar Tendon...","默认处方":"Default Prescription","配重联动公式":"PR Load Formula","固定文字/RPE":"Fixed Text / RPE","深蹲 1RM 百分比":"% of Squat 1RM","硬拉 1RM 百分比":"% of Deadlift 1RM","卧推 1RM 百分比":"% of Bench 1RM","OHP 1RM 百分比":"% of OHP 1RM","体重 (BW) 百分比 (如 ATG)":"% of Body Weight (e.g. ATG)","百分比(如 0.80) 或 RPE说明":"Decimal % (e.g. 0.80) or RPE text","内置 60fps 力学引擎模板":"3D Mannequin Rig Template","3D 动作驱动模板 (3D Rig)":"3D Mannequin Rig Template","深蹲 (Squat)":"Squat","硬拉/铰链 (Deadlift)":"Deadlift / Hinge","卧推/夹胸 (Bench)":"Bench / Fly","过头推/侧平举 (OHP)":"OHP / Lateral Raise","引体/下拉 (Pull-up)":"Pull-Up / Pulldown","划船 (Row)":"Row","髌腱等长 60-70°":"Patellar Iso 60–70°","ATG 分腿蹲/膝过脚尖":"ATG Split Squat","蜥蜴转体/核心抗旋":"Lizard Rotation / Anti-Rot","跳深/超等长骨密度":"Drop Jump / Osteogenic Plyo","指力板悬垂":"Hangboard","提踵/胫骨前肌":"Calf / Tibialis","前臂腕屈伸离心":"Wrist Flex/Ext Eccentric","面拉/肩袖外旋":"Face Pull / Ext. Rotation","Zone 2 单车/跑步":"Zone 2 Bike / Run","C2 划船机间歇":"C2 Rower Intervals","VBT / 节奏目标":"VBT / Tempo Target","MV 0.30-0.50 m/s 或 离心3秒":"MV 0.30–0.50 m/s or 3s ecc","所属训练体系 (可多选)":"Domains (Multi-Select)","科学依据":"Scientific Rationale","动作要领 (每行一条)":"Key Cues (1 per line)","常见雷区 (每行一条)":"Common Pitfalls (1 per line)","💾 保存动作":"💾 Save to Backend JSON","🎯 现场等价平替引擎":"🎯 Smart Equivalence Swap Engine","🎯 智能同效平替":"🎯 Smart Equivalent Swaps","🔍 搜索全库 (1,300+)":"🔍 Search Full Library (1,300+)","🔍 进一步按中文/英文/器械筛选（如：哈克、史密斯、哑铃、绳索、单臂...）":"🔍 Filter by name / equipment (e.g. Hack, Smith, Dumbbell, Cable, Single-Arm...)","✈️ 旅游 / 🤒 生病停练与少练 · 后续周期动态重排":"✈️ Travel / 🤒 Illness Disruption & Dynamic Re-Ramp","中断类型 *":"Disruption Type *","✈️ 旅游 / 出差 (可停练或极简少练保底)":"✈️ Travel / Trip (Stop or Minimal MED)","🤒 生病 / 身体不适 (遵循 Neck-Check 医学法则)":"🤒 Illness / Sick (Neck-Check Protocol)","症状分级 (Neck-Check 颈部检查法则)":"Symptom Severity (Neck-Check Rule)","🟡 颈部以上轻症 (微鼻塞/流涕·无发烧·RHR正常)":"🟡 Above-Neck Mild (Stuffy nose, no fever, normal RHR)","🔴 颈部以下 / 发烧 / 胸闷咳嗽 / 全身酸痛 (强制停练)":"🔴 Below-Neck / Fever / Chest Cough / Body Aches (Forced Rest)","期间训练模式":"Training Mode During Disruption","⚡ 少练模式 (自动推荐最小有效剂量 MED 微课表)":"⚡ Minimal Mode (Auto MED Micro-Workouts)","🛌 完全停练 (0负荷被动减载 / 仅保留 NSDR)":"🛌 Complete Stop (0-Load Passive Deload / NSDR Only)","旅途可用器械环境 (精准生成推荐动作)":"Available Travel Equipment","🏨 纯酒店房间 · 零器械自重 + 户外跑":"🏨 Hotel Room Only · Bodyweight + Easy Run","🏋️ 酒店基础健身房 · 哑铃 + 单车":"🏋️ Hotel Gym · Dumbbells + Bike","🧗 攀岩便携套装 · 指力块/门框 + 弹力带":"🧗 Portable Climber Kit · Hang Block + Bands","开始日期 *":"Start Date *","结束日期 *":"End Date *","后续周期动态调整策略 (Re-Ramp & Periodization)":"Post-Disruption Re-Ramp Strategy","📅 自动顺延周期结束日 + 插入重启阶梯 (推荐 · 不浪费主训周)":"📅 Extend Cycle End Date + Insert Re-Ramp (Recommended)","🎯 保持原定结束日不变 · 自动压缩重排剩余周":"🎯 Keep Original End Date · Compress Remaining Weeks","备注 (如：埃及红海潜旅 / 轻感冒)":"Note (e.g. Red Sea Trip / Mild Cold)","🚀 保存并动态重算后续周期":"🚀 Save & Recompute Cycle","🛑 纵向防呆审计拦截：当前排班存在严重生理冲突":"🛑 6-Axis Guard Blocked: Severe Physiological Conflicts Detected","⚠️ 我知晓风险，强制生成":"⚠️ Acknowledge Risk & Force Generate","返回手动调整":"Back to Manual Edit","🛠️ 一键自动修复蓝图":"🛠️ Auto-Fix Blueprint","间歇计时器":"Interval Timer","跳过当前阶段":"Skip Phase","关闭浮窗":"Close","📱 iPhone 局域网直连 & PWA 离线同步":"📱 iPhone LAN Direct & PWA Offline Sync","🔍 从本地 GitHub 动图库可视化重绑 GIF":"🔍 Pick & Re-Bind Local GitHub GIF","🧊 解绑GIF（改用内置3D人偶）":"🧊 Unbind GIF (Use 3D Mannequin)","🔍 搜索英文原名/中文名（如：barbell bench press / squat / pulldown / cable fly / lateral raise...）":"🔍 Search GIFs (e.g. barbell bench press / squat / pulldown / cable fly / lateral raise...)","📦 生成本周独立离线训练包 (.html 含 GIF)":"📦 Export Standalone Offline Weekly Pack (.html + 3D/GIF)","📥 导入手机端回传的本周训练记录":"📥 Import Mobile Weekly Training Return","方式 A：选择手机回传的":"Method A: Select mobile return file","📂 选择 .json 回传文件":"📂 Select .json Return File","方式 B：直接粘贴从手机 HTML Pocket / 微信复制的回传 JSON 文本":"Method B: Paste JSON text copied from HTML Pocket / WeChat","等待选择文件或粘贴回传数据...":"Waiting for .json file or pasted return data...","✅ 导入合并至电脑日志与课表":"✅ Import & Merge into PC Logs","解绑此 GIF":"Unbind GIF","▶ 播放":"▶ Play","关闭":"Close","清空":"Clear","收起":"Hide","🔍 搜索中文名、英文名、目标肌群、生物力学模式（如：髌腱、Sloper、ATG、跳深、助力带...）":"🔍 Search exercises, muscles, patterns (e.g. Squat, Patellar, Sloper, ATG, Drop Jump...)","📚 动作库":"📚 Exercise Library","动作库":"Exercise Library","🎯 微调排班与 1–10 配额":"🎯 Edit Schedule & 1–10 Quotas","🧪 载入 28 天 sRPE + VBT 演示数据":"🧪 Load 28-Day sRPE + VBT Demo","🧹 清除演示数据":"🧹 Clear Demo Data","📌 已生效动态调课：":"📌 Active Schedule Disruptions:","＋ 新增":"＋ Add","🗑️ 删除并恢复原课表":"🗑️ Delete & Restore Schedule","✅ 格式校验通过：":"✅ Format Verified:","❌ JSON 格式不完整，请确认已完整复制全部回传内容。":"❌ Incomplete JSON. Please copy the full return payload.","PRO v7.0 · 全功能单文件离线OS (内置1346动作库 · GLB可选内嵌 · 勾选式双向回传)":"PRO v7.0 · Full Single-File Offline OS (1,346 Library · Optional GLB · Selective Sync)","📦 导出离线OS (.html)":"📦 Export Offline OS (.html)","📤 导出修改回传电脑 (.json)":"📤 Export Sync (.json)","📥 导入同步包":"📥 Import Sync Pack","📥 导入手机/跨端同步包（支持勾选合并：计划 / PR / 日志）":"📥 Import Sync Pack (Selective Merge: Plan / PR / Logs)","方式 A：选择手机回传的":"Method A: Select exported","APEX_OS_Sync_*.json 或 APEX_Return_W*.json":"APEX_OS_Sync_*.json or APEX_Return_W*.json","文件":"file","✅ 按勾选项目合并导入":"✅ Merge Selected Sections","等待选择 .json 文件或粘贴手机回传文本...":"Waiting for .json file or pasted sync payload...","在此粘贴 {\"schema\":\"apex_pocket_return_v1\", ...}":"Paste {\"schema\":\"apex_full_sync_v2\", ...} here","在此粘贴 {\"schema\":\"apex_full_sync_v2\", ...}":"Paste {\"schema\":\"apex_full_sync_v2\", ...} here","🧊 3D已验证":"🧊 3D Verified","🎬 暗夜GIF":"🎬 Dark GIF","🎬 实拍GIF":"🎬 Native GIF","🧊 3D+GIF":"🧊 3D+GIF","解绑此 GIF":"Unbind GIF","暂无已绑定的动作 GIF，请点击上方「🔍 重绑本地GIF」或「📤 上传GIF」。":"No GIF bound yet. Click Pick GIF or Upload above."};
+const I18N_EXACT = {"训练提示音":"Training sounds","仅计时":"Timer only","计时与完成组":"Timer and completed sets","静音":"Muted","调整今日恢复状态": "Adjust today’s readiness", "专项弱点评估与练习": "Targeted weakness training", "手动编排训练周期": "Build a cycle manually", "曲线设置": "Chart settings", "数据操作": "Data options", "计划负荷": "Planned load", "训练实绩": "Training results", "动作库设置": "Library settings", "搜索动作、肌群或器械": "Search exercises, muscles or equipment", "间歇计时器": "Interval timer", "间歇与预设": "Intervals and presets", "训练历史": "Training history", "导入与导出": "Import and export","查看我的恢复记录":"My recovery log","按可用日自动排课":"Plan around available days","力量":"Strength","攀岩":"Climbing","有氧":"Cardio","生成周草案":"Build weekly draft","检查并激活":"Review and activate","选择训练目标":"Training goal","切换训练周":"Change training week","课表操作":"Schedule actions","筛选动作":"Filters","动作教学":"Exercise guide","个人纪录与训练基准":"Personal records & baselines","恢复曲线 · 模型估算":"Recovery curves · Model estimates","训练工作台 · APEX v7":"Training studio · APEX v7","体能手记":"Motion Journal","连接本地后端...":"Connecting to local backend...","📱 随身模式":"📱 Pocket Mode","🖥️ 完整桌面":"🖥️ Full Desktop","切换手机/随身极简模式与完整桌面模式":"Toggle Pocket Focus Mode / Full Desktop Mode","点击查看 iPhone 局域网直连地址与离线同步队列":"Click for iPhone LAN URL & offline sync queue","📅 动态周课表":"📅 Weekly Plan","🎯 周期与排班规划":"🎯 Meso & Planner","📈 恢复曲线看板":"📈 Recovery Curve","📊 科学负荷统计":"📊 Analytics","⚡ PR · 计时 · 日志":"⚡ PR · Timer · Logs","课表":"Plan","排班":"Meso","恢复":"Recov","统计":"Stats","动作":"Lib","PR/计":"PR","PRO v7.0 · 全功能单文件离线OS (内置1346动作库 · GLB可选内嵌 · 勾选式双向回传)":"PRO v5.7 · Full Bilingual (ZH/EN) + 3D Offline Weekly Pack","🎛️ 当前激活周期课表":"🎛️ Active Mesocycle Schedule","✈️ 旅游 / 🤒 生病动态调课":"✈️ Travel / 🤒 Sick Adjust","🎯 调整周几练啥 / 1–10配额":"🎯 Edit Schedule & Quotas","📦 本周离线HTML (含GIF)":"📦 Export Offline HTML","📥 导入手机回传":"📥 Import Mobile Log","📝 Obsidian (.md)":"📝 Obsidian (.md)","📝 导出本周 .md":"📝 Export Week .md","周期时间窗":"Mesocycle Window","HRV / WHOOP 恢复状态":"HRV / WHOOP Readiness","Enode Pro 热身首动速度":"Enode Pro Warmup Velocity","手指 A2/A4 滑轮晨僵 (0-10)":"Finger A2/A4 Pulley Stiffness (0-10)","髌腱 / 膝前痛感评分 (0-10)":"Patellar / Knee Pain Score (0-10)","绿灯":"Green","黄灯":"Yellow","红灯":"Red","🟢 绿灯":"🟢 Green","🟡 黄灯":"🟡 Yellow","🔴 红灯":"🔴 Red","正常":"Normal","掉 >0.06m/s":"Drop >0.06m/s","掉 >20%":"Drop >20%","📊 本周 RTS 应力指数 & 预估 sRPE 负荷监控":"📊 Weekly RTS Stress & Est. Foster sRPE Monitor","查看完整 RTS / EWMA 统计图表 →":"View Full RTS / EWMA Analytics →","PR与生理基准":"PR & Baseline","发展侧重与配额":"Focus & Quotas","每周7天排班":"7-Day Schedule","冲突溯源与一键优化":"Audit & Optimize","🚀 生成并激活本周期":"🚀 Generate & Activate Cycle","⚡ 步骤 1：确认运动员 PR 与生理基准 (实时驱动工作重量与 RTS 应力)":"⚡ Step 1: Athlete PRs, Climbing Grade & Baseline (Drives Loads & RTS)","⚡ 步骤 1：确认运动员 PR、攀岩等级与生理基准 (实时驱动工作重量与滑轮负荷)":"⚡ Step 1: Athlete PRs, Climbing Grade & Baseline (Drives Loads & Pulleys)","💾 保存训练基准":"💾 Save to profile.json","💾 保存基准至训练档案":"💾 Save Baseline to profile.json","折叠":"Collapse","展开修改 PR":"Expand PRs","🎯 步骤 2：周期时间窗与七大体系发展侧重 (1 = 最低维持 MV · 10 = 最高冲刺 MRV)":"🎯 Step 2: Mesocycle Dates & 7-Domain Quotas (1=MV · 10=MRV)","⚖️ 锁定主项自动配平预算":"⚖️ Auto-Balance Budget","周期名称":"Mesocycle Name","开始日期 (X日 · 建议周一)":"Start Date (Mon rec.)","结束日期 (Y日)":"End Date","恢复槽位上限 (同步调整中枢安全线)":"Recovery Budget Cap (Syncs CNS Limit)","保守恢复 (32分 · RTS安全线 ≤21)":"Conservative (32 pts · RTS ≤21)","标准混合运动员 (38分 · RTS安全线 ≤25)":"Standard Hybrid (38 pts · RTS ≤25)","职业级恢复槽位 (44分 · RTS安全线 ≤29)":"High-Capacity (44 pts · RTS ≤29)","末周自动减载 (Deload)":"Auto Final-Week Deload","✅ 开启（末周自动 50% 减载）":"✅ Enabled (50% Final Deload Week)","❌ 关闭（全程负荷周）":"❌ Disabled (All Loading Weeks)","一键切换发展侧重预设（其余体系不低于维持底线 1）：":"Quick Focus Presets (non-focus domains stay ≥ MV 1):","📡 侧重 VBT 绝对力量":"📡 Focus: VBT Strength","🦍 侧重纯增肌 (含微量给药)":"🦍 Focus: Hypertrophy","🛡️ 侧重 ATG + 肌腱修复":"🛡️ Focus: ATG & Tendon","❤️ 侧重混合心肺 (Z2/4/5)":"❤️ Focus: Cardio Z2/4/5","🧠 系统恢复预算消耗 (Systemic Budget)":"🧠 Systemic Recovery Budget","✈️ 旅游 / 🤒 生病中断与后续周期动态重排 (支持多段事件 · 自动计算重启阶梯)":"✈️ Travel / 🤒 Illness Interruptions & Dynamic Re-Ramp","＋ 添加旅游 / 生病中断事件":"+ Add Travel / Illness Event","🧱 步骤 3：每周 7 天「先选大框架 → 再填小类」排班蓝图":"🧱 Step 3: 7-Day Composable Weekly Blueprint (Macro → Sub-Modules)","每天只需两步：":"Two simple steps per day:","① 点选大框架":"① Pick Macro Category","（力量 / 攀岩 / 心肺 / ATG·肌腱 / 灵活·休息）→":"(Strength / Climb / Cardio / ATG / Mobility) →","② 在展开的小类托盘里直接勾选或取消":"② Toggle Sub-Modules in the Tray","，支持跨大框架任意叠加（如「上肢推 + Zone 4 划船 + 髌腱等长」）。系统自动按生物力学最优顺序排课并实时做 6 维冲突审计。":". Stack modules freely across categories; auto-ordered biomechanically with live 6-axis conflict auditing.","🩺 步骤 4：排班实时体检、冲突精确溯源与智能优化":"🩺 Step 4: Live 6-Axis Audit, Root-Cause Trace & Auto-Optimizer","🛠️ 一键智能优化排班与配额":"🛠️ Auto-Optimize Schedule & Quotas","🚀 确认无冲突，生成并激活周期":"🚀 Confirm & Activate Mesocycle","🧬 全周纵向部位容量与结构均衡体检 (负荷周 A/B 均值 · 对比 MV/MEV/MAV/MRV)":"🧬 Weekly Muscle Volume & Structural Balance Audit (A/B Avg vs MV–MRV)","📈 7天 168h 多组织动态恢复曲线 (Banister 超量恢复 + EIMD延迟谷 + Magnusson 滑轮胶原模型)":"📈 7-Day 168h Multi-Tissue Recovery Curve (Banister + EIMD + Magnusson)","🔍 打开完整恢复曲线 Dashboard →":"🔍 Open Full Recovery Dashboard →","🌊 全周期自动波浪负荷预览 (点击任意周直接激活跳转)":"🌊 Mesocycle Undulating Wave Preview (Click any week to jump)","📈 6维多组织生理恢复曲线控制台 (Multi-Compartment Recovery Dashboard)":"📈 6-Compartment Multi-Tissue Recovery Dashboard","🛠️ 当前排班草稿":"🛠️ Draft Plan","📅 已激活周期":"📅 Active Cycle","A周 (深蹲/卧推/Z4)":"Week A (Squat/Bench/Z4)","B周 (硬拉/OHP/Z5)":"Week B (Deadlift/OHP/Z5)","🫀 叠加实时 HRV/滑轮状态":"🫀 Overlay Live HRV/Pulley","← 返回排班微调":"← Back to Planner","🌊 168小时周期稳态恢复曲线 (周一 00:00 → 周日 24:00 · 自动衔接周日→周一残留疲劳)":"🌊 168h Steady-State Recovery Curves (Mon 00:00 → Sun 24:00, wrap-around fatigue)","■ >100% 超量恢复":"■ >100% Supercomp.","■ 80–100% 满血峰值":"■ 80–100% Peak Ready","■ 65–80% 疲劳警戒":"■ 65–80% Caution","■ <65% 碰撞红区":"■ <65% Collision Red","生理模型：双指数延迟谷脉冲响应 (Acute + EIMD/DOMS 延迟谷 + Magnusson 滑轮双相胶原周转 + Banister 超量恢复波) × 恢复手段 τ 加速矩阵 − 力量日冰浴/Cryo 适应钝化惩罚。":"Physiological Model: Dual-exponential delayed-trough impulse response (Acute + EIMD/DOMS + Magnusson biphasic tendon collagen + Banister supercompensation) × Modality τ boost − Cold blunting penalty on strength days.","🗓️ 7天 × 6大系统「战前准备度」热力矩阵":"🗓️ 7-Day × 6-System Pre-Session Readiness Matrix","每次开练前各组织的估算准备度 %":"Estimated pre-session readiness % before each workout","🔋 恢复手段 ROI 提速审计 & 冲突诊断":"🔋 Recovery Modality ROI & Timing Audit","量化桑拿/BEMER/漂浮/Compex/NSDR 的模型估算收益":"Quantifies recovery speed boosts from Sauna/BEMER/Float/Compex/NSDR","📐 计划周期多维审计 (RTS Stress + RP 地标)":"📐 Planned Cycle Audit (RTS + RP Landmarks)","🔥 已训练实战统计 (Foster sRPE + EWMA ACWR + VBT)":"🔥 Executed Training Stats (sRPE + EWMA ACWR + VBT)","🕸️ 七大体系配额 vs 最低维持底线雷达":"🕸️ 7-Domain Quota vs MV Floor Radar","青色=当前配额 · 绿虚线=最低维持底线":"Cyan = Current Quota · Green Dash = MV Floor","🧠 各周 RTS 中枢应力 (CS) vs 外周肌肥大应力 (PS)":"🧠 Weekly RTS Central (CS) vs Peripheral (PS) Stress","基于 %1RM · RPE · VBT 掉速非线性惩罚精确计算":"Computed from %1RM · RPE · Nonlinear VBT Velocity-Loss Penalty","RTS 公式：Central = f(%1RM^2.2) × σ(RPE) × VL_Penalty(掉速>15%非线性放大) | Peripheral = σ(RPE) × 容量系数":"RTS Formula: Central = f(%1RM^2.2) × σ(RPE) × VL_Penalty (>15% VL nonlinear) | Peripheral = σ(RPE) × Volume Factor","💪 各部位周有效容量 vs RP Hypertrophy 地标 (MV / MEV / MAV / MRV)":"💪 Weekly Muscle Volume vs RP Hypertrophy Landmarks (MV / MEV / MAV / MRV)","📋 全周期分周部位容量、RTS 应力、预估 sRPE、骨冲击与心肺分布总表":"📋 Full Mesocycle Weekly Volume, RTS, Est. sRPE, Bone & Cardio Matrix","🏆 已执行训练核心指标看板 (Foster sRPE · Unified EWMA ACWR · RTS)":"🏆 Executed Training KPI Dashboard (Foster sRPE · EWMA ACWR · RTS)","统一口径：日综合负荷 = Foster sRPE (整体RPE × 有效时长分钟 × 岩壁地形系数) | ATL = 7日EWMA (λ=0.25) | CTL = 28日EWMA (λ=0.069) | ACWR = ATL / CTL | TSB = CTL − ATL":"Unified Load: Daily = Foster sRPE (RPE × min × Wall Terrain Mult) | ATL = 7d EWMA (λ=0.25) | CTL = 28d EWMA (λ=0.069) | ACWR = ATL / CTL | TSB = CTL − ATL","📈 28 日 Foster sRPE 与统一 EWMA 急慢性负荷 (ATL / CTL)":"📈 28-Day Foster sRPE & EWMA Acute/Chronic Load (ATL / CTL)","柱=日sRPE · 蓝=7日ATL · 绿=28日CTL":"Bar = Daily sRPE · Blue = 7d ATL · Green = 28d CTL","📡 Enode Pro VBT 速度-负荷 & 预估 e1RM 趋势":"📡 Enode Pro VBT Velocity-Load & Est. e1RM Trend","标准杠铃背蹲":"Barbell Back Squat","传统杠铃硬拉":"Conventional Barbell Deadlift","暂停平板卧推":"Paused Flat Bench Press","站姿过头推举 OHP":"Strict Standing OHP","负重引体向上":"Weighted Pull-Up","🎯 实际完成肌群组数 vs 周期计划目标 (Adherence)":"🎯 Completed Muscle Sets vs Planned Target (Adherence)","❤️ 心肺极化分布 (Zone 2 vs Zone 4/5 黄金80/20校验)":"❤️ Polarized Cardio Split (Zone 2 vs Zone 4/5 80/20 Check)","🗓️ 近 12 周训练一致性与 sRPE 负荷热力图":"🗓️ 12-Week Training Consistency & sRPE Heatmap","颜色越深=当日sRPE负荷越高":"Brighter = Higher Daily sRPE Load","🧗 攀岩地形加权负荷与手指滑轮风险监控":"🧗 Climbing Terrain-Weighted Load & Pulley Risk Monitor","📚 多维全系动作库 (1,346 个内置动作)":"📚 Multi-Domain Exercise Library (data/exercises.json)","➕ 新增自定义动作":"+ Add Custom Exercise","按器械分类 (Equipment)":"Filter by Equipment","按训练体系分类 (Domain)":"Filter by Training Domain","动作库层级 (Core vs 1,300+ 扩展动图库)":"Library Tier (Core vs 1,300+ Extended GIFs)","点击任意动作打开 Three.js 360° 3D 肌肉人偶 / 暗夜融合 GIF":"Click any exercise for 360° 3D Mannequin or Dark-Blended GIF","⚡ 运动员 PR 与生理基准编辑器 (修改后全周期与动作库实时联动)":"⚡ Athlete PRs, Climbing Grade & Physiological Baseline Editor","⏱️ Web Audio 专项间歇计时器 (离线蜂鸣)":"⏱️ Web Audio Interval Timer (Offline Beeps)","髌腱等长 45s/105s":"Patellar Iso 45s/105s","40%悬垂 10s/50s×10":"40% Hang 10s/50s×10","极限悬垂 7s/3m":"Max Hang 7s/3m","工作(秒)":"Work (s)","休息(秒)":"Rest (s)","轮数":"Rounds","准备就绪":"Ready","▶ 开始 / 继续":"▶ Start / Resume","⏸ 暂停":"⏸ Pause","↺ 重置":"↺ Reset","📒 训练历史明细日志 (data/logs.json)":"📒 Training History Logs (data/logs.json)","逐组实测录入 (自动计算吨位 / e1RM / VBT / RTS)":"Per-Set Logger (Auto Tonnage / e1RM / VBT / RTS)","组":"Set","完成":"Done","负重(kg)":"Load(kg)","次/秒":"Reps/s","操作":"Act","＋ 加一组 (复制上一组)":"+ Add Set (Copy Last)","⚡ 全部标记完成":"⚡ Mark All Done","* 系统自动逐组累加吨位与 RTS 应力，无需手算均值":"* Auto-sums tonnage & per-set RTS stress — no manual averages needed","有氧 / 爬墙时长 (分钟，非有氧填0)":"Cardio / Climbing Duration (min, 0 if none)","攀岩完攀最高难度 / 本项备注":"Top Send Grade / Exercise Note","如 f6c 3把完攀 / 左脚略滑":"e.g. f6c sent in 3 tries / slippery foothold","取消":"Cancel","✅ 保存全部组数并双端同步":"✅ Save All Sets & Sync","💾 结算本日训练 (Foster sRPE & RTS)":"💾 Log Day Session (Foster sRPE & RTS)","当日整体 Session RPE (1–10 · Foster模型)":"Overall Session RPE (1–10 · Foster)","当日有效训练时长 (分钟)":"Effective Duration (min)","🧗 抱石岩壁地形系数 (精准加权背部/滑轮)":"🧗 Bouldering Wall Terrain Multiplier","平衡板 / 脚法主导 (0.65× 负荷)":"Slab / Footwork (0.65× Load)","垂直板 / 混合技术 (1.00× 标准)":"Vertical / Mixed (1.00× Standard)","大仰角 / 屋檐 / 小扣点 (1.40× 高载)":"Overhang / Roof / Crimps (1.40× High)","WHOOP 当日 Strain (可选, 0–21)":"WHOOP Daily Strain (optional, 0–21)","如 14.6":"e.g. 14.6","实时计算当日 Foster sRPE 综合负荷：":"Live Daily Foster sRPE Load:","训练备注（VBT手感 / 岩馆线路 / 恢复状态）":"Session Notes (VBT feel / boulders / recovery)","可选备注...":"Optional notes...","✅ 写入日志并更新 ACWR 曲线":"✅ Save Log & Update ACWR","新增动作至后端动作库":"Add Custom Exercise to Library","中文名称 *":"Chinese Name *","英文名称 *":"English Name *","如：单臂壶铃推举":"e.g. Single-Arm KB Press","器械分类 *":"Equipment *","自由重量-杠铃":"Barbell","自由重量-哑铃/壶铃":"Dumbbell / KB","绳索":"Cable","固定器械":"Machine","自重":"Bodyweight","专项器械":"Specialty","动作模式":"Movement Pattern","CNS 消耗":"CNS Load","握力负担":"Grip Load","高":"High","中":"Med","低":"Low","强制助力带":"Straps Req.","目标肌群/组织":"Target Muscles / Tissues","股四头肌 / 髌腱...":"Quads / Patellar Tendon...","默认处方":"Default Prescription","配重联动公式":"PR Load Formula","固定文字/RPE":"Fixed Text / RPE","深蹲 1RM 百分比":"% of Squat 1RM","硬拉 1RM 百分比":"% of Deadlift 1RM","卧推 1RM 百分比":"% of Bench 1RM","OHP 1RM 百分比":"% of OHP 1RM","体重 (BW) 百分比 (如 ATG)":"% of Body Weight (e.g. ATG)","百分比(如 0.80) 或 RPE说明":"Decimal % (e.g. 0.80) or RPE text","内置 60fps 力学引擎模板":"3D Mannequin Rig Template","3D 动作驱动模板 (3D Rig)":"3D Mannequin Rig Template","深蹲 (Squat)":"Squat","硬拉/铰链 (Deadlift)":"Deadlift / Hinge","卧推/夹胸 (Bench)":"Bench / Fly","过头推/侧平举 (OHP)":"OHP / Lateral Raise","引体/下拉 (Pull-up)":"Pull-Up / Pulldown","划船 (Row)":"Row","髌腱等长 60-70°":"Patellar Iso 60–70°","ATG 分腿蹲/膝过脚尖":"ATG Split Squat","蜥蜴转体/核心抗旋":"Lizard Rotation / Anti-Rot","跳深/超等长骨密度":"Drop Jump / Osteogenic Plyo","指力板悬垂":"Hangboard","提踵/胫骨前肌":"Calf / Tibialis","前臂腕屈伸离心":"Wrist Flex/Ext Eccentric","面拉/肩袖外旋":"Face Pull / Ext. Rotation","Zone 2 单车/跑步":"Zone 2 Bike / Run","C2 划船机间歇":"C2 Rower Intervals","VBT / 节奏目标":"VBT / Tempo Target","MV 0.30-0.50 m/s 或 离心3秒":"MV 0.30–0.50 m/s or 3s ecc","所属训练体系 (可多选)":"Domains (Multi-Select)","科学依据":"Scientific Rationale","动作要领 (每行一条)":"Key Cues (1 per line)","常见雷区 (每行一条)":"Common Pitfalls (1 per line)","💾 保存动作":"💾 Save to Backend JSON","🎯 现场等价平替引擎":"🎯 Smart Equivalence Swap Engine","🎯 智能同效平替":"🎯 Smart Equivalent Swaps","🔍 搜索全库 (1,300+)":"🔍 Search Full Library (1,300+)","🔍 进一步按中文/英文/器械筛选（如：哈克、史密斯、哑铃、绳索、单臂...）":"🔍 Filter by name / equipment (e.g. Hack, Smith, Dumbbell, Cable, Single-Arm...)","✈️ 旅游 / 🤒 生病停练与少练 · 后续周期动态重排":"✈️ Travel / 🤒 Illness Disruption & Dynamic Re-Ramp","中断类型 *":"Disruption Type *","✈️ 旅游 / 出差 (可停练或极简少练保底)":"✈️ Travel / Trip (Stop or Minimal MED)","🤒 生病 / 身体不适 (遵循 Neck-Check 医学法则)":"🤒 Illness / Sick (Neck-Check Protocol)","症状分级 (Neck-Check 颈部检查法则)":"Symptom Severity (Neck-Check Rule)","🟡 颈部以上轻症 (微鼻塞/流涕·无发烧·RHR正常)":"🟡 Above-Neck Mild (Stuffy nose, no fever, normal RHR)","🔴 颈部以下 / 发烧 / 胸闷咳嗽 / 全身酸痛 (强制停练)":"🔴 Below-Neck / Fever / Chest Cough / Body Aches (Forced Rest)","期间训练模式":"Training Mode During Disruption","⚡ 少练模式 (自动推荐最小有效剂量 MED 微课表)":"⚡ Minimal Mode (Auto MED Micro-Workouts)","🛌 完全停练 (0负荷被动减载 / 仅保留 NSDR)":"🛌 Complete Stop (0-Load Passive Deload / NSDR Only)","旅途可用器械环境 (精准生成推荐动作)":"Available Travel Equipment","🏨 纯酒店房间 · 零器械自重 + 户外跑":"🏨 Hotel Room Only · Bodyweight + Easy Run","🏋️ 酒店基础健身房 · 哑铃 + 单车":"🏋️ Hotel Gym · Dumbbells + Bike","🧗 攀岩便携套装 · 指力块/门框 + 弹力带":"🧗 Portable Climber Kit · Hang Block + Bands","开始日期 *":"Start Date *","结束日期 *":"End Date *","后续周期动态调整策略 (Re-Ramp & Periodization)":"Post-Disruption Re-Ramp Strategy","📅 自动顺延周期结束日 + 插入重启阶梯 (推荐 · 不浪费主训周)":"📅 Extend Cycle End Date + Insert Re-Ramp (Recommended)","🎯 保持原定结束日不变 · 自动压缩重排剩余周":"🎯 Keep Original End Date · Compress Remaining Weeks","备注 (如：埃及红海潜旅 / 轻感冒)":"Note (e.g. Red Sea Trip / Mild Cold)","🚀 保存并动态重算后续周期":"🚀 Save & Recompute Cycle","🛑 纵向防呆审计拦截：当前排班存在严重生理冲突":"🛑 6-Axis Guard Blocked: Severe Physiological Conflicts Detected","⚠️ 我知晓风险，强制生成":"⚠️ Acknowledge Risk & Force Generate","返回手动调整":"Back to Manual Edit","🛠️ 一键自动修复蓝图":"🛠️ Auto-Fix Blueprint","间歇计时器":"Interval Timer","跳过当前阶段":"Skip Phase","关闭浮窗":"Close","📱 iPhone 局域网直连 & PWA 离线同步":"📱 iPhone LAN Direct & PWA Offline Sync","🔍 从本地 GitHub 动图库可视化重绑 GIF":"🔍 Pick & Re-Bind Local GitHub GIF","🧊 解绑GIF（改用内置3D人偶）":"🧊 Unbind GIF (Use 3D Mannequin)","🔍 搜索英文原名/中文名（如：barbell bench press / squat / pulldown / cable fly / lateral raise...）":"🔍 Search GIFs (e.g. barbell bench press / squat / pulldown / cable fly / lateral raise...)","📦 生成本周独立离线训练包 (.html 含 GIF)":"📦 Export Standalone Offline Weekly Pack (.html + 3D/GIF)","📥 导入手机端回传的本周训练记录":"📥 Import Mobile Weekly Training Return","方式 A：选择手机回传的":"Method A: Select mobile return file","📂 选择 .json 回传文件":"📂 Select .json Return File","方式 B：直接粘贴从手机 HTML Pocket / 微信复制的回传 JSON 文本":"Method B: Paste JSON text copied from HTML Pocket / WeChat","等待选择文件或粘贴回传数据...":"Waiting for .json file or pasted return data...","✅ 导入合并至电脑日志与课表":"✅ Import & Merge into PC Logs","解绑此 GIF":"Unbind GIF","▶ 播放":"▶ Play","关闭":"Close","清空":"Clear","收起":"Hide","🔍 搜索中文名、英文名、目标肌群、生物力学模式（如：髌腱、Sloper、ATG、跳深、助力带...）":"🔍 Search exercises, muscles, patterns (e.g. Squat, Patellar, Sloper, ATG, Drop Jump...)","📚 动作库":"📚 Exercise Library","动作库":"Exercise Library","🎯 微调排班与 1–10 配额":"🎯 Edit Schedule & 1–10 Quotas","🧪 载入 28 天 sRPE + VBT 演示数据":"🧪 Load 28-Day sRPE + VBT Demo","🧹 清除演示数据":"🧹 Clear Demo Data","📌 已生效动态调课：":"📌 Active Schedule Disruptions:","＋ 新增":"＋ Add","🗑️ 删除并恢复原课表":"🗑️ Delete & Restore Schedule","✅ 格式校验通过：":"✅ Format Verified:","❌ JSON 格式不完整，请确认已完整复制全部回传内容。":"❌ Incomplete JSON. Please copy the full return payload.","PRO v7.0 · 全功能单文件离线OS (内置1346动作库 · GLB可选内嵌 · 勾选式双向回传)":"PRO v7.0 · Full Single-File Offline OS (1,346 Library · Optional GLB · Selective Sync)","📦 导出离线OS (.html)":"📦 Export Offline OS (.html)","📤 导出修改回传电脑 (.json)":"📤 Export Sync (.json)","📥 导入同步包":"📥 Import Sync Pack","📥 导入手机/跨端同步包（支持勾选合并：计划 / PR / 日志）":"📥 Import Sync Pack (Selective Merge: Plan / PR / Logs)","方式 A：选择手机回传的":"Method A: Select exported","APEX_OS_Sync_*.json 或 APEX_Return_W*.json":"APEX_OS_Sync_*.json or APEX_Return_W*.json","文件":"file","✅ 按勾选项目合并导入":"✅ Merge Selected Sections","等待选择 .json 文件或粘贴手机回传文本...":"Waiting for .json file or pasted sync payload...","在此粘贴 {\"schema\":\"apex_pocket_return_v1\", ...}":"Paste {\"schema\":\"apex_full_sync_v2\", ...} here","在此粘贴 {\"schema\":\"apex_full_sync_v2\", ...}":"Paste {\"schema\":\"apex_full_sync_v2\", ...} here","🧊 3D已验证":"🧊 3D Verified","🎬 暗夜GIF":"🎬 Dark GIF","🎬 实拍GIF":"🎬 Native GIF","🧊 3D+GIF":"🧊 3D+GIF","解绑此 GIF":"Unbind GIF","暂无已绑定的动作 GIF，请点击上方「🔍 重绑本地GIF」或「📤 上传GIF」。":"No GIF bound yet. Click Pick GIF or Upload above."};
 const I18N_PHRASES = [["已标记全部高 CNS / 跳深 / 极限指力与 Projecting！点击右侧按钮按 Schema v2 退阶链一键切换为安全恢复替代项。","All high-CNS, plyo, max-hang & projecting items flagged! Click auto-regress to swap to safe recovery alternatives."],["拉取后的单个 HTML 已内置全部样式、逐组录入表、离线计时器与内嵌 GIF，电脑关机也能在岩馆/力量房 100% 离线使用。","Self-contained HTML includes full 3D Mannequin, embedded GIFs, per-set logger & offline timer — works 100% offline!"],["高 CNS 主项保重量减组；骨密度跳深降阶；极限抱石降技术局。支持点击单动作或右侧按 Schema v2 退阶链一键替换。","Keep load & cut sets on high-CNS lifts; regress drop jumps & limit bouldering. Tap any exercise or use Schema v2 auto-regress."],["当前周期暂无旅游或生病中断事件。如计划出差/旅游或突发感冒，点右上角按钮录入，系统会自动推荐期间微课表并动态重排后续周。","No travel or illness events scheduled. Click '+ Add Travel / Illness Event' to auto-generate MED micro-workouts & post-return re-ramp."],["48h 同部位恢复窗口、7 大肌群 MV–MRV 容量区间、上下肢/推拉结构、1–10 配额一致性、周中枢 RTS","48h recovery windows, 7-muscle MV–MRV landmarks, structural ratios, 1–10 quota alignment, weekly RTS"],["恢复窗口零冲突：冷疗/桑拿/漂浮/Compex 均精准匹配非钝化时段，周平均恢复速率提升","Zero timing conflicts: Cold/Sauna/Float/Compex cleanly aligned; avg recovery rate boosted by"],["iPhone Safari 局域网直连地址（同 Wi-Fi 或 Tailscale）：","iPhone LAN URL (Same Wi-Fi or Tailscale):"],["方式 1：手机 HTML Pocket 直接 GET 拉取（推荐 · 零文件搬运）","Method 1: Mobile HTML Pocket Direct GET Download (Recommended)"],["开启后所有本周动作（含红黄灯退阶动作）GIF 直接打包进 HTML，彻底离线可看","Packs all weekly & regression GIFs inside HTML for 100% offline viewing"],["（以后每周打开 HTML Pocket 直接刷新此地址即可拉取本周最新计划！）"," (Refresh this URL each week to pull the latest plan!)"],["自动排在上肢主项前：桡骨远端/肱骨高应变率成骨 + PAP 激活 (护腕)","Pre-press osteogenic impact (radius/humerus) + PAP (wrist-safe)"],["当前筛选下暂无匹配平替，试试切换为「全部器械」或「🔍 搜索全库」。","No matching swaps under current filter — try All Equipment or Search Full Library."],["建议点右上角「⚖️ 锁定主项自动配平预算」或在步骤 4 一键优化。","Click Auto-Balance Budget above or Auto-Optimize in Step 4."],["滑轮晨僵≥3：严禁高负荷抓握，一键退阶为 40% 踩地滑轮修复！","Pulley stiffness ≥3: Heavy grip blocked — regress to 40% density hang!"],["PRO v7.0 · 全功能单文件离线OS (内置1346动作库 · GLB可选内嵌 · 勾选式双向回传)","PRO v5.8 · Full Native Bilingual (ZH/EN) + 3D Offline Pack"],["膝痛≥2：已屏蔽下肢高冲击跳深，建议一键退阶为髌腱等长/低冲击","Knee pain ≥2: Lower drop jumps blocked — regress to patellar iso"],["65–72% HRmax 鼻呼吸 · 错开 Z4/Z5 日","65–72% HRmax nasal · separate from Z4/Z5"],["项结构/配额监控提示（不拦截生成，训练中留意监控即可）：","monitoring warnings (non-blocking — track during training):"],["红灯熔断：今日停做高载项目，一键退阶为安全替代/修复项","RED Override: Pause high-load work — regress to safe rehab"],["自动排在下肢主项前：股骨颈/胫骨成骨冲击 + PAP","Pre-squat osteogenic impact (hip/tibia) + PAP"],["① 先选大框架（点击展开填小类，支持多框架叠加）：","① Pick Macro Category (click to open sub-modules, stack freely):"],["黄灯保重砍组：保留重量减少组数，或一键温和退阶","Yellow: Keep load, cut sets or regress"],["膝痛≥2：建议重深蹲一键退阶为低剪切/倒走雪橇","Knee pain ≥2: Regress heavy squat to low-shear / reverse sled"],["30°斜凳 · 3秒离心 (稳守胸肌MV底线)","30° incline · 3s ecc (chest MV floor)"],["178 高步频鼻呼吸 · 错开 Z4/Z5 日","178 spm nasal · separate from Z4/Z5"],["黄金高产区间：主次分明，卡在恢复槽位甜点区内。","Optimal Productive Zone: Clear priorities inside recovery cap."],["6大组织战前曲线全周健康 · 恢复手段平均加速","All 6 tissue curves healthy · Modality avg boost"],["载入 28 天 sRPE + VBT 演示数据","Load 28d sRPE + VBT Demo"],["黄灯：降箱高至20cm或一键退阶为低冲击跳箱","Yellow: Lower box to 20cm or regress to box jump"],["黄灯：上肢冲击建议一键退阶为零腕冲击药球砸地","Yellow: Regress upper plyo to wrist-safe medball slam"],["强度强化 (Intensification)","Intensification"],["项严重纵向冲突（已标出具体冲突日与耗能动作）","severe conflicts (days & top stressors traced below)"],["训练压力平衡 TSB (CTL − ATL)","Training Stress Balance TSB"],["正在启动 Three.js 3D 引擎...","Initializing Three.js 3D Engine..."],["内嵌本周动作 GIF 动图 (Base64)","Embed Weekly Exercise GIFs (Base64)"],["峰值过载 (Peak Overreach)","Peak Overreach"],["严格双脚踩地 40% 拉力 · 滑轮营养泵","Feet on floor 40% load · pulley collagen pump"],["恢复预算充裕：中枢神经与肌腱恢复余量极佳。","Budget Healthy: Ample CNS & tendon recovery margin."],["骨骼重塑遵循局部特异性：建议在上肢/推日点","Bone remodeling is site-specific: add Upper Bone/PAP on a push/upper day"],["RTS 外周应力 (Peripheral)","RTS Peripheral Stress"],["黄灯：建议极限死磕一键退阶为技术容量局","Yellow: Regress limit projecting to tech volume"],["容量爬坡 (Accumulation)","Accumulation"],["Schema v2 生物力学与恢复档案","Schema v2 Biomechanics & Recovery Profile"],["副交感神经重启 · 拉高次日 HRV","Parasympathetic reset · boosts next-day HRV"],["轻勾手柄防炸前臂 · 错开 Z2 日","Light hook grip · separate from Z2"],["冷疗钝化警报：超量恢复收益 -65%","Cold Blunting Alert: Supercompensation -65%"],["腘绳肌与臀 (Hams/Glute)","Hams & Glutes"],["RTS 中枢应力 (Central)","RTS Central Stress"],["暂无历史日志。在周课表勾选完成项并点","No logs yet. Check off sets on Weekly Plan and click "],["混合耐力 & VO2max 冲刺期","Hybrid Endurance & VO2max Block"],["与 Z2 日严格错开 · 轻勾手柄","Separate from Z2 · light hook grip"],["叠加实时 HRV/滑轮状态 (关)","Live HRV/Pulley Overlay (OFF)"],["预估 Foster sRPE 负荷","Est. Foster sRPE"],["累计 Foster sRPE 负荷","Total Foster sRPE"],["GitHub 1,300+ 扩展库","GitHub 1,300+ Extended"],["离线待同步队列 (Outbox)：","Pending Outbox Queue: "],["下肢骨密度冲击 (股骨颈/胫骨)","Lower Bone Impacts (Hip/Tibia)"],["Zone 2 / Z4-5 时长","Zone 2 / Z4-5 Duration"],["已连接 PC 后端 (实时写盘)","Connected to PC Backend (Live)"],["减载超量恢复 (Deload)","Deload & Supercompensation"],["直立躯干前链保底 · 解放下背","Upright quad focus · low spine load"],["背部/拉力 (Back+攀岩)","Back / Pull (+Climb)"],["手指与前臂 (Fingers)","Fingers & Forearms"],["最佳生长区 (MEV–MAV)","Optimal Growth (MEV–MAV)"],["上肢骨密度冲击 (桡骨/肱骨)","Upper Bone Impacts (Radius/Humerus)"],["360°查看各视角与主发力红区"," for 360° orbit & active muscles"],["离线缓存模式 (本地安全暂存)","Offline Cache Mode (Queued Locally)"],["符合 80/20 极化耐力模型","Matches 80/20 Polarized Model"],["（其余体系不低于维持底线 1）","(all other domains stay ≥ MV 1)"],["ATG 关节与肌腱深度重塑期","ATG & Tendon Remodeling Block"],["顶峰收缩2秒 · 挂脚防抽筋","2s peak hold · dorsiflex ankles"],["零腕冲击上肢成骨/RFD维持","Wrist-safe upper osteogenic / RFD"],["跟腱弹簧刚性 + 成骨微刺激","Achilles spring stiffness + osteogenic hops"],["6 维纵向防呆审计全绿通过：","6-Axis Longitudinal Guard PASSED: "],["全周 6 系统综合战前准备度","Weekly 6-System Avg Pre-Session Readiness"],["Zone 5 VO2max","Zone 5 VO2max"],["严格 10-15% 掉速停","Stop at 10–15% VL"],["单臂弧形轨迹 · 护腰抗旋","Single-arm arc row · spine-safe anti-rot"],["当日恢复手段 (可多选)：","Day Recovery Modalities (multi-select):"],["已选理疗/恢复手段综合收益","Selected Recovery Modality ROI"],["肩部与肩袖 (Delts)","Shoulders & Cuff"],["主项 VBT 神经驱动均值","Avg VBT Mean Velocity"],["确认无冲突，生成并激活周期","Confirm & Activate Cycle"],["VBT 绝对力量冲刺周期","VBT Max Strength Block"],["适应积累 (Intro)","Intro / Adaptation"],["单边后侧链保底与骨盆纠偏","Unilateral posterior chain & pelvic alignment"],["借力推举强化全身 RFD","Push press full-body RFD"],["对握护肩 · VBT监控","Neutral grip shoulder-safe · VBT"],["最高专项冲刺 (MRV)","Peak Sprint (MRV)"],["小类（点选勾选/取消）："," (click to toggle):"],["与恢复手段窗口全部合理！"," & recovery timing all optimal!"],["骨密度靶点盲区（缺上肢）","Bone Target Gap (Missing Upper Body)"],["骨密度靶点盲区（缺下肢）","Bone Target Gap (Missing Lower Body)"],["股四头肌 (Quads)","Quads"],["核心与抗旋 (Core)","Core & Anti-Rot"],["高载冲刺区 (近MRV)","High Load (Near MRV)"],["统一 EWMA ACWR","Unified EWMA ACWR"],["Enode Pro 均速","Enode Pro Avg MV"],["固定“当周最新”短地址：","Fixed current-week shortcut URL: "],["下载本周离线 .html","Download Weekly .html"],["已移除动作并保存至本周期","Exercise removed & cycle saved"],["Zone 4 阈值C2","Zone 4 C2 Row"],["4.5s极慢离心护跟腱","4.5s slow eccentric Achilles rehab"],["4秒慢离心防高尔夫球肘","4s slow ecc · climber's elbow prehab"],["骨盆中立与核心分节控制","Pelvic neutral & segmental core control"],["胸大肌 (Chest)","Chest"],["伤病高危 (>1.5)","Injury High Risk (>1.5)"],["同时自动归档一份到电脑","Auto-archived in PC "],["即可入库驱动多维统计。"," to save and update analytics."],["纯增肌与攀岩平衡周期","Hypertrophy & Climbing Hybrid Block"],["避开课后4-6h冰浴","Avoid Ice/Cryo 4-6h post"],["Zone 2 轻松跑","Zone 2 Easy Run"],["C2 Z4/Z5交替","C2 Z4/Z5 A/B"],["掉速 > 20% 停","Stop at >20% VL"],["髌腱重载等长胶原重塑","Heavy patellar tendon isometric remodeling"],["水平推肥大/MV保底","Horizontal push hypertrophy / MV"],["次要维持 (MEV)","Min Effective (MEV)"],["主力发展 (MAV)","Primary Dev (MAV)"],["τ 恢复速率加权提速","Weighted τ Recovery Speed Boost"],["低于维持 (<MV)","Below MV (<MV)"],["累计杠铃/器械总吨位","Total Tonnage Lifted"],["全部 6 维防呆通过","All 6-Axis Guards Passed"],["打开完整逐组录入弹窗","Open Full Per-Set Logger"],["🟢 绿灯满血状态：","🟢 GREEN Ready: "],["🟡 黄灯警惕状态：","🟡 YELLOW Caution: "],["🔴 红灯熔断触发：","🔴 RED Override Triggered: "],["气压靴静脉回流排酸","Air Relax Compression"],["基础拉伸与营养补充","Basic Mobility & Nutrition"],["避课后4-6h冰浴","No Ice/Cryo <6h post"],["下肢骨密度/PAP","Lower Bone/PAP"],["上肢骨密度/PAP","Upper Bone/PAP"],["Zone 2 单车","Zone 2 Bike"],["ATG 膝踝全幅度","ATG Lower"],["Pogo 弹性小跳","Pogo Hops"],["NSDR 被动休息","NSDR Rest"],["无离心膝周滑液灌注","Zero-eccentric knee perfusion"],["ATG 全屈膝韧性","ATG full knee-flexion resilience"],["最低维持 (MV)","Maintenance (MV)"],["拉背↔巅峰攀岩冲突","Pulling ↔ Limit Climbing Conflict"],["拉背↔抱石衔接提示","Pulling ↔ Bouldering Caution"],["生理组织 / 系统","Tissue / System"],["维持区间 (MV)","Maintenance (MV)"],["仅显示有GIF动图","With GIF Only"],["立即检测连接并同步","Sync Now"],["实时工作重量速览：","Live Working Load Targets: "],["暂无心肺时长数据。","No cardio duration data yet."],["本周一键智能退阶","Auto-Regress Week"],["攀岩极限突破周期","Limit Climbing Breakthrough Block"],["侧重攀岩极限突破","Focus: Limit Climbing"],["下肢·A/B交替","Lower A/B"],["上肢推(胸/肩)","Upper Push"],["上肢拉(背/臂)","Upper Pull"],["20mm极限挂板","Max Hangboard"],["强制佩戴助力带！","Straps Required! "],["赤脚闭眼本体感觉","Barefoot eyes-closed proprioception"],["ATG 深度开髋","ATG deep hip opening"],["4秒离心肩袖外旋","4s ecc rotator cuff ext. rotation"],["打开髋屈肌与胸椎","Open hip flexors & thoracic spine"],["上胸持续张力充血","Upper chest constant-tension pump"],["RFD 神经激活","RFD neural primer"],["攀岩垂直拉力底线","Climbing vertical pull baseline"],["恢复曲线谷底碰撞","Recovery Curve Trough Collision"],["恢复曲线偏低提示","Low Pre-Session Readiness"],["全周中枢负荷过载","Weekly CNS Overload"],["手指滑轮平均晨僵","Avg Finger Pulley Stiffness"],["查看同效现场平替","Smart Equivalent Swaps"],["离线包缓存时间：","Last Cached: "],["至少保留 1 组","Keep at least 1 set"],["归来重启过渡周","Return-to-Play Re-Ramp Week"],["因中断自动顺延","Auto-extended"],["下肢·深蹲主导","Lower Squat"],["下肢·硬拉主导","Lower Hinge"],["全身VBT复合","Full-Body VBT"],["抱石容量/技术","Climb Tech/Vol"],["40%踩地悬垂","40% Density Hang"],["髌腱65°等长","Patellar 65° Iso"],["跟腱/前臂离心","Achilles/Wrist Ecc"],["爬前灵活/肩袖","Pre-Climb Mobility"],["强制佩戴助力带","Straps Required"],["极速轻载不力竭","Fast light reps, no failure"],["核心抗侧屈收尾","Anti-lateral core finisher"],["双脚踩地下拉力","foot-on-floor pull"],["三角肌中束宽度","Lateral delt hypertrophy"],["SBD腰带护膝","SBD belt & sleeves"],["分 (加权系数","pts (Weighted"],["48h恢复冲突","48h Recovery Conflict"],["配额与排班脱节","Quota / Schedule Mismatch"],["超量恢复最高峰","Peak Supercomp"],["全周0低谷碰撞","0 Trough Collisions"],["τ 加速目标：","τ Boost Targets: "],["指标 / 部位","Metric / Muscle"],["体能新鲜/超量","Fresh / Peaking"],["启动专项计时器","Launch Timer"],["科学依据与原理","Scientific Rationale"],["常见代偿与雷区","Common Pitfalls"],["备选网卡地址：","Alt LAN URLs: "],["当前连接状态：","Connection: "],["高强度占比偏高","High-intensity ratio too high"],["100% 按","Execute 100% of"],["还原全部退阶","Restore All"],["10°C冰浴","10°C Ice Bath"],["Cryo冷疗","Cryotherapy"],["2XU恢复裤","2XU Compression"],["上肢推拉综合","Upper Push/Pull"],["普拉提+平衡","Pilates & Balance"],["完整表/备注","Full Table / Notes"],["膝前减震防线","Anterior knee shock absorber"],["高踩脚踝背屈","High-step ankle dorsiflexion"],["激活肩胛稳定","Scapular stability primer"],["胸肌彻底充血","Full chest pump"],["脊柱轴向过载","Spinal Axial Overload"],["手指滑轮高危","Finger Pulley High Risk"],["心肺干扰冲突","Cardio Interference Conflict"],["中枢连续轰炸","Consecutive High-CNS Overload"],["恢复窗口冲突","Recovery Window Conflict"],["部位完全缺失","Missing Muscle Group"],["部位容量不足","Volume Below MV"],["部位容量超限","Volume Above MRV"],["超MRV预警","Above MRV Alert"],["近 28 天","Last 28d"],["近 90 天","Last 90d"],["清除演示数据","Clear Demo Data"],["减载/新鲜期","Deload / Fresh"],["负荷攀升警戒","Load Ramp Caution"],["肌腱状态良好","Tendons Healthy"],["注意滑轮减载","Deload Pulleys"],["加载更多动作","Load More Exercises"],["已迁移 v2","Schema v2"],["恢复时间窗:","Recovery Windows:"],["核心动作要领","Key Execution Cues"],["离线随身 ·","Offline ·"],["含内嵌GIF","With GIFs"],["随身训练模式","Pocket Focus Mode"],["需填写 PR","Set PR"],["当前恢复灯：","Current Readiness: "],["计划执行。","plan as prescribed. "],["还原原动作","Restore Original"],["病休调整周","Illness Recovery Week"],["旅游调整周","Travel Adjusted Week"],["周期区间：","Cycle: "],["已动态顺延","Extended"],["远红外桑拿","Far-IR Sauna"],["镁盐漂浮舱","Magnesium Float Tank"],["被动休息日","Passive Rest Day"],["自动汇总:","Auto:"],["RTS中枢","RTS CS"],["拮抗腕背伸","Antagonist wrist extension"],["润滑肩关节","Lubricate shoulder capsule"],["垂直推平衡","Vertical push balance"],["轻载/恢复","Light / Recovery"],["曲线检测到","Curves detected"],["处低谷碰撞","trough collision(s)"],["处偏低提醒","Low Readiness Warnings"],["实时叠加中","Live Overlay ON"],["节点透视：","Day Inspector: "],["恢复手段：","Recovery: "],["负荷周平均","Load Weeks Avg"],["近 7 天","Last 7d"],["数据积累中","Building Data"],["黄金甜蜜区","Sweet Spot"],["积累疲劳中","Building Fatigue"],["核心精品库","Core Curated"],["运行时推断","Inferred"],["标准肌群:","Muscles:"],["专项参数:","Specialized:"],["目标肌群:","Target:"],["编辑此动作","Edit Exercise"],["独立离线包","Offline Weekly Pack"],["复制URL","Copy URL"],["极速轻量版","Lite (3D Only)"],["主要来源：","Sources: "],["当前来源：","Sources: "],["已勾选完成","Checked completed"],["本日退阶","Regress Day"],["一键退阶","Regress"],["筋膜放松","Foam Roll"],["巅峰抱石","Limit Projecting "],["最大VL","Max VL"],["均RPE","Avg RPE"],["全部打钩","Check All"],["肩袖保护","Rotator cuff prehab"],["激活热身","Warm-up"],["肩袖热身","Cuff Warm-up"],["超出预算","Over Budget"],["② 填选","② Select Sub-Modules in "],["近MRV","Near MRV"],["0组缺失","0 sets (Missing)"],["周期总计","Cycle Total"],["全部历史","All Time"],["全部动作","All Exercises"],["B站教程","Bilibili"],["退阶链:","Regression Chain:"],["删除动作","Delete"],["已连 ·","Online ·"],["条待同步"," pending"],["绿灯满血","GREEN Ready"],["黄灯减组","YELLOW Cut"],["红灯熔断","RED Stop"],["滑轮减重","Pulley Assist"],["平替簇:","Swap Group:"],["滑轮晨僵","Pulley Stiffness"],["中枢应力","Central Stress"],["外周应力","Peripheral Stress"],["替换动作","Swap Exercise"],["已保存至","Saved to"],["/双哑铃"," (pair)"],["本周：","This Wk: "],["加一组","Add Set"],["助力带","Straps"],["退阶自","Regressed from "],["战前:","Pre:"],["检测到","Detected"],["主耗能","Primary Load"],["组/周","sets/wk"],["处方：","Rx: "],["监控：","Monitor: "],["动作("," ex("],["同步中","Syncing"],["待同步"," pending"],["推:拉","Push:Pull"],["安全线","Limit"],["警戒线","Warn"],["握力:","Grip:"],["定位：","Trace: "],["建议：","Tip: "],["达成率","Adherence"],["总吨位","Total Vol"],["计时器","Timer"],["/单手","/hand"],["/每手","/hand"],["/单臂","/arm"],["/单侧","/side"],["/每侧","/side"],["/每只","/ea"],["/单腿","/leg"],["/双手"," total"],["双哑铃","pair"],["已完","Done"],["吨位","Vol"],["顶组","Top"],["均速","Avg MV"],["外周","PS"],["冲突","Conflict"],["合理","Optimal"],["超限","Over MRV"],["低谷","Min"],["均值","Avg"],["峰值","Peak"],["战前","Pre"],["战后","Post"],["每周","Weekly"],["可切","Switch to "],["肌群","Muscle"],["肌腱","Tendon"],["缓存"," cached"],["待传"," queued"],["导出","Export"],["目录"," folder"],["复制","Copy"],["预估","Est."],["红线","Limit"],["自重","BW"],["负重","Added"],["编辑","Edit"],["删除","Delete"],["周一","Mon"],["周二","Tue"],["周三","Wed"],["周四","Thu"],["周五","Fri"],["周六","Sat"],["周日","Sun"],["演示","Demo"],["移除","Remove"],["单手","per hand"],["导入手机/跨端同步包（支持勾选合并：计划 / PR / 日志）", "Import Sync Pack (Selective Merge: Plan / PR / Logs)"],["按勾选项目合并导入", "Merge Selected Sections"],["导入同步包", "Import Sync Pack"],["导出离线OS (.html)", "Export Offline OS (.html)"],["导出修改回传电脑 (.json)", "Export Sync (.json)"],["全功能单文件离线OS", "Full Single-File Offline OS"],["内置1346动作库", "1,346 Built-in Library"],["GLB可选内嵌", "Optional GLB"],["勾选式双向回传", "Selective Sync"],["或 APEX_Return_W*.json", "or APEX_Return_W*.json"],["在此粘贴", "Paste here:"],["方式 A：选择手机回传的", "Method A: Select exported"]];
 
 const DOM_I18N = {

@@ -1,12 +1,12 @@
 {
   "zh": [
-    "新增体能手记，支持记录训练与恢复、按周期排课和按日期安排专项弱点练习。",
-    "训练工作台按需加载解剖模型和离线素材，减少手机首屏下载量。",
-    "Windows 打包冒烟测试使用独立的临时应用目录，避免沿用构建机上的旧状态。"
+    "体能手记为普通和高级会员提供独立配色，优化训练工作台操作布局和按钮反馈。",
+    "动作演示新增加载状态与失败重试，逐组记录显示完成进度。",
+    "间歇计时显示阶段进度，支持零秒休息，并可设置计时提示音、完成组提示音或静音。"
   ],
   "en": [
-    "Added Motion Journal for logging workouts and recovery, planning training cycles, and scheduling targeted drills.",
-    "The training studio loads anatomy models and offline media on demand, reducing its initial mobile download.",
-    "Windows packaged-app smoke tests use an isolated temporary profile so each run starts with clean app state."
+    "Motion Journal has distinct themes for basic and premium members, with clearer studio controls and press feedback.",
+    "Exercise demos show loading and retry states, and set logging shows completion progress.",
+    "The interval timer shows phase progress, supports zero rest, and offers timer sounds, set completion sounds, or mute."
   ]
 }

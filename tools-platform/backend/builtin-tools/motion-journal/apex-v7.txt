@@ -945,6 +945,141 @@ select option{color:var(--text);background:var(--control-bg)}
   .anim-modes{grid-template-columns:repeat(2,minmax(0,1fr))}.anim-modes>.view-seg{grid-column:1/-1}.anim-modes>label{text-align:center}
   .scrubber-row{grid-template-columns:auto minmax(0,1fr)}.scrubber-row span:last-child{grid-column:1/-1}
 }
+</style><style>
+/* Raised controls share the same light edge in both membership themes. */
+:root{--surface-highlight:#ffffff16;--raised-shadow:0 2px 0 #050d09,0 6px 12px #03080545;--press-ease:cubic-bezier(.2,.72,.25,1)}
+#planOverview,.lib-card,.anim-stage,#focusPlan{box-shadow:inset 0 1px 0 var(--surface-highlight),0 7px 18px #03080538}
+.plan-strip>button,.btn.btn-primary,.overview-heading button{
+  box-shadow:inset 0 1px 0 #ffffff30,var(--raised-shadow);
+  transition:transform .17s var(--press-ease),box-shadow .17s var(--press-ease),background-color .17s;
+}
+.plan-strip>button:not(:disabled):active,.btn.btn-primary:not(:disabled):active,.overview-heading button:not(:disabled):active{
+  transform:translateY(2px);
+  box-shadow:inset 0 1px 2px #09110d40,0 1px 3px #0308054d;
+}
+.plan-strip>button{margin-bottom:2px}
+@media(hover:hover) and (pointer:fine){
+  .plan-strip>button:hover,.btn.btn-primary:not(:disabled):hover,.overview-heading button:not(:disabled):hover{transform:translateY(-1px)}
+}
+@media(max-width:768px){
+  body{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .mobile-bottom-nav{
+    left:max(9px,env(safe-area-inset-left));right:max(9px,env(safe-area-inset-right));
+    bottom:calc(8px + env(safe-area-inset-bottom));padding:5px;
+    border:1px solid var(--border-hi);border-radius:19px;gap:3px;
+    background:#19291ff2;box-shadow:inset 0 1px 0 var(--surface-highlight),0 4px 0 #080f0ccd,0 12px 24px #03080599;
+  }
+  .premium-member .mobile-bottom-nav{background:#28241cf5}
+  .mb-nav-btn{border-radius:12px;transition:transform .18s var(--press-ease),background-color .18s,box-shadow .18s}
+  .mb-nav-btn.active{box-shadow:inset 0 1px 0 #ffffff40,0 2px 4px #04090665;transform:translateY(-1px)}
+  .mb-nav-btn:active{transform:translateY(1px)}
+  .dock-timer{bottom:calc(81px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:no-preference){
+  section[id^=tab-]{animation:surface-arrive .23s var(--press-ease) both}
+  @keyframes surface-arrive{from{opacity:.68;transform:translateY(5px)}}
+  .drawer-backdrop.open .drawer{animation:drawer-arrive .22s var(--press-ease) both}
+  @keyframes drawer-arrive{from{opacity:.7;transform:translateY(8px)}}
+}
+</style><style>
+.ex-row-top{gap:8px}.ex-link{overflow-wrap:anywhere}.exercise-actions{display:flex;gap:5px;flex:none}
+.exercise-menu{position:relative}.exercise-menu summary{list-style:none;min-width:40px;text-align:center;cursor:pointer}
+.exercise-menu summary::-webkit-details-marker{display:none}
+.exercise-menu>div{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:grid;gap:4px;min-width:132px;padding:6px;border:1px solid var(--border-hi);border-radius:10px;background:var(--card);box-shadow:0 7px 18px #0007}
+.exercise-menu>div button{text-align:left}
+.quick-sets{margin-top:12px;width:100%;padding:10px;gap:6px;background:var(--card);border-color:var(--border)}
+.quick-sets-head{display:flex;justify-content:space-between;align-items:baseline;gap:6px;color:var(--text);font-size:13px}
+.quick-sets-head span{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.quick-set-line{display:grid;grid-template-columns:38px minmax(0,1.23fr) minmax(0,1fr) minmax(0,.82fr) 36px;gap:5px;align-items:center;text-align:center}
+.quick-set-labels{color:var(--muted);font-size:11px}
+.quick-sets .set-inp{width:100%;min-width:0;min-height:42px;font-size:16px}
+.quick-sets input[type=number]{appearance:textfield}
+.quick-sets input::-webkit-inner-spin-button{appearance:none;margin:0}
+.quick-set-check{display:grid;position:relative;min-width:0;min-height:42px;cursor:pointer}
+.quick-set-check input{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer}
+.quick-set-check span{display:grid;place-items:center;border:1px solid var(--border-hi);border-radius:9px;font-weight:700;color:var(--muted)}
+.quick-set-check input:checked+span{color:var(--control-ink);background:var(--control-active);border-color:transparent}
+.quick-set-check input:focus-visible+span{outline:2px solid var(--cyan);outline-offset:2px}
+.quick-set-line .quick-remove{min-height:40px;padding:3px;font-size:16px;background:transparent}
+.quick-set-actions{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:5px;margin-top:4px}
+.quick-set-actions button{min-width:0;min-height:40px;padding:4px;font-size:11px;white-space:normal}
+.ex-row.done:has(.quick-sets){opacity:1}
+@media(max-width:420px){.day-items{padding-inline:8px}.ex-row{padding-inline:8px}.quick-sets{padding-inline:7px}.quick-set-line{grid-template-columns:34px minmax(0,1.2fr) minmax(0,1fr) minmax(0,.85fr) 29px;gap:4px}}
+</style><style>
+@media(max-width:640px){
+ #telemModalBackdrop .set-tbl-wrap{overflow:visible}
+ #telemModalBackdrop .set-tbl{display:block}
+ #telemModalBackdrop .set-tbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #telemSetsBody{display:grid;gap:8px}
+ #telemSetsBody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:7px;border:1px solid var(--border);border-radius:10px;background:var(--card)}
+ #telemSetsBody td{grid-column:span 2;min-width:0;padding:2px;border:0}
+ #telemSetsBody td:first-child{grid-column:1/5;text-align:left;align-self:center}
+ #telemSetsBody td:nth-child(2){grid-column:5/7;text-align:right}
+ #telemSetsBody td:nth-child(7){grid-area:2/5/3/7}
+ #telemSetsBody td:last-child{display:flex;gap:3px;align-items:end;justify-content:end}
+ #telemSetsBody td[data-field-label]::before{content:attr(data-field-label);display:block;margin-bottom:2px;color:var(--muted);font-size:10px}
+ #telemSetsBody .set-inp{width:100%;min-height:40px}
+ #telemSetsBody .set-row-done{border-color:var(--control-active)}
+}
+</style><style>
+.studio-options{min-width:0;margin:0 0 12px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text)}
+.studio-options>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 14px;cursor:pointer;list-style:none;font-size:14px;font-weight:650}
+.studio-options>summary::-webkit-details-marker{display:none}
+.studio-options>summary::after{content:"";width:7px;height:7px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 3px 0 0;transition:transform .16s ease}
+.studio-options[open]>summary::after{transform:rotate(225deg)}
+.studio-options[open]{padding:0 10px 10px}.studio-options[open]>summary{margin:0 -10px 8px;border-bottom:1px solid var(--border)}
+.studio-options>summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.studio-options>.panel:last-child{margin-bottom:0}
+.panel-title>.studio-options{margin:0;max-width:100%}
+.analytics-actions:not(:has(#analyticsActionArea>*)){display:none}
+body.pocket-mode details.day-readiness[open] .cockpit-grid{display:grid}
+@media(prefers-reduced-motion:reduce){.studio-options>summary::after{transition:none}}
+</style><style>
+.anim-stage .guide-stage{position:relative;width:100%;min-width:0;height:clamp(210px,34vh,340px);padding:0;overflow:hidden;align-self:stretch}
+.guide-stage :is(img,video,canvas){position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.guide-stage:not([data-state=ready]){background:var(--card);border:1px solid var(--border)}
+.guide-stage:not([data-state=ready]) :is(img,video){visibility:hidden}
+.demo-status{display:grid;justify-items:center;gap:12px;padding:18px;color:var(--muted);font-size:13px}
+.guide-stage[data-state=ready] .demo-status,.guide-stage:not([data-state=error]) .demo-status button{display:none}
+.guide-stage[data-state=loading] .demo-status::before,[data-thumb=loading]::after{content:"";width:20px;height:20px;border:2px solid var(--border-hi);border-top-color:var(--cyan);border-radius:50%;animation:demo-spin .85s linear infinite}
+[data-thumb]{position:relative}
+[data-thumb=loading]::after{position:absolute;inset:0;margin:auto;width:14px;height:14px}
+[data-thumb=error]::after{content:"—";color:var(--muted)}
+@keyframes demo-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.guide-stage[data-state=loading] .demo-status::before,[data-thumb=loading]::after{animation:none}}
+.anim-toolbar.anim-modes{width:100%;grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.anim-modes>.view-seg{grid-column:1;max-width:100%}
+.demo-assets{min-width:0;font-size:12px}
+.demo-assets>summary{cursor:pointer;min-height:40px;align-content:center;color:var(--muted)}
+.demo-assets[open]{grid-column:1/-1}
+.demo-assets>div,.demo-assets>div>div{display:flex;gap:6px;flex-wrap:wrap}
+.demo-assets .btn{display:inline-grid;place-items:center}
+</style><style>
+.quick-sets .sets-progress{display:block;appearance:none;width:100%;height:3px;border:none;border-radius:3px;overflow:hidden;background:var(--border)}
+.sets-progress::-webkit-progress-bar{background:var(--border)}
+.sets-progress::-webkit-progress-value{background:var(--cyan)}
+.sets-progress::-moz-progress-bar{background:var(--cyan)}
+.quick-set-actions{padding-top:8px;border-top:1px solid var(--border)}
+.quick-set-line .quick-remove:disabled{visibility:hidden}
+@media(max-width:420px){.quick-set-line{grid-template-columns:36px minmax(0,1.2fr) minmax(0,1fr) minmax(0,.85fr) 36px}.quick-set-actions button,.quick-sets .set-inp{min-height:44px}}
+</style><style>
+:root{--bg:#101a18;--bg2:#152420;--card:#1a2c26;--card-hover:#233b32;--control-active:#b3e7cd;--cyan:#b3e7cd;--surface-rim:#b3e7cd33}
+:root.premium-member{--cyan:#eed598;--control-active:#eed598;--bg:#191815;--bg2:#211f1a;--card:#29261f;--card-hover:#353025;--border:#494338;--border-hi:#796b54;--text:#faf5eb;--muted:#c8bdab;--surface-rim:#f3d49b42}
+.sound-pref{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}
+.sound-pref select{min-height:44px}
+#tmProgress{display:block;appearance:none;width:min(100%,280px);height:4px;border:0;border-radius:4px;overflow:hidden;margin:0 auto 12px;background:var(--border)}
+#tmProgress::-webkit-progress-bar{background:var(--border)}
+#tmProgress::-webkit-progress-value{background:var(--cyan)}
+#tmProgress::-moz-progress-bar{background:var(--cyan)}
+.btn:focus-visible,.pill:focus-visible,.mb-nav-btn:focus-visible,summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+@media(prefers-reduced-motion:no-preference){
+  .exercise-menu summary,.pill,.view-seg button,.quick-set-check span{transition:transform .14s var(--press-ease),background-color .16s,box-shadow .16s}
+  .exercise-menu summary:active,.pill:active,.view-seg button:active,.quick-set-check:active span{transform:scale(.97);box-shadow:inset 0 2px 4px #0003}
+}
+@media(prefers-reduced-motion:reduce){
+  .btn,.pill,.mb-nav-btn,.plan-strip>button,.overview-heading button{transition:none!important;transform:none!important}
+}
+.mobile-bottom-nav .mb-nav-btn.active{box-shadow:inset 0 1px 0 var(--surface-rim),0 2px 5px #0004}
 </style></head>
 <body>
 
@@ -1002,6 +1137,7 @@ select option{color:var(--text);background:var(--control-bg)}
         <div class="day-filter-bar" id="dayFilterBar" style="margin-top:8px;"></div>
       </details>
 
+<details class="studio-options day-readiness"><summary>调整今日恢复状态</summary>
       <div class="cockpit-grid">
         <div class="metric-box">
           <div class="metric-label"><span>HRV / WHOOP 恢复状态</span><strong id="lblHrv" style="color:var(--emerald)">绿灯</strong></div>
@@ -1028,6 +1164,7 @@ select option{color:var(--text);background:var(--control-bg)}
           <input type="range" min="0" max="10" value="0" style="width:100%; accent-color:var(--cyan);" oninput="setAuto('patellar', Number(this.value))" />
         </div>
       </div>
+</details>
 
       <div id="readinessBanner" class="readiness-banner readiness-green"></div>
     </div>
@@ -1046,7 +1183,9 @@ select option{color:var(--text);background:var(--control-bg)}
 
   <!-- ===================== TAB 2: 4-STEP MESOCYCLE & BLUEPRINT WIZARD ===================== -->
   <section id="tab-planner" style="display:none;"><section class="member-lock panel"><h3>高级会员功能</h3><p></p><button class="btn" type="button" onclick="parent.postMessage({type:'motion-membership'},'*')">查看会员方案</button></section>
-    <section class="panel" id="focusPlan" data-tools-i18n-ignore></section><section id="autoPlanForm" class="panel"><div class="panel-title">按可用日自动排课</div><label class="auto-goal">选择训练目标 <select><option value="vbt_focus">力量</option><option value="climb_focus">攀岩</option><option value="cardio_focus">有氧</option></select></label><div class="plan-choices"><label><input type="checkbox" value="0" checked><span>周一</span></label><label><input type="checkbox" value="1" ><span>周二</span></label><label><input type="checkbox" value="2" checked><span>周三</span></label><label><input type="checkbox" value="3" ><span>周四</span></label><label><input type="checkbox" value="4" ><span>周五</span></label><label><input type="checkbox" value="5" checked><span>周六</span></label><label><input type="checkbox" value="6" ><span>周日</span></label></div><div class="auto-actions"><button class="btn btn-primary" onclick="suggestWeek()">生成周草案</button><button class="btn" onclick="applyAndSaveMesocycle()">检查并激活</button></div><p id="autoPlanPreview" role="status"></p></section>
+<section id="autoPlanForm" class="panel"><div class="panel-title">按可用日自动排课</div><label class="auto-goal">选择训练目标 <select><option value="vbt_focus">力量</option><option value="climb_focus">攀岩</option><option value="cardio_focus">有氧</option></select></label><div class="plan-choices"><label><input type="checkbox" value="0" checked><span>周一</span></label><label><input type="checkbox" value="1" ><span>周二</span></label><label><input type="checkbox" value="2" checked><span>周三</span></label><label><input type="checkbox" value="3" ><span>周四</span></label><label><input type="checkbox" value="4" ><span>周五</span></label><label><input type="checkbox" value="5" checked><span>周六</span></label><label><input type="checkbox" value="6" ><span>周日</span></label></div><div class="auto-actions"><button class="btn btn-primary" onclick="suggestWeek()">生成周草案</button><button class="btn" onclick="applyAndSaveMesocycle()">检查并激活</button></div><p id="autoPlanPreview" role="status"></p></section>
+<details class="studio-options"><summary>专项弱点评估与练习</summary><section class="panel" id="focusPlan" data-tools-i18n-ignore></section></details>
+<details class="studio-options" id="manualPlanner"><summary>手动编排训练周期</summary>
     <div class="step-flow-bar">
       <div class="step-nav">
         <button type="button" class="step-chip" onclick="document.getElementById('plan-step-1').scrollIntoView({behavior:'smooth'})"><span class="num">1</span>PR与生理基准</button>
@@ -1189,6 +1328,7 @@ select option{color:var(--text);background:var(--control-bg)}
         <div class="wave-strip" id="wavePreviewStrip"></div>
       </div>
     </div>
+</details>
   </section>
 
   <!-- ===================== TAB: MULTI-TISSUE RECOVERY CURVE DASHBOARD ===================== -->
@@ -1196,6 +1336,7 @@ select option{color:var(--text);background:var(--control-bg)}
     <div class="panel" style="padding:13px 16px;">
       <div class="panel-title" style="margin-bottom:8px;">
         <span>恢复曲线 · 模型估算</span>
+<details class="studio-options"><summary>曲线设置</summary>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <div class="view-seg">
             <button id="recSrcDraft" class="active" onclick="setRecoveryOpt('source','draft')">🛠️ 当前排班草稿</button>
@@ -1208,6 +1349,7 @@ select option{color:var(--text);background:var(--control-bg)}
           <button class="pill" id="recAutoToggle" onclick="setRecoveryOpt('applyAuto', !APP.recDash.applyAuto)">🫀 叠加实时 HRV/滑轮状态</button>
           <button class="btn btn-sm btn-primary" onclick="switchTab('planner')">← 返回排班微调</button>
         </div>
+</details>
       </div>
       <div class="radar-grid" id="recKpiGrid"></div>
     </div>
@@ -1258,10 +1400,12 @@ select option{color:var(--text);background:var(--control-bg)}
     <div class="panel" style="padding:12px 16px;">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div class="view-seg">
-          <button id="anBtnPlanned" class="active" onclick="setAnalyticsSub('planned')">📐 计划周期多维审计 (RTS Stress + RP 地标)</button>
-          <button id="anBtnExecuted" onclick="setAnalyticsSub('executed')">🔥 已训练实战统计 (Foster sRPE + EWMA ACWR + VBT)</button>
+          <button id="anBtnPlanned" class="active" onclick="setAnalyticsSub('planned')">计划负荷</button>
+          <button id="anBtnExecuted" onclick="setAnalyticsSub('executed')">训练实绩</button>
         </div>
+<details class="studio-options analytics-actions"><summary>数据操作</summary>
         <div id="analyticsActionArea" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
+</details>
       </div>
     </div>
 
@@ -1370,10 +1514,9 @@ select option{color:var(--text);background:var(--control-bg)}
     <div class="panel">
       <div class="panel-title">
         <span>动作教学</span>
-        <button class="btn btn-primary btn-sm" onclick="openExerciseModal(null)">➕ 新增自定义动作</button>
       </div>
       <div class="filter-bar">
-        <input class="search-input" id="libSearch" placeholder="🔍 搜索中文名、英文名、目标肌群、生物力学模式（如：髌腱、Sloper、ATG、跳深、助力带...）" oninput="renderLibrary()" />
+        <input class="search-input" id="libSearch" placeholder="搜索动作、肌群或器械" oninput="renderLibrary()" />
         <details class="library-filters"><summary>筛选动作</summary><div>
           <div style="font-size:11px; color:var(--muted); margin-bottom:5px;">按器械分类 (Equipment)</div>
           <div class="pill-group" id="eqFilterPills"></div>
@@ -1391,10 +1534,12 @@ select option{color:var(--text);background:var(--control-bg)}
 
     <div style="font-size:12px; color:var(--muted); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
       <span id="libResultCount">共 0 个动作</span>
+<details class="studio-options"><summary>动作库设置</summary>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span>点击任意动作打开 Three.js 360° 3D 肌肉人偶 / 暗夜融合 GIF</span>
+        <button class="btn btn-primary btn-sm" onclick="openExerciseModal(null)">➕ 新增自定义动作</button>
         <div id="globalVisualPref"></div>
       </div>
+</details>
     </div>
     <div class="lib-grid" id="libGrid"></div>
     <div id="libLoadMoreWrap" style="text-align:center; margin-top:14px;"></div>
@@ -1402,9 +1547,9 @@ select option{color:var(--text);background:var(--control-bg)}
 
   <!-- ===================== TAB 5: PR STUDIO + TIMER + LOGS ===================== -->
   <section id="tab-tools" style="display:none;">
+<details class="studio-options"><summary>个人纪录与训练基准</summary>
     <div class="panel">
       <div class="panel-title">
-        <span>个人纪录与训练基准</span>
         <button class="btn btn-primary btn-sm" onclick="saveProfile()">💾 保存基准至训练档案</button>
       </div>
       <div class="pr-grid" id="prInputsGrid"></div>
@@ -1412,10 +1557,12 @@ select option{color:var(--text);background:var(--control-bg)}
         <table class="bench-table" id="benchmarkTable"></table>
       </div>
     </div>
+</details>
 
     <div class="grid-2">
       <div class="panel">
-        <div class="panel-title"><span>⏱️ Web Audio 专项间歇计时器 (离线蜂鸣)</span></div>
+        <div class="panel-title"><span>间歇计时器</span></div>
+<details class="studio-options"><summary>间歇与预设</summary>
         <div class="pill-group" style="margin-bottom:12px;">
           <button class="pill" onclick="loadTimerPreset(45,105,3,'髌腱重载等长 45s/105s')">髌腱等长 45s/105s</button>
           <button class="pill" onclick="loadTimerPreset(10,50,10,'40%滑轮悬垂 10s/50s×10')">40%悬垂 10s/50s×10</button>
@@ -1429,8 +1576,11 @@ select option{color:var(--text);background:var(--control-bg)}
           <div class="field"><label>休息(秒)</label><input type="number" id="tmRest" value="105" /></div>
           <div class="field"><label>轮数</label><input type="number" id="tmRounds" value="3" /></div>
         </div>
+</details>
+        <label class="sound-pref"><span>训练提示音</span><select id="trainingSound" onchange="chooseTrainingSound(this.value)"><option value="timer">仅计时</option><option value="all">计时与完成组</option><option value="mute">静音</option></select></label>
         <div class="timer-phase" id="tmPhase" style="color:var(--cyan)">准备就绪</div>
         <div class="timer-display" id="tmDisplay">00:45</div>
+        <progress id="tmProgress" aria-label="Interval progress" value="0" max="45"></progress>
         <div style="text-align:center; font-size:12px; color:var(--muted); margin-bottom:14px;" id="tmRoundInfo">第 1 / 3 轮</div>
         <div style="display:flex; justify-content:center; gap:10px;">
           <button class="btn btn-primary" onclick="startTimer()">▶ 开始 / 继续</button>
@@ -1441,11 +1591,13 @@ select option{color:var(--text);background:var(--control-bg)}
 
       <div class="panel">
         <div class="panel-title">
-          <span>📒 训练历史明细日志 (data/logs.json)</span>
+          <span>训练历史</span>
+<details class="studio-options"><summary>导入与导出</summary>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button class="btn btn-sm btn-emerald" onclick="openPocketImportModal()">📥 导入手机回传</button>
             <button class="btn btn-sm" onclick="exportObsidianMD()">📝 导出本周 .md</button>
           </div>
+</details>
         </div>
         <div id="logsContainer" style="display:flex; flex-direction:column; gap:8px; max-height:430px; overflow-y:auto;"></div>
       </div>

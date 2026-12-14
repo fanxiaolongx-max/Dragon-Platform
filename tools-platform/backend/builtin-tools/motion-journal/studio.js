@@ -10,6 +10,10 @@
     const params = new URLSearchParams(location.search);
     const tabs = ['schedule','planner','analytics','library','tools','recovery'];
     const start = {offline:Boolean(bundle),tab: tabs.includes(params.get('tab')) ? params.get('tab') : 'schedule', exercise: params.get('exercise')};
+    const soundModes = ['timer','all','mute'];
+    const soundKey = 'motion-journal.sound';
+    try { start.sound = localStorage.getItem(soundKey); } catch {}
+    if (!soundModes.includes(start.sound)) start.sound = 'timer';
     let template, revision, scope, values, sequence = 0, saved = 0, writing = false, conflict = false;
     let offlineKey, resetRequested = false, ready = false;
     get('back').textContent = tr('‹ 手记','‹ Journal');
@@ -127,6 +131,11 @@
     window.addEventListener('message',event=>{
         if(event.source!==frame.contentWindow || event.origin!=='null') return;
         const data=event.data;
+        if(data?.type==='motion-sound' && soundModes.includes(data.mode)){
+            start.sound = data.mode;
+            try { localStorage.setItem(soundKey, data.mode); } catch {}
+            return;
+        }
         if(data?.type==='motion-atlas-request' && !bundle){
             const target=frame.contentWindow;
             void getAtlas().then(atlas=>target.postMessage({type:'motion-atlas',atlas},'*'))

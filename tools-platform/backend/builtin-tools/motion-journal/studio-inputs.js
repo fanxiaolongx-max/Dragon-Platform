@@ -29,6 +29,8 @@
         event.preventDefault();event.stopPropagation();
         const key=keyFor(source), english=document.documentElement.lang.startsWith('en');
         const name=source.closest('.field,.metric-box,.planner-pr-box')?.querySelector('label,.metric-label')?.textContent.trim() || labels[key]?.[english?1:0] || (english?'Value':'数值');
+        const previous=source.dataset.previous==null || source.dataset.previous===''?null:
+            {value:Number(source.dataset.previous),label:english?'Previous set':'上一组'};
         const sheet=document.createElement('dialog');sheet.className='motion-number-sheet';sheet.setAttribute('aria-label',name);
         const head=document.createElement('header'), title=document.createElement('strong');title.textContent=name;head.append(title);
         const exact=document.createElement('input');exact.type='number';exact.inputMode='decimal';exact.min=source.min;exact.max=source.max;exact.step=source.step || '1';exact.value=source.value;exact.required=source.required;exact.setAttribute('aria-label',name);
@@ -43,7 +45,7 @@
             source.dispatchEvent(new Event('change',{bubbles:true}));sheet.close();
         };
         footer.append(cancel,apply);
-        sheet.append(head,exact,MotionInput.decorate(exact,key,name),footer);
+        sheet.append(head,exact,MotionInput.decorate(exact,key,name,previous),footer);
         sheet.onclose=()=>sheet.remove();document.body.append(sheet);sheet.showModal();
     },true);
 })();
