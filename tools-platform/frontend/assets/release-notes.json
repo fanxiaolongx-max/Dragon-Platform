@@ -1,12 +1,8 @@
 {
   "zh": [
-    "语音合成回复会核对工具返回的文件链接，再显示播放器和下载入口。",
-    "Claude 桌面侧栏收起时，也能按会话 ID 打开目标对话并核对标题。",
-    "Codex 发送消息后可直接用桌面回执确认送达，加载会话超时时会提示消息是否已发送。"
+    "手机端继续 Antigravity 历史对话时，会定位对应的桌面窗口，并按会话 ID 打开侧栏中隐藏的记录。"
   ],
   "en": [
-    "Voice synthesis replies verify file links before showing playback and download controls.",
-    "Claude can open a conversation by ID and verify its title when its sidebar entry is hidden.",
-    "Codex now recognizes native delivery receipts and tells you when a session load times out before sending."
+    "Mobile follow-ups now select the matching Antigravity desktop window and open hidden conversations by ID."
   ]
 }

@@ -21,15 +21,40 @@ async function canConnect() {
         return false;
     }
 }
-async function connect() {
+async function connect(sessionId) {
     const active = path.join(home(), 'Library/Application Support/Antigravity/DevToolsActivePort');
     const port = Number((await fs.readFile(active, 'utf8')).split('\n')[0]);
     if (!Number.isInteger(port) || port < 1024 || port > 65535)
         throw fail('DESKTOP_UNAVAILABLE', 'Antigravity 桌面连接不可用');
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) })).json();
-    const target = targets.find(t => t.type === 'page' && /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//.test(t.url));
-    if (!target)
+    const pages = targets.filter(t => t.type === 'page' && /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\//.test(t.url));
+    if (!pages.length)
         throw fail('DESKTOP_UNAVAILABLE', '未找到 Antigravity 桌面会话窗口');
+    if (!sessionId) return connectPage(pages[0], port);
+
+    // Local history and SSH workspaces can appear in separate windows on different origins.
+    let local = null;
+    try {
+        for (const page of pages) {
+            const client = await connectPage(page, port);
+            try {
+                const match = await client.evaluate(`(() => {
+                    const id = ${JSON.stringify(sessionId)};
+                    if (location.pathname === '/c/' + id || Array.from(document.querySelectorAll('[data-cascade-id]')).some(row => row.dataset.cascadeId === id)) return 'exact';
+                    return document.querySelector('[data-testid="ssh-machine-switcher"]') ? 'remote' : 'local';
+                })()`);
+                if (match === 'exact') return client;
+                if (match === 'local' && !local) { local = client; continue; }
+            } catch (error) { client.close(); throw error; }
+            client.close();
+        }
+        if (!local) throw fail('DESKTOP_UNAVAILABLE', '未找到该会话所在的 Antigravity 窗口，请打开本机工作区后重试');
+        const selected = local;
+        local = null;
+        return selected;
+    } finally { local?.close(); }
+}
+async function connectPage(target, port) {
     const address = new URL(target.webSocketDebuggerUrl);
     if (address.hostname !== '127.0.0.1' || Number(address.port) !== port)
         throw fail('DESKTOP_UNAVAILABLE', '桌面连接地址无效');
@@ -55,8 +80,8 @@ async function connect() {
         } pending.clear(); socket.close(); } };
 }
 let operationTail=Promise.resolve();
-function using(fn){
-    const operation=operationTail.then(async()=>{const client=await connect();try{return await fn(client);}finally{client.close();}});
+function using(fn, sessionId){
+    const operation=operationTail.then(async()=>{const client=await connect(sessionId);try{return await fn(client);}finally{client.close();}});
     operationTail=operation.catch(()=>{});return operation;
 }
 function sidebarTime(value, now=Date.now()) {
@@ -107,17 +132,26 @@ async function busyIds() {
     return busyMemo.pending;
 }
 async function select(c, id) {
-    const answer = await c.evaluate(`(()=>{if(location.pathname==='/c/'+${JSON.stringify(id)})return 'ready';const input=document.querySelector('[role=combobox][contenteditable=true]');if(input?.innerText.trim())return 'draft';const row=Array.from(document.querySelectorAll('[data-cascade-id]')).find(e=>e.dataset.cascadeId===${JSON.stringify(id)});if(!row)return 'missing';row.querySelector('a')?.click();return 'opening';})()`);
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+        throw fail('DESKTOP_TARGET_UNCONFIRMED', 'Antigravity 会话标识无效');
+    const answer = await c.evaluate(`(() => {
+        const route = ${JSON.stringify('/c/' + id)};
+        if (location.pathname === route) return 'ready';
+        const editors = document.querySelectorAll('[role=combobox][contenteditable=true]');
+        if (Array.from(editors).some(editor => editor.innerText.trim())) return 'draft';
+        const link = Array.from(document.querySelectorAll('[data-cascade-id] a')).find(a => a.origin === location.origin && a.pathname === route);
+        if (link) link.click();
+        else location.assign(route);
+        return 'opening';
+    })()`);
     if (answer === 'draft')
         throw fail('DESKTOP_DRAFT', '桌面输入框有未发送内容，请先在桌面处理');
-    if (answer === 'missing')
-        throw fail('DESKTOP_UNAVAILABLE', '这个会话已不在桌面侧栏，请在桌面打开后刷新');
     for (let n = 0; n < 30; n++) {
         if (await c.evaluate(`location.pathname==='/c/'+${JSON.stringify(id)}&&!!document.querySelector('[data-testid="agent-input-box"]')`))
             return;
         await new Promise(r => setTimeout(r, 100));
     }
-    throw fail('DESKTOP_TIMEOUT', '桌面没有打开指定会话');
+    throw fail('DESKTOP_TARGET_UNCONFIRMED', '桌面未能打开指定的 Antigravity 会话，请检查会话是否仍可用');
 }
 // Runs inside the Antigravity page. Short answers carry planner-response-text; answers after
 // tool use ("Worked for …") are plain markdown blocks beside the collapsed work log, so read
@@ -221,7 +255,7 @@ async function nativeTiming(id) {
             offset+=page.length;
         }
         return rows;
-    })()`)).catch(()=>[]);
+    })()`), id).catch(()=>[]);
     timingMemo.set(id,{at:Date.now(),promise});
     if(timingMemo.size>50)timingMemo.delete(timingMemo.keys().next().value);
     return promise;
@@ -246,7 +280,7 @@ async function messages(id, { passive = false } = {}) {
             catch { /* Cache failures must not hide conversation text. */ }
         }
         return { ...row, content: safe(row.content, 40000), ...(attachments.length ? { attachments } : {}), createdAt: null };
-    })) }; });
+    })) }; }, id);
 }
 // Lexical needs a real keyboard input sequence. CDP insertText alone can update
 // its document while the parent's isInputEmpty state stays true indefinitely.
@@ -358,7 +392,7 @@ async function send(id, text, model = '') {
             await new Promise(r => setTimeout(r, 100));
         }
         throw fail('DELIVERY_UNKNOWN', '已提交到桌面但未收到确认，请核对原会话后再决定是否重发');
-    });
+    }, id);
 }
 async function createAndSend(text, { model = '' } = {}) {
     return using(async c=>{
