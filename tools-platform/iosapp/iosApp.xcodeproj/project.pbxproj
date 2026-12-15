@@ -23,7 +23,37 @@
 		DC020001000000000000000A /* MetricsMonitorViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC010001000000000000000A /* MetricsMonitorViews.swift */; };
 		DC020001000000000000000C /* SharedConversationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC010001000000000000000C /* SharedConversationViews.swift */; };
 		DC020001000000000000000B /* SharingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC010001000000000000000B /* SharingStore.swift */; };
+		DC0200010000000000000101 /* DragonClawActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000101 /* DragonClawActivityAttributes.swift */; };
+		DC0200010000000000000102 /* ChatLiveActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000102 /* ChatLiveActivityController.swift */; };
+		DC0200010000000000000103 /* DragonClawActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000101 /* DragonClawActivityAttributes.swift */; };
+		DC0200010000000000000104 /* DragonClawLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000103 /* DragonClawLiveActivityWidget.swift */; };
+		DC0200010000000000000105 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000105 /* Assets.xcassets */; };
+		DC0200010000000000000106 /* DragonClawLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000106 /* DragonClawLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DC0400010000000000000106 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7555FF73242A565900829871 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DC0400010000000000000101;
+			remoteInfo = DragonClawLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DC0400010000000000000105 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DC0200010000000000000106 /* DragonClawLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		058557BA273AAA24004C7B11 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -45,10 +75,23 @@
 		DC010001000000000000000A /* MetricsMonitorViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/MetricsMonitorViews.swift"; sourceTree = "<group>"; };
 		DC010001000000000000000C /* SharedConversationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/SharedConversationViews.swift"; sourceTree = "<group>"; };
 		DC010001000000000000000B /* SharingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "State/SharingStore.swift"; sourceTree = "<group>"; };
+		DC0100010000000000000101 /* DragonClawActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragonClawActivityAttributes.swift; sourceTree = "<group>"; };
+		DC0100010000000000000102 /* ChatLiveActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLiveActivityController.swift; sourceTree = "<group>"; };
+		DC0100010000000000000103 /* DragonClawLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragonClawLiveActivityWidget.swift; sourceTree = "<group>"; };
+		DC0100010000000000000104 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		DC0100010000000000000105 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DC0100010000000000000106 /* DragonClawLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DragonClawLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		F85CB1118929364A9C6EFABC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DC0400010000000000000103 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -78,6 +121,7 @@
 			children = (
 				AB1DB47929225F7C00F7AF9C /* Configuration */,
 				7555FF7D242A565900829871 /* iosApp */,
+				DC0300010000000000000102 /* DragonClawLiveActivity */,
 				7555FF7C242A565900829871 /* Products */,
 				42799AB246E5F90AF97AA0EF /* Frameworks */,
 			);
@@ -87,6 +131,7 @@
 			isa = PBXGroup;
 			children = (
 				7555FF7B242A565900829871 /* My application.app */,
+				DC0100010000000000000106 /* DragonClawLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -111,6 +156,7 @@
 				DC010001000000000000000A /* MetricsMonitorViews.swift */,
 				DC010001000000000000000C /* SharedConversationViews.swift */,
 				DC010001000000000000000B /* SharingStore.swift */,
+				DC0300010000000000000101 /* LiveActivity */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -121,6 +167,25 @@
 				AB3632DC29227652001CCB65 /* Config.xcconfig */,
 			);
 			path = Configuration;
+			sourceTree = "<group>";
+		};
+		DC0300010000000000000101 /* LiveActivity */ = {
+			isa = PBXGroup;
+			children = (
+				DC0100010000000000000101 /* DragonClawActivityAttributes.swift */,
+				DC0100010000000000000102 /* ChatLiveActivityController.swift */,
+			);
+			path = LiveActivity;
+			sourceTree = "<group>";
+		};
+		DC0300010000000000000102 /* DragonClawLiveActivity */ = {
+			isa = PBXGroup;
+			children = (
+				DC0100010000000000000103 /* DragonClawLiveActivityWidget.swift */,
+				DC0100010000000000000105 /* Assets.xcassets */,
+				DC0100010000000000000104 /* Info.plist */,
+			);
+			path = DragonClawLiveActivity;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -134,15 +199,34 @@
 				7555FF77242A565900829871 /* Sources */,
 				7555FF79242A565900829871 /* Resources */,
 				F85CB1118929364A9C6EFABC /* Frameworks */,
+				DC0400010000000000000105 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				DC0400010000000000000107 /* PBXTargetDependency */,
 			);
 			name = iosApp;
 			productName = iosApp;
 			productReference = 7555FF7B242A565900829871 /* My application.app */;
 			productType = "com.apple.product-type.application";
+		};
+		DC0400010000000000000101 /* DragonClawLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DC0400010000000000000108 /* Build configuration list for PBXNativeTarget "DragonClawLiveActivity" */;
+			buildPhases = (
+				DC0400010000000000000102 /* Sources */,
+				DC0400010000000000000103 /* Frameworks */,
+				DC0400010000000000000104 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DragonClawLiveActivity;
+			productName = DragonClawLiveActivity;
+			productReference = DC0100010000000000000106 /* DragonClawLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -156,6 +240,9 @@
 				TargetAttributes = {
 					7555FF7A242A565900829871 = {
 						CreatedOnToolsVersion = 11.3.1;
+					};
+					DC0400010000000000000101 = {
+						CreatedOnToolsVersion = 26.0;
 					};
 				};
 			};
@@ -173,6 +260,7 @@
 			projectRoot = "";
 			targets = (
 				7555FF7A242A565900829871 /* iosApp */,
+				DC0400010000000000000101 /* DragonClawLiveActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -184,6 +272,14 @@
 			files = (
 				058557D9273AAEEB004C7B11 /* Preview Assets.xcassets in Resources */,
 				058557BB273AAA24004C7B11 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DC0400010000000000000104 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DC0200010000000000000105 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -230,10 +326,29 @@
 				DC020001000000000000000A /* MetricsMonitorViews.swift in Sources */,
 				DC020001000000000000000C /* SharedConversationViews.swift in Sources */,
 				DC020001000000000000000B /* SharingStore.swift in Sources */,
+				DC0200010000000000000101 /* DragonClawActivityAttributes.swift in Sources */,
+				DC0200010000000000000102 /* ChatLiveActivityController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DC0400010000000000000102 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DC0200010000000000000103 /* DragonClawActivityAttributes.swift in Sources */,
+				DC0200010000000000000104 /* DragonClawLiveActivityWidget.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DC0400010000000000000107 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DC0400010000000000000101 /* DragonClawLiveActivity */;
+			targetProxy = DC0400010000000000000106 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		7555FFA3242A565B00829871 /* Debug */ = {
@@ -424,6 +539,64 @@
 			};
 			name = Release;
 		};
+		DC0400010000000000000109 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7FTVBB945U;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DragonClawLiveActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.638;
+				PRODUCT_BUNDLE_IDENTIFIER = "${BUNDLE_ID}${TEAM_ID}.LiveActivity";
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = com.fanxiaolong.newapp888.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DC040001000000000000010A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7FTVBB945U;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DragonClawLiveActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.638;
+				PRODUCT_BUNDLE_IDENTIFIER = "${BUNDLE_ID}${TEAM_ID}.LiveActivity";
+				"PRODUCT_BUNDLE_IDENTIFIER[sdk=iphoneos*]" = com.fanxiaolong.newapp888.LiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -441,6 +614,15 @@
 			buildConfigurations = (
 				7555FFA6242A565B00829871 /* Debug */,
 				7555FFA7242A565B00829871 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DC0400010000000000000108 /* Build configuration list for PBXNativeTarget "DragonClawLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DC0400010000000000000109 /* Debug */,
+				DC040001000000000000010A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

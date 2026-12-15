@@ -6,14 +6,14 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Dragon Claw</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
-	<key>CFBundleDisplayName</key>
-	<string>Dragon Claw</string>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
@@ -26,19 +26,21 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSCameraUsageDescription</key>
-	<string>Used to capture photos and screenshots to share with Dragon Claw AI</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Used for voice input in Dragon Claw AI conversations</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Used to transcribe your voice prompts into text for Dragon Claw</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Used to upload screenshots and images to Dragon Claw AI</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Used to capture photos and screenshots to share with Dragon Claw AI</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Used for voice input in Dragon Claw AI conversations</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Used to upload screenshots and images to Dragon Claw AI</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Used to transcribe your voice prompts into text for Dragon Claw</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

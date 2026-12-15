@@ -40,6 +40,9 @@ final class DragonClawStore {
     @ObservationIgnored private var lastReauthAt: Date? = nil
     @ObservationIgnored private var appIsActive = true
     @ObservationIgnored private var backgroundGraceTask: UIBackgroundTaskIdentifier = .invalid
+    @ObservationIgnored private let chatLiveActivity = ChatLiveActivityController()
+    /// 本轮回复期间 App 曾进入后台：连接被系统挂起导致的中断按“回到 App 查看”处理，而不是报错。
+    @ObservationIgnored private var streamWentToBackground = false
 
     // Preferences & Session
     var baseUrl: String
@@ -230,6 +233,7 @@ final class DragonClawStore {
         self.selectedModelId = sdk.getSelectedModelId()
         self.selectedVoicePersona = sdk.getVoicePersonaId()
         self.appVersion = sdk.getAppVersion()
+        chatLiveActivity.endStaleActivities()
         self.currentMonth = Int(sdk.getCurrentMonth())
         self.tools = ToolCatalogMerger.shared.merge(remoteTools: [])
         self.username = sdk.getSavedUsername()
@@ -510,6 +514,7 @@ final class DragonClawStore {
 
     func appDidEnterBackground() {
         appIsActive = false
+        if isStreaming { streamWentToBackground = true }
         // Ask iOS for a short grace period so an in-flight reply can finish instead of being cut off.
         guard isStreaming, backgroundGraceTask == .invalid else { return }
         backgroundGraceTask = UIApplication.shared.beginBackgroundTask(withName: "DragonClawStream") { [weak self] in
@@ -598,6 +603,7 @@ final class DragonClawStore {
     func logout() {
         sharing.stop()
         stopStreaming()
+        chatLiveActivity.cancel()
         activeSessionLoadHandle?.cancel()
         activeSessionLoadHandle = nil
         activeOlderLoadHandle?.cancel()
@@ -1724,6 +1730,12 @@ final class DragonClawStore {
         messages.append(userMsg)
         messages.append(assistantPlaceholder)
         isStreaming = true
+        streamWentToBackground = false
+        chatLiveActivity.start(
+            title: sessions.first(where: { $0.id == currentSessionId })?.displayTitle(language: language) ?? cleanedUserText,
+            language: language,
+            detail: L10n.tr(language, zh: "正在思考...", en: "Thinking...")
+        )
 
         let payloadHistory = messages.dropLast().map { msg in
             ChatHistoryMessageDto(role: msg.isUser ? "user" : "model", content: msg.historyContent)
@@ -1753,6 +1765,7 @@ final class DragonClawStore {
                 if noPartial && self.sdk.isBusyQueueableError(errorText: err) {
                     self.activeStreamHandle = nil
                     self.isStreaming = false
+                    self.chatLiveActivity.cancel()
                     self.messages.removeAll { $0.id == userMsgId || $0.id == assistantId }
                     self.regularQueue.insert(
                         QueuedChatPrompt(
@@ -1785,6 +1798,7 @@ final class DragonClawStore {
         activeStreamHandle?.cancel()
         activeStreamHandle = nil
         guard isStreaming else { return }
+        chatLiveActivity.finish(.stopped, detail: L10n.tr(language, zh: "已手动停止", en: "Stopped by you"))
         if let idx = messages.lastIndex(where: { !$0.isUser && $0.isStreaming }) {
             let existing = messages[idx]
             messages[idx] = ChatMessage(
@@ -1830,6 +1844,7 @@ final class DragonClawStore {
         }
         guard let idx = messages.firstIndex(where: { $0.id == assistantId }) else { return }
         let cur = messages[idx]
+        defer { syncChatLiveActivity(assistantId: assistantId) }
 
         switch event.type {
         case .start:
@@ -1987,10 +2002,53 @@ final class DragonClawStore {
         }
     }
 
+    private func syncChatLiveActivity(assistantId: String) {
+        guard chatLiveActivity.isActive,
+              let msg = messages.first(where: { $0.id == assistantId }),
+              msg.isStreaming else { return }
+        let detail: String
+        if let status = msg.statusText, !status.isEmpty {
+            detail = status
+        } else if !msg.content.isEmpty {
+            detail = L10n.tr(language, zh: "正在输出回复...", en: "Writing the reply...")
+        } else {
+            detail = L10n.tr(language, zh: "正在思考...", en: "Thinking...")
+        }
+        chatLiveActivity.update(detail: detail, steps: msg.toolCalls.count)
+    }
+
+    private func finishChatLiveActivity(assistantId: String, interrupted: Bool, errorNote: String?) {
+        guard chatLiveActivity.isActive else { return }
+        let msg = messages.first(where: { $0.id == assistantId })
+        let wasInterrupted = interrupted || (msg?.interrupted ?? false)
+        if !wasInterrupted {
+            let preview = (msg?.content ?? "")
+                .replacingOccurrences(of: "\n", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let detail = preview.isEmpty
+                ? L10n.tr(language, zh: "回复已完成", en: "Reply finished")
+                : String(preview.prefix(80))
+            chatLiveActivity.finish(.done, detail: detail)
+        } else if streamWentToBackground {
+            chatLiveActivity.finish(
+                .background,
+                detail: L10n.tr(language, zh: "App 在后台时连接被系统暂停，打开 App 查看最新结果", en: "The connection paused in the background. Open the app for the latest result.")
+            )
+        } else {
+            let reason = (errorNote ?? chatErrorBanner ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            chatLiveActivity.finish(
+                .failed,
+                detail: reason.isEmpty ? L10n.tr(language, zh: "回复中断", en: "Reply interrupted") : String(reason.prefix(80))
+            )
+        }
+        streamWentToBackground = false
+    }
+
     private func finishStreaming(assistantId: String, interrupted: Bool, errorNote: String? = nil) {
         endBackgroundGrace()
         activeStreamHandle = nil
         isStreaming = false
+        finishChatLiveActivity(assistantId: assistantId, interrupted: interrupted, errorNote: errorNote)
         var finalContent = ""
         if let idx = messages.firstIndex(where: { $0.id == assistantId }) {
             let cur = messages[idx]

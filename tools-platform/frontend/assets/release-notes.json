@@ -1,8 +1,8 @@
 {
   "zh": [
-    "手机端继续 Antigravity 历史对话时，会定位对应的桌面窗口，并按会话 ID 打开侧栏中隐藏的记录。"
+    "iOS 新增灵动岛与锁屏实时活动：AI 回复进行中显示当前步骤、工具调用数和计时，完成、出错或停止后自动更新（App 退到后台后需回到 App 刷新最终结果）。"
   ],
   "en": [
-    "Mobile follow-ups now select the matching Antigravity desktop window and open hidden conversations by ID."
+    "iOS now shows a Dynamic Island and Lock Screen live activity while an AI reply runs, with the current step, tool calls and a timer, and updates when it finishes, fails or is stopped (open the app to refresh the final result after it was in the background)."
   ]
 }
