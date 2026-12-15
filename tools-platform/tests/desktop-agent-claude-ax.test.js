@@ -226,3 +226,16 @@ test('Claude skips the native model menu when the composer already shows the cho
     assert.equal(claude.sameModel('Claude Opus 5.5','Opus 5.5'),true);
     assert.equal(claude.sameModel('','Opus 5.5'),false);
 });
+
+test('opens a hidden session by local ID and verifies its heading before pasting', async () => {
+    for (const correct of [true, false]) {
+        const w = fakeWindow({ rows: [] });
+        w.driver.openSession = async id => {
+            assert.equal(id, TARGET.id);
+            w.current = correct ? TARGET.title : 'Unrelated session';
+        };
+        if (correct) await send(w);
+        else await assert.rejects(send(w), { code: 'DESKTOP_TARGET_UNCONFIRMED' });
+        assert.equal(w.calls.includes('paste'), correct);
+    }
+});

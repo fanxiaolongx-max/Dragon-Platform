@@ -50,6 +50,7 @@ async function run(command, argument) {
     return result;
 }
 const driver = { models: () => run('models'), setModel: args => run('set-model', args), status: () => run('status'), prepare: () => run('prepare'), snapshot: () => run('snapshot'), press: title => run('press', { title }), paste: text => run('paste', { text }), clear: args => run('clear', args), submit: previous => run('submit', { previous }), restore: previous => run('restore', { previous }), interaction: title => run('interaction', { title }), choose: args => run('choose', args) };
+driver.openSession = id => exec('/usr/bin/open', ['-b', 'com.anthropic.claudefordesktop', `claude://code/continue?session=${encodeURIComponent(id)}`], 5000);
 const unsubmittedPastes = new WeakMap();
 const draftHash = value => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -99,8 +100,11 @@ function sameModel(shown, wanted) {
     return Boolean(shown && wanted) && key(shown) === key(wanted);
 }
 // Sub-sessions are listed as "<title> 由 Claude 从 <parent> 发起".
+function matchingRows(rows, title) {
+    return rows.filter(r => r === title || r.startsWith(title + ' 由 Claude 从 ') || r.startsWith(title + ' Started by Claude from '));
+}
 function rowFor(rows, title) {
-    const matches = rows.filter(r => r === title || r.startsWith(title + ' 由 Claude 从 ') || r.startsWith(title + ' Started by Claude from '));
+    const matches = matchingRows(rows, title);
     if (matches.length !== 1)
         throw failure('DESKTOP_TARGET_UNCONFIRMED', matches.length ? 'Claude 侧栏有同名会话，无法确认发送目标' : '请在 Claude 桌面左侧栏中显示这个会话（Code 模式、展开所在项目）后重试');
     return matches[0];
@@ -146,8 +150,12 @@ async function attempt(row, text, d, wait, focus, model) {
     if (!view.current && !view.rows.length && !view.composers.length)
         throw failure('DESKTOP_UI_NOT_READY', 'Claude 界面尚未提供会话控件，未输入任何内容；请等待界面加载后重试');
     if (view.current !== row.title) {
-        const opened = await d.press(rowFor(view.rows, row.title));
-        focus.previous ||= opened.previous || '';
+        if (!matchingRows(view.rows, row.title).length && d.openSession && /^local_[a-f0-9-]{36}$/i.test(row.id)) {
+            await d.openSession(row.id);
+        } else {
+            const opened = await d.press(rowFor(view.rows, row.title));
+            focus.previous ||= opened.previous || '';
+        }
         for (let n = 0; n < 34 && view.current !== row.title; n++) {
             await wait(150);
             view = parse(await d.snapshot());

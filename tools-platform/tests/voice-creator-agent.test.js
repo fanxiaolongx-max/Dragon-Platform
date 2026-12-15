@@ -104,3 +104,28 @@ test('voice-creator toolset attached via agent-tool-registry provides preview an
     assert.equal(previewed.action, 'voice_creator_generate');
     assert.ok(previewed.command.includes('语彤'));
 });
+
+test('voice generation verifies the tool receipt before streaming or saving an audio link', async () => {
+    const { runToolLoop } = require('../backend/models/agent-loop');
+    const fake = '<audio src="/voice_yutong_123_test.mp3"></audio>';
+    const real = '<audio src="/real.mp3"></audio>';
+    for (const generate of [true, false]) {
+        let calls = 0;
+        const deltas = [];
+        const result = await runToolLoop({
+            client: { generateText: async ({ onDelta }) => {
+                calls++;
+                if (calls === 2 && generate) return { toolCalls: [{ id: 'v', name: 'voice_creator_generate', args: { text: '你好' } }] };
+                onDelta(fake);
+                return { text: fake };
+            } },
+            builtins: [], systemPrompt: '', messages: [{ role: 'user', content: '说你好' }],
+            tools: voiceAgent.definitions(), toolAccess: () => true,
+            executeCall: async () => ({ content: real, summary: 'ok' }),
+            write: event => { if (event.type === 'delta') deltas.push(event.delta); }
+        });
+        assert.equal(deltas.join(''), result.text);
+        assert.ok(!result.text.includes('_test.mp3'));
+        assert.equal(result.text.includes(real), generate);
+    }
+});

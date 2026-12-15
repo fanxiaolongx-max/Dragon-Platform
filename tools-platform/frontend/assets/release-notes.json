@@ -1,12 +1,12 @@
 {
   "zh": [
-    "体能手记为普通和高级会员提供独立配色，优化训练工作台操作布局和按钮反馈。",
-    "动作演示新增加载状态与失败重试，逐组记录显示完成进度。",
-    "间歇计时显示阶段进度，支持零秒休息，并可设置计时提示音、完成组提示音或静音。"
+    "语音合成回复会核对工具返回的文件链接，再显示播放器和下载入口。",
+    "Claude 桌面侧栏收起时，也能按会话 ID 打开目标对话并核对标题。",
+    "Codex 发送消息后可直接用桌面回执确认送达，加载会话超时时会提示消息是否已发送。"
   ],
   "en": [
-    "Motion Journal has distinct themes for basic and premium members, with clearer studio controls and press feedback.",
-    "Exercise demos show loading and retry states, and set logging shows completion progress.",
-    "The interval timer shows phase progress, supports zero rest, and offers timer sounds, set completion sounds, or mute."
+    "Voice synthesis replies verify file links before showing playback and download controls.",
+    "Claude can open a conversation by ID and verify its title when its sidebar entry is hidden.",
+    "Codex now recognizes native delivery receipts and tells you when a session load times out before sending."
   ]
 }

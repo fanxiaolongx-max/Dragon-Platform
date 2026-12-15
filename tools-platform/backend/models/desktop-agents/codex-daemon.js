@@ -81,6 +81,12 @@ async function connection(run, timeout) { const client = new DaemonClient(timeou
 const runtimeStatus = thread => { const s = thread?.status || { type: 'notLoaded' }; return s.type === 'notLoaded' ? { type: 'idle' } : s; };
 async function loaded(client, id) {
     const answer = await client.request('thread/resume', { threadId: id, excludeTurns: true }).catch(async e => {
+        if (e.code === 'DESKTOP_TIMEOUT') {
+            const shared = await desktopOnDaemon();
+            throw failure('DESKTOP_UNAVAILABLE', shared === false
+                ? 'Codex 加载会话超时，消息尚未发送。请运行 ' + loginAgentCommand + ' 后完全退出并重开 ChatGPT.app'
+                : 'Codex 加载会话超时，消息尚未发送，请稍后重试');
+        }
         if (e.code !== 'DESKTOP_REJECTED')
             throw e;
         if (/already has an active writer/i.test(e.message)) {
@@ -93,7 +99,14 @@ async function loaded(client, id) {
     });
     return answer.thread;
 }
-async function latestTurn(client, id) { return (await client.request('thread/turns/list', { threadId: id, limit: 1, sortDirection: 'desc' })).data?.[0] || null; }
+async function latestTurn(client, id) {
+    try {
+        return (await client.request('thread/turns/list', { threadId: id, limit: 1, sortDirection: 'desc' })).data?.[0] || null;
+    } catch (error) {
+        if (error.code === 'DESKTOP_TIMEOUT') throw failure('DESKTOP_UNAVAILABLE', 'Codex 读取运行状态超时，消息尚未发送，请稍后重试');
+        throw error;
+    }
+}
 const text = value => [{ type: 'text', text: value, text_elements: [] }];
 
 async function read(id) {

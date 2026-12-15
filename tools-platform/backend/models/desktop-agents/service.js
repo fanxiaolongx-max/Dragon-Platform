@@ -204,11 +204,12 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
     try {
         const before = provider !== 'antigravity' ? (await readTranscript(row)).items : [];
         const started = Date.now();
-        let steered = false;
+        let codexReceipt = false;
         if (provider === 'codex') {
             const answer = await (mode === 'steer' ? codex.steer(id, text, requestId, row.cwd) : codex.send(id, text, requestId, model));
-            // Codex 引导在当前工具执行或长推理期间由 app-server 先接收入队，待当前子步骤结束后才落盘到 rollout JSONL
-            steered = mode === 'steer' && Boolean(answer?.result?.result?.turnId || answer?.result?.turnId);
+            // 原生回合回执可先于 rollout 落盘；旧版没有回合 ID 时继续核对转录。
+            const receipt = answer?.result?.result || answer?.result;
+            codexReceipt = Boolean(mode === 'steer' ? receipt?.turnId : receipt?.turn?.id);
         }
         if (provider === 'antigravity')
             await ag.send(id, text, model);
@@ -220,10 +221,9 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
         }
         if (provider === 'workbuddy')
             await wb.send(row, text, model);
-        if (provider !== 'antigravity') {
+        if (provider !== 'antigravity' && !codexReceipt) {
             let acknowledged = false;
-            const attempts = steered ? 4 : 40;
-            for (let n = 0; n < attempts; n++) {
+            for (let n = 0; n < 40; n++) {
                 const after = (await readTranscript(row)).items;
                 if (after.some(m => m.role === 'user' && composerText(m.content) === composerText(text) && Date.parse(m.createdAt) >= started - 1000 && !before.some(old => old.createdAt === m.createdAt && old.content === m.content))) {
                     acknowledged = true;
@@ -231,7 +231,7 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
                 }
                 await new Promise(r => setTimeout(r, 200));
             }
-            if (!acknowledged && !steered)
+            if (!acknowledged)
                 throw Object.assign(new Error('已提交到桌面但尚未确认，请先核对原会话，避免重复发送'), { code: 'DELIVERY_UNKNOWN' });
         }
         return repo.settle(owner, requestId, 'accepted');

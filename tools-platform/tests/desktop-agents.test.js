@@ -203,6 +203,15 @@ test('model catalogs and per-session selections are authenticated, tenant isolat
     }finally{denyModel=false;busy=false;models.list=original;await repo.saveModel('alice','codex',ID,'');}
 });
 function cryptoId(){return require('node:crypto').randomUUID();}
+test('Codex native turn receipt confirms attachment sends before rollout persistence', async () => {
+    const original = ipc.send;
+    ipc.send = async () => ({ result: { turn: { id: 'accepted-turn' } } });
+    try {
+        const body = { text: 'Review the attached pictures\n📎 附件：\n- image.png', requestId: cryptoId() };
+        const res = await auth('post', `/codex/sessions/${ID}/messages`).send(body).expect(202);
+        assert.equal(res.body.status, 'accepted');
+    } finally { ipc.send = original; }
+});
 test('uncertain delivery is retained and a repeated request never silently resends', async () => {
     const original = ipc.send;
     let calls = 0;

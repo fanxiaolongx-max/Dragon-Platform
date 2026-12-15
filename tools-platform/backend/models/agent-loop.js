@@ -411,7 +411,30 @@ async function runToolLoop({
     const secrets = { secrets: sensitiveValues };
     if (extras?.prompt) systemPrompt = `${systemPrompt}${extras.prompt}`;
     if (media?.prompt) systemPrompt = `${systemPrompt}${media.prompt}`;
-    const write = event => emit?.(redactValue(event, secrets));
+    let verifyVoiceReply = false;
+    const voiceResults = [];
+    let voiceNudged = false;
+    const audioClaim = /<audio\b|voice_[a-z]+_\d+|(?:声音|语音|音频)(?:已)?(?:生成完成|生成成功|已生成)/i;
+    const write = event => {
+        if (verifyVoiceReply && event.type === 'delta') return;
+        emit?.(redactValue(event, secrets));
+    };
+    const finishVoiceReply = text => {
+        if (!verifyVoiceReply) return text;
+        if (voiceResults.length) {
+            const receipts = voiceResults.join('\n\n');
+            const linksIn = value => value.match(/\/api\/agent-files\/(?:view|download)\?path=[^\s"'<>)]*/g) || [];
+            const actualLinks = linksIn(receipts);
+            const shownLinks = linksIn(text);
+            const verified = actualLinks.length && actualLinks.every(link => shownLinks.includes(link))
+                && shownLinks.every(link => actualLinks.includes(link));
+            if (!verified) text = audioClaim.test(text) ? receipts : [text, receipts].filter(Boolean).join('\n\n');
+        } else if (audioClaim.test(text)) {
+            text = '本轮未生成音频，请重新发起语音合成。';
+        }
+        if (text) emit?.(redactValue({ type: 'delta', delta: text }, secrets));
+        return text;
+    };
     let activeClient = client;
     let messages = redactValue(initialMessages.map(item => ({ ...item })), secrets);
     const usage = { promptTokens: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0, cachedTokens: 0 }; // inputTokens：各步输入之和，用于展示本轮实际消耗
@@ -575,6 +598,7 @@ async function runToolLoop({
         if (checkpoint?.warn) pushHint(checkpoint.warn);
         stepsUsed = steps;
         tools = currentTools(); // 上一步用 tool_search / load_skill 加载的工具追加在末尾
+        verifyVoiceReply ||= tools.some(tool => tool.name === 'voice_creator_generate') || systemPrompt?.includes('voice_creator_generate');
         // 只保留最近两条带图片的执行消息，较早的图片换成文字说明，免得每一步都重复发送
         const withImages = messages.filter(message => ephemeral.has(message) && message.images?.length);
         withImages.slice(0, -KEEP_IMAGE_MESSAGES).forEach(message => { delete message.images; message.content = `${message.content}（图片已移出上下文，需要时可再用 view_image 查看）`; });
@@ -629,7 +653,7 @@ async function runToolLoop({
             // 模型 / 网关不支持函数调用：按预设退回不带工具的普通回复
             if (steps !== 1 || error?.code !== 'AI_TOOLS_UNSUPPORTED' || !toolsUnsupported) throw error;
             const fallbackPlan = toolsUnsupported() || {};
-            if (fallbackPlan.text !== undefined) return { text: stripPseudoToolCalls(fallbackPlan.text), usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
+            if (fallbackPlan.text !== undefined) return { text: finishVoiceReply(stripPseudoToolCalls(fallbackPlan.text)), usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
             // 不带工具的普通回复：客户端有 generateChat 时用它（不会再带上工具说明）
             const plainCall = typeof activeClient.generateChat === 'function' ? activeClient.generateChat.bind(activeClient) : activeClient.generateText.bind(activeClient);
             const plainSanitizer = createToolCallSanitizer(delta => write({ type: 'delta', delta }));
@@ -641,7 +665,7 @@ async function runToolLoop({
                 plainSanitizer.flush();
             }
             collect(plain);
-            return { text: redactText(stripPseudoToolCalls(String(plain.text || '')), secrets), usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
+            return { text: finishVoiceReply(redactText(stripPseudoToolCalls(String(plain.text || '')), secrets)), usage, lastUsage, steps: 1, toolCallCount, toolLog, messages, tools, compacted, toolsUnsupported: true };
         }
         if (result.providerClient) activeClient = result.providerClient;
         collect(result);
@@ -675,6 +699,12 @@ async function runToolLoop({
                     pushEphemeral({ role: 'user', content: '（执行提示：你上一条回复是空的。请根据上面的工具结果直接回答用户的问题；如果还需要查询，就继续调用工具。）' });
                 }
                 write({ type: 'status', status: '模型没有给出回答，正在提示它继续…' });
+                continue;
+            }
+            if (verifyVoiceReply && !voiceNudged && !voiceResults.length && audioClaim.test(partialText + text) && steps < budget.limit) {
+                voiceNudged = true;
+                partialText = '';
+                pushHint('本轮尚无合成工具回执。请按用户要求调用 voice_creator_generate，使用工具返回的文件链接。');
                 continue;
             }
             const check = !partialText && review ? review({ text, toolLog }) : null;
@@ -755,6 +785,9 @@ async function runToolLoop({
                 : ownReader(call.name) ? await readArtifact(call, { owner: artifactOwner, sensitiveValues, start })
                     : await executeCall(call, { callId, step: steps, start });
             outcome = outcome || { content: '工具没有返回结果', summary: '无结果', isError: true };
+            if (call.name === 'voice_creator_generate' && typeof outcome.content === 'string') {
+                voiceResults.push(redactText(outcome.content, secrets));
+            }
             if (outcome.usage) ['inputTokens', 'outputTokens', 'totalTokens', 'cachedTokens'].forEach(key => { usage[key] += Number(outcome.usage[key] || 0); }); // 子智能体的消耗计入本轮
             if (!outcome.declined && !outcome.silent && !outcome.silentRow) start();
             if (outcome.images?.length) pendingImages.push(...outcome.images);
@@ -884,7 +917,7 @@ async function runToolLoop({
         write({ type: 'delta', delta: notice });
     }
     return {
-        text: finalText,
+        text: finishVoiceReply(finalText),
         usage,
         lastUsage,
         steps: stepsUsed,
