@@ -27,10 +27,10 @@ async function readWorkbuddy() {
     throw error('未读取到 WorkBuddy 可用模型，请先打开 WorkBuddy');
 }
 // Claude / Antigravity 的模型只能靠打开原生模型菜单读取，会把客户端切到前台。
-// 这类列表读过一次就落库，之后只在用户主动刷新或从未读过时才去操作界面。
+// 被动加载只展示当天缓存，过期后由打开模型菜单的请求读取原生列表。
 const uiProviders = ['claudecode', 'antigravity'];
 const stored = {
-    read: async provider => { try { return clean(await require('./repository').catalog(provider)); } catch { return []; } },
+    read: async provider => { try { return await require('./repository').catalog(provider); } catch { return null; } },
     save: async (provider, items) => { try { await require('./repository').saveCatalog(provider, items); } catch { /* 缓存失败不影响本次读取 */ } }
 };
 async function list(provider, { force = false, validation = false, cached = false, day = new Date().toISOString().slice(0,10) } = {}) {
@@ -39,9 +39,12 @@ async function list(provider, { force = false, validation = false, cached = fals
     let old = memo.get(provider);
     if (!old && uiProviders.includes(provider)) {
         const saved = await stored.read(provider);
-        if (saved.length) { old = { day, items: saved }; memo.set(provider, old); }
+        if (saved?.items?.length) {
+            old = { day: saved.day, items: clean(saved.items) };
+            memo.set(provider, old);
+        }
     }
-    if (uiProviders.includes(provider) && !force && (old || cached)) return old?.items || [];
+    if (uiProviders.includes(provider) && !force && cached) return old?.day === day ? old.items : [];
     // Sending/queueing/group validation must never open a native menu in the
     // middle of another desktop operation. The explicit catalog endpoint owns
     // that UI work and its provider lock; sends still verify the native choice.

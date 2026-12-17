@@ -229,6 +229,7 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
                     acknowledged = true;
                     break;
                 }
+                if (provider === 'claudecode' && (n === 4 || n === 39)) await claude.checkPending(row);
                 await new Promise(r => setTimeout(r, 200));
             }
             if (!acknowledged)

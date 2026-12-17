@@ -311,10 +311,10 @@ final class DragonClawStore {
         sdk.saveVoicePersonaId(voiceId: normalized)
     }
 
-    func loadDesktopModels(provider: String, forceLive: Bool = false) {
+    func loadDesktopModels(provider: String, forceLive: Bool = false, pickerOpen: Bool = false) {
         let cleanProvider = provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !cleanProvider.isEmpty, !token.isEmpty else { return }
-        let cachedOnly = uiCatalogProviders.contains(cleanProvider) && !forceLive
+        let cachedOnly = uiCatalogProviders.contains(cleanProvider) && !forceLive && !pickerOpen
         desktopModelsLoading = true
         desktopModelsError = nil
         let handle = sdk.fetchDesktopAgentModels(
@@ -342,9 +342,8 @@ final class DragonClawStore {
 
     func prepareActiveModelPicker() {
         guard let desktop = activeDesktopSession else { return }
-        let existing = desktopModelsByProvider[desktop.provider] ?? []
-        if existing.isEmpty && !desktopModelsLoading {
-            loadDesktopModels(provider: desktop.provider, forceLive: true)
+        if !desktopModelsLoading {
+            loadDesktopModels(provider: desktop.provider, pickerOpen: true)
         }
     }
 

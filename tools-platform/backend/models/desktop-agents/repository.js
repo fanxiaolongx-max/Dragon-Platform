@@ -64,6 +64,12 @@ async function settle(owner, id, status, message = '') { await db.run('UPDATE de
 async function model(owner,provider,id) { await ensure(); return (await db.get('SELECT model FROM desktop_agent_models WHERE owner=? AND provider=? AND session_id=?',[owner,provider,id]))?.model || ''; }
 async function saveModel(owner,provider,id,value) { await ensure(); await db.run('INSERT INTO desktop_agent_models(owner,provider,session_id,model) VALUES(?,?,?,?) ON CONFLICT(owner,provider,session_id) DO UPDATE SET model=excluded.model',[owner,provider,id,value]); return value; }
 // 只能通过操作原生界面读到的模型列表（Claude / Antigravity）落库，重启后不必再把客户端切到前台去读
-async function catalog(provider) { await ensure(); const row = await db.get('SELECT items FROM desktop_agent_catalogs WHERE provider=?', [provider]); try { return row ? JSON.parse(row.items) : null; } catch { return null; } }
+async function catalog(provider) {
+    await ensure();
+    const row = await db.get('SELECT items, updated_at FROM desktop_agent_catalogs WHERE provider=?', [provider]);
+    if (!row) return null;
+    try { return { items: JSON.parse(row.items), day: row.updated_at.slice(0, 10) }; }
+    catch { return null; }
+}
 async function saveCatalog(provider, items) { await ensure(); await db.run('INSERT INTO desktop_agent_catalogs(provider,items,updated_at) VALUES(?,?,?) ON CONFLICT(provider) DO UPDATE SET items=excluded.items,updated_at=excluded.updated_at', [provider, JSON.stringify(items), new Date().toISOString()]); }
 module.exports = { defaults, settings, save, access, claim, settle, error, model, saveModel, catalog, saveCatalog };

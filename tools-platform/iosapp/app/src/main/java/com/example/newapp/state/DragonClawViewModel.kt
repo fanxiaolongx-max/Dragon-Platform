@@ -455,10 +455,10 @@ class DragonClawViewModel : ViewModel() {
         sdk.saveVoicePersonaId(normalized)
     }
 
-    fun loadDesktopModels(provider: String, forceLive: Boolean = false) {
+    fun loadDesktopModels(provider: String, forceLive: Boolean = false, pickerOpen: Boolean = false) {
         val cleanProvider = provider.trim().lowercase()
         if (cleanProvider.isEmpty() || token.isBlank()) return
-        val cachedOnly = cleanProvider in uiCatalogProviders && !forceLive
+        val cachedOnly = cleanProvider in uiCatalogProviders && !forceLive && !pickerOpen
         desktopModelsLoading = true
         desktopModelsError = null
         viewModelScope.launch {
@@ -485,9 +485,8 @@ class DragonClawViewModel : ViewModel() {
 
     fun prepareActiveModelPicker() {
         val desktop = activeDesktopSession ?: return
-        val cachedList = desktopModelsByProvider[desktop.provider].orEmpty()
-        if (cachedList.isEmpty() && !desktopModelsLoading) {
-            loadDesktopModels(desktop.provider, forceLive = true)
+        if (!desktopModelsLoading) {
+            loadDesktopModels(desktop.provider, pickerOpen = true)
         }
     }
 

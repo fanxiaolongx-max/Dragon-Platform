@@ -109,6 +109,20 @@ function rowFor(rows, title) {
         throw failure('DESKTOP_TARGET_UNCONFIRMED', matches.length ? 'Claude 侧栏有同名会话，无法确认发送目标' : '请在 Claude 桌面左侧栏中显示这个会话（Code 模式、展开所在项目）后重试');
     return matches[0];
 }
+function checkDeliveryBlock(view, submitted = false) {
+    const buttons = new Set(view.rows);
+    const settings = buttons.has('打开系统设置') || buttons.has('Open System Settings');
+    const retry = buttons.has('重试') || buttons.has('Retry');
+    const pending = (buttons.has('立即发送') || buttons.has('Send now') || buttons.has('Send Now'))
+        && (buttons.has('移除消息') || buttons.has('Remove message'));
+    if (settings && retry) {
+        const note = pending ? '桌面有待发消息，请先检查队列，避免重复发送。' : '';
+        throw failure('DESKTOP_CLAUDE_PERMISSION', 'Claude 请求系统权限，请在 Mac 的 Claude 窗口点「打开系统设置」，允许 claude 访问项目文件夹后点「重试」。' + note);
+    }
+    if (pending) {
+        throw failure(submitted ? 'DESKTOP_PENDING' : 'DESKTOP_DRAFT', 'Claude 桌面有待发消息，请先在原会话检查「立即发送」队列，避免重复发送。');
+    }
+}
 const normalize = composerText;
 async function status(cfg = {}, { driver: d = driver } = {}) {
     if (!cfg.claudeAutomation)
@@ -163,6 +177,7 @@ async function attempt(row, text, d, wait, focus, model) {
         if (view.current !== row.title)
             throw failure('DESKTOP_TARGET_UNCONFIRMED', 'Claude 没有打开目标会话，已停止，未输入任何内容');
     }
+    checkDeliveryBlock(view);
     if (view.composers.length !== 1)
         throw failure('DESKTOP_TARGET_UNCONFIRMED', `Claude 窗口中有 ${view.composers.length} 个输入框，无法确定发送位置`);
     if (view.busy)
@@ -208,6 +223,12 @@ async function attempt(row, text, d, wait, focus, model) {
         throw error;
     }
 }
+async function checkPending(row, d = driver) {
+    const snapshot = await d.snapshot().catch(() => null);
+    if (!snapshot) return;
+    const state = parse(snapshot);
+    if (state.current === row.title) checkDeliveryBlock(state, true);
+}
 const models = async () => (await driver.models()).models;
 const readUsagePanel = async () => (await run('usage')).usage;
-module.exports = { models, status, send, parse, rowFor, driver, helper, interaction, choose, sameModel, readUsagePanel };
+module.exports = { checkPending, models, status, send, parse, rowFor, driver, helper, interaction, choose, sameModel, readUsagePanel };

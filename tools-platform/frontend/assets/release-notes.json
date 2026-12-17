@@ -1,8 +1,10 @@
 {
   "zh": [
-    "iOS 新增灵动岛与锁屏实时活动：AI 回复进行中显示当前步骤、工具调用数和计时，完成、出错或停止后自动更新（App 退到后台后需回到 App 刷新最终结果）。"
+    "Claude 桌面端遇到文件夹权限或待发队列阻塞时，网页和手机端会提示具体处理方式。",
+    "网页、iOS 和 Android 每天首次打开模型菜单时会更新桌面 Agent 的可用模型。"
   ],
   "en": [
-    "iOS now shows a Dynamic Island and Lock Screen live activity while an AI reply runs, with the current step, tool calls and a timer, and updates when it finishes, fails or is stopped (open the app to refresh the final result after it was in the background)."
+    "Web and mobile chats now explain how to resolve Claude folder permissions and stalled messages.",
+    "The web, iOS and Android model pickers refresh the desktop agent catalog on the first open each day."
   ]
 }

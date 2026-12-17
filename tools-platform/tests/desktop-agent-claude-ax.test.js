@@ -239,3 +239,14 @@ test('opens a hidden session by local ID and verifies its heading before pasting
         assert.equal(w.calls.includes('paste'), correct);
     }
 });
+
+test('Claude folder permission and paused queue are reported before typing or waiting for a receipt', async () => {
+    const w = fakeWindow({ current: TARGET.title, rows: ['重试', '打开系统设置', '立即发送', '移除消息'] });
+    await assert.rejects(send(w), { code: 'DESKTOP_CLAUDE_PERMISSION' });
+    assert.equal(w.calls.includes('paste'), false);
+    await assert.rejects(claude.checkPending(TARGET, w.driver), { code: 'DESKTOP_CLAUDE_PERMISSION' });
+    w.rows = ['Send now', 'Remove message'];
+    await assert.rejects(claude.checkPending(TARGET, w.driver), { code: 'DESKTOP_PENDING' });
+    w.current = 'Other';
+    await claude.checkPending(TARGET, w.driver);
+});
