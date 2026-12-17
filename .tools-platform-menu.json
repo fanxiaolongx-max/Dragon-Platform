@@ -62,8 +62,8 @@
       "description": "数通协议知识库：OSPF、Juniper 跨厂商策略等知识的分类整理，配合二维拓扑、报文时序、按位图解与分步实验，理解复杂协议机制。",
       "href": "./datacom-protocol-expert/index.html",
       "encrypted": false,
-      "fingerprint": "e83c0d54b7297a527c66374d72aa5af46df053dc01aa2ca580a66d698d46c376",
-      "updatedAt": "2026-12-16T05:12:09.723Z"
+      "fingerprint": "21735f8763280e4313471b178f2d09eb9cf7e7ab9e9a55929709baa7adf46ab3",
+      "updatedAt": "2026-12-17T11:12:11.049Z"
     },
     {
       "slug": "department-reward-penalty",
@@ -107,8 +107,8 @@
       "description": "查询产品是否属于强控业务比对范围，支持产品数据导入导出、服务器保存、模糊检索和静态快照同步。",
       "href": "./tool-mumxi3px/index.html",
       "encrypted": false,
-      "fingerprint": "47cfe7f2b9ac8ee3ea031cbb6a79eba6f516c2256e362b29913a977ddab86e94",
-      "updatedAt": "2026-12-16T05:12:09.622Z"
+      "fingerprint": "b40347ec732698c3e05cc60a81cea3ebe8a861f37de5e93fa0c1ff71e224f687",
+      "updatedAt": "2026-12-17T11:12:10.955Z"
     },
     {
       "slug": "tool-mqp55fna",
@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "af34cfb617fd141be32ed94eb647a056bc6aa48d3828ff1a12188ca782c0f9ee",
-      "updatedAt": "2026-12-17T01:12:02.429Z"
+      "fingerprint": "33d036d33568abf535055e7f430ca37eeefd07a9edbd560bfa0a3d8416faaa01",
+      "updatedAt": "2026-12-17T11:12:01.871Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "32b218e5f79a67d5858e9bc8c43558589a14aa5d403be8222a645cc90861ba35",
-      "updatedAt": "2026-12-17T01:12:03.296Z"
+      "fingerprint": "fc6522e8bc50c2302a6116c9fe5bbb0441f3e97e72a556bdb757049774cde034",
+      "updatedAt": "2026-12-17T11:12:02.729Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "ed01642ea78da427fdfe649e14be1df462c175096989100be649efed659b022d",
-      "updatedAt": "2026-12-17T01:12:03.532Z"
+      "fingerprint": "273817553bfb49baec8d14d42098f4d43992f50dd4a7f32cff2dbf76389ded24",
+      "updatedAt": "2026-12-17T11:12:03.000Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "a7f32afe1e1f539f6dd49e1583fc0dcef9a13b21755d2c50dddf5701d498c7e7",
-      "updatedAt": "2026-12-17T01:12:03.706Z"
+      "fingerprint": "3bbd345c351e12a2b413f5b9916f103c710fe181b3f8e67dcd6fb873cb521087",
+      "updatedAt": "2026-12-17T11:12:03.152Z"
     },
     {
       "slug": "monthly",
