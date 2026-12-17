@@ -1,10 +1,8 @@
 {
   "zh": [
-    "Claude 桌面端遇到文件夹权限或待发队列阻塞时，网页和手机端会提示具体处理方式。",
-    "网页、iOS 和 Android 每天首次打开模型菜单时会更新桌面 Agent 的可用模型。"
+    "修复网页端语音输入时，输入框右侧按钮的提示条被右侧侧边栏遮挡的问题。"
   ],
   "en": [
-    "Web and mobile chats now explain how to resolve Claude folder permissions and stalled messages.",
-    "The web, iOS and Android model pickers refresh the desktop agent catalog on the first open each day."
+    "Fixed the voice input tooltip on the web being hidden behind the right sidebar while recording."
   ]
 }
