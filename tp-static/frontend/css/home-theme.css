@@ -551,9 +551,10 @@ html.platform-home #dcComposer .dc-composer-bar [data-tooltip]:not(:hover):not(:
 
 html.platform-home #dcComposer .dc-composer-bar [data-tooltip]:is(:hover, :focus-visible)::after { opacity: 1; transform: translate(-50%, 0); }
 
-html.platform-home #dcComposer #dcSend::after { left: auto; right: 0; transform: translateY(3px); }
+/* 输入框最右侧的按钮提示从右边缘向左展开，避免长提示（如录音状态）伸进右侧栏 */
+html.platform-home #dcComposer :is(#dcSend, #dcVoice)::after { left: auto; right: 0; transform: translateY(3px); }
 
-html.platform-home #dcComposer #dcSend:is(:hover, :focus-visible)::after { transform: none; }
+html.platform-home #dcComposer :is(#dcSend, #dcVoice):is(:hover, :focus-visible)::after { transform: none; }
 
 .dc-enhance.is-loading svg { animation: v2-spin .9s linear infinite; }
 
