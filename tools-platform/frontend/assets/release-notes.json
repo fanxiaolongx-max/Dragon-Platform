@@ -1,10 +1,8 @@
 {
   "zh": [
-    "新增硬件设备语音对话与设备钥匙管理：支持 ESP32 等轻量设备通过个人设备钥匙（dck_）直接进行多轮语音对话，流式返回识别文字、回复文本与 16 kHz PCM 语音，并同步记录到首页对话列表。",
-    "优化桌面宠物 Antigravity 配额读取：在 macOS 本地服务不支持 HTTPS（EPROTO）时自动回退到本地 HTTP 并缓存协议，避免配额读取失败。"
+    "清理仓库中不再需要的本地调试脚本目录（local-tools/simcom-monitor），保持发布包精简；延续硬件设备语音对话与 macOS 桌面宠物配额兼容优化。"
   ],
   "en": [
-    "Added hardware device voice conversation and device key management: lightweight devices such as ESP32 can hold multi-turn voice conversations with Dragon Claw via per-user device keys (dck_), streaming status, text, and 16 kHz PCM audio while saving turns to the home chat history.",
-    "Improved desktop pet Antigravity quota reading on macOS by automatically falling back to local HTTP on EPROTO errors and caching the working protocol."
+    "Removed unused local debugging files (local-tools/simcom-monitor) to keep the repository clean alongside the hardware device voice conversation and macOS desktop pet quota improvements."
   ]
 }
