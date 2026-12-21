@@ -440,6 +440,10 @@ app.use('/api/motion-journal', (req, res, next) => {
     return checkHtmlAuth(req, res, next, () => next());
 }, tenantMiddleware, require('./routes/motion-journal'));
 
+// 硬件设备语音对话：设备没有登录会话，路由内用设备钥匙鉴权并切到钥匙所属账号的团队（docs/device-voice.md）
+const deviceRoutes = require('./routes/device');
+app.use('/api/device', deviceRoutes.createVoiceRouter());
+
 app.use('/api', checkAuth); // Protect all /api/* (except login, which is handled inside checkAuth)
 app.use('/api', tenantMiddleware);
 if (desktopLicenseAdminRoutes) app.use('/api/desktop-licenses', desktopLicenseAdminRoutes);
@@ -532,6 +536,7 @@ app.use('/api', (req, res, next) => {
     if (req.method === 'POST' && req.path === '/ai/proactive-alert-message') return next(); // 只读 KPI 提醒文案，不修改业务数据
     if (req.method === 'POST' && (req.path === '/ai/speech' || req.path === '/ai/speech/synthesize')) return next(); // 登录用户仅将本人录音转成草稿文字或将 AI 回复转为自然语音；路由内鉴权，不保存音频或发送对话
     if (req.method === 'POST' && req.path === '/ai/enhance-prompt') return next(); // 登录用户只改写自己的草稿；无会话、文件或工具操作，路由内鉴权
+    if ((req.method === 'POST' && req.path === '/device-keys') || (req.method === 'DELETE' && /^\/device-keys\/[^/]+$/.test(req.path))) return next(); // 登录用户只创建/作废本人的设备钥匙，路由内按账号限定
     if (req.method === 'POST' && req.path === '/ai/chat') return next(); // 登录用户都可对话；工作区内非管理员只拿到只读工具（路由与 agent-run-manager 内校验）
     if (req.method === 'POST' && req.path === '/ai/uploads') return next(); // 登录用户上传本人对话附件，只存进本人附件目录（路由内按 租户::账号 分目录）
     if (req.method === 'POST' && req.path === '/ai/compact') return next(); // 登录用户仅可压缩本人会话的模型上下文，路由内校验归属
@@ -568,6 +573,7 @@ app.use('/api/db', require('./routes/db')); // DB 保存 API
 app.use('/api/requirements', requirementsRoutes); // 需求管理 API
 app.use('/api/ai/schedules', require('./routes/dragon-claw-schedules')); // Dragon Claw /schedule 定时指令
 app.use('/api/ai', aiRoutes); // AI 服务 API
+app.use('/api/device-keys', deviceRoutes.createKeysRouter()); // 登录用户管理本人的设备钥匙
 app.use('/api/terminal', require('./routes/terminal')); // Dragon Claw 右侧终端面板（仅管理员）
 app.use('/api/distribution', require('./routes/distribution'));
 app.use('/api/agent-skills', require('./routes/agent-skills')); // Skill 管理：内置 + 租户自定义（对话 @create-skill 创建或导入 SKILL 压缩包）

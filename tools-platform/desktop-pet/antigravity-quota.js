@@ -53,19 +53,27 @@ function createAntigravityReader(options = {}) {
     let cached = null;
     async function fetchAt(endpoint) {
         // Discovery can only ever produce a loopback URL. Never send this CSRF credential remotely.
-        const data = await request('https://127.0.0.1:'+endpoint.port+'/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary',{
+        const call = (protocol, method) => request(`${protocol}://127.0.0.1:${endpoint.port}/exa.language_server_pb.LanguageServerService/${method}`, {
             method:'POST',body:{},rejectUnauthorized:false,
             headers:{'Connect-Protocol-Version':'1','x-codeium-csrf-token':endpoint.csrf}
         });
+        let protocol = endpoint.protocol || 'https';
+        let data;
+        try {
+            data = await call(protocol, 'RetrieveUserQuotaSummary');
+        } catch (error) {
+            // The macOS app can serve its authenticated local API over HTTP.
+            if (protocol !== 'https' || !endpoint.allowLocalHttp || error.code !== 'EPROTO') throw error;
+            protocol = 'http';
+            data = await call(protocol, 'RetrieveUserQuotaSummary');
+        }
         let details=null;
         try {
-            details=await request('https://127.0.0.1:'+endpoint.port+'/exa.language_server_pb.LanguageServerService/GetUserStatus',{
-                method:'POST',body:{},rejectUnauthorized:false,
-                headers:{'Connect-Protocol-Version':'1','x-codeium-csrf-token':endpoint.csrf}
-            });
+            details=await call(protocol, 'GetUserStatus');
         } catch (_) { /* Quota is still available if membership and credits cannot be read. */ }
         const result = parseAntigravityQuota(data, details);
         if (!result.active) throw new Error('unsupported');
+        endpoint.protocol = protocol;
         return result;
     }
     return async function read() {
@@ -96,7 +104,7 @@ function createAntigravityReader(options = {}) {
                 } catch (_) { continue; }
             }
             for (const port of [...new Set(ports)].filter(p=>Number.isInteger(p)&&p>0&&p<=65535)) {
-                const endpoint = {port,csrf};
+                const endpoint = {port,csrf,allowLocalHttp:process.envEligible};
                 try { const result = await fetchAt(endpoint); cached = endpoint; return result; } catch (_) {}
             }
         }

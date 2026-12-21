@@ -50,7 +50,11 @@ function requestJsonOnce(url, options = {}) {
                 try { resolve(JSON.parse(data)); } catch (_) { reject(new Error('invalid_response')); }
             });
         });
-        req.on('error', error => reject(new Error(['timeout', 'response_too_large'].includes(error.message) ? error.message : 'network_error')));
+        req.on('error', error => {
+            const failure = new Error(['timeout', 'response_too_large'].includes(error.message) ? error.message : 'network_error');
+            if (error.code === 'EPROTO') failure.code = error.code;
+            reject(failure);
+        });
         req.on('timeout', () => req.destroy(new Error('timeout')));
         req.end(body);
     });

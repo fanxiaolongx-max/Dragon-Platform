@@ -1,0 +1,246 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'device-voice-'));
+process.env.TOOLS_DATA_DIR = path.join(temp, 'tools');
+process.env.TOOLS_REPORT_DATA_DIR = path.join(temp, 'reports');
+const express = require('../backend/node_modules/express');
+const voice = require('../backend/models/device-voice');
+const keys = require('../backend/models/device-keys-repository');
+const users = require('../backend/models/auth-users-repository');
+const { getTenantId } = require('../backend/models/tenant-context');
+const { createVoiceRouter, createKeysRouter, pickChatSession, SESSION_GAP_MS } = require('../backend/routes/device');
+
+const servers = [];
+test.after(async () => {
+    servers.forEach(server => server.close());
+    await require('../backend/models/control-db').closeDatabase().catch(() => {});
+    fs.rmSync(temp, { recursive: true, force: true });
+});
+
+async function listen(app) {
+    const server = app.listen(0, '127.0.0.1');
+    servers.push(server);
+    await new Promise(resolve => server.once('listening', resolve));
+    return `http://127.0.0.1:${server.address().port}`;
+}
+
+function tone(seconds, rate = 16000) {
+    const pcm = Buffer.alloc(Math.round(seconds * rate) * 2);
+    for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 10) * 8000), i * 2);
+    return pcm;
+}
+
+test('frames, WAV packing/parsing and resampling stay device friendly', () => {
+    const { frames, rest } = voice.parseFrames(Buffer.concat([voice.frame('T', '你好'), voice.frame('A', Buffer.from([1, 2, 3, 4])), voice.frame('D', '{}').subarray(0, 3)]));
+    assert.deepEqual(frames.map(item => [item.type, item.payload.length]), [['T', 6], ['A', 4]]);
+    assert.equal(frames[0].payload.toString('utf8'), '你好');
+    assert.equal(rest.length, 3, 'incomplete frame is kept for the next read');
+    assert.throws(() => voice.frame('X', ''));
+
+    const pcm = tone(0.5);
+    const parsed = voice.parseWav(voice.pcmToWav(pcm));
+    assert.equal(parsed.sampleRate, 16000);
+    assert.ok(parsed.pcm.equals(pcm));
+
+    // 带 LIST 块、data 长度未知（流式）的 24 kHz 立体声 → 16 kHz 单声道
+    const stereo = Buffer.alloc(24000 * 4);
+    for (let i = 0; i < 24000; i++) { stereo.writeInt16LE(1000, i * 4); stereo.writeInt16LE(3000, i * 4 + 2); }
+    const wav = voice.pcmToWav(stereo, 24000, 2);
+    const withList = Buffer.concat([wav.subarray(0, 36), Buffer.from('LIST'), Buffer.from([4, 0, 0, 0]), Buffer.from('INFO'), wav.subarray(36)]);
+    withList.writeUInt32LE(0xffffffff, 36 + 12 + 4);
+    const info = voice.parseWav(withList);
+    assert.equal(info.channels, 2);
+    const out = voice.toDevicePcm(info);
+    assert.equal(out.length, 16000 * 2);
+    assert.equal(out.readInt16LE(200), 2000);
+    assert.equal(voice.parseWav(Buffer.from('not a wav file at all, nope')), null);
+});
+
+test('reply text is cleaned for a small screen and trimmed for speech', () => {
+    assert.equal(voice.plainText('## 标题\n- **重点**：见 [文档](https://x.test/a)\n```js\ncode\n```'), '标题\n重点：见 文档');
+    const long = '第一句话。'.repeat(120);
+    const spoken = voice.spokenText(long);
+    assert.ok(spoken.length <= voice.MAX_SPOKEN_CHARS);
+    assert.ok(spoken.endsWith('。'));
+    assert.equal(voice.spokenText('一行\n二行'), '一行，二行');
+});
+
+test('device keys are shown once, stored hashed, follow the account and can be revoked', async () => {
+    await users.createUser({ username: 'alice', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const { key, device } = await keys.createKey({ username: 'alice', name: '  我的 Passport\n' });
+    assert.match(key, /^dck_[A-Za-z0-9_-]{32}$/);
+    assert.equal(device.name, '我的 Passport');
+    const stored = await require('../backend/models/control-db').get('SELECT * FROM device_keys WHERE id = ?', [device.id]);
+    assert.equal(stored.key_hash, keys.hashKey(key));
+    assert.ok(!JSON.stringify(stored).includes(key), 'plaintext key is never stored');
+
+    const identity = await keys.authenticate(key);
+    assert.equal(identity.user.username, 'alice');
+    assert.equal(identity.user.role, 'user');
+    assert.equal(identity.user.tenantId, 'default');
+    assert.ok((await keys.listKeys('alice'))[0].lastUsedAt);
+    assert.equal(await keys.authenticate(key + 'x'), null);
+    assert.equal(await keys.authenticate('Bearer nonsense'), null);
+    await assert.rejects(keys.createKey({ username: 'nobody' }), error => error.code === 'DEVICE_KEY_USER');
+
+    await keys.setChatSession(device.id, 'session-1');
+    assert.equal((await keys.authenticate(key)).device.chatSessionId, 'session-1');
+    assert.equal(await keys.revokeKey({ id: device.id, username: 'mallory' }), false, 'only the owner can revoke');
+    assert.equal(await keys.revokeKey({ id: device.id, username: 'alice' }), true);
+    assert.equal(await keys.authenticate(key), null);
+});
+
+test('voice turn streams transcript, reply and 16 kHz audio frames as the key owner', async () => {
+    const calls = { chat: [], tenants: [] };
+    let release;
+    let slowChat = false;
+    const speech = {
+        recognize: async ({ file }) => {
+            assert.equal(voice.parseWav(file.buffer).sampleRate, 16000);
+            calls.tenants.push(getTenantId());
+            return { text: file.buffer.length > 30000 ? '今天天气怎么样' : '' };
+        },
+        synthesizeSpeech: async ({ text }) => {
+            if (text.includes('合成失败')) throw new Error('provider down: secret-key-123');
+            return { audio: voice.pcmToWav(tone(0.5, 24000), 24000), mimeType: 'audio/wav' };
+        }
+    };
+    const chat = async options => {
+        calls.chat.push({ ...options, signal: undefined });
+        if (slowChat) await new Promise(resolve => { release = resolve; });
+        return { sessionId: 'session-9', reply: options.text === '合成' ? '合成失败' : '**晴天**，适合出门。' };
+    };
+    const stored = new Map();
+    const fakeKeys = {
+        authenticate: async key => key === 'dck_valid_fixture_key_000' ? { device: { id: 'dev-1', chatSessionId: stored.get('dev-1') || 'old-session', chatTurnAt: Date.now() - 60 * 1000 }, user: { username: 'alice', role: 'user', tenantId: 'team-a' } } : null,
+        setChatSession: async (id, sessionId) => stored.set(id, sessionId)
+    };
+    const app = express();
+    app.use(express.json());
+    // Fish Audio 不可用：走平台默认合成的回退路径。
+    const streamTts = async () => { throw new Error('FISH_AUDIO_API_KEY not configured'); };
+    app.use('/api/device', createVoiceRouter({ speech, chat, keys: fakeKeys, streamTts }));
+    const base = await listen(app);
+    const post = (body, headers = {}) => fetch(`${base}/api/device/voice-turn`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer dck_valid_fixture_key_000', 'Content-Type': 'audio/L16; rate=16000; channels=1', ...headers },
+        body
+    });
+    const framesOf = async response => voice.parseFrames(Buffer.from(await response.arrayBuffer())).frames;
+
+    assert.equal((await post(tone(1), { Authorization: 'Bearer dck_wrong' })).status, 401);
+    assert.equal((await post(tone(1), { 'Content-Type': 'audio/wav' })).status, 415);
+    assert.equal((await post(Buffer.alloc(voice.MAX_INPUT_BYTES + 2))).status, 413);
+
+    const response = await post(tone(1.5));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const frames = await framesOf(response);
+    const types = frames.map(item => item.type);
+    assert.deepEqual(types.filter(type => type !== 'A'), ['S', 'T', 'S', 'R', 'S', 'D']);
+    assert.equal(frames.find(item => item.type === 'T').payload.toString(), '今天天气怎么样');
+    assert.equal(frames.find(item => item.type === 'R').payload.toString(), '晴天，适合出门。');
+    const audioBytes = frames.filter(item => item.type === 'A').reduce((sum, item) => sum + item.payload.length, 0);
+    assert.equal(audioBytes, 16000, '0.5 s of 24 kHz audio becomes 0.5 s at 16 kHz');
+    assert.ok(frames.filter(item => item.type === 'A').every(item => item.payload.length <= voice.AUDIO_FRAME_BYTES));
+    assert.deepEqual(JSON.parse(frames.at(-1).payload), { ok: true, sessionId: 'session-9', spoken: true });
+    assert.equal(calls.tenants[0], 'team-a', 'speech runs inside the owner tenant');
+    assert.equal(calls.chat[0].sessionId, 'old-session');
+    assert.equal(calls.chat[0].user.username, 'alice');
+    assert.equal(stored.get('dev-1'), 'session-9', 'next turn continues the same conversation');
+
+    await framesOf(await post(tone(1.5), { 'X-Device-New-Session': '1' }));
+    assert.equal(calls.chat.at(-1).sessionId, '', 'device can start a new conversation');
+
+    const short = await framesOf(await post(tone(0.1)));
+    assert.deepEqual(short.map(item => item.type), ['E', 'D']);
+    const silent = await framesOf(await post(Buffer.alloc(20000)));
+    assert.deepEqual(silent.map(item => item.type), ['S', 'T', 'E', 'D']);
+    assert.equal(silent[2].payload.toString(), '没听清，请再说一遍');
+
+    speech.recognize = async () => ({ text: '合成' });
+    const ttsFailed = await framesOf(await post(tone(1.5)));
+    assert.equal(ttsFailed.find(item => item.type === 'E').payload.toString(), '语音合成失败，只显示文字');
+    assert.ok(!ttsFailed.some(item => item.payload.toString().includes('secret-key-123')), 'provider errors are not leaked');
+    assert.equal(JSON.parse(ttsFailed.at(-1).payload).spoken, false);
+
+    slowChat = true;
+    const first = post(tone(1.5));
+    while (!release) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal((await post(tone(1.5))).status, 429, 'one turn at a time per device');
+    slowChat = false;
+    release();
+    assert.equal((await first).status, 200);
+});
+
+test('logged-in users manage only their own device keys', async () => {
+    await users.createUser({ username: 'bob', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { if (req.headers['x-user']) req.user = { username: req.headers['x-user'] }; next(); });
+    app.use('/api/device-keys', createKeysRouter());
+    const base = await listen(app);
+    const call = (method, url, user, body) => fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(user ? { 'x-user': user } : {}) }, body: body && JSON.stringify(body) });
+
+    assert.equal((await call('GET', '/api/device-keys')).status, 401);
+    const created = await call('POST', '/api/device-keys', 'bob', { name: '客厅' });
+    assert.equal(created.status, 201);
+    assert.equal(created.headers.get('cache-control'), 'no-store');
+    const { key, device } = await created.json();
+    assert.ok(key.startsWith('dck_'));
+    const listed = await (await call('GET', '/api/device-keys', 'bob')).json();
+    assert.equal(listed.devices[0].id, device.id);
+    assert.ok(!JSON.stringify(listed).includes(key), 'list never returns the key');
+    assert.equal((await call('DELETE', `/api/device-keys/${device.id}`, 'alice')).status, 404);
+    assert.equal((await call('DELETE', `/api/device-keys/${device.id}`, 'bob')).status, 200);
+});
+
+test('voice turn streams Fish Audio PCM as even-sized frames without the fallback', async () => {
+    let fallbackCalls = 0;
+    const seen = [];
+    const speech = {
+        recognize: async () => ({ text: '讲个笑话' }),
+        synthesizeSpeech: async () => { fallbackCalls++; throw new Error('should not be used'); }
+    };
+    const chat = async () => ({ sessionId: 's-1', reply: '**好的**，来一个。' });
+    const fakeKeys = {
+        authenticate: async () => ({ device: { id: 'dev-fish', chatSessionId: '' }, user: { username: 'bob', role: 'user', tenantId: 'team-b' } }),
+        setChatSession: async () => {}
+    };
+    // 网络片段大小随意且可能为奇数，总长 3001 + 5000 + 1 = 8002 字节。
+    const streamTts = async ({ text, user, onPcm }) => {
+        seen.push({ text, user: user.username });
+        for (const size of [3001, 5000, 1]) onPcm(Buffer.alloc(size, 1));
+        return 8002;
+    };
+    const app = express();
+    app.use('/api/device', createVoiceRouter({ speech, chat, keys: fakeKeys, streamTts }));
+    const base = await listen(app);
+    const response = await fetch(`${base}/api/device/voice-turn`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer dck_any', 'Content-Type': 'audio/L16' },
+        body: tone(1)
+    });
+    const frames = voice.parseFrames(Buffer.from(await response.arrayBuffer())).frames;
+    const audio = frames.filter(item => item.type === 'A');
+    assert.equal(audio.reduce((sum, item) => sum + item.payload.length, 0), 8002);
+    assert.ok(audio.every(item => item.payload.length % 2 === 0 && item.payload.length <= voice.AUDIO_FRAME_BYTES));
+    assert.equal(fallbackCalls, 0);
+    assert.deepEqual(seen, [{ text: '好的，来一个。', user: 'bob' }]);
+    assert.equal(JSON.parse(frames.at(-1).payload).spoken, true);
+});
+
+test('device turns continue one conversation and start a new one after a long gap', () => {
+    const now = 1_000_000_000;
+    const device = { chatSessionId: 'chat-1', chatTurnAt: now - 5 * 60 * 1000 };
+    assert.equal(SESSION_GAP_MS, 30 * 60 * 1000);
+    assert.equal(pickChatSession(device, { now }), 'chat-1', 'within the gap: same conversation');
+    assert.equal(pickChatSession({ ...device, chatTurnAt: now - SESSION_GAP_MS - 1 }, { now }), '', 'after the gap: new conversation');
+    assert.equal(pickChatSession(device, { now, forceNew: true }), '', 'long-press on the device forces a new one');
+    assert.equal(pickChatSession({ chatSessionId: 'chat-1', chatTurnAt: null }, { now }), '', 'unknown last turn: new conversation');
+    assert.equal(pickChatSession({ chatSessionId: '', chatTurnAt: now }, { now }), '');
+});

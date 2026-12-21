@@ -169,6 +169,7 @@ test('Antigravity discovers Windows and Mac listening ports and never forwards l
 test('Antigravity discovers newer macOS credentials from the trusted server environment', async()=>{
     const line='123 /Applications/Antigravity.app/Contents/Resources/bin/language_server --https_server_port 0';
     const calls=[];
+    const protocols=[];
     const reader=createAntigravityReader({platform:'darwin', run:async(file,args)=>{
         calls.push([file,args]);
         if(args.includes('pid=,args=')) return line;
@@ -176,12 +177,17 @@ test('Antigravity discovers newer macOS credentials from the trusted server envi
         if(file==='/usr/sbin/lsof') return 'p123\nn127.0.0.1:54321\n';
         throw new Error('unexpected');
     },requestJson:async(url,options)=>{
-        assert.ok(url.startsWith('https://127.0.0.1:54321/'));
+        const endpoint = new URL(url);
+        assert.equal(endpoint.host, '127.0.0.1:54321');
+        protocols.push(endpoint.protocol);
         assert.equal(options.headers['x-codeium-csrf-token'],'test-private-token');
+        if (endpoint.protocol === 'https:') throw Object.assign(new Error('network_error'), { code: 'EPROTO' });
         return url.endsWith('/GetUserStatus') ? {} : agData();
     }});
     const result=await reader();
     assert.equal(result.status,'live');
+    assert.equal((await reader()).status, 'live');
+    assert.deepEqual(protocols, ['https:', 'http:', 'http:', 'http:', 'http:']);
     assert.doesNotMatch(JSON.stringify(result),/test-private-token/);
     assert.ok(calls.some(([,args])=>args.includes('command=')));
     assert.equal(parseProcesses('456 /tmp/language_server --https_server_port 0','darwin').length,0);
