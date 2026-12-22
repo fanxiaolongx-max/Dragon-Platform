@@ -1,10 +1,10 @@
 {
   "zh": [
-    "桌面端冷启动全面提速：SQLite 启动校验改为并行 quick_check 与文件签名缓存、大库先做快速探活再后台校验；内置工具同步与资源检查移至监听后的 Worker 线程并复用预览缓存，大幅缩短打开等待时间。",
-    "消除内网与运行期间卡顿：Electron 主进程日志与状态读写改为异步批量落盘；内网探测升级为 stale-while-revalidate 后台刷新；首屏并发 GET 请求修复去重与预取复用，新增批量文件状态接口减少请求风暴，并优化后台轮询频次与不可见暂停。"
+    "修复 AI 月报导出 Outlook MSG 邮件错版问题：全面接入公共 MSG 导出引擎，自动将网格/卡片/导航转为 Outlook 原生表格，并将 ECharts 与 SVG 图表高清栅格化为内嵌 CID 图片，保持双线边框、分割线与配色一致。",
+    "桌面端冷启动与运行期深度提速：本地设备绑定 License 优先毫秒级离线核验并后台静默在线复核、扩展扫描与拷贝全异步化、修复局域网共享终端探测缓存与退避、消除 WeLink/共享会话 N+1 查询，并在打开内嵌工具时暂停首页冗余轮询与优化后台 AI 模型回退。"
   ],
   "en": [
-    "Faster desktop cold startup: parallel SQLite startup quick-checks with clean-file signature caching and deferred background verification for large databases; off-main-thread Worker sync for built-in tools after server listen with preview cache reuse.",
-    "Smoother intranet and runtime responsiveness: switched Electron main-process logging and runtime status I/O to async buffered writes, added stale-while-revalidate intranet probing, improved first-screen GET deduplication and bootstrap reuse, added batched file stat queries, and throttled idle/hidden background polling."
+    "Fixed AI Monthly Report Outlook MSG export formatting: migrated to the shared ReportMsgExport pipeline with native Outlook table layouts, high-DPI PNG CID rasterization for ECharts and inline SVGs, and preserved frames, dividers, and colors.",
+    "Improved desktop cold startup and runtime responsiveness: local v2 device-bound License verification now completes offline before background online refresh, browser extension scanning/copying moved to async I/O, fixed LAN shared-terminal probe caching, eliminated N+1 SQL queries in WeLink and shared conversations, paused hidden home pollers while tool frames are open, and added healthy-profile fallback for background AI tasks."
   ]
 }

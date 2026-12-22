@@ -99,7 +99,8 @@ const desktopLicenseClient = createDesktopLicenseClient({
     publicStatusPath: desktopLicensePublicStatusPath,
     requestStatePath: desktopLicenseRequestPath,
     // 走系统代理（企业内网常见），与浏览器访问授权服务器的网络路径一致
-    fetchImpl: (url, init) => net.fetch(url, init)
+    fetchImpl: (url, init) => net.fetch(url, init),
+    preferOfflineOnFirstCheck: true
 });
 const runtimeStatusPath = path.join(electronLogRoot, 'runtime-status.json');
 const runtimeCommandPath = path.join(electronLogRoot, 'runtime-command.json');
@@ -617,6 +618,7 @@ function stopLicenseRequestPolling() {
 }
 
 async function ensureDesktopLicense() {
+    recordMainActivity('license:startup-check');
     await ensureDesktopMachineIdentity();
     desktopLicenseStatus = await desktopLicenseClient.validateStored();
     if (desktopLicenseStatus.valid) {
@@ -693,11 +695,11 @@ function registerDesktopLicenseIpcHandlers() {
     });
 }
 
-function startDesktopLicenseRefresh() {
-    if (desktopLicenseRefreshTimer) clearInterval(desktopLicenseRefreshTimer);
-    desktopLicenseRefreshTimer = setInterval(async () => {
-        const previousValid = desktopLicenseStatus.valid;
-        desktopLicenseStatus = await desktopLicenseClient.validateStored();
+async function refreshDesktopLicenseNow() {
+    recordMainActivity('license:online-refresh');
+    const previousValid = desktopLicenseStatus.valid;
+    try {
+        desktopLicenseStatus = await desktopLicenseClient.validateStored({ forceOnline: true });
         refreshTrayMenu();
         if (previousValid && !desktopLicenseStatus.valid) {
             dialog.showMessageBox({
@@ -707,7 +709,18 @@ function startDesktopLicenseRefresh() {
                 detail: '请联系管理员续期或恢复授权，然后重新启动程序。'
             });
         }
-    }, 10 * 60 * 1000);
+    } catch (error) {
+        console.warn('[Electron] Background license refresh failed:', error.message || error);
+    }
+}
+
+function startDesktopLicenseRefresh() {
+    if (desktopLicenseRefreshTimer) clearInterval(desktopLicenseRefreshTimer);
+    // 启动阶段若走的是本地极速校验，启动完成后立即在后台补跑一次在线复核（及时同步撤销/续期状态）
+    if (desktopLicenseStatus && desktopLicenseStatus.valid && !desktopLicenseStatus.online) {
+        setTimeout(() => { refreshDesktopLicenseNow(); }, 1500).unref?.();
+    }
+    desktopLicenseRefreshTimer = setInterval(() => { refreshDesktopLicenseNow(); }, 10 * 60 * 1000);
     desktopLicenseRefreshTimer.unref?.();
 }
 
@@ -2603,6 +2616,8 @@ async function startTrayApp() {
     createStartupWindow();
     updateStartupProgress(36, '运行环境已就绪', '正在加载桌面环境与授权验证…', '阶段 2/2 · 启动接力');
 
+    // 端口探测为纯只读操作，与设备指纹/授权校验并行执行，省去串行等待
+    const preferredPortPromise = chooseLocalPort({ statePath: localPortStatePath }).catch(err => ({ error: err }));
     const licensed = await ensureDesktopLicense();
     if (!licensed) {
         closeStartupWindow(false);
@@ -2617,7 +2632,9 @@ async function startTrayApp() {
     try {
         updateStartupProgress(65, '正在分配本地服务', '选择可用端口并准备安全的本地访问地址…', '阶段 2/2 · 网络准备');
         // 复用上次端口：端口不变，浏览器里的登录信息与 Dragon Claw 会话才不会丢。
-        const { port: PORT, source: portSource } = await chooseLocalPort({ statePath: localPortStatePath });
+        const portPicked = await preferredPortPromise;
+        if (portPicked && portPicked.error) throw portPicked.error;
+        const { port: PORT, source: portSource } = portPicked;
         writePreferredPort(localPortStatePath, PORT);
         console.log(`[Electron] Local server port ${PORT} (${portSource})`);
         process.env.PORT = PORT;
@@ -2848,11 +2865,25 @@ app.on('browser-window-created', (_event, win) => {
     win.on('unresponsive', () => { since = Date.now(); console.warn(`[Electron] Window unresponsive: ${where()}`); });
     win.on('responsive', () => { if (since) console.warn(`[Electron] Window responsive again after ${Date.now() - since}ms: ${where()}`); since = 0; });
 });
+const recentMainActivities = [];
+function recordMainActivity(tag) {
+    recentMainActivities.push({ tag: String(tag || ''), at: Date.now() });
+    if (recentMainActivities.length > 6) recentMainActivities.shift();
+}
+function formatRecentMainActivities(nowTs) {
+    return recentMainActivities
+        .filter(item => nowTs - item.at < 30000)
+        .map(item => `${item.tag}(${Math.round((nowTs - item.at) / 100) / 10}s ago)`)
+        .join(', ');
+}
 {
     let lastTick = Date.now();
     setInterval(() => {
         const now = Date.now(), lag = now - lastTick - 1000;
-        if (lag > 2000) console.warn(`[Electron] Main process blocked for ${lag}ms`);
+        if (lag > 2000) {
+            const recent = formatRecentMainActivities(now);
+            console.warn(`[Electron] Main process blocked for ${lag}ms${recent ? ` (recent: ${recent})` : ''}`);
+        }
         lastTick = now;
     }, 1000).unref();
 }

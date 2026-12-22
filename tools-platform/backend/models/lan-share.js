@@ -1513,8 +1513,69 @@ function stopAll() { for (const shareId of [...nodes.keys()]) stopNode(shareId);
 // 任意成员都能共享终端：问各成员电脑谁在共享（结果缓存一会儿，避免每次轮询都挨个问）。
 // 旧版本的电脑没有 /terminal/sharing，问不出来时退回发起者电脑（旧版只有发起者能共享）。
 const terminalSharers = new Map(); // shareId → { url, peerId, at, found }
+const terminalPeerBackoff = new Map(); // url → retryAt (ms)
 const SHARER_FOUND_TTL_MS = 20000;
-const SHARER_MISS_TTL_MS = 6000;
+const SHARER_MISS_TTL_MS = 10000;
+const TERMINAL_PROBE_TIMEOUT_MS = 1200;
+const TERMINAL_PEER_BACKOFF_MS = 15000;
+function markPeerUnreachable(url) {
+    if (!url) return;
+    if (terminalPeerBackoff.size > 200) {
+        const ts = now();
+        for (const [k, until] of terminalPeerBackoff) if (until <= ts) terminalPeerBackoff.delete(k);
+    }
+    terminalPeerBackoff.set(url, now() + TERMINAL_PEER_BACKOFF_MS);
+}
+async function probeTerminalMembers(members, shareId, lan, { fresh = false } = {}) {
+    const ts = now();
+    const results = new Map(); // peer_id → { status: 'sharing'|'idle'|'legacy'|'unreachable', row }
+    const toProbe = [];
+    for (const row of members) {
+        if (!fresh && (terminalPeerBackoff.get(row.url) || 0) > ts) {
+            results.set(row.peer_id, { status: 'unreachable', row });
+        } else {
+            toProbe.push(row);
+        }
+    }
+    if (!toProbe.length) return { found: null, results };
+    // 任一成员确认正在共享时立即返回，不必死等离线或休眠成员超时
+    return new Promise(resolve => {
+        let remaining = toProbe.length;
+        let settled = false;
+        const done = found => {
+            if (settled) return;
+            settled = true;
+            resolve({ found, results });
+        };
+        for (const row of toProbe) {
+            call(row.url, shareId, '/terminal/sharing', { lan, timeout: TERMINAL_PROBE_TIMEOUT_MS })
+                .then(data => {
+                    terminalPeerBackoff.delete(row.url);
+                    if (data?.sharing) {
+                        results.set(row.peer_id, { status: 'sharing', row });
+                        done(row);
+                        return;
+                    }
+                    results.set(row.peer_id, { status: 'idle', row });
+                })
+                .catch(error => {
+                    if (error?.statusCode === 404) {
+                        terminalPeerBackoff.delete(row.url);
+                        results.set(row.peer_id, { status: 'legacy', row });
+                    } else if (error?.statusCode) {
+                        results.set(row.peer_id, { status: 'idle', row });
+                    } else {
+                        markPeerUnreachable(row.url);
+                        results.set(row.peer_id, { status: 'unreachable', row });
+                    }
+                })
+                .finally(() => {
+                    remaining -= 1;
+                    if (remaining <= 0) done(null);
+                });
+        }
+    });
+}
 async function terminalOrigin(shareId, { fresh = false } = {}) {
     const lan = await getLan(shareId);
     if (!lan || lan.status !== 'active') throw fail(404, 'LAN_SHARE_NOT_FOUND', '共享不存在或已停止');
@@ -1525,26 +1586,29 @@ async function terminalOrigin(shareId, { fresh = false } = {}) {
     }
     const self = await selfPeerId();
     const members = (await listMembers(shareId)).filter(row => row.status === 'active' && row.peer_id !== self && row.url);
-    const probes = await Promise.all(members.map(row => call(row.url, shareId, '/terminal/sharing', { lan, timeout: 2500 })
-        .then(data => (data?.sharing ? row : null)).catch(() => null)));
-    const found = probes.find(Boolean);
+    const { found, results } = await probeTerminalMembers(members, shareId, lan, { fresh });
+    if (found) {
+        terminalSharers.set(shareId, { url: found.url, peerId: found.peer_id, at: now(), found: true });
+        return { lan, url: found.url, peerId: found.peer_id };
+    }
     const fallback = members.find(row => row.peer_id === lan.origin_peer_id)
         || await get('SELECT url, peer_id FROM lan_share_members WHERE share_id = ? AND peer_id = ?', [shareId, lan.origin_peer_id]);
-    const target = found || (fallback?.peer_id === self ? null : fallback);
-    if (!found && !target) { // 发起者就是本机、也没别人在共享
+    const fallbackProbe = fallback ? results.get(fallback.peer_id) : null;
+    // 发起者是本机、已明确回复未共享（新版节点）、或当前处于不可达退避期：直接缓存空结果，避免再发一次必 404/超时的 /terminal/state
+    if (!fallback || fallback.peer_id === self || fallbackProbe?.status === 'idle' || fallbackProbe?.status === 'unreachable') {
         terminalSharers.set(shareId, { url: '', peerId: '', at: now(), found: false });
         throw fail(404, 'SHARED_TERMINAL_NONE', '当前没有人共享终端');
     }
-    if (!target?.url) throw fail(502, 'LAN_ORIGIN_UNKNOWN', '找不到共享者电脑的地址，请稍后重试');
-    terminalSharers.set(shareId, { url: target.url, peerId: target.peer_id, at: now(), found: Boolean(found) });
-    return { lan, url: target.url, peerId: target.peer_id };
+    if (!fallback.url) throw fail(502, 'LAN_ORIGIN_UNKNOWN', '找不到共享者电脑的地址，请稍后重试');
+    terminalSharers.set(shareId, { url: fallback.url, peerId: fallback.peer_id, at: now(), found: false });
+    return { lan, url: fallback.url, peerId: fallback.peer_id };
 }
 /** 其他电脑上有没有人在共享这个对话的终端（共享前检查，同一时刻只能有一个） */
 async function remoteTerminalSharer(shareId) {
     const lan = await getLan(shareId).catch(() => null);
     if (!lan || lan.status !== 'active') return null;
     terminalSharers.delete(shareId);
-    const target = await terminalOrigin(shareId).catch(() => null);
+    const target = await terminalOrigin(shareId, { fresh: true }).catch(() => null);
     if (!target || !terminalSharers.get(shareId)?.found) return null;
     const row = await get('SELECT name FROM lan_share_members WHERE share_id = ? AND peer_id = ?', [shareId, target.peerId]);
     return { peerId: target.peerId, name: row?.name || '' };
@@ -1560,7 +1624,13 @@ async function terminalCall(shareId, path, { method = 'POST', body, timeout = 60
     try {
         return await call(url, shareId, `/terminal${path}`, { method, body, lan, timeout });
     } catch (error) {
-        terminalSharers.delete(shareId); // 共享者换人 / 停止 / 断开：下次重新找
+        if (error.code === 'SHARED_TERMINAL_NONE' && path === '/state') {
+            // 保留短时 miss 缓存，避免空闲轮询反复穿透触发全员探测 + 二次 404
+            terminalSharers.set(shareId, { url: '', peerId: '', at: now(), found: false });
+        } else {
+            if (!error.statusCode) markPeerUnreachable(url);
+            terminalSharers.delete(shareId); // 共享者换人 / 停止 / 断开：下次重新找
+        }
         if (error.statusCode) throw error;
         throw fail(502, 'LAN_ORIGIN_UNREACHABLE', '连接不到共享者的电脑，请确认对方桌面版开着且在同一内网');
     }

@@ -724,9 +724,9 @@ async function alignTitle(share, member) {
         member.synced_title = display;
         return share.title;
     }
-    // 成员副本的自动标题始终等于共享标题（发起者的名字），本机不再按成员的提问另起标题
-    if (share.title) await chatRepo().setSharedTitle({ sessionId: member.local_session_id, owner: member.username, title: share.title }).catch(() => {});
     if (!share.title || share.title === member.synced_title) return share.title;
+    // 成员副本的自动标题始终等于共享标题（发起者的名字），本机不再按成员的提问另起标题
+    await chatRepo().setSharedTitle({ sessionId: member.local_session_id, owner: member.username, title: share.title }).catch(() => {});
     const prefs = prefsRepo();
     const pref = await prefs.get(member.username, 'mine', member.local_session_id).catch(() => null);
     const current = String(pref?.title || '');
@@ -951,19 +951,113 @@ async function joinByLink({ username, token }) {
 
 async function listMine({ tenantId, username }) {
     await ensureReady();
-    const rows = await all(`SELECT m.share_id, m.username, m.status, m.local_session_id, m.pulled_seq, m.synced_title FROM shared_conversation_members m JOIN shared_conversations s ON s.id = m.share_id
+    const rows = await all(`SELECT m.share_id, m.username, m.status AS member_status, m.local_session_id, m.pulled_seq, m.synced_title,
+            s.id, s.title, s.status, s.owner, s.owner_tenant, s.origin_session_id, s.link_token, s.workspace_shared, s.created_at, s.updated_at
+        FROM shared_conversation_members m
+        JOIN shared_conversations s ON s.id = m.share_id
         WHERE m.username = ? AND m.tenant_id = ? AND s.status = 'active' AND m.status = 'accepted' AND m.local_session_id <> ''`, [username, tenantId]);
-    const items = [];
-    for (const row of rows) {
-        const share = await getShare(row.share_id);
-        await alignTitle(share, row).catch(() => {});
-        const others = await get("SELECT COUNT(*) AS count FROM shared_conversation_members WHERE share_id = ? AND username <> ? AND status IN ('accepted', 'pending')", [row.share_id, username]);
-        // 发起者还没邀请到任何人（只是打开过共享面板）：不算共享对话
-        if (!Number(others?.count) && share.owner === username) continue;
-        const unread = await get('SELECT COUNT(*) AS count FROM shared_conversation_messages WHERE share_id = ? AND seq > ? AND author <> ?', [row.share_id, Number(row.pulled_seq) || 0, username]);
-        items.push({ ...(await describe(share, username)), sessionId: row.local_session_id, unread: Number(unread?.count) || 0 });
+    if (!rows.length) return [];
+
+    const shareIds = rows.map(row => row.share_id);
+    const marks = shareIds.map(() => '?').join(',');
+
+    // 批量查询全部成员、消息统计与未读计数，消除每个共享对话 6+ 条串行 SQL 的 N+1 风暴
+    const [allMembers, allMsgStats, allUnread] = await Promise.all([
+        all(`SELECT share_id, username, role, status, via, invited_at, responded_at
+            FROM shared_conversation_members
+            WHERE share_id IN (${marks})
+            ORDER BY role = 'owner' DESC, invited_at ASC`, shareIds),
+        all(`SELECT share_id, MAX(seq) AS seq, MAX(created_at) AS at, COUNT(*) AS count
+            FROM shared_conversation_messages
+            WHERE share_id IN (${marks})
+            GROUP BY share_id`, shareIds),
+        all(`SELECT msg.share_id, COUNT(*) AS count
+            FROM shared_conversation_messages msg
+            JOIN shared_conversation_members mem ON mem.share_id = msg.share_id AND mem.username = ? AND mem.tenant_id = ?
+            WHERE msg.share_id IN (${marks}) AND msg.seq > COALESCE(mem.pulled_seq, 0) AND msg.author <> ?
+            GROUP BY msg.share_id`, [username, tenantId, ...shareIds, username])
+    ]);
+
+    const membersByShare = new Map();
+    for (const m of allMembers) {
+        const list = membersByShare.get(m.share_id) || [];
+        list.push(m);
+        membersByShare.set(m.share_id, list);
     }
-    return items;
+    const msgStatsByShare = new Map(allMsgStats.map(s => [s.share_id, s]));
+    const unreadByShare = new Map(allUnread.map(u => [u.share_id, Number(u.count) || 0]));
+
+    // 过滤掉发起者只打开过共享面板、还没邀请到任何人的空壳会话
+    const eligible = rows.filter(row => {
+        if (row.owner !== username) return true;
+        const members = membersByShare.get(row.share_id) || [];
+        return members.some(m => m.username !== username && (m.status === 'accepted' || m.status === 'pending'));
+    });
+    if (!eligible.length) return [];
+
+    const allUsernames = [];
+    for (const row of eligible) {
+        allUsernames.push(row.owner);
+        for (const m of membersByShare.get(row.share_id) || []) allUsernames.push(m.username);
+    }
+
+    const [names, originRoots] = await Promise.all([
+        displayNames(allUsernames),
+        Promise.all(eligible.map(async row => {
+            const share = {
+                id: row.id, title: row.title, status: row.status, owner: row.owner,
+                owner_tenant: row.owner_tenant, origin_session_id: row.origin_session_id,
+                link_token: row.link_token, workspace_shared: row.workspace_shared,
+                created_at: row.created_at, updated_at: row.updated_at
+            };
+            const member = {
+                share_id: row.share_id, username: row.username, status: row.member_status,
+                local_session_id: row.local_session_id, pulled_seq: row.pulled_seq, synced_title: row.synced_title
+            };
+            await alignTitle(share, member).catch(() => {});
+            const originRoot = share.status === 'active' && Number(share.workspace_shared ?? 1) === 1
+                ? await resolveOriginWorkspaceRoot(share).catch(() => '')
+                : '';
+            return { share, originRoot };
+        }))
+    ]);
+
+    return eligible.map((row, index) => {
+        const { share, originRoot } = originRoots[index];
+        const members = membersByShare.get(row.share_id) || [];
+        const mine = members.find(item => item.username === username);
+        const last = msgStatsByShare.get(row.share_id);
+        return {
+            id: share.id,
+            title: share.title,
+            status: share.status,
+            owner: share.owner,
+            ownerName: names[share.owner] || share.owner,
+            isOwner: share.owner === username,
+            link: linkFor(share),
+            createdAt: share.created_at,
+            updatedAt: last?.at || share.updated_at,
+            messageCount: Number(last?.count) || 0,
+            role: mine?.role || '',
+            myStatus: mine?.status || '',
+            sharedWorkspace: originRoot ? {
+                enabled: true,
+                shareId: share.id,
+                owner: share.owner,
+                ownerName: names[share.owner] || share.owner,
+                isOwner: share.owner === username,
+                folderName: path.basename(originRoot) || '共享工作区',
+                writable: true,
+                canRunCommand: share.owner === username,
+                virtualRoot: `shared-ws://${share.id}`
+            } : null,
+            members: members.filter(item => !['left', 'removed'].includes(item.status)).map(item => ({
+                username: item.username, name: names[item.username] || item.username, role: item.role, status: item.status, via: item.via
+            })),
+            sessionId: row.local_session_id,
+            unread: unreadByShare.get(row.share_id) || 0
+        };
+    });
 }
 
 async function closeShareAndPurge(share) {

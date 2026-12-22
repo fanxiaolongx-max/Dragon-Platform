@@ -4,6 +4,7 @@
 // - 本机 Chrome / Edge 已安装的插件：勾选后从浏览器自己的插件目录加载最新版本（例如公司的登录插件）。
 const crypto = require('crypto');
 const fs = require('fs');
+const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
 
@@ -45,6 +46,89 @@ function compareVersions(a, b) {
     const pb = String(b).split(/[._-]/).map(n => parseInt(n, 10) || 0);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
     return 0;
+}
+
+async function walkAsync(dir, base = dir, out = []) {
+    let entries;
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch (_) { return out; }
+    for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) await walkAsync(full, base, out); }
+        else if (entry.isFile() && !SKIP_FILES.test(entry.name)) out.push(path.relative(base, full));
+    }
+    return out.sort();
+}
+
+async function copyDirAsync(source, target) {
+    await fsp.rm(target, { recursive: true, force: true });
+    for (const rel of await walkAsync(source)) {
+        const to = path.join(target, rel);
+        await fsp.mkdir(path.dirname(to), { recursive: true });
+        await fsp.writeFile(to, await fsp.readFile(path.join(source, rel)));
+    }
+}
+
+async function hashDirAsync(dir) {
+    const hash = crypto.createHash('sha1');
+    for (const rel of await walkAsync(dir)) {
+        hash.update(rel);
+        hash.update(await fsp.readFile(path.join(dir, rel)));
+    }
+    return hash.digest('hex').slice(0, 16);
+}
+
+async function pathExistsAsync(filePath) {
+    try { await fsp.access(filePath); return true; } catch (_) { return false; }
+}
+
+async function readManifestAsync(dir) {
+    try { return JSON.parse((await fsp.readFile(path.join(dir, 'manifest.json'), 'utf8')).replace(/^﻿/, '')); } catch (_) { return null; }
+}
+
+async function displayNameAsync(dir, manifest, lang = 'zh_CN') {
+    const raw = String(manifest && manifest.name || '');
+    const match = /^__MSG_(.+)__$/.exec(raw);
+    if (!match) return raw || path.basename(dir);
+    for (const locale of [lang, manifest.default_locale, 'en']) {
+        if (!locale) continue;
+        try {
+            const messages = JSON.parse((await fsp.readFile(path.join(dir, '_locales', locale, 'messages.json'), 'utf8')).replace(/^﻿/, ''));
+            const key = Object.keys(messages).find(name => name.toLowerCase() === match[1].toLowerCase());
+            if (key && messages[key].message) return messages[key].message;
+        } catch (_) { /* 尝试下一个语言 */ }
+    }
+    return match[1];
+}
+
+async function scanInstalledBrowserExtensionsAsync() {
+    const found = new Map();
+    for (const [browser, userData] of browserProfileRoots()) {
+        let profiles = [];
+        try { profiles = (await fsp.readdir(userData)).filter(name => name === 'Default' || /^Profile \d+$/.test(name)); } catch (_) { continue; }
+        for (const profile of profiles) {
+            const extRoot = path.join(userData, profile, 'Extensions');
+            let ids = [];
+            try { ids = (await fsp.readdir(extRoot)).filter(id => /^[a-p]{32}$/.test(id)); } catch (_) { continue; }
+            for (const id of ids) {
+                const key = `${browser.toLowerCase()}:${id}`;
+                let rawVersions = [];
+                try { rawVersions = await fsp.readdir(path.join(extRoot, id)); } catch (_) { continue; }
+                const versions = [];
+                for (const v of rawVersions) {
+                    if (await pathExistsAsync(path.join(extRoot, id, v, 'manifest.json'))) versions.push(v);
+                }
+                if (!versions.length) continue;
+                const version = versions.sort(compareVersions).pop();
+                const dir = path.join(extRoot, id, version);
+                const manifest = await readManifestAsync(dir);
+                if (!manifest) continue;
+                const existing = found.get(key);
+                if (existing && compareVersions(existing.version, manifest.version) >= 0) continue;
+                found.set(key, { key, browser, id, dir, version: manifest.version, name: await displayNameAsync(dir, manifest), profile });
+            }
+        }
+    }
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
 }
 
 function readManifest(dir) {
@@ -151,9 +235,9 @@ function createExtensionManager({ session, statePath }) {
 
     async function loadDir(key, dir, source) {
         await unload(key);
-        const manifest = readManifest(dir);
+        const manifest = await readManifestAsync(dir);
         if (!manifest) { loaded.set(key, { key, source, name: path.basename(dir), error: '缺少 manifest.json' }); return; }
-        const name = displayName(dir, manifest);
+        const name = await displayNameAsync(dir, manifest);
         try {
             const ext = await session.loadExtension(dir, { allowFileAccess: false });
             const popup = manifest.action && manifest.action.default_popup || manifest.browser_action && manifest.browser_action.default_popup || '';
@@ -164,16 +248,24 @@ function createExtensionManager({ session, statePath }) {
         }
     }
 
-    // 项目自带插件：内容有变化（平台升级）才重新复制
+    // 项目自带插件：异步计算哈希/拷贝，打包版且同版本已拷贝时直接跳过全目录扫盘与重算哈希
     async function loadBundled() {
+        const appVersion = typeof app?.getVersion === 'function' ? String(app.getVersion() || '') : '';
+        const isPackaged = Boolean(app?.isPackaged);
         for (const item of BUNDLED) {
-            if (state.disabled.includes(item.key) || !fs.existsSync(path.join(item.dir, 'manifest.json'))) { await unload(item.key); continue; }
+            if (state.disabled.includes(item.key) || !(await pathExistsAsync(path.join(item.dir, 'manifest.json')))) { await unload(item.key); continue; }
             const target = path.join(installRoot, 'bundled', item.key.split(':')[1]);
             try {
-                const hash = hashDir(item.dir);
-                if (state.hashes[item.key] !== hash || !fs.existsSync(path.join(target, 'manifest.json'))) {
-                    copyDir(item.dir, target);
-                    state.hashes[item.key] = hash;
+                const targetReady = await pathExistsAsync(path.join(target, 'manifest.json'));
+                const cachedStamp = state.hashes[`${item.key}:appVersion`];
+                const skipRehash = isPackaged && appVersion && targetReady && cachedStamp === appVersion && Boolean(state.hashes[item.key]);
+                if (!skipRehash) {
+                    const hash = await hashDirAsync(item.dir);
+                    if (state.hashes[item.key] !== hash || !targetReady) {
+                        await copyDirAsync(item.dir, target);
+                        state.hashes[item.key] = hash;
+                    }
+                    if (isPackaged && appVersion) state.hashes[`${item.key}:appVersion`] = appVersion;
                     writeState();
                 }
                 await loadDir(item.key, target, 'bundled');
@@ -184,23 +276,40 @@ function createExtensionManager({ session, statePath }) {
     }
 
     async function loadImported() {
-        const installed = new Map(scanInstalledBrowserExtensions().map(item => [item.key, item]));
-        const automatic = selectIcpmExtension([...installed.values()], state.imported, state.disabled);
-        if (automatic) {
-            state.imported.push({ key: automatic.key, source: 'browser', name: automatic.name });
-            writeState();
+        const needsIcpmDiscovery = !state.disabled.includes('auto:icpm') && !state.imported.some(isIcpmExtension);
+        let needFullScan = needsIcpmDiscovery;
+        if (!needFullScan) {
+            for (const item of state.imported) {
+                if (item.source === 'browser' && (!item.dir || !(await pathExistsAsync(path.join(item.dir, 'manifest.json'))))) {
+                    needFullScan = true;
+                    break;
+                }
+            }
         }
+        let installed = null;
+        if (needFullScan) {
+            installed = new Map((await scanInstalledBrowserExtensionsAsync()).map(item => [item.key, item]));
+            const automatic = selectIcpmExtension([...installed.values()], state.imported, state.disabled);
+            if (automatic) {
+                state.imported.push({ key: automatic.key, source: 'browser', name: automatic.name, dir: automatic.dir });
+                writeState();
+            }
+        }
+        let stateDirty = false;
         for (const item of state.imported) {
             if (item.source === 'browser') {
-                const current = installed.get(item.key);
-                if (current) await loadDir(item.key, current.dir, 'browser');
+                const current = installed ? installed.get(item.key) : null;
+                const dir = current ? current.dir : item.dir;
+                if (current && current.dir !== item.dir) { item.dir = current.dir; stateDirty = true; }
+                if (dir && await pathExistsAsync(path.join(dir, 'manifest.json'))) await loadDir(item.key, dir, 'browser');
                 else loaded.set(item.key, { key: item.key, source: 'browser', name: item.name, error: '本机浏览器里已找不到这个插件' });
-            } else if (item.dir && fs.existsSync(item.dir)) {
+            } else if (item.dir && await pathExistsAsync(item.dir)) {
                 await loadDir(item.key, item.dir, item.source);
             } else {
                 loaded.set(item.key, { key: item.key, source: item.source, name: item.name, error: '插件文件夹不存在' });
             }
         }
+        if (stateDirty) writeState();
     }
 
     function reloadAll() {
@@ -254,7 +363,7 @@ function createExtensionManager({ session, statePath }) {
                 }
                 state.disabled = state.disabled.filter(key => key !== 'auto:icpm');
             }
-            state.imported = state.imported.filter(entry => entry.key !== item.key).concat({ key: item.key, source: 'browser', name: item.name });
+            state.imported = state.imported.filter(entry => entry.key !== item.key).concat({ key: item.key, source: 'browser', name: item.name, dir: item.dir });
             writeState();
             await (ready = ready.catch(() => {}).then(() => loadDir(item.key, item.dir, 'browser')));
         } else {
@@ -285,6 +394,7 @@ function createExtensionManager({ session, statePath }) {
         bundled: () => BUNDLED.map(item => ({ key: item.key, enabled: !state.disabled.includes(item.key), info: loaded.get(item.key) || null })),
         imported: () => state.imported.map(item => ({ ...item, info: loaded.get(item.key) || null })),
         scanInstalledBrowserExtensions,
+        scanInstalledBrowserExtensionsAsync,
         importZip,
         importFolder,
         toggleBrowserExtension,
@@ -293,4 +403,4 @@ function createExtensionManager({ session, statePath }) {
     };
 }
 
-module.exports = { createExtensionManager, scanInstalledBrowserExtensions, displayName, compareVersions, selectIcpmExtension, compatibilityWarnings };
+module.exports = { createExtensionManager, scanInstalledBrowserExtensions, scanInstalledBrowserExtensionsAsync, displayName, compareVersions, selectIcpmExtension, compatibilityWarnings };

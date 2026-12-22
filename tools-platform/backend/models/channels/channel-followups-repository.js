@@ -202,11 +202,21 @@ async function listThreadsPage(channel, { q = '', limit = 50, offset = 0 } = {})
         .sort((a, b) => String(b.lastActiveAt).localeCompare(String(a.lastActiveAt)));
     const start = Math.max(0, Math.floor(Number(offset)) || 0);
     const page = threads.slice(start, start + Math.max(1, Math.min(500, Number(limit) || 50)));
-    if (chat) {
+    if (chat && page.length) {
+        // 单条窗口函数查询一次性取出本页全部会话的最后一条用户消息，消除最多 100 条串行 N+1 查库
+        const pageIds = [...new Set(page.map(thread => thread.id))];
+        const marks = pageIds.map(() => '?').join(',');
+        const lastRows = await all(`WITH ranked AS (
+                SELECT s.conv_kind AS kind, s.conv_id AS id, m.content,
+                    ROW_NUMBER() OVER (PARTITION BY s.conv_kind, s.conv_id ORDER BY m.created_at DESC, m.rowid DESC) AS rn
+                FROM channel_conversation_segments s
+                JOIN ai_chat_messages m ON m.session_id = s.ai_session_id
+                WHERE s.channel = ? AND m.role = 'user' AND s.conv_id IN (${marks})
+            )
+            SELECT kind, id, content FROM ranked WHERE rn = 1`, [channel, ...pageIds]);
+        const lastMap = new Map(lastRows.map(row => [`${row.kind}\n${row.id}`, String(row.content || '').replace(/\s+/g, ' ').slice(0, 120)]));
         for (const thread of page) {
-            const last = await get(`SELECT m.content FROM channel_conversation_segments s JOIN ai_chat_messages m ON m.session_id = s.ai_session_id
-                WHERE s.channel = ? AND s.conv_kind = ? AND s.conv_id = ? AND m.role = 'user' ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1`, [channel, thread.kind, thread.id]);
-            thread.lastMessage = String(last?.content || '').replace(/\s+/g, ' ').slice(0, 120);
+            thread.lastMessage = lastMap.get(`${thread.kind}\n${thread.id}`) || '';
         }
     }
     return { items: page, total: threads.length, hasMore: start + page.length < threads.length };

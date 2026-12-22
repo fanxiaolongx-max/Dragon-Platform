@@ -4413,6 +4413,7 @@
             }
             if (chatList.query) return;
             const anyBusy = chatList.items.some(item => item.busy);
+            if (!anyBusy && window.HomeToolFrame?.isOpen?.()) return;
             if (!anyBusy && Date.now() - busyPollAt < 20000) return;
             busyPollAt = Date.now();
             busyPollInflight = true;

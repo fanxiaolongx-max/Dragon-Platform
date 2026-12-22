@@ -381,19 +381,29 @@ async function checkAndRunDailyAutoUpdate({ force = false, client = null, delayM
         return { skipped: true, reason: 'already_running' };
     }
 
-    // 1. 检查 AI 运行时接口是否配置
-    let modelClient = client;
-    if (!modelClient) {
+    // 1. 检查 AI 运行时接口是否配置（优先选用内网已验证健康的模型方案，并支持网络失败时安全回退）
+    const aiSettingsRepo = require('./ai-settings-repository');
+    const aiProviderClient = require('./ai-provider-client');
+    let candidateClients = [];
+    if (client) {
+        candidateClients = [{ client, profileId: '' }];
+    } else {
         try {
-            const aiSettingsRepo = require('./ai-settings-repository');
-            const settings = await aiSettingsRepo.getRuntimeSettings();
-            if (!settings || (!settings.apiKey && !settings.apiBaseUrl && !settings.provider)) {
+            const bg = typeof aiSettingsRepo.getBackgroundRuntimeSettings === 'function'
+                ? await aiSettingsRepo.getBackgroundRuntimeSettings()
+                : null;
+            const list = bg?.candidates?.length ? bg.candidates : [await aiSettingsRepo.getRuntimeSettings()];
+            const valid = list.filter(s => s && (s.apiKey || s.apiBaseUrl || s.provider));
+            if (!valid.length) {
                 logAutoUpdate('AI 接口未配置，跳过本日自动更新。');
                 autoUpdateState.lastCheckDate = today;
                 autoUpdateState.status = 'skipped';
                 return { skipped: true, reason: 'ai_not_configured' };
             }
-            modelClient = require('./ai-provider-client').createClient(settings);
+            candidateClients = valid.slice(0, 3).map(settings => ({
+                client: aiProviderClient.createClient(settings),
+                profileId: settings.profileId || ''
+            }));
         } catch (err) {
             logAutoUpdate(`AI 运行时初始化失败，跳过本日自动更新：${err.message}`);
             autoUpdateState.lastCheckDate = today;
@@ -436,6 +446,9 @@ async function checkAndRunDailyAutoUpdate({ force = false, client = null, delayM
     logAutoUpdate(`检测到 ${pending.length} 个工具使用说明待更新（${pending.map(i => `${i.title}[${i.state}]`).join('、')}），开始后台慢速串行更新...`);
     autoUpdateState.status = 'running';
 
+    const isNetworkError = err => /fetch failed|timeout|aborted|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket/i.test(String(err?.message || err || ''));
+    let activeClientIndex = 0;
+    let abortedDueToNetwork = false;
     const toolsMap = new Map((await catalog()).map(tool => [tool.id, tool]));
     for (let i = 0; i < pending.length; i++) {
         const item = pending[i];
@@ -456,14 +469,43 @@ async function checkAndRunDailyAutoUpdate({ force = false, client = null, delayM
         logAutoUpdate(`${step} 正在生成「${tool.title}」使用说明...`);
         const t0 = Date.now();
 
-        try {
-            await generateOne(tool, { client: modelClient, signal: AbortSignal.timeout(45000) });
-            const sec = ((Date.now() - t0) / 1000).toFixed(1);
-            logAutoUpdate(`${step} ✅「${tool.title}」说明已更新（耗时 ${sec}s）`);
-            autoUpdateState.updated++;
-        } catch (err) {
-            logAutoUpdate(`${step} ❌「${tool.title}」说明生成失败：${err.message}`);
-            autoUpdateState.failed.push({ id: tool.id, title: tool.title, error: err.message });
+        let succeeded = false;
+        let lastErr = null;
+        while (activeClientIndex < candidateClients.length) {
+            const entry = candidateClients[activeClientIndex];
+            try {
+                await generateOne(tool, { client: entry.client, signal: AbortSignal.timeout(45000) });
+                if (entry.profileId && typeof aiSettingsRepo.recordProfileHealth === 'function') {
+                    aiSettingsRepo.recordProfileHealth(entry.profileId, true);
+                }
+                const sec = ((Date.now() - t0) / 1000).toFixed(1);
+                logAutoUpdate(`${step} ✅「${tool.title}」说明已更新（耗时 ${sec}s）`);
+                autoUpdateState.updated++;
+                succeeded = true;
+                break;
+            } catch (err) {
+                lastErr = err;
+                if (isNetworkError(err)) {
+                    if (entry.profileId && typeof aiSettingsRepo.recordProfileHealth === 'function') {
+                        aiSettingsRepo.recordProfileHealth(entry.profileId, false);
+                    }
+                    activeClientIndex += 1;
+                    if (activeClientIndex < candidateClients.length) {
+                        logAutoUpdate(`${step} ⚠️ 当前模型网络不可达（${err.message}），切换备选方案重试...`);
+                        continue;
+                    }
+                    abortedDueToNetwork = true;
+                }
+                break;
+            }
+        }
+        if (!succeeded) {
+            logAutoUpdate(`${step} ❌「${tool.title}」说明生成失败：${lastErr?.message || lastErr}`);
+            autoUpdateState.failed.push({ id: tool.id, title: tool.title, error: String(lastErr?.message || lastErr) });
+            if (abortedDueToNetwork) {
+                logAutoUpdate('所有可用模型当前均网络不可达，提前结束本日剩余工具说明更新。');
+                break;
+            }
         }
 
         // 慢速冷却（避免 RPM 限流）
@@ -472,14 +514,16 @@ async function checkAndRunDailyAutoUpdate({ force = false, client = null, delayM
         }
     }
 
-    await syncToBuiltinStore();
-    try {
-        await require('./ai-knowledge-service').refreshIndex({ force: true });
-    } catch (_) {}
+    if (autoUpdateState.updated > 0) {
+        await syncToBuiltinStore();
+        try {
+            await require('./ai-knowledge-service').refreshIndex({ force: true });
+        } catch (_) {}
+    }
 
     autoUpdateState.status = 'completed';
     autoUpdateState.currentTool = '';
-    logAutoUpdate(`今日工具使用说明自动更新完成：成功 ${autoUpdateState.updated} 个，失败 ${autoUpdateState.failed.length} 个。已同步落盘至 Git 预置文件。`);
+    logAutoUpdate(`今日工具使用说明自动更新完成：成功 ${autoUpdateState.updated} 个，失败 ${autoUpdateState.failed.length} 个。${autoUpdateState.updated > 0 ? '已同步落盘至 Git 预置文件。' : '本次无变更，跳过写盘与索引重建。'}`);
     return { success: true, updated: autoUpdateState.updated, failed: autoUpdateState.failed };
 }
 

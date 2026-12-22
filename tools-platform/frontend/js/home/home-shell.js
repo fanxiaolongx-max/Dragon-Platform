@@ -2763,7 +2763,7 @@
     }
     async function loadRecentQuestions() {
         try {
-            const data = await getJson('/api/ai/sessions?mine=1&pagePath=%2F&limit=40&query=');
+            const data = await getJson('/api/ai/sessions?mine=1&pagePath=%2F&archived=0&limit=80&query=');
             quick.recent = (data?.items || []).map(item => String(item.firstQuestion || item.lastQuestion || item.title || '').trim()).filter(Boolean);
         } catch { /* 没有匹配历史时使用当前语言的平台能力推荐 */ }
         renderQuick();

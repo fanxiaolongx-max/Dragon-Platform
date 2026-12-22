@@ -396,11 +396,13 @@
         window.addEventListener('hashchange', () => {
             if (location.hash === '#ops-drafts') review();
         });
-        timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
+        const homeActive = () => document.visibilityState === 'visible' && !window.HomeToolFrame?.isOpen?.();
+        timer = setInterval(() => { if (homeActive()) refresh(); }, 30000);
         window.addEventListener('pagehide', () => clearInterval(timer));
-        window.addEventListener('pageshow', event => { if (event.persisted) { timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000); refresh({ force: true }); } });
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh({ force: true }); });
-        window.addEventListener('focus', () => refresh());
+        window.addEventListener('pageshow', event => { if (event.persisted) { timer = setInterval(() => { if (homeActive()) refresh(); }, 30000); refresh({ force: true }); } });
+        document.addEventListener('visibilitychange', () => { if (homeActive()) refresh({ force: true }); });
+        window.addEventListener('home:tool-frame', event => { if (!event.detail?.open && document.visibilityState === 'visible') refresh(); });
+        window.addEventListener('focus', () => { if (!window.HomeToolFrame?.isOpen?.()) refresh(); });
         window.addEventListener('tools:ops-drafts-changed', () => refresh({ force: true }));
         window.addEventListener('storage', event => {
             if (['tools_user', 'tools_tenant_id', 'tools_token', 'tools_ops_drafts_changed'].includes(event.key)) {

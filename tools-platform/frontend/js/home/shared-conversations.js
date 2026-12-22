@@ -2207,15 +2207,18 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
         ensureStyle();
         initComments();
         refreshInbox().then(() => { if (state.available) { refreshMine(); consumePendingLink(); refreshLanStatus().then(consumePendingLanLink); } });
+        const homeVisible = () => !document.hidden && !window.HomeToolFrame?.isOpen?.();
         const loop = () => {
             clearTimeout(state.timers.loop);
             const sid = currentSession();
-            state.timers.loop = setTimeout(async () => { await syncActive(); loop(); }, !isShared(sid) ? 8000 : liveHealthy(sid) ? 25000 : 4000);
+            const delay = window.HomeToolFrame?.isOpen?.() ? 30000 : (!isShared(sid) ? 8000 : liveHealthy(sid) ? 25000 : 4000);
+            state.timers.loop = setTimeout(async () => { if (homeVisible()) await syncActive(); loop(); }, delay);
         };
         loop();
         clearInterval(state.timers.slow);
-        state.timers.slow = setInterval(() => { if (!document.hidden) { refreshInbox(); refreshMine(); } }, 30000);
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshInbox(); refreshMine(); syncActive(true); } });
+        state.timers.slow = setInterval(() => { if (homeVisible()) { refreshInbox(); refreshMine(); } }, 30000);
+        document.addEventListener('visibilitychange', () => { if (homeVisible()) { refreshInbox(); refreshMine(); syncActive(true); } });
+        window.addEventListener('home:tool-frame', event => { if (!event.detail?.open && !document.hidden) { refreshInbox(); refreshMine(); syncActive(true); loop(); } });
         const resetForAuth = () => {
             const hadMine = state.mine.length > 0;
             state.accounts = null; state.mine = []; state.bySession.clear(); state.sessionDetails.clear(); state.sessionFetching.clear(); state.closedLocally.clear(); state.inbox = []; state.skillRequests = []; state.bannerQueue = []; state.available = null;

@@ -124,12 +124,31 @@
         const rows=(spec.rows||[]).slice(0,limit),note=(spec.rows||[]).length>rows.length?`<div class="kit-note">共 ${spec.rows.length} 行，静态版显示前 ${rows.length} 行</div>`:'';
         return window.AiReportKit.table(rows,{columns:spec.columns})+note;
     }
-    function chartSvg(spec,palette,height,dark=false){
+    function chartSvg(spec,palette,height,dark=false,width=720){
         if(!window.echarts)return '<div class="kit-empty">（交互图表）</div>';
-        const chart=window.echarts.init(null,null,{renderer:'svg',ssr:true,width:720,height});
+        const chart=window.echarts.init(null,null,{renderer:'svg',ssr:true,width:Math.max(240,Math.round(width)||720),height:Math.max(120,Math.round(height)||320)});
         chart.setOption({...chartOption(spec,palette,null,dark),animation:false});
         const svg=chart.renderToSVGString();chart.dispose();
         return svg.replace(/<svg /,'<svg class="kit-chart" preserveAspectRatio="xMidYMid meet" ')+(spec?.drill?'<div class="kit-note">交互版可点击下钻查看明细</div>':'');
+    }
+    // High-DPI PNG rendering for Outlook / email exports, where inline <svg> is stripped by WordMail.
+    function chartDataUrl(spec,palette,{width=720,height=320,dark=false,root=null,pixelRatio=2}={}){
+        if(!window.echarts||typeof document==='undefined')return '';
+        const w=Math.max(200,Math.round(width)||720),h=Math.max(120,Math.round(height)||320);
+        const host=document.createElement('div');
+        host.style.cssText=`position:fixed;left:-100000px;top:0;width:${w}px;height:${h}px;pointer-events:none;visibility:hidden;`;
+        document.body.appendChild(host);
+        let chart=null;
+        try{
+            chart=window.echarts.init(host,null,{renderer:'canvas',devicePixelRatio:pixelRatio,width:w,height:h});
+            chart.setOption({...chartOption(spec,palette,root,dark),animation:false},true);
+            return chart.getDataURL({type:'png',pixelRatio,backgroundColor:dark?'#0b1628':'#ffffff'});
+        }catch(_error){
+            return '';
+        }finally{
+            try{chart?.dispose();}catch(_){}
+            host.remove();
+        }
     }
 
     function datatable(element,spec,link,saved={}){
@@ -233,5 +252,5 @@
         });
     }
     const paletteOf=theme=>theme?.palette?.length?[...theme.palette,...DEFAULT_PALETTE].slice(0,8):DEFAULT_PALETTE;
-    window.AiReportWidgets={cleanSpecs,hydrate,freeze,dispose,paletteOf};
+    window.AiReportWidgets={cleanSpecs,hydrate,freeze,dispose,paletteOf,chartDataUrl,chartOption};
 })();

@@ -648,6 +648,66 @@ async function getStoredSettings(profileId) {
     return profileSettings(profile);
 }
 
+// 按租户记录最近可用的聊天方案与短时网络不可达冷却，供后台任务（预警分析、工具说明等）自动避开内网不可达的外网模型
+const healthyChatProfileByTenant = new Map(); // tenantId -> profileId
+const unhealthyProfileUntil = new Map(); // `${tenantId}:${profileId}` -> timestampMs
+const PROFILE_UNHEALTHY_COOLDOWN_MS = 5 * 60 * 1000;
+
+function recordProfileHealth(profileId, ok) {
+    if (!profileId) return;
+    const tenantId = getTenantId();
+    const key = `${tenantId}:${profileId}`;
+    if (ok) {
+        unhealthyProfileUntil.delete(key);
+        healthyChatProfileByTenant.set(tenantId, String(profileId));
+    } else {
+        unhealthyProfileUntil.set(key, Date.now() + PROFILE_UNHEALTHY_COOLDOWN_MS);
+        if (healthyChatProfileByTenant.get(tenantId) === String(profileId)) {
+            healthyChatProfileByTenant.delete(tenantId);
+        }
+    }
+}
+
+async function getBackgroundRuntimeSettings() {
+    const store = await getProfileStore();
+    const tenantId = getTenantId();
+    const nowTs = Date.now();
+    const isCooling = id => (unhealthyProfileUntil.get(`${tenantId}:${id}`) || 0) > nowTs;
+    const toRuntime = profile => runtimeSettings({
+        ...profileSettings(profile),
+        profileId: profile.id,
+        profileName: profile.name
+    });
+    const chatProfiles = store.profiles
+        .filter(profile => profileCategory(profile) === 'chat')
+        .map(toRuntime)
+        .filter(item => item.hasApiKey && item.keyLooksValid);
+    if (!chatProfiles.length) {
+        const active = findProfile(store, store.activeProfileId);
+        const primary = active ? toRuntime(active) : await getRuntimeSettings();
+        return { primary, candidates: [] };
+    }
+    const lastHealthyId = healthyChatProfileByTenant.get(tenantId);
+    const activeId = store.activeProfileId;
+    const ordered = [];
+    const seen = new Set();
+    const pushIf = predicate => {
+        for (const item of chatProfiles) {
+            if (!seen.has(item.profileId) && predicate(item)) {
+                seen.add(item.profileId);
+                ordered.push(item);
+            }
+        }
+    };
+    pushIf(item => item.profileId === lastHealthyId && !isCooling(item.profileId));
+    pushIf(item => item.profileId === activeId && !isCooling(item.profileId));
+    pushIf(item => !isCooling(item.profileId));
+    // 若所有方案均在冷却期，仍保留当前激活方案作为兜底（由上层熔断决定是否跳过）
+    pushIf(item => item.profileId === activeId);
+    pushIf(() => true);
+    return { primary: ordered[0], candidates: ordered };
+}
+
 async function getRuntimeSettings(options = {}) {
     const store = await getProfileStore();
     // 对话模型选择指定的方案存在时作为主模型，否则使用激活方案。
@@ -1044,6 +1104,8 @@ module.exports = {
     DEFAULT_SETTINGS,
     getStoredSettings,
     getRuntimeSettings,
+    getBackgroundRuntimeSettings,
+    recordProfileHealth,
     getImageRuntimeSettings,
     getVideoRuntimeSettings,
     buildRuntimeSettings,

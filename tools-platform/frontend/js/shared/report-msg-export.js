@@ -1,8 +1,10 @@
 (function () {
     'use strict';
 
-    const allowedTags = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'SPAN', 'STRONG', 'B', 'EM', 'I', 'BR', 'UL', 'OL', 'LI', 'A', 'IMG', 'COLGROUP', 'COL']);
+    const allowedTags = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'SPAN', 'STRONG', 'B', 'EM', 'I', 'SMALL', 'SUB', 'SUP', 'CODE', 'BR', 'HR', 'UL', 'OL', 'LI', 'A', 'IMG', 'COLGROUP', 'COL']);
     const styleNames = ['color', 'background-color', 'font-family', 'font-size', 'font-weight', 'font-style', 'text-decoration', 'text-align', 'line-height', 'padding', 'margin', 'border-radius', 'border-top', 'border-right', 'border-bottom', 'border-left', 'max-width', 'max-height', 'display', 'vertical-align', 'box-sizing', 'width', 'height', 'border-collapse', 'border-spacing', 'table-layout', 'white-space'];
+    const SIZED_TAGS = new Set(['img', 'table', 'td', 'th', 'col']);
+    const ZERO_BORDER_RE = /^0(?:px)?\s+(?:none|hidden)\b/i;
 
     function formatBytes(bytes) {
         if (!bytes || bytes <= 0) return '0 B';
@@ -413,9 +415,21 @@
             const height = source.getAttribute ? source.getAttribute('height') : (source.height || '');
             if (height) target.setAttribute('height', height);
         }
+        const hasExplicitStyle = prop => Boolean(source.style && source.style[prop]) || (source.hasAttribute && source.hasAttribute(prop));
         const inline = styleNames.map(name => {
-            const value = style.getPropertyValue(name);
-            return value && value !== 'none' && value !== 'normal' && value !== 'rgba(0, 0, 0, 0)' ? `${name}:${value}` : '';
+            let value = style.getPropertyValue(name);
+            if (!value || value === 'none' || value === 'normal' || value === 'rgba(0, 0, 0, 0)' || value === 'transparent') return '';
+            if (name.startsWith('border-') && ZERO_BORDER_RE.test(value)) return '';
+            // Avoid freezing browser-measured pixel heights/widths on flowing text blocks so Outlook font metrics never clip text.
+            if (name === 'height' && tag !== 'img' && !hasExplicitStyle('height')) return '';
+            if (name === 'width' && !SIZED_TAGS.has(tag) && !hasExplicitStyle('width')) return '';
+            if (name === 'color' || name === 'background-color') {
+                value = emailColor(value);
+                if (!value) return '';
+            } else if (name.startsWith('border-') && /(?:rgba?\(|color\()/i.test(value)) {
+                value = normalizeInlineColors(value);
+            }
+            return `${name}:${value}`;
         }).filter(Boolean);
         for (const name of ['width','height','align','valign','bgcolor','cellpadding','cellspacing','border','bordercolor','role','span']) {
             if (source.hasAttribute(name)) target.setAttribute(name, source.getAttribute(name));
@@ -435,7 +449,10 @@
             if (source.colSpan > 1) target.colSpan = source.colSpan;
             if (source.rowSpan > 1) target.rowSpan = source.rowSpan;
         }
-        if (['table','td','th'].includes(tag) && target.style.backgroundColor) target.setAttribute('bgcolor',emailColor(target.style.backgroundColor));
+        if (['table','td','th'].includes(tag) && target.style.backgroundColor) {
+            const bgHex = emailColor(target.style.backgroundColor);
+            if (bgHex) target.setAttribute('bgcolor', bgHex);
+        }
         if (['flex','inline-flex','grid','inline-grid'].includes(target.style.display)) target.style.display='block';
         Array.from(source.childNodes).forEach(child => {
             const copied = copyForEmail(child);
@@ -444,9 +461,32 @@
         return target;
     }
 
+    function blendHex(r, g, b, alpha = 1) {
+        if (!Number.isFinite(alpha) || alpha <= 0.005) return '';
+        const a = Math.max(0, Math.min(1, alpha));
+        const mix = c => Math.max(0, Math.min(255, Math.round(c * a + 255 * (1 - a))));
+        return '#' + [mix(r), mix(g), mix(b)].map(channel => channel.toString(16).padStart(2, '0')).join('');
+    }
+
     function emailColor(value){
-        const rgb=String(value).match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-        return rgb?'#'+rgb.slice(1).map(channel=>Number(channel).toString(16).padStart(2,'0')).join(''):value;
+        const raw = String(value || '').trim();
+        if (!raw || raw === 'transparent') return '';
+        const rgb = raw.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i);
+        if (rgb) {
+            const alpha = rgb[4] === undefined ? 1 : (rgb[5] ? Number(rgb[4]) / 100 : Number(rgb[4]));
+            return blendHex(Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), alpha);
+        }
+        // CSS Color 4 color(srgb r g b / a) emitted by Chromium for color-mix()
+        const srgb = raw.match(/^color\(\s*srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+)(%)?)?\s*\)$/i);
+        if (srgb) {
+            const alpha = srgb[4] === undefined ? 1 : (srgb[5] ? Number(srgb[4]) / 100 : Number(srgb[4]));
+            return blendHex(Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, alpha);
+        }
+        return raw;
+    }
+
+    function normalizeInlineColors(value) {
+        return String(value || '').replace(/(?:rgba?\([^)]+\)|color\([^)]+\))/gi, match => emailColor(match) || 'transparent');
     }
 
     function embedImages(content){
@@ -478,17 +518,23 @@
             if (child.nodeType !== Node.ELEMENT_NODE) continue;
             convertBlocksToEmailTables(child);
             if (child.tagName !== 'DIV') continue;
+            if (child.style.display === 'inline' || child.style.display === 'inline-block') continue;
             const table=document.createElement('table');
+            const explicitWidth = child.getAttribute('width') || (child.style.width && child.style.width !== 'auto' ? child.style.width : '');
+            const tableWidth = explicitWidth || '100%';
             table.setAttribute('role','presentation');
-            table.setAttribute('width',child.getAttribute('width') || '100%');
+            table.setAttribute('width', tableWidth.endsWith('px') ? String(parseInt(tableWidth, 10) || '') : tableWidth);
             table.setAttribute('cellpadding','0');table.setAttribute('cellspacing','0');table.setAttribute('border','0');
-            table.style.cssText='width:100%;border-collapse:collapse;';
+            table.style.cssText=`width:${tableWidth};border-collapse:collapse;`;
             table.style.margin=child.style.margin;
             if (child.id) table.id=child.id;
             const row=table.insertRow(),cell=row.insertCell();
             cell.style.cssText=child.style.cssText;
             cell.style.display='table-cell';cell.style.width='100%';cell.style.margin='0';
-            if (cell.style.backgroundColor) cell.setAttribute('bgcolor',emailColor(cell.style.backgroundColor));
+            if (cell.style.backgroundColor) {
+                const bgHex = emailColor(cell.style.backgroundColor);
+                if (bgHex) cell.setAttribute('bgcolor', bgHex);
+            }
             // Move every node, including images, links and text between block elements.
             while (child.firstChild) cell.appendChild(child.firstChild);
             node.replaceChild(table,child);
@@ -590,12 +636,30 @@
             const inlineImages = content ? embedImages(content) : [];
             let framedContent=content;
             const pageBorder=getComputedStyle(root);
-            if(content&&pageBorder.borderTopStyle==='double'){
+            const rootPadding = (content && content.style.padding) ? content.style.padding : '';
+            const frameKind = root.dataset?.frame || (pageBorder.borderTopStyle === 'double' ? 'double' : '');
+            const frameColor = emailColor(pageBorder.borderTopColor) || '#22364b';
+            if(content && frameKind === 'double'){
                 // Two native table-cell borders survive email clients without CSS double support.
-                for(const gap of [0,3]){
+                const innerPad = rootPadding || '0px 0px 24px';
+                if (rootPadding) content.style.padding = '0';
+                for(const [index, gap] of [0, 4].entries()){
                     const frame=document.createElement('table');frame.setAttribute('role','presentation');frame.setAttribute('width','100%');frame.setAttribute('cellpadding','0');frame.setAttribute('cellspacing','0');frame.setAttribute('border','0');frame.style.cssText='width:100%;border-collapse:separate;border-spacing:0;';
-                    const cell=frame.insertRow().insertCell();cell.setAttribute('data-email-page-border','');cell.style.cssText=`border:1px solid ${pageBorder.borderTopColor};padding:${gap===0?'0px 0px 24px':gap+'px'};background:#ffffff;vertical-align:top;`;cell.append(framedContent);framedContent=frame;
+                    const cell=frame.insertRow().insertCell();cell.setAttribute('data-email-page-border','');
+                    const borderWidth = index === 1 && root.dataset?.frame === 'double' ? '2px' : '1px';
+                    cell.style.cssText=`border:${borderWidth} solid ${frameColor};padding:${gap===0?innerPad:gap+'px'};background:#ffffff;vertical-align:top;`;
+                    cell.setAttribute('bgcolor','#ffffff');
+                    cell.append(framedContent);framedContent=frame;
                 }
+            } else if (content && (frameKind === 'single' || (rootPadding && !frameKind))) {
+                const frame=document.createElement('table');frame.setAttribute('role','presentation');frame.setAttribute('width','100%');frame.setAttribute('cellpadding','0');frame.setAttribute('cellspacing','0');frame.setAttribute('border','0');frame.style.cssText='width:100%;border-collapse:collapse;';
+                const cell=frame.insertRow().insertCell();
+                if (frameKind === 'single') cell.setAttribute('data-email-page-border','');
+                const borderRule = frameKind === 'single' ? `border:1.5px solid ${frameColor};` : '';
+                if (rootPadding) content.style.padding = '0';
+                cell.style.cssText=`${borderRule}padding:${rootPadding || '0'};background:#ffffff;vertical-align:top;`;
+                cell.setAttribute('bgcolor','#ffffff');
+                cell.append(framedContent);framedContent=frame;
             }
             const bodyInner = framedContent ? framedContent.outerHTML : (root ? root.outerHTML : '');
             const html = `<!doctype html>
@@ -657,10 +721,15 @@
             try {
                 const payload = { subject, html, text, attachment: file, inlineImages };
                 const envelope = btoa(encodeURIComponent(JSON.stringify(payload)));
+                const headers = { 'Content-Type': 'application/json' };
+                try {
+                    const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
+                    if (token) headers.Authorization = 'Bearer ' + token;
+                } catch (_) {}
                 response = await fetch('/api/report-msg/export', {
                     method: 'POST',
                     credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers,
                     body: JSON.stringify({ envelope })
                 });
             } catch (netErr) {
@@ -741,6 +810,6 @@
         }
     }
 
-    window.ReportMsgExport = { download, showError, copyForEmail, preserveStyles, convertBlocksToEmailTables, embedImages };
+    window.ReportMsgExport = { download, showError, copyForEmail, preserveStyles, convertBlocksToEmailTables, embedImages, emailColor };
 })();
 

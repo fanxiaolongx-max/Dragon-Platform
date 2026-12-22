@@ -8,7 +8,9 @@ const express = require('express');
 const supertest = require('supertest');
 const sqlite3 = require('sqlite3');
 
+const rootDir = path.join(__dirname, '..');
 const sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tools-perf-opt-')));
+const makeTempDir = prefix => fs.mkdtempSync(path.join(sandbox, prefix));
 process.env.TOOLS_DATA_DIR = path.join(sandbox, 'data');
 process.env.TOOLS_REPORT_DATA_DIR = path.join(sandbox, 'reports');
 process.env.TOOLS_BUILTIN_TOOLS_DIR = path.join(sandbox, 'builtin-src');
@@ -228,8 +230,194 @@ test('electron-main uses buffered async logging instead of per-line fs.appendFil
     assert.match(electronSource, /function flushElectronLogsSync\(\)/);
     assert.match(electronSource, /fs\.promises\.appendFile/);
     assert.match(electronSource, /async function readRuntimeCommandAsync\(\)/);
+    assert.match(electronSource, /recordMainActivity\(/);
+    assert.match(electronSource, /preferOfflineOnFirstCheck:\s*true/);
     const fnStart = electronSource.indexOf('function appendElectronLog(');
     const fnEnd = electronSource.indexOf('function setupElectronFileLogging(');
     assert.ok(fnStart > 0 && fnEnd > fnStart);
     assert.doesNotMatch(electronSource.slice(fnStart, fnEnd), /appendFileSync|mkdirSync/);
+});
+
+test('desktop-license-client preferOfflineOnFirstCheck skips blocking network on valid local v2 token while enforcing all security checks', async () => {
+    const crypto = require('crypto');
+    const dir = makeTempDir('license-fast-');
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    const jwk = publicKey.export({ format: 'jwk' });
+    const machineA = { machineId: 'a1'.repeat(16), host: 'HOST-A', platform: 'win32', arch: 'x64', source: 'win32' };
+    const machineB = { machineId: 'b2'.repeat(16), host: 'HOST-B', platform: 'win32', arch: 'x64', source: 'win32' };
+
+    const sign = (prefix, payload) => {
+        const part = Buffer.from(JSON.stringify(payload)).toString('base64url');
+        const sig = crypto.sign('sha256', Buffer.from(part), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+        return `${prefix}.${part}.${sig}`;
+    };
+
+    const configPath = path.join(dir, 'config.json');
+    const statePath = path.join(dir, 'state.json');
+    const statusPath = path.join(dir, 'status.json');
+    fs.writeFileSync(configPath, JSON.stringify({
+        version: 1, productId: 'tools-platform-desktop', validationUrl: 'https://example.invalid/validate', publicKeyJwk: jwk
+    }));
+
+    const now = Date.now();
+    const token = sign('DSKL1', {
+        version: 2,
+        productId: 'tools-platform-desktop',
+        licenseId: 'lic-fast-1',
+        machineId: machineA.machineId,
+        issuedAt: now - 60000,
+        notBefore: now - 60000,
+        expiresAt: now + 30 * 86400000
+    });
+    fs.writeFileSync(statePath, JSON.stringify({ token }));
+
+    let onlineHits = 0;
+    const { createDesktopLicenseClient } = require('../desktop-license-client');
+    const client = createDesktopLicenseClient({
+        configPath, statePath, publicStatusPath: statusPath,
+        machineIdentity: machineA,
+        preferOfflineOnFirstCheck: true,
+        fetchImpl: async () => {
+            onlineHits += 1;
+            throw new Error('network disabled in test');
+        }
+    });
+
+    // 1. First startup check uses local cryptographic verification without blocking on network
+    const first = await client.validateStored();
+    assert.equal(first.valid, true);
+    assert.equal(first.online, false);
+    assert.equal(first.localSignature, true);
+    assert.equal(onlineHits, 0, 'first startup check should not block on remote HTTP when local token is valid');
+
+    // 2. Subsequent background refresh hits online server
+    const second = await client.validateStored({ forceOnline: true });
+    assert.equal(onlineHits, 1, 'forced background refresh must attempt online verification');
+    assert.equal(second.valid, true, 'falls back to valid offline token when network fails');
+
+    // 3. Cloned state on another machine is still strictly rejected without network
+    const clonedClient = createDesktopLicenseClient({
+        configPath, statePath, publicStatusPath: path.join(dir, 'status-b.json'),
+        machineIdentity: machineB,
+        preferOfflineOnFirstCheck: true,
+        fetchImpl: async () => { onlineHits += 100; throw new Error('must not be called'); }
+    });
+    const badMachine = await clonedClient.validateStored();
+    assert.equal(badMachine.valid, false);
+    assert.equal(badMachine.reasonCode, 'MACHINE_MISMATCH');
+    assert.equal(onlineHits, 1);
+
+    // 4. Stored server-signed revocation attestation is strictly enforced even on preferOfflineOnFirstCheck
+    const tokenDigest = crypto.createHash('sha256').update(token).digest('base64url');
+    const revokedAtt = sign('DSKT1', {
+        version: 1, productId: 'tools-platform-desktop', valid: false, reasonCode: 'REVOKED',
+        machineId: machineA.machineId, tokenDigest,
+        checkedAt: now, attestationExpiresAt: now + 86400000, offlineUntil: now + 86400000, expiresAt: now + 30 * 86400000
+    });
+    fs.writeFileSync(statePath, JSON.stringify({ token, attestation: revokedAtt, localCheckedAt: now, lastObservedLocalTime: now, lastTrustedTime: now }));
+    const revokedClient = createDesktopLicenseClient({
+        configPath, statePath, publicStatusPath: path.join(dir, 'status-r.json'),
+        machineIdentity: machineA,
+        preferOfflineOnFirstCheck: true,
+        fetchImpl: async () => { throw new Error('offline'); }
+    });
+    const revokedRes = await revokedClient.validateStored();
+    assert.equal(revokedRes.valid, false);
+    assert.equal(revokedRes.reasonCode, 'REVOKED');
+});
+
+test('api.js coalesces short-window GET bursts for uiv/scripts and sla config/groups and invalidates on writes', async () => {
+    const source = fs.readFileSync(path.join(__dirname, '../frontend/js/shared/api.js'), 'utf8');
+    let calls = 0;
+    const store = new Map([['tools_token', 'tok'], ['tools_user', 'admin'], ['tools_tenant_id', 'default']]);
+    const loc = { origin: 'http://127.0.0.1:3030', pathname: '/uivf12', search: '', href: 'http://127.0.0.1:3030/uivf12' };
+    const ctx = {
+        window: { location: loc, addEventListener() {} },
+        location: loc,
+        navigator: { userAgent: 'node' },
+        document: { body: null, cookie: '', readyState: 'complete', addEventListener() {}, querySelectorAll: () => [] },
+        localStorage: { getItem: k => store.get(k) || null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+        fetch: async (url, init = {}) => {
+            calls += 1;
+            const n = calls;
+            await new Promise(r => setTimeout(r, 15));
+            return new Response(JSON.stringify({ ok: true, n, url, method: init.method || 'GET' }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' }
+            });
+        },
+        URLSearchParams,
+        Response,
+        setTimeout,
+        clearTimeout,
+        console: { info() {}, warn() {}, error() {} }
+    };
+    vm.runInNewContext(source + '\nthis.__API = API;', ctx);
+    const API = ctx.__API;
+
+    const [a, b, c] = await Promise.all([
+        API.get('/api/uiv/scripts'),
+        API.get('/api/uiv/scripts'),
+        API.get('/api/uiv/scripts')
+    ]);
+    assert.equal(calls, 1, '3 concurrent /api/uiv/scripts GETs coalesce into 1');
+    assert.equal(a.n, 1);
+    assert.equal(b.n, 1);
+    assert.equal(c.n, 1);
+
+    // Rapid sequential follow-up within 2s hits short cache
+    const d = await API.get('/api/uiv/scripts');
+    assert.equal(calls, 1);
+    assert.equal(d.n, 1);
+
+    // Mutating POST immediately invalidates the short cache
+    await API.post('/api/uiv/scripts', { items: [] });
+    assert.equal(calls, 2);
+    const e = await API.get('/api/uiv/scripts');
+    assert.equal(calls, 3);
+    assert.equal(e.n, 3);
+});
+
+test('home pollers pause when HomeToolFrame is open and index.html removes unconditional desktop-agents/sessions prefetch', () => {
+    const indexHtml = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
+    assert.doesNotMatch(indexHtml, /'\/api\/desktop-agents\/sessions'/);
+    assert.match(indexHtml, /'\/api\/ai\/sessions\?mine=1&pagePath=%2F&archived=0&limit=80&query='/);
+
+    for (const rel of [
+        'frontend/js/home/approval-inbox.js',
+        'frontend/js/home/shared-terminal.js',
+        'frontend/js/home/shared-conversations.js',
+        'frontend/js/home/welink-threads.js',
+        'frontend/js/home/agent-discussion.js',
+        'frontend/js/shared/ops-inbox.js',
+        'frontend/js/home/dragon-claw.js'
+    ]) {
+        const content = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+        assert.match(content, /HomeToolFrame\?\.isOpen\?\.\(\)/, `${rel} should guard polling when HomeToolFrame is open`);
+    }
+});
+
+test('browser-extensions exposes async scanner and uses fs.promises in loadBundled/loadImported', async () => {
+    const extMod = require('../desktop-promo/browser-extensions');
+    assert.equal(typeof extMod.scanInstalledBrowserExtensionsAsync, 'function');
+    const source = fs.readFileSync(path.join(__dirname, '../desktop-promo/browser-extensions.js'), 'utf8');
+    assert.match(source, /async function hashDirAsync\(/);
+    assert.match(source, /async function copyDirAsync\(/);
+    assert.match(source, /await scanInstalledBrowserExtensionsAsync\(\)/);
+});
+
+test('lan-share terminal probe caches idle/unreachable peers without wiping miss cache on SHARED_TERMINAL_NONE', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../backend/models/lan-share.js'), 'utf8');
+    assert.match(source, /const terminalPeerBackoff = new Map\(\)/);
+    assert.match(source, /async function probeTerminalMembers\(/);
+    assert.match(source, /if \(error\.code === 'SHARED_TERMINAL_NONE' && path === '\/state'\)/);
+});
+
+test('ai-settings-repository tracks healthy chat profile and demotes cooling profiles for background tasks', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../backend/models/ai-settings-repository.js'), 'utf8');
+    assert.match(source, /function recordProfileHealth\(/);
+    assert.match(source, /async function getBackgroundRuntimeSettings\(/);
+    const guides = fs.readFileSync(path.join(__dirname, '../backend/models/platform-tool-guides.js'), 'utf8');
+    assert.match(guides, /getBackgroundRuntimeSettings/);
+    assert.match(guides, /if \(autoUpdateState\.updated > 0\)/);
 });

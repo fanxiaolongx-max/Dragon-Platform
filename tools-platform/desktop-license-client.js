@@ -19,11 +19,12 @@ function digest(token) {
 
 // fetchImpl：桌面端传入 Electron 的 net.fetch（走 Chromium 网络栈，遵循系统代理/PAC），
 // 否则企业内网需代理上网时，Node 自带 fetch 会直连失败，导致在线校验与一键申请不可用。
-function createDesktopLicenseClient({ configPath, statePath, publicStatusPath, requestStatePath = '', machineIdentity = null, fetchImpl = null }) {
+function createDesktopLicenseClient({ configPath, statePath, publicStatusPath, requestStatePath = '', machineIdentity = null, fetchImpl = null, preferOfflineOnFirstCheck = false }) {
     const httpFetch = typeof fetchImpl === 'function' ? fetchImpl : (...args) => fetch(...args);
     const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     const publicKey = crypto.createPublicKey({ key: config.publicKeyJwk, format: 'jwk' });
     let machine = machineIdentity;
+    let firstStoredCheckPending = Boolean(preferOfflineOnFirstCheck);
 
     // 主进程启动后异步采集设备指纹，采集完成前不做任何授权判断
     function setMachineIdentity(identity) {
@@ -256,9 +257,18 @@ function createDesktopLicenseClient({ configPath, statePath, publicStatusPath, r
         }
     }
 
-    async function validateStored() {
+    async function validateStored({ preferOffline = false, forceOnline = false } = {}) {
         const state = readState();
         if (!state.token) return publish({ valid: false, reasonCode: 'LICENSE_REQUIRED' });
+        const useOfflineFirst = !forceOnline && (preferOffline || firstStoredCheckPending);
+        if (firstStoredCheckPending) firstStoredCheckPending = false;
+        if (useOfflineFirst) {
+            const inspected = inspectToken(state.token);
+            if (!inspected.valid) return publish({ valid: false, reasonCode: inspected.reasonCode });
+            const localResult = offlineSignedToken(state.token, inspected.payload);
+            // 本地已完成强签名 + 设备指纹 + 防回拨 + 已记录撤销凭证校验，有效则直接放行启动，在线复核放到启动后异步执行
+            if (localResult && localResult.valid) return localResult;
+        }
         return validate(state.token);
     }
 

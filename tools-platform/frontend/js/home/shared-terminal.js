@@ -600,9 +600,11 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
         document.addEventListener('visibilitychange', () => { if (owner.sessionId) heartbeatSoon(); });
         window.addEventListener('blur', () => { if (owner.sessionId) heartbeatSoon(); });
         window.addEventListener('focus', () => { if (owner.sessionId) heartbeatSoon(); });
+        const homeActive = () => document.visibilityState === 'visible' && !window.HomeToolFrame?.isOpen?.();
         setInterval(tick, 800);
-        setInterval(() => { if (document.visibilityState === 'visible' && !viewers.has(part.sessionId)) pollParticipant(); }, POLL_MS);
-        setInterval(() => { if (document.visibilityState === 'visible' && !owner.sessionId) refreshOwnerContext(); }, 20000);
+        setInterval(() => { if (homeActive() && !viewers.has(part.sessionId)) pollParticipant(); }, POLL_MS);
+        setInterval(() => { if (homeActive() && !owner.sessionId) refreshOwnerContext(); }, 20000);
+        window.addEventListener('home:tool-frame', event => { if (!event.detail?.open && !viewers.has(part.sessionId)) { refreshOwnerContext().then(() => pollParticipant(true)); } });
         // 刷新页面不丢权限：服务端仍记得你在观看 / 控制，回到这个对话会自动重新打开对方的终端
         tick();
     }
