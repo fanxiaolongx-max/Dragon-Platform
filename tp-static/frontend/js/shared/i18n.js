@@ -88,13 +88,14 @@
     // Serialize requests so rapid toggles cannot arrive in reverse order.
     let desktopSync = Promise.resolve();
     let lastDesktopSyncKey = '';
+    let failedDesktopSyncToken = '';
     function syncDesktopLanguage() {
         if (!['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return;
         if (!window.ToolsDesktop && !window.DragonWindow) return;
         if (/^\/login(?:\/|$|\.)/i.test(window.location.pathname || '')) return;
         desktopSync = desktopSync.catch(() => {}).then(async () => {
             const token = localStorage.getItem('tools_token');
-            if (!token) return;
+            if (!token || token === failedDesktopSyncToken) return;
             const language = getStoredLang();
             const syncKey = `${token}:${language}`;
             if (syncKey === lastDesktopSyncKey) return;
@@ -103,7 +104,12 @@
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
                 body: JSON.stringify({ language })
             });
-            if (res && res.ok) lastDesktopSyncKey = syncKey;
+            if (res && res.status === 401) {
+                failedDesktopSyncToken = token;
+            } else if (res && res.ok) {
+                failedDesktopSyncToken = '';
+                lastDesktopSyncKey = syncKey;
+            }
         }).catch(() => {});
     }
     function normalizeLang(value) {
@@ -133,6 +139,7 @@
     }
 
     window.addEventListener('tools:languagechange', syncDesktopLanguage);
+    window.addEventListener('tools:authchange', syncDesktopLanguage);
     window.addEventListener('storage', event => {
         if (event.key === STORAGE_KEY || event.key === 'tools_language') {
             syncExternalLanguage(event.newValue);
@@ -149,7 +156,12 @@
         }
     });
     window.addEventListener('pageshow', syncDesktopLanguage);
-    syncDesktopLanguage();
+    // 在页面解析阶段延后到 DOMContentLoaded，避免登录态清理前发出无意义的 401 请求
+    if (document.readyState === 'loading' && typeof document.addEventListener === 'function') {
+        document.addEventListener('DOMContentLoaded', syncDesktopLanguage, { once: true });
+    } else {
+        syncDesktopLanguage();
+    }
 
     function setLanguage(lang) {
         const normalized = normalizeLang(lang) || lang;

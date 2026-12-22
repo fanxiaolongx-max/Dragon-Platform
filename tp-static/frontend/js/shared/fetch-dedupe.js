@@ -34,7 +34,10 @@
         '/api/desktop-agents/settings',
         '/api/ai/connector-status',
         '/api/app-version',
-        '/api/migration-status'
+        '/api/migration-status',
+        '/api/uiv/scripts',
+        '/api/sla/config',
+        '/api/sla/groups'
     ]);
     const IDENTITY_HEADERS = new Set(['authorization', 'x-tenant-id', 'x-tools-tenant-id', 'accept-language']);
     const READONLY_POST_PATHS = new Set(['/api/home/bootstrap', '/api/agent-files/stat-batch', '/api/desktop-pet/language']);

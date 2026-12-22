@@ -4,8 +4,12 @@
 
 const API_BASE = window.location.origin;
 const lastDataSourceByPath = {};
-// 只合并工具目录的进行中请求；请求结束即释放，不缓存已完成的业务数据。
+// 只合并工具目录与高频只读初始化接口的进行中/极短窗请求；任何写操作都会立刻清掉短缓存。
 const pendingCustomToolGets = new Map();
+const pendingShortGets = new Map();
+const recentShortGets = new Map();
+const SHORT_DEDUPE_PATHS = new Set(['/api/uiv/scripts', '/api/sla/config', '/api/sla/groups']);
+const SHORT_DEDUPE_TTL_MS = 2000;
 const DATA_SOURCE_MODE_KEY = 'tools_data_source_modes';
 
 const dataSourceEvents = [];
@@ -128,8 +132,11 @@ async function handleResponse(res, requestMeta = {}) {
         throw err;
     }
 
-    if (requestMeta.method !== 'GET' && /^\/api\/custom-tools(?:\/|$)/.test(requestMeta.path || '')) {
-        pendingCustomToolGets.clear();
+    if (requestMeta.method !== 'GET') {
+        recentShortGets.clear();
+        if (/^\/api\/custom-tools(?:\/|$)/.test(requestMeta.path || '')) {
+            pendingCustomToolGets.clear();
+        }
     }
 
     const sourceMeta = extractDataSourceMeta(res, requestMeta.path || '');
@@ -149,6 +156,25 @@ const API = {
             const res = await fetch(`${API_BASE}${path}`, { headers });
             return handleResponse(res, { method: 'GET', path });
         };
+        if (SHORT_DEDUPE_PATHS.has(path)) {
+            const cacheKey = JSON.stringify([path, headers.Authorization || '', localStorage.getItem('tools_user'), localStorage.getItem('tools_tenant_id') || 'default']);
+            const cached = recentShortGets.get(cacheKey);
+            if (cached && Date.now() - cached.at < SHORT_DEDUPE_TTL_MS) {
+                return JSON.parse(JSON.stringify(cached.data));
+            }
+            if (cached) recentShortGets.delete(cacheKey);
+            let inflight = pendingShortGets.get(cacheKey);
+            if (!inflight) {
+                inflight = request().then(data => {
+                    recentShortGets.set(cacheKey, { at: Date.now(), data });
+                    return data;
+                }).finally(() => {
+                    if (pendingShortGets.get(cacheKey) === inflight) pendingShortGets.delete(cacheKey);
+                });
+                pendingShortGets.set(cacheKey, inflight);
+            }
+            return JSON.parse(JSON.stringify(await inflight));
+        }
         if (path !== '/api/custom-tools') return request();
         const key = JSON.stringify([headers.Authorization || '', localStorage.getItem('tools_user'), localStorage.getItem('tools_tenant_id') || 'default']);
         let pending = pendingCustomToolGets.get(key);

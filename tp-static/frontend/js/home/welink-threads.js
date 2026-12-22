@@ -1797,10 +1797,11 @@
                 if (state.identity !== identity()) resetForIdentityChange();
             }
         });
-        // 侧栏对话里的频道会话转圈：忙碌或正在看频道时 15 秒刷新，空闲时 30 秒刷新
+        // 侧栏对话里的频道会话转圈：忙碌或正在看频道时 15 秒刷新，空闲时 30 秒刷新；内嵌工具页遮挡首页时暂停空转
         let lastAllThreadsRefreshAt = Date.now();
+        const homeVisible = () => document.visibilityState === 'visible' && !window.HomeToolFrame?.isOpen?.();
         setInterval(() => {
-            if (document.visibilityState !== 'visible' || !state.channels.length) return;
+            if (!homeVisible() || !state.channels.length) return;
             const activeChannel = CHANNEL_IDS.includes(state.source) || Boolean(state.active);
             const anyBusy = (state.allChannelThreads || state.threads || []).some(item => item.busy);
             if (!activeChannel && !anyBusy && Date.now() - lastAllThreadsRefreshAt < 30000) return;
@@ -1808,10 +1809,16 @@
             loadAllChannelThreads();
         }, 15000);
         setInterval(() => {
-            if (document.visibilityState !== 'visible') return;
+            if (!homeVisible()) return;
             loadChannels();
             if (CHANNEL_IDS.includes(state.source) && !el.list.hidden) loadThreads();
         }, 60000);
+        window.addEventListener('home:tool-frame', event => {
+            if (!event.detail?.open && document.visibilityState === 'visible') {
+                loadChannels();
+                if (state.channels.length) loadAllChannelThreads();
+            }
+        });
     }
 
     window.HomeWelinkThreads = {

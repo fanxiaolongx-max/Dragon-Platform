@@ -577,8 +577,9 @@ ${DESKTOP_IDS.map(id=>`         <div class="dc-connector-item" data-key="${id}">
       refreshAvailability(true);
     }
   });
-  const timer=setInterval(()=>{if(document.visibilityState==='visible')refreshAvailability();},60000);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshAvailability(true);});
+  const timer=setInterval(()=>{if(document.visibilityState==='visible'&&!window.HomeToolFrame?.isOpen?.())refreshAvailability();},60000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!window.HomeToolFrame?.isOpen?.())refreshAvailability(true);});
+  window.addEventListener('home:tool-frame',event=>{if(!event.detail?.open&&document.visibilityState==='visible')refreshAvailability();});
   window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
   window.addEventListener('resize',positionPopover);
   document.addEventListener('scroll',positionPopover,true);

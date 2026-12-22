@@ -124,15 +124,16 @@
     }
 
     function isHostVisible() {
-        return Boolean(state.host?.isConnected && !state.host.hidden && state.host.offsetParent !== null);
+        return Boolean(state.host?.isConnected && !state.host.hidden && state.host.offsetParent !== null && !window.HomeToolFrame?.isOpen?.());
     }
 
     function schedule() {
         clearTimeout(state.timer);
+        const delay = window.HomeToolFrame?.isOpen?.() ? 30000 : (state.open || isHostVisible() ? ACTIVE_POLL_MS : POLL_MS);
         state.timer = setTimeout(async () => {
             if (!document.hidden) await refresh();
             schedule();
-        }, state.open || isHostVisible() ? ACTIVE_POLL_MS : POLL_MS);
+        }, delay);
     }
 
     // ── 面板 ──
@@ -366,7 +367,10 @@
         refresh();
         schedule();
         document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-        
+        window.addEventListener('home:tool-frame', event => {
+            if (!event.detail?.open && !document.hidden) refresh();
+            schedule();
+        });
     }
 
     window.ApprovalInbox = { open, openSettings: open, close, refresh, renderInto, count: () => (state.available ? state.items.length : 0), items: () => (state.available ? state.items.slice() : []), available: () => state.available };
