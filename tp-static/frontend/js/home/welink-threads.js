@@ -1797,9 +1797,15 @@
                 if (state.identity !== identity()) resetForIdentityChange();
             }
         });
-        // 侧栏对话里的频道会话转圈：已连接频道时每 15 秒刷新一次会话列表（busy = Dragon Claw 正在回复）
+        // 侧栏对话里的频道会话转圈：忙碌或正在看频道时 15 秒刷新，空闲时 30 秒刷新
+        let lastAllThreadsRefreshAt = Date.now();
         setInterval(() => {
-            if (document.visibilityState === 'visible' && state.channels.length) loadAllChannelThreads();
+            if (document.visibilityState !== 'visible' || !state.channels.length) return;
+            const activeChannel = CHANNEL_IDS.includes(state.source) || Boolean(state.active);
+            const anyBusy = (state.allChannelThreads || state.threads || []).some(item => item.busy);
+            if (!activeChannel && !anyBusy && Date.now() - lastAllThreadsRefreshAt < 30000) return;
+            lastAllThreadsRefreshAt = Date.now();
+            loadAllChannelThreads();
         }, 15000);
         setInterval(() => {
             if (document.visibilityState !== 'visible') return;

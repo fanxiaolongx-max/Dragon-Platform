@@ -84,7 +84,7 @@
     },
     "/api/app-version": {
       "name": "tools-platform",
-      "version": "1.0.776"
+      "version": "1.0.778"
     }
   },
   "proof": {
@@ -142,8 +142,8 @@
     },
     "bigscreen/index.html": {
       "url": "tp-static/payload/ab98a9e4c07c82cb6094bbe5d92fa70516de5ff4d85ec9ccab1074855a85d81a.bin",
-      "iv": "61/8GEkGZkYEVEVE",
-      "hash": "99de4024141e89ef0270673fe26706bcb252dc89bd6baad0096bb495a3e55b1e",
+      "iv": "IHCo+d8PlRmUJ4bS",
+      "hash": "05a640d4be4cf3db03db839d9b17a1cc12c1646d548a8228736d4827c79caf61",
       "type": "text/html; charset=utf-8"
     },
     "chat-history-center/chat-test-data.js": {
@@ -452,8 +452,8 @@
     },
     "datacom-protocol-expert/index.html": {
       "url": "tp-static/payload/350b556c16e392b0cc02319227bdbc6d6890a508d6bd9b1e85082d7619b87ac2.bin",
-      "iv": "br6NfHX9x6Ch2gky",
-      "hash": "42df67268600db57dc0a24b3fb75c5d950ba9003ecb5bcb7a8289b215669b3b3",
+      "iv": "XsYYrK7HnN02CzZY",
+      "hash": "d9b4f98bd9298fc4438cedce38af41207f1136d50f3ac5030ab5aa570cd3bf18",
       "type": "text/html; charset=utf-8"
     },
     "datacom-protocol-expert/THIRD_PARTY_NOTICES.md": {
@@ -488,8 +488,8 @@
     },
     "department-reward-penalty/data/state.json": {
       "url": "tp-static/payload/059c0ac3a82bdb481462b9822d9d26303f893cb4fbe5ac3bbb466f742f30cc6e.bin",
-      "iv": "rSaTRS8lhVhi4xiI",
-      "hash": "49323692975742dc7ab17a445a52f2b67153c39080cdf63e7e7d4e1df6b4268c",
+      "iv": "dJB3wodR5Bwy+QkO",
+      "hash": "673c11a06ab8f4d8a090869591c76ae0537ec76d22fe72408de7ea9b1d82c12d",
       "type": "application/json; charset=utf-8"
     },
     "department-reward-penalty/index.html": {
@@ -529,14 +529,14 @@
     },
     "expedite/index.html": {
       "url": "tp-static/payload/fb7b83b7aba3086334d49373a1da5c202190cd8aef10d3dbb255e06c9dbfe19a.bin",
-      "iv": "BCcQBeRCpnu8sG9D",
-      "hash": "a437dc2958c5257f8b965491aad562683f0837a6f0911e55d16faf7fb266e636",
+      "iv": "UmjJAVuA7xfPCG9R",
+      "hash": "8bdc99d4e801bec50e81628f50a16c5f3e89d58060b2979988dff936a8b3fc94",
       "type": "text/html; charset=utf-8"
     },
     "index.html": {
       "url": "tp-static/payload/0eb547304658805aad788d320f10bf1f292797b5e6d745a3bf617584da017051.bin",
-      "iv": "bLJrNzkwaWbEVAEL",
-      "hash": "38ed86b83a3af60d6f3587ca40e30e55b0564f24112a63e08e71bac57be4b150",
+      "iv": "6sFbnU8gI3iLp7vw",
+      "hash": "2733f579cab8cf3020bb5d9c59ccdf653271e0a0d5e61b1fc8268f8e9180c29c",
       "type": "text/html; charset=utf-8"
     },
     "mayrig/index.html": {
@@ -547,14 +547,14 @@
     },
     "monthly/index.html": {
       "url": "tp-static/payload/b60ee55bb750024b57d9421ea1caaefe17080b2c22c984d1a4b5d61b777ac6fd.bin",
-      "iv": "wHHNvpmkG7qO0Jdr",
-      "hash": "d078319429ee5496f745a33b1e415f82e2ca27ea5ed14bc283a6a8d75929889e",
+      "iv": "ozJMd5nmo5rhvZBW",
+      "hash": "6276ab0859af8de19c021cfa675000b6145f29e1763fe1b083439dad24dd2380",
       "type": "text/html; charset=utf-8"
     },
     "monthly/legacy.html": {
       "url": "tp-static/payload/ecd532a7a192de72b22d6185ed79d29622d7065b30c8ae66fd70390d2508aa1a.bin",
-      "iv": "hfwaGrZVOwrZk7t9",
-      "hash": "48b7f72dbd4205fa0ac41fb30bd214c45a9e83005ccafe09f37e770c4f28523a",
+      "iv": "tYkx83aVT421egKa",
+      "hash": "98304e555bf956670354fcee62a7645cd60127fdc85326269f4d6b54ec7fc32e",
       "type": "text/html; charset=utf-8"
     },
     "network_safety_meeting_summary/index.html": {
@@ -750,8 +750,8 @@
     },
     "portal-data.json": {
       "url": "tp-static/payload/4187a00828abb3180acbb34476f6daf7e5f48cabcd5296e625824e9757bf3d25.bin",
-      "iv": "OuISo37NnG0c8gKg",
-      "hash": "527aeed6a1d5eacbbc370412a7b93a73bfc9429adf5b399da59c55b792134b4f",
+      "iv": "ccppH725tp/3adO8",
+      "hash": "05596c6b1cb4635c267f9afd8862b3dc207d02402778c387a2329d251dca74d5",
       "type": "application/json; charset=utf-8"
     },
     "pr-2/index.html": {
@@ -793,16 +793,16 @@
       "parts": [
         {
           "url": "tp-static/payload/a342e184b9f5f7853146b8b4d1ecb54b32359a99502d61c5b9a4f15fc4b8990a.bin",
-          "iv": "4cXCH+h5/Nh/Q8N5",
-          "hash": "ffd1ba318ade868bdaeaca5c16deadfaede9dd1657c52dcbdfef8e02f9ff817c"
+          "iv": "wBRutYTfrtqvyuVS",
+          "hash": "27172a1aa2df54172c72f5cfec376778ffff983ff566cabc87ae6d2df286099c"
         },
         {
           "url": "tp-static/payload/da8413d1675396fd53b30039ec93df78cefa3a7ffe0085b85e2d0cb387175967.bin",
-          "iv": "Z7bKqHn3tn5ChzT0",
-          "hash": "fcb71dd5047521ee605f575a22b8ae0e286bb1be36a48608507ac031178ad91d"
+          "iv": "o5hnFc5arDsmHzS8",
+          "hash": "e0f0ecae9b19382cf27837a1eb3a44edbf3a082ba4736275c6bf3d3ceebacf00"
         }
       ],
-      "hash": "a065a911211a301c11a94544a29eaefd2537bbabe2b7731db4adeb19ea732fe7",
+      "hash": "d0a4659dd09a44dd4f5a490ce6e090f06f7e19662e4c05604faf1449c45fe883",
       "type": "text/html; charset=utf-8"
     },
     "reward-program/data/applications.json": {
@@ -833,16 +833,16 @@
       "parts": [
         {
           "url": "tp-static/payload/568abe62624785c8feaddc6239da5fa41778b2a10a3ff8a150cf06dcd8bbe6f7.bin",
-          "iv": "GHzuLby7M1iILpBR",
-          "hash": "0e21ee2038ccdc65638dd315438b5e25d3c26297c07863a91055cc2966e7bd40"
+          "iv": "2wVtFGKs8Q329Ley",
+          "hash": "866d29a9c9b4e493b5c9242125f517d80eeba0a1f3e9bcb39ee883b29a92b094"
         },
         {
           "url": "tp-static/payload/ca90bcdf16e2ace99cf12653ecf830e93c1d831348a3dbb5bb95d406e130171a.bin",
-          "iv": "IU4BbrgHDPd9wduD",
-          "hash": "ff4226380235f06cf19325b5ae0952efc715dc47949dab3043d6cbfa69235c75"
+          "iv": "gHvD0kWDlbtR8INy",
+          "hash": "15426acfe7e1fa99c311ecc2f0501820b0eaa9cea5ca01e846a1757f9b107949"
         }
       ],
-      "hash": "3be793eb575d46a9cf0212da5d2b9000200ad715cb300f51b1b1c9c0a80ff40d",
+      "hash": "52328bafc8a6890c6b36f83b7929c60725b3e27f72d1ef9e9395413e45727575",
       "type": "text/html; charset=utf-8"
     },
     "supplier-quotation-comparison/app.js": {
@@ -11284,8 +11284,8 @@
     },
     "tool-mumxi3px/index.html": {
       "url": "tp-static/payload/75d15759f83fc8f0e3a6cc7c39574b5443a39eabe4bc8bd9a60591224eac6eda.bin",
-      "iv": "lHDRHjreP+w7Oebm",
-      "hash": "760f1154b06df63128de712621cab5c578260f5b8fab685e3208a3801e2da9c5",
+      "iv": "UPzDO91Ptl8Gla0c",
+      "hash": "7765b437126705e62bbdff610ac5c8507bf150843ed65f52ece0c11aa04211aa",
       "type": "text/html; charset=utf-8"
     },
     "tool-mv9strpn/index.html": {
@@ -11316,16 +11316,16 @@
       "parts": [
         {
           "url": "tp-static/payload/30f5dfac9be824457b348a68e56346e98e3892225a9f16f38d25051df48b42c7.bin",
-          "iv": "3srDxsEzs9U6Wcqp",
-          "hash": "02be353ea4b161f79d895f3915f5de48c2f86e75c837ee19cbd5464806b06940"
+          "iv": "f3/8HwFR++CRO6V2",
+          "hash": "299f1daac85f456c587a23122a442318e69153e3c02065e204983ac22f648b2f"
         },
         {
           "url": "tp-static/payload/b3ec7a6f678a7de724affda91226a3b0ce112093932b78085a3797280544ee6a.bin",
-          "iv": "DyZ3r57Zh/4f46MJ",
-          "hash": "53d97da9aa4dc5a4c006fed874ec2689434dae572b021e38307b9bbef41113f8"
+          "iv": "Qt0ofB7ypPbpCvLk",
+          "hash": "63e8b07725570efecdca73122d74b3bca2153d9407892caa081c0567bde85957"
         }
       ],
-      "hash": "3e96dee82d7a8df6b685d5f4bb8d7c3eb0005e25c2d77f52df218e74c58535c6",
+      "hash": "9fdf346dc29c84d6722100419d513156ff4428f45d477423acfa17e6a75ba553",
       "type": "text/html; charset=utf-8"
     }
   }

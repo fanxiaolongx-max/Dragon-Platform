@@ -16,13 +16,32 @@
     const nativeFetch = window.fetch.bind(window);
     const pending = new Map();
     const prefetched = new Map();
+    const recentOk = new Map();
     const PREFETCH_TTL_MS = 15000;
+    const PREFETCH_REUSE_MS = 3500;
+    const SHORT_CACHE_MS = 2500;
     // 流式或有副作用风险的路径不合并
     const SKIP = /\/(stream|events|sse|download|export)(\/|\?|$)/i;
+    // 启动/切换时会被多个独立模块在几百毫秒内重复拉取的只读元数据接口
+    const SHORT_CACHE_PATHS = new Set([
+        '/api/channels/available',
+        '/api/ai/conversation-list',
+        '/api/channels/welink/threads',
+        '/api/shared-conversations/inbox',
+        '/api/shared-conversations/mine',
+        '/api/lan-share/status',
+        '/api/lan-share/me',
+        '/api/desktop-agents/settings',
+        '/api/ai/connector-status',
+        '/api/app-version',
+        '/api/migration-status'
+    ]);
+    const IDENTITY_HEADERS = new Set(['authorization', 'x-tenant-id', 'x-tools-tenant-id', 'accept-language']);
+    const READONLY_POST_PATHS = new Set(['/api/home/bootstrap', '/api/agent-files/stat-batch', '/api/desktop-pet/language']);
 
     function apiGetUrl(input, init) {
         if (typeof input !== 'string' && !(input instanceof URL)) return null;
-        if (init && (init.body != null || init.signal)) return null;
+        if (init && init.body != null) return null;
         if (String(init?.method || 'GET').toUpperCase() !== 'GET') return null;
         let url;
         try { url = new URL(String(input), window.location.href); } catch { return null; }
@@ -31,8 +50,13 @@
     }
 
     function dedupeKey(url, init) {
-        const headers = [...new Headers(init?.headers || {}).entries()].sort().map(([k, v]) => `${k}:${v}`).join('\n');
-        return `${url.href}\n${init?.credentials || ''}\n${headers}`;
+        // 仅按 URL 与鉴权/租户/语言头区分，避免不同模块传不传 credentials 或 Content-Type 导致无法合并
+        const headers = [...new Headers(init?.headers || {}).entries()]
+            .filter(([k]) => IDENTITY_HEADERS.has(k.toLowerCase()))
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => `${k.toLowerCase()}:${v}`)
+            .join('\n');
+        return `${url.href}\n${headers}`;
     }
 
     function toResponse(hit) {
@@ -40,12 +64,30 @@
         return new Response(nullBody ? null : hit.body, { status: hit.status, headers: hit.headers || {} });
     }
 
-    // 取出一条预取结果（只用一次）；没有可用结果（未预取、已过期、5xx）时返回 null，由调用方走网络
+    function raceWithSignal(promise, signal) {
+        if (!signal) return promise;
+        if (signal.aborted) return Promise.reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+        return new Promise((resolve, reject) => {
+            const onAbort = () => reject(signal.reason || new DOMException('Aborted', 'AbortError'));
+            signal.addEventListener('abort', onAbort, { once: true });
+            promise.then(
+                val => { signal.removeEventListener('abort', onAbort); resolve(val); },
+                err => { signal.removeEventListener('abort', onAbort); reject(err); }
+            );
+        });
+    }
+
+    // 取出一条预取结果：首次命中后短暂保留 3.5 秒供同屏其他模块复用，避免同一接口再打一次网络
     function takePrefetched(url, input, init) {
         const entry = prefetched.get(url.href);
         if (!entry) return null;
-        prefetched.delete(url.href);
-        return entry.then(hit => (hit && hit.status >= 200 && hit.status < 500 ? toResponse(hit) : nativeFetch(input, init)));
+        if (!entry.touched) {
+            entry.touched = true;
+            setTimeout(() => {
+                if (prefetched.get(url.href) === entry) prefetched.delete(url.href);
+            }, PREFETCH_REUSE_MS);
+        }
+        return entry.promise.then(hit => (hit && hit.status >= 200 && hit.status < 500 ? toResponse(hit) : nativeFetch(input, init)));
     }
 
     function prefetch(paths, headers = {}) {
@@ -59,23 +101,50 @@
         }).then(res => (res.ok ? res.json() : null)).catch(() => null);
         list.forEach(path => {
             const href = new URL(path, window.location.href).href;
-            prefetched.set(href, batch.then(data => data?.results?.[path] || null));
+            const entry = { promise: batch.then(data => data?.results?.[path] || null), touched: false };
+            prefetched.set(href, entry);
         });
         batch.finally(() => setTimeout(() => list.forEach(path => prefetched.delete(new URL(path, window.location.href).href)), PREFETCH_TTL_MS));
     }
 
     window.fetch = function (input, init) {
         const url = apiGetUrl(input, init);
-        if (!url) return nativeFetch(input, init);
+        if (!url) {
+            // 任何写操作发生时立即清空短时只读缓存，避免读到旧数据
+            const method = String(init?.method || 'GET').toUpperCase();
+            if (method !== 'GET' && typeof input === 'string') {
+                try {
+                    const mutUrl = new URL(input, window.location.href);
+                    if (mutUrl.origin === window.location.origin && mutUrl.pathname.startsWith('/api/') && !READONLY_POST_PATHS.has(mutUrl.pathname)) {
+                        recentOk.clear();
+                    }
+                } catch {}
+            }
+            return nativeFetch(input, init);
+        }
         const key = dedupeKey(url, init);
+        const signal = init?.signal;
+        if (SHORT_CACHE_PATHS.has(url.pathname)) {
+            const cached = recentOk.get(key);
+            if (cached && Date.now() - cached.at < SHORT_CACHE_MS) {
+                return raceWithSignal(Promise.resolve(cached.response.clone()), signal);
+            }
+            if (cached) recentOk.delete(key);
+        }
         let shared = pending.get(key);
         if (!shared) {
-            shared = takePrefetched(url, input, init) || nativeFetch(input, init);
+            const sharedInit = signal ? { ...init, signal: undefined } : init;
+            shared = takePrefetched(url, input, sharedInit) || nativeFetch(input, sharedInit);
             pending.set(key, shared);
             const release = () => { if (pending.get(key) === shared) pending.delete(key); };
-            shared.then(release, release);
+            shared.then(response => {
+                if (response && response.ok && SHORT_CACHE_PATHS.has(url.pathname)) {
+                    recentOk.set(key, { at: Date.now(), response: response.clone() });
+                }
+                release();
+            }, release);
         }
-        return shared.then(response => response.clone());
+        return raceWithSignal(shared.then(response => response.clone()), signal);
     };
 
     window.ToolsFetchPrefetch = prefetch;

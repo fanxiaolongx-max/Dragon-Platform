@@ -5,13 +5,14 @@
     'use strict';
     if (window.ApprovalInbox) return;
     const API = '/api/agent-workspace';
-    const POLL_MS = 8000;
+    const POLL_MS = 15000;
+    const ACTIVE_POLL_MS = 4000;
     const en = () => window.ToolsI18n?.getLanguage?.() === 'en-US';
     const L = (zh, english) => (en() ? english : zh);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const toast = message => (window.showToast ? window.showToast(message) : console.info(message));
 
-    const state = { items: [], available: false, open: false, host: null, settings: null, channels: [], delays: [], lastPush: null, canConfigure: false, draft: null, busy: false, seen: new Set(), timer: 0 };
+    const state = { items: [], available: false, open: false, host: null, settings: null, channels: [], delays: [], lastPush: null, canConfigure: false, draft: null, busy: false, seen: new Set(), timer: 0, inflight: false };
 
     function headers(json) {
         const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
@@ -101,6 +102,8 @@
     }
 
     async function refresh() {
+        if (state.inflight) return;
+        state.inflight = true;
         try {
             const data = await api('GET', '/inbox');
             state.available = data.canApprove !== false;
@@ -113,9 +116,15 @@
             if (elsewhere.length && !state.open) toast(L(`另一个对话里有 ${elsewhere.length} 个操作等你审批，点左下角消息中心处理`, `${elsewhere.length} approval(s) waiting in another chat`));
         } catch (error) {
             if (error.status === 401 || error.status === 403) { state.available = false; state.items = []; }
+        } finally {
+            state.inflight = false;
         }
         renderBadge();
         renderList();
+    }
+
+    function isHostVisible() {
+        return Boolean(state.host?.isConnected && !state.host.hidden && state.host.offsetParent !== null);
     }
 
     function schedule() {
@@ -123,7 +132,7 @@
         state.timer = setTimeout(async () => {
             if (!document.hidden) await refresh();
             schedule();
-        }, state.open || state.host?.isConnected ? 3000 : POLL_MS);
+        }, state.open || isHostVisible() ? ACTIVE_POLL_MS : POLL_MS);
     }
 
     // ── 面板 ──

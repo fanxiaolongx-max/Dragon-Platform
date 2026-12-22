@@ -87,17 +87,23 @@
     // Desktop opens the platform in the system browser, so sync via its local API.
     // Serialize requests so rapid toggles cannot arrive in reverse order.
     let desktopSync = Promise.resolve();
+    let lastDesktopSyncKey = '';
     function syncDesktopLanguage() {
         if (!['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) return;
         if (!window.ToolsDesktop && !window.DragonWindow) return;
+        if (/^\/login(?:\/|$|\.)/i.test(window.location.pathname || '')) return;
         desktopSync = desktopSync.catch(() => {}).then(async () => {
             const token = localStorage.getItem('tools_token');
             if (!token) return;
-            await fetch('/api/desktop-pet/language', {
+            const language = getStoredLang();
+            const syncKey = `${token}:${language}`;
+            if (syncKey === lastDesktopSyncKey) return;
+            const res = await fetch('/api/desktop-pet/language', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ language: getStoredLang() })
+                body: JSON.stringify({ language })
             });
+            if (res && res.ok) lastDesktopSyncKey = syncKey;
         }).catch(() => {});
     }
     function normalizeLang(value) {

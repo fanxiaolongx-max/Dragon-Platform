@@ -396,9 +396,9 @@
         window.addEventListener('hashchange', () => {
             if (location.hash === '#ops-drafts') review();
         });
-        timer = setInterval(refresh, 20000);
+        timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
         window.addEventListener('pagehide', () => clearInterval(timer));
-        window.addEventListener('pageshow', event => { if (event.persisted) { timer = setInterval(refresh, 20000); refresh({ force: true }); } });
+        window.addEventListener('pageshow', event => { if (event.persisted) { timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000); refresh({ force: true }); } });
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh({ force: true }); });
         window.addEventListener('focus', () => refresh());
         window.addEventListener('tools:ops-drafts-changed', () => refresh({ force: true }));
