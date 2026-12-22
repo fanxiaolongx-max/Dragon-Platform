@@ -217,7 +217,12 @@
 
     // —— 文件卡片补充大小、标记失效 ——
     const statCache = new Map();
-    // 打开一段长对话时可能有几十张文件卡片：同时最多查 4 个，其余排队，不一下子打满本机后端
+    const STAT_BATCH_SIZE = 40;
+    const STAT_BATCH_DELAY_MS = 25;
+    let statBatchSupported = true;
+    let statBatchQueue = [];
+    let statBatchTimer = 0;
+    // 单条回退并发限制（仅当后端无 /stat-batch 时兜底）
     const STAT_CONCURRENCY = 4;
     let statActive = 0;
     const statWaiting = [];
@@ -233,12 +238,55 @@
             if (statActive < STAT_CONCURRENCY) start(); else statWaiting.push(start);
         });
     }
+    function statSingle(filePath) {
+        return limited(() => fetch(`/api/agent-files/stat?path=${encodeURIComponent(filePath)}`, { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() }))
+            .then(response => response.ok ? response.json() : response.json().catch(() => ({})).then(data => ({ error: data.error || t('missing') })))
+            .catch(() => ({ error: t('missing') }));
+    }
+    function flushStatBatch() {
+        statBatchTimer = 0;
+        if (!statBatchQueue.length) return;
+        const batch = statBatchQueue.splice(0, STAT_BATCH_SIZE);
+        if (statBatchQueue.length) statBatchTimer = setTimeout(flushStatBatch, STAT_BATCH_DELAY_MS);
+        const paths = batch.map(item => item.filePath);
+        if (!statBatchSupported || paths.length === 1) {
+            batch.forEach(item => statSingle(item.filePath).then(item.resolve));
+            return;
+        }
+        fetch('/api/agent-files/stat-batch', {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ paths })
+        })
+            .then(async response => {
+                if (response.status === 404 || response.status === 405) {
+                    statBatchSupported = false;
+                    batch.forEach(item => statSingle(item.filePath).then(item.resolve));
+                    return;
+                }
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const data = await response.json().catch(() => ({}));
+                const items = data && typeof data.items === 'object' ? data.items : {};
+                batch.forEach(item => item.resolve(items[item.filePath] || { error: t('missing') }));
+            })
+            .catch(() => {
+                batch.forEach(item => statSingle(item.filePath).then(item.resolve));
+            });
+    }
     function stat(filePath) {
         const hit = statCache.get(filePath);
         if (hit && Date.now() - hit.at < 60000) return hit.promise;
-        const promise = limited(() => fetch(`/api/agent-files/stat?path=${encodeURIComponent(filePath)}`, { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() }))
-            .then(response => response.ok ? response.json() : response.json().catch(() => ({})).then(data => ({ error: data.error || t('missing') })))
-            .catch(() => ({ error: t('missing') }));
+        const promise = new Promise(resolve => {
+            statBatchQueue.push({ filePath, resolve });
+            if (statBatchQueue.length >= STAT_BATCH_SIZE) {
+                if (statBatchTimer) clearTimeout(statBatchTimer);
+                flushStatBatch();
+            } else if (!statBatchTimer) {
+                statBatchTimer = setTimeout(flushStatBatch, STAT_BATCH_DELAY_MS);
+            }
+        });
         statCache.set(filePath, { at: Date.now(), promise });
         return promise;
     }

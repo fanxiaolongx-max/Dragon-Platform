@@ -9,6 +9,8 @@ const repo = require('../models/custom-tools-repository');
 const backupRepo = require('../models/custom-tools-backup-repository');
 const historyRepo = require('../models/upload-history-repository');
 const { applyBuiltinToolsInWorker } = require('../models/builtin-tools-update-service');
+const { getCachedBuiltinPreview, invalidateCachedBuiltinPreview } = require('../models/builtin-tools-sync');
+const { waitForStartupBuiltinTools } = require('../models/builtin-tools-startup');
 const aiSettingsRepo = require('../models/ai-settings-repository');
 const aiProviderClient = require('../models/ai-provider-client');
 const f12LicenseService = require('../models/f12-license-service');
@@ -489,14 +491,25 @@ router.post('/ai-metadata', requireAdmin, async (req, res) => {
 
 router.get('/builtin-sync/preview', requireSuperAdmin, async (req, res) => {
     try {
-        const preview = await previewBuiltinToolsOffMainThread({
+        const isManual = req.query.manual === '1';
+        const includeSkipped = req.query.includeSkipped === '1' || isManual;
+        const previewOptions = {
             sourceDir: builtinToolsSourceDir,
             targetDir: repo.CUSTOM_TOOLS_DIR,
             stateFile: path.join(getDataDir(), 'builtin-tools-sync-decisions.json'),
-            includeSkipped: req.query.includeSkipped === '1' || req.query.manual === '1',
-            preserveInstalledRelease: req.query.manual !== '1'
-        });
-        if (req.query.manual === '1') {
+            includeSkipped,
+            preserveInstalledRelease: !isManual
+        };
+        if (!isManual && !includeSkipped) {
+            await waitForStartupBuiltinTools(getTenantId());
+            const cached = getCachedBuiltinPreview(previewOptions);
+            if (cached) {
+                res.setHeader('Cache-Control', 'no-store');
+                return res.json(cached);
+            }
+        }
+        const preview = await previewBuiltinToolsOffMainThread(previewOptions);
+        if (isManual) {
             preview.manual = true;
             preview.pending = preview.tools.filter(tool => tool.status !== 'unchanged').map(tool => ({ ...tool, recommended: false }));
         }
@@ -536,6 +549,7 @@ router.get('/builtin-sync/preview-stream', requireSuperAdmin, async (req, res) =
 });
 
 async function applyBuiltinTools(body, { onProgress = () => {}, includePreview = true } = {}) {
+    invalidateCachedBuiltinPreview(repo.CUSTOM_TOOLS_DIR);
     return applyBuiltinToolsInWorker({
         sourceDir: builtinToolsSourceDir,
         targetDir: repo.CUSTOM_TOOLS_DIR,

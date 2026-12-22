@@ -1,8 +1,10 @@
 {
   "zh": [
-    "清理仓库中不再需要的本地调试脚本目录（local-tools/simcom-monitor），保持发布包精简；延续硬件设备语音对话与 macOS 桌面宠物配额兼容优化。"
+    "桌面端冷启动全面提速：SQLite 启动校验改为并行 quick_check 与文件签名缓存、大库先做快速探活再后台校验；内置工具同步与资源检查移至监听后的 Worker 线程并复用预览缓存，大幅缩短打开等待时间。",
+    "消除内网与运行期间卡顿：Electron 主进程日志与状态读写改为异步批量落盘；内网探测升级为 stale-while-revalidate 后台刷新；首屏并发 GET 请求修复去重与预取复用，新增批量文件状态接口减少请求风暴，并优化后台轮询频次与不可见暂停。"
   ],
   "en": [
-    "Removed unused local debugging files (local-tools/simcom-monitor) to keep the repository clean alongside the hardware device voice conversation and macOS desktop pet quota improvements."
+    "Faster desktop cold startup: parallel SQLite startup quick-checks with clean-file signature caching and deferred background verification for large databases; off-main-thread Worker sync for built-in tools after server listen with preview cache reuse.",
+    "Smoother intranet and runtime responsiveness: switched Electron main-process logging and runtime status I/O to async buffered writes, added stale-while-revalidate intranet probing, improved first-screen GET deduplication and bootstrap reuse, added batched file stat queries, and throttled idle/hidden background polling."
   ]
 }

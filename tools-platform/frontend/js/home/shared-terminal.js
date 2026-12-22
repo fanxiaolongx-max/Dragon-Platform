@@ -10,6 +10,7 @@
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
     const HEARTBEAT_MS = 1500;
     const POLL_MS = 4000;
+    const IDLE_POLL_MS = 10000;
 
     function headers(json) {
         const result = { ...(window.getAuthHeaderForNav?.() || {}) };
@@ -309,7 +310,7 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
 
     // ══════════════════════ 其他成员 ══════════════════════
     const viewers = new Map(); // sessionId → { sessionId, tabId, state, controller(AbortController), queue, sending, ended, attempt }
-    const part = { sessionId: '', state: null, timer: null, pill: null, autoOpened: new Set() };
+    const part = { sessionId: '', state: null, timer: null, pill: null, autoOpened: new Set(), inflight: false, lastPollAt: 0 };
 
     function pillNode() {
         if (part.pill?.isConnected) return part.pill;
@@ -351,11 +352,16 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
         pill.hidden = false;
     }
 
-    async function pollParticipant() {
+    async function pollParticipant({ force = false } = {}) {
         const sid = currentSession();
-        if (sid !== part.sessionId) { part.sessionId = sid; part.state = null; renderPill(); }
+        if (sid !== part.sessionId) { part.sessionId = sid; part.state = null; part.lastPollAt = 0; renderPill(); }
         // 我自己正在这个对话里共享终端时不用看别人的；否则不管是谁发起的对话，都看看有没有成员在共享
         if (!isShared(sid) || owner.sessionId === sid) { part.state = null; renderPill(); updateShareButton(); return; }
+        if (!force && document.visibilityState !== 'visible') return;
+        if (part.inflight) return;
+        if (!force && !part.state?.shared && Date.now() - part.lastPollAt < IDLE_POLL_MS) return;
+        part.inflight = true;
+        part.lastPollAt = Date.now();
         try {
             const state = await api('GET', `${sessionPath(sid)}/state`);
             if (sid !== currentSession()) return;
@@ -363,6 +369,8 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
         } catch (_error) {
             part.state = null;
             renderPill();
+        } finally {
+            part.inflight = false;
         }
     }
 
@@ -593,8 +601,8 @@ html[data-theme=dark] .dst-tag.is-warn,html[data-theme=dark] .dst-warn{color:#e3
         window.addEventListener('blur', () => { if (owner.sessionId) heartbeatSoon(); });
         window.addEventListener('focus', () => { if (owner.sessionId) heartbeatSoon(); });
         setInterval(tick, 800);
-        setInterval(() => { if (!viewers.has(part.sessionId)) pollParticipant(); }, POLL_MS);
-        setInterval(() => { if (!owner.sessionId) refreshOwnerContext(); }, 10000);
+        setInterval(() => { if (document.visibilityState === 'visible' && !viewers.has(part.sessionId)) pollParticipant(); }, POLL_MS);
+        setInterval(() => { if (document.visibilityState === 'visible' && !owner.sessionId) refreshOwnerContext(); }, 20000);
         // 刷新页面不丢权限：服务端仍记得你在观看 / 控制，回到这个对话会自动重新打开对方的终端
         tick();
     }

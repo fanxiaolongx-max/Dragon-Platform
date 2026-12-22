@@ -52,17 +52,27 @@ async function probe() {
     }
 }
 
-/** 返回 { intranet, host, checkedAt, reason?, hint? }；refresh 跳过缓存。 */
+/** 返回 { intranet, host, checkedAt, reason?, hint? }；refresh 跳过缓存。过期时采用 stale-while-revalidate，先返回缓存再后台刷新，避免阻塞接口。 */
 async function checkIntranet({ refresh = false } = {}) {
     if (['1', 'true', '0', 'false'].includes(String(process.env.HUAWEI_INTRANET || '').trim().toLowerCase())) {
         return probe();
     }
-    if (!refresh && cached && Date.now() - cached.at < (cached.result.intranet ? CACHE_OK_MS : CACHE_FAIL_MS)) return cached.result;
-    pending ||= probe().then(result => {
-        cached = { at: Date.now(), result };
-        return result;
-    }).finally(() => { pending = null; });
-    return pending;
+    const ttl = cached ? (cached.result.intranet ? CACHE_OK_MS : CACHE_FAIL_MS) : 0;
+    const age = cached ? Date.now() - cached.at : Infinity;
+    if (!refresh && cached && age < ttl) return cached.result;
+    const startRefresh = () => {
+        pending ||= probe().then(result => {
+            cached = { at: Date.now(), result };
+            return result;
+        }).finally(() => { pending = null; });
+        return pending;
+    };
+    if (!refresh && cached) {
+        // 已有历史结果：立刻返回缓存，后台异步刷新，避免每 5 分钟让 /api/channels/available 阻塞 3 秒
+        startRefresh().catch(() => {});
+        return cached.result;
+    }
+    return startRefresh();
 }
 
 /**

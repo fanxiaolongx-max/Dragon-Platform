@@ -4400,11 +4400,12 @@
             }
         });
         window.addEventListener('home:desktop-agents-updated', () => renderChatList());
-        // 核对其他标签页、定时任务、后台并行对话的生成状态：有对话在转圈时每 3 秒查一次，否则每 10 秒。
+        // 核对其他标签页、定时任务、后台并行对话的生成状态：有对话在转圈时每 3 秒查一次，空闲时每 20 秒查一次。
         // 后台对话回复完：提示一下并刷新列表（标题、排序）；出现列表里还没有的进行中对话也刷新。
-        let busyPollAt = 0;
+        let busyPollAt = Date.now();
+        let busyPollInflight = false;
         setInterval(async () => {
-            if (document.visibilityState !== 'visible') return;
+            if (document.visibilityState !== 'visible' || busyPollInflight) return;
             if (chatList.identity && chatList.identity !== chatIdentity()) return resetChatListForIdentity();
             if (!chatList.loaded) {
                 if (!chatList.loading) loadChatList();
@@ -4412,8 +4413,9 @@
             }
             if (chatList.query) return;
             const anyBusy = chatList.items.some(item => item.busy);
-            if (!anyBusy && Date.now() - busyPollAt < 10000) return;
+            if (!anyBusy && Date.now() - busyPollAt < 20000) return;
             busyPollAt = Date.now();
+            busyPollInflight = true;
             const seq = chatList.seq;
             try {
                 const res = await fetch(`/api/ai/sessions?mine=1&pagePath=%2F&limit=${Math.min(100, Math.max(CHAT_PAGE, chatList.serverCount))}`, { cache: 'no-store', credentials: 'same-origin', headers: authHeaders() });
@@ -4440,6 +4442,7 @@
                 if (changed) renderChatList();
                 if (reload) scheduleChatListRefresh(0);
             } catch { /* 下次再试 */ }
+            finally { busyPollInflight = false; }
         }, 3000);
         window.addEventListener('home:channel-threads-updated', () => renderChatList());
         // ↑↓ 在列表中移动焦点

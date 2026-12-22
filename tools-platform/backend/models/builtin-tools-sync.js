@@ -613,6 +613,95 @@ function syncBuiltinTools({ sourceDir, targetDir, backupRoot }) {
     };
 }
 
+const BUILTIN_PREVIEW_CACHE_TTL_MS = 2 * 60 * 1000;
+const builtinPreviewCache = new Map();
+
+function safeMtimeMs(filePath) {
+    try {
+        return filePath && fs.existsSync(filePath) ? Math.trunc(fs.statSync(filePath).mtimeMs) : 0;
+    } catch (_) {
+        return 0;
+    }
+}
+
+function previewCacheKey({ sourceDir, targetDir, stateFile, includeSkipped = false, preserveInstalledRelease = true }) {
+    return JSON.stringify([
+        path.resolve(sourceDir || ''),
+        path.resolve(targetDir || ''),
+        stateFile ? path.resolve(stateFile) : '',
+        Boolean(includeSkipped),
+        preserveInstalledRelease !== false
+    ]);
+}
+
+function setCachedBuiltinPreview(options, preview) {
+    if (!preview || !options?.sourceDir || !options?.targetDir) return;
+    const key = previewCacheKey(options);
+    builtinPreviewCache.set(key, {
+        at: Date.now(),
+        targetDir: path.resolve(options.targetDir),
+        targetMtimeMs: safeMtimeMs(options.targetDir),
+        stateMtimeMs: safeMtimeMs(options.stateFile),
+        preview
+    });
+}
+
+function getCachedBuiltinPreview(options) {
+    if (!options?.sourceDir || !options?.targetDir) return null;
+    const key = previewCacheKey(options);
+    const entry = builtinPreviewCache.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.at > BUILTIN_PREVIEW_CACHE_TTL_MS) {
+        builtinPreviewCache.delete(key);
+        return null;
+    }
+    if (safeMtimeMs(options.targetDir) !== entry.targetMtimeMs || safeMtimeMs(options.stateFile) !== entry.stateMtimeMs) {
+        builtinPreviewCache.delete(key);
+        return null;
+    }
+    return entry.preview;
+}
+
+function invalidateCachedBuiltinPreview(targetDir) {
+    if (!targetDir) {
+        builtinPreviewCache.clear();
+        return;
+    }
+    const resolved = path.resolve(targetDir);
+    for (const [key, entry] of builtinPreviewCache.entries()) {
+        if (entry.targetDir === resolved) builtinPreviewCache.delete(key);
+    }
+}
+
+function buildPostSyncPreview(preview, appliedSlugs) {
+    const tools = (preview.tools || []).map(tool => {
+        if (!appliedSlugs.has(tool.slug)) return tool;
+        return {
+            ...tool,
+            status: 'unchanged',
+            localChanges: false,
+            skipped: false,
+            counts: {
+                added: 0,
+                modified: 0,
+                removed: 0,
+                preserved: tool.counts?.preserved || 0
+            },
+            addedFiles: [],
+            modifiedFiles: [],
+            removedFiles: []
+        };
+    });
+    const pending = tools.filter(tool => tool.status !== 'unchanged' && !tool.skipped);
+    const unchanged = tools.filter(tool => tool.status === 'unchanged').map(tool => tool.slug);
+    return {
+        ...preview,
+        tools,
+        pending,
+        unchanged
+    };
+}
+
 function initializeBuiltinTools({ sourceDir, targetDir, stateFile, backupRoot, logger = console }) {
     const preview = previewBuiltinTools({
         sourceDir,
@@ -639,6 +728,9 @@ function initializeBuiltinTools({ sourceDir, targetDir, stateFile, backupRoot, l
         .filter(tool => !applied.has(tool.slug) && !tool.skipped && (tool.status === 'update' || tool.status === 'conflict'))
         .map(tool => tool.slug);
     result.invalid.push(...preview.invalid);
+    const postPreview = buildPostSyncPreview(preview, applied);
+    result.postPreview = postPreview;
+    setCachedBuiltinPreview({ sourceDir, targetDir, stateFile, includeSkipped: false, preserveInstalledRelease: true }, postPreview);
     logger.log(`[custom-tools] 内置工具自动同步：已安装 ${result.installed.length}，已更新 ${result.updated.length}，已登记 ${result.adopted.length}，待确认 ${result.pending.length}；实际生效目录：${path.resolve(targetDir)}`);
     for (const tool of preview.tools) {
         if (applied.has(tool.slug)) {
@@ -669,6 +761,9 @@ module.exports = {
     listBundledTools,
     previewBuiltinTools,
     syncBuiltinTools,
+    getCachedBuiltinPreview,
+    setCachedBuiltinPreview,
+    invalidateCachedBuiltinPreview,
     MAX_BACKUP_BATCHES,
     pruneOldBackupBatches
 };

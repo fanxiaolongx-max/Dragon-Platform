@@ -457,7 +457,7 @@ async function checkAndRunDailyAutoUpdate({ force = false, client = null, delayM
         const t0 = Date.now();
 
         try {
-            await generateOne(tool, { client: modelClient, signal: AbortSignal.timeout(180000) });
+            await generateOne(tool, { client: modelClient, signal: AbortSignal.timeout(45000) });
             const sec = ((Date.now() - t0) / 1000).toFixed(1);
             logAutoUpdate(`${step} ✅「${tool.title}」说明已更新（耗时 ${sec}s）`);
             autoUpdateState.updated++;
@@ -486,12 +486,13 @@ async function checkAndRunDailyAutoUpdate({ force = false, client = null, delayM
 let autoUpdateTimer = null;
 function startAutoUpdateScheduler() {
     if (autoUpdateTimer) return;
-    // 服务启动 15 秒后执行本日首次检查
-    setTimeout(() => {
+    // 服务启动 90 秒后执行本日首次检查，彻底避开启动及首屏登录高峰
+    const initialTimer = setTimeout(() => {
         checkAndRunDailyAutoUpdate({ force: false }).catch(err => {
             console.warn('[tool-guides-auto] 首次日常检查失败：', err.message);
         });
-    }, 15000);
+    }, 90000);
+    if (initialTimer.unref) initialTimer.unref();
 
     // 每小时检查一次是否跨天
     autoUpdateTimer = setInterval(() => {

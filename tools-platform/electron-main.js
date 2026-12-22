@@ -243,15 +243,93 @@ function getLocalLogTimestamp() {
     return `${date} ${time} ${offset}`;
 }
 
+const electronLogBuffers = new Map();
+const createdElectronLogDirs = new Set();
+let electronLogFlushTimer = null;
+let electronLogFlushing = false;
+const ELECTRON_LOG_FLUSH_MS = 150;
+const ELECTRON_LOG_FLUSH_BYTES = 16 * 1024;
+
+async function flushElectronLogsAsync() {
+    if (electronLogFlushing || electronLogBuffers.size === 0) return;
+    electronLogFlushing = true;
+    try {
+        while (electronLogBuffers.size > 0) {
+            const batch = [...electronLogBuffers.entries()];
+            electronLogBuffers.clear();
+            for (const [filePath, chunks] of batch) {
+                if (!chunks.length) continue;
+                const dir = path.dirname(filePath);
+                if (!createdElectronLogDirs.has(dir)) {
+                    await fs.promises.mkdir(dir, { recursive: true });
+                    createdElectronLogDirs.add(dir);
+                }
+                await fs.promises.appendFile(filePath, chunks.join(''), 'utf-8');
+            }
+        }
+    } catch (_err) {
+        // Avoid recursive logging failures while the app is running.
+    } finally {
+        electronLogFlushing = false;
+        if (electronLogBuffers.size > 0) scheduleElectronLogFlush();
+    }
+}
+
+function flushElectronLogsSync() {
+    if (electronLogFlushTimer) {
+        clearTimeout(electronLogFlushTimer);
+        electronLogFlushTimer = null;
+    }
+    if (electronLogBuffers.size === 0) return;
+    const batch = [...electronLogBuffers.entries()];
+    electronLogBuffers.clear();
+    for (const [filePath, chunks] of batch) {
+        if (!chunks.length) continue;
+        try {
+            const dir = path.dirname(filePath);
+            if (!createdElectronLogDirs.has(dir)) {
+                fs.mkdirSync(dir, { recursive: true });
+                createdElectronLogDirs.add(dir);
+            }
+            fs.appendFileSync(filePath, chunks.join(''), 'utf-8');
+        } catch (_err) {}
+    }
+}
+
+function scheduleElectronLogFlush() {
+    if (electronLogFlushTimer) return;
+    electronLogFlushTimer = setTimeout(() => {
+        electronLogFlushTimer = null;
+        flushElectronLogsAsync();
+    }, ELECTRON_LOG_FLUSH_MS);
+    if (electronLogFlushTimer.unref) electronLogFlushTimer.unref();
+}
+
 function appendElectronLog(type, args) {
     try {
         const dayDir = path.join(electronLogRoot, getLogDay());
-        fs.mkdirSync(dayDir, { recursive: true });
+        const filePath = path.join(dayDir, type === 'error' ? 'error.log' : 'out.log');
         const line = `[${getLocalLogTimestamp()}] ${args.map((arg) => {
             if (typeof arg === 'string') return arg;
             return util.inspect(arg, { depth: 5, breakLength: 160 });
         }).join(' ')}\n`;
-        fs.appendFileSync(path.join(dayDir, type === 'error' ? 'error.log' : 'out.log'), line, 'utf-8');
+        let list = electronLogBuffers.get(filePath);
+        if (!list) {
+            list = [];
+            electronLogBuffers.set(filePath, list);
+        }
+        list.push(line);
+        let bufferedBytes = 0;
+        for (let i = 0; i < list.length; i++) bufferedBytes += list[i].length;
+        if (bufferedBytes >= ELECTRON_LOG_FLUSH_BYTES) {
+            if (electronLogFlushTimer) {
+                clearTimeout(electronLogFlushTimer);
+                electronLogFlushTimer = null;
+            }
+            flushElectronLogsAsync();
+        } else {
+            scheduleElectronLogFlush();
+        }
     } catch (_err) {
         // Avoid recursive logging failures while the app is starting.
     }
@@ -1616,41 +1694,55 @@ function getRecentLogFiles() {
     return files;
 }
 
+let runtimeStatusWriting = false;
+let runtimeStatusPending = false;
 function writeRuntimeStatusSnapshot() {
-    try {
-        fs.mkdirSync(electronLogRoot, { recursive: true });
-        const payload = {
-            baseUrl: getAppBaseUrl(),
-            version: app.getVersion(),
-            packaged: app.isPackaged,
-            updateStatus,
-            backend: {
-                mode: backendMode,
-                modeSource: backendModeChoice.source,
-                ...(backendSupervisor ? backendSupervisor.status : {})
-            },
-            commandPath: runtimeCommandPath,
-            logs: getRecentLogFiles()
-                .filter((item) => item.filePath)
-                .map((item) => ({
-                    label: item.label,
-                    filePath: item.filePath
-                })),
-            updatedAt: new Date().toISOString()
-        };
-        fs.writeFileSync(runtimeStatusPath, JSON.stringify(payload, null, 2), 'utf-8');
-    } catch (err) {
-        console.warn('[Electron] Failed to write runtime status:', err.message || err);
+    if (runtimeStatusWriting) {
+        runtimeStatusPending = true;
+        return;
     }
+    runtimeStatusWriting = true;
+    const payload = {
+        baseUrl: getAppBaseUrl(),
+        version: app.getVersion(),
+        packaged: app.isPackaged,
+        updateStatus,
+        backend: {
+            mode: backendMode,
+            modeSource: backendModeChoice.source,
+            ...(backendSupervisor ? backendSupervisor.status : {})
+        },
+        commandPath: runtimeCommandPath,
+        logs: getRecentLogFiles()
+            .filter((item) => item.filePath)
+            .map((item) => ({
+                label: item.label,
+                filePath: item.filePath
+            })),
+        updatedAt: new Date().toISOString()
+    };
+    const json = JSON.stringify(payload, null, 2);
+    fs.promises.mkdir(electronLogRoot, { recursive: true })
+        .then(() => fs.promises.writeFile(runtimeStatusPath, json, 'utf-8'))
+        .catch((err) => {
+            console.warn('[Electron] Failed to write runtime status:', err.message || err);
+        })
+        .finally(() => {
+            runtimeStatusWriting = false;
+            if (runtimeStatusPending) {
+                runtimeStatusPending = false;
+                writeRuntimeStatusSnapshot();
+            }
+        });
 }
 
-function readRuntimeCommand() {
+async function readRuntimeCommandAsync() {
     try {
-        if (!fs.existsSync(runtimeCommandPath)) return null;
-        const text = fs.readFileSync(runtimeCommandPath, 'utf-8').replace(/^\uFEFF/, '');
+        const text = (await fs.promises.readFile(runtimeCommandPath, 'utf-8')).replace(/^\uFEFF/, '');
         if (!text.trim()) return null;
         return JSON.parse(text);
     } catch (err) {
+        if (err && err.code === 'ENOENT') return null;
         console.warn('[Electron] Failed to read runtime command:', err.message || err);
         return null;
     }
@@ -1674,17 +1766,26 @@ async function handleRuntimeCommand(command) {
 
 function startRuntimeCommandWatcher() {
     if (runtimeCommandTimer) return;
-    const existingCommand = readRuntimeCommand();
-    if (existingCommand && existingCommand.id) {
-        lastRuntimeCommandId = String(existingCommand.id);
-    }
-    runtimeCommandTimer = setInterval(() => {
-        const command = readRuntimeCommand();
-        if (!command) return;
-        handleRuntimeCommand(command).catch((err) => {
+    let polling = false;
+    readRuntimeCommandAsync().then((existingCommand) => {
+        if (existingCommand && existingCommand.id) {
+            lastRuntimeCommandId = String(existingCommand.id);
+        }
+    }).catch(() => {});
+    runtimeCommandTimer = setInterval(async () => {
+        if (polling) return;
+        polling = true;
+        try {
+            const command = await readRuntimeCommandAsync();
+            if (!command) return;
+            await handleRuntimeCommand(command);
+        } catch (err) {
             console.warn('[Electron] Failed to handle runtime command:', err.message || err);
-        });
-    }, 1000);
+        } finally {
+            polling = false;
+        }
+    }, 2000);
+    if (runtimeCommandTimer.unref) runtimeCommandTimer.unref();
 }
 
 function createLogWindow() {
@@ -2734,7 +2835,9 @@ app.on('before-quit', () => {
 
 app.on('will-quit', () => {
     if (backendSupervisor) { try { backendSupervisor.killNow(); } catch (_) {} }
+    flushElectronLogsSync();
 });
+process.on('exit', () => { flushElectronLogsSync(); });
 
 // 卡顿诊断：窗口页面无响应、主进程（兼容模式下内置后端也在这里）事件循环被占住时写日志，
 // 只记路径和时长，不记查询参数（里面可能有导入会话 token）。

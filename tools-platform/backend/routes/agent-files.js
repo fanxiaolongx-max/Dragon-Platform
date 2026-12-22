@@ -146,20 +146,46 @@ router.post('/office-runtime/install', async (req, res) => {
     } catch (error) { sendError(res, error); }
 });
 
+async function buildStatPayload(req, rawPath) {
+    const file = await resolveFile(req, rawPath);
+    if (file.remote) {
+        const progress = lanFiles.progressOf(file.remote.share_id, file.remote.path);
+        return {
+            name: file.name, size: file.size, kind: kindOf(file.ext), previewable: previewableExt(file.ext), officePreview: officePreviewable(file.ext),
+            remote: true, cached: Boolean(file.cached), autoFetchBytes: lanFiles.AUTO_FETCH_BYTES,
+            transferring: Boolean(progress), received: progress?.received || 0
+        };
+    }
+    return {
+        name: file.name, size: file.stat.size, mtimeMs: file.stat.mtimeMs,
+        kind: IMAGE_TYPES[file.ext] ? 'image' : AUDIO_TYPES[file.ext] ? 'audio' : 'file',
+        previewable: Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf',
+        officePreview: officePreviewable(file.ext),
+        officeInstall: OFFICE_PREVIEW_EXT.has(file.ext) && canInstallRuntime(req)
+    };
+}
+
 router.get('/stat', async (req, res) => {
     try {
-        const file = await resolveFile(req, req.query.path);
+        const payload = await buildStatPayload(req, req.query.path);
         res.setHeader('Cache-Control', 'no-store');
-        if (file.remote) {
-            const progress = lanFiles.progressOf(file.remote.share_id, file.remote.path);
-            return res.json({
-                name: file.name, size: file.size, kind: kindOf(file.ext), previewable: previewableExt(file.ext), officePreview: officePreviewable(file.ext),
-                remote: true, cached: Boolean(file.cached), autoFetchBytes: lanFiles.AUTO_FETCH_BYTES,
-                transferring: Boolean(progress), received: progress?.received || 0
-            });
-        }
-        res.json({ name: file.name, size: file.stat.size, mtimeMs: file.stat.mtimeMs, kind: IMAGE_TYPES[file.ext] ? 'image' : AUDIO_TYPES[file.ext] ? 'audio' : 'file', previewable: Boolean(MEDIA_TYPES[file.ext]) || TEXT_TYPES.has(file.ext) || file.ext === '.pdf', officePreview: officePreviewable(file.ext), officeInstall: OFFICE_PREVIEW_EXT.has(file.ext) && canInstallRuntime(req) });
+        res.json(payload);
     } catch (error) { sendError(res, error); }
+});
+
+router.post('/stat-batch', async (req, res) => {
+    const rawPaths = Array.isArray(req.body?.paths) ? req.body.paths : [];
+    const unique = [...new Set(rawPaths.filter(item => typeof item === 'string' && item.trim()))].slice(0, 60);
+    const items = {};
+    await Promise.all(unique.map(async rawPath => {
+        try {
+            items[rawPath] = await buildStatPayload(req, rawPath);
+        } catch (error) {
+            items[rawPath] = { error: error?.message || '文件不可访问', code: error?.code || '' };
+        }
+    }));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items });
 });
 
 /** 别的电脑上的文件还没缓存：小文件（或用户点了「获取」）边从对方拉取边转给浏览器，同时写入本机缓存 */

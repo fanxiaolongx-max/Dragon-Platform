@@ -37,10 +37,10 @@ function waitForPendingFactoryReset(maxWaitMs = 45000) {
 
 waitForPendingFactoryReset();
 
-const { repairStartupDatabases } = require('./models/sqlite-integrity-repair');
+const { repairStartupDatabases, scheduleDeferredIntegrityChecks } = require('./models/sqlite-integrity-repair');
 
 (async () => {
-    await repairStartupDatabases();
+    const startupIntegrityResults = await repairStartupDatabases({ deferLarge: true });
 
 const express = require('express');
 const cors = require('cors');
@@ -534,6 +534,7 @@ app.use('/api', (req, res, next) => {
     if (req.method === 'POST' && /^\/platform-promotions\/desktop\/(?:sync|open\/[^/]+|site-scripts(?:\/run)?)$/.test(req.path)) return next(); // 路由内限制本机登录用户，只操作本机桌面浏览器窗口（推广卡片、浮窗脚本）
     if (req.method === 'POST' && req.path === '/platform-promotions/clicks') return next(); // 登录用户上报推广点击，路由内校验推广项
     if (req.method === 'POST' && req.path === '/ai/proactive-alert-message') return next(); // 只读 KPI 提醒文案，不修改业务数据
+    if (req.method === 'POST' && req.path === '/agent-files/stat-batch') return next(); // 批量只读文件元信息查询，路由内按账号与归属逐条校验
     if (req.method === 'POST' && (req.path === '/ai/speech' || req.path === '/ai/speech/synthesize')) return next(); // 登录用户仅将本人录音转成草稿文字或将 AI 回复转为自然语音；路由内鉴权，不保存音频或发送对话
     if (req.method === 'POST' && req.path === '/ai/enhance-prompt') return next(); // 登录用户只改写自己的草稿；无会话、文件或工具操作，路由内鉴权
     if ((req.method === 'POST' && req.path === '/device-keys') || (req.method === 'DELETE' && /^\/device-keys\/[^/]+$/.test(req.path))) return next(); // 登录用户只创建/作废本人的设备钥匙，路由内按账号限定
@@ -933,20 +934,25 @@ async function startServer() {
 
     try {
         await pageDistribution.ensureDefaults();
-        await initializeTenantBuiltinTools(DEFAULT_TENANT_ID);
     } catch (error) {
-        console.warn(`[custom-tools] 系统工具初始化失败，继续使用现有用户工具：${error.message}`);
-    }
-    try {
-        await ensureBuiltinToolAssets({
-            sourceDir: customToolsRepo.BUILTIN_TOOLS_DIR,
-            targetDir: customToolsRepo.CUSTOM_TOOLS_DIR
-        });
-    } catch (assetsError) {
-        console.warn(`[builtin-assets] 媒体资源包就绪检查失败：${assetsError.message}`);
+        console.warn(`[custom-tools] 页面分发默认配置初始化失败：${error.message}`);
     }
 
     const server = app.listen(PORT, () => {
+        // 先尽快监听端口，内置工具同步与资源包检查放至后台（Worker 线程）并行推进，不阻塞启动与首屏登录
+        initializeTenantBuiltinTools(DEFAULT_TENANT_ID, { offMainThread: true })
+            .catch(error => {
+                console.warn(`[custom-tools] 系统工具初始化失败，继续使用现有用户工具：${error.message}`);
+            })
+            .finally(() => {
+                ensureBuiltinToolAssets({
+                    sourceDir: customToolsRepo.BUILTIN_TOOLS_DIR,
+                    targetDir: customToolsRepo.CUSTOM_TOOLS_DIR
+                }).catch(assetsError => {
+                    console.warn(`[builtin-assets] 媒体资源包就绪检查失败：${assetsError.message}`);
+                });
+            });
+        scheduleDeferredIntegrityChecks(startupIntegrityResults, { delayMs: 15000 });
         require('./models/desktop-agents/telemetry').start().catch(() => console.warn('[desktop-agents] 本机计时采集器未启动，请检查 4319 端口'));
         require('./models/lan-share').start().catch(error => console.warn('[lan-share] 启动失败：', error.message || error));
         require('./models/channels/welink-cli-runner').startDesktopAutoLogin(); // 桌面版内网：开机借 WeLink PC 静默登录 welink-cli，过期自动续
