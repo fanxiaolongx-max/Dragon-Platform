@@ -56,10 +56,19 @@ test('desktop app and PM2 service never show at the same time', async () => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('sprites are rectangular and conversations are bilingual', () => {
-    for (const s of [Art.dragon, ...Art.guests]) for (const [pose, rows] of Object.entries(s.poses)) {
-        assert.ok(rows.every(row => row.length === s.width), `${s.name} ${pose}`);
-        assert.ok(s.pixels[pose].every(p => p.color.length === 3 && p.color.every(Number.isFinite)), `${s.name} ${pose} colors`);
+test('sprites are dense single-color dots and conversations are bilingual', () => {
+    for (const species of [Art.dragon, ...Art.guests]) for (const pose of Art.POSES) {
+        const pixels = species.pixels(pose);
+        assert.ok(pixels.length > 700, `${species.name} ${pose}: ${pixels.length}`);
+        assert.ok(pixels.every(p => p.x >= 0 && p.x < species.width && p.y >= 0 && p.y < species.height && p.light > 0 && p.light <= 1 && !p.color), `${species.name} ${pose}`);
+    }
+    assert.equal(new Set([Art.dragon, ...Art.guests].map(s => s.name)).size, 10);
+    assert.equal(normalizeSettings({ theme: 'amber' }).theme, 'amber');
+    assert.equal(normalizeSettings({ theme: 'nope' }).theme, 'ice');
+    // 火苗应当下宽上窄
+    for (const { pixels } of Art.fires) {
+        const width = (low, high) => { const xs = pixels.filter(p => p.y >= low && p.y < high).map(p => p.x); return Math.max(...xs) - Math.min(...xs); };
+        assert.ok(width(10, 14) > width(27, 31));
     }
     for (const kind of KINDS) for (const script of Talk[kind]) for (const [who, zh, en] of script) {
         assert.ok(Number.isInteger(who) && zh && en);
@@ -72,16 +81,18 @@ test('friends join over time, stay on screen, gather, and leave on burst', () =>
     for (const [width, height] of [[1920, 1080], [1080, 720], [800, 600]]) {
         const stage = new Stage({ ctx, width, height, growEvery: 60 }), kinds = new Set();
         const counts = [stage.actors.length];
+        assert.ok(counts[0] >= 3 && counts[0] < stage.capacity, 'several friends are there from the start');
+        assert.ok(['tea', 'fire'].includes(stage.gatherings[0].kind) && stage.gatherings[0].members.length >= 2, 'opens with tea or a campfire');
         for (let i = 0; i < 25 * 60 * 15; i++) {
             stage.deep = i > 4500;
             stage.step(1 / 15);
             if (i % 15 === 0) stage.draw('21:07');
             if (i === 1200) counts.push(stage.actors.length);
-            if (stage.gathering) kinds.add(stage.gathering.kind);
+            for (const g of stage.gatherings) kinds.add(g.kind);
             for (const a of stage.actors) assert.ok(a.x >= 0 && a.x <= width && a.y >= 0 && a.y + a.tall <= height, `${a.species.name} ${a.x},${a.y}`);
         }
         counts.push(stage.actors.length);
-        assert.ok(counts[0] === 1 && counts[1] > 1 && counts[2] === stage.capacity, counts.join());
+        assert.ok(counts[1] >= counts[0] && counts[2] === stage.capacity, counts.join());
         assert.ok(kinds.size >= 2);
         stage.burst();
         for (let i = 0; i < 20; i++) stage.step(1 / 30);

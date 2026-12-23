@@ -5,6 +5,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { normalizeSettings, phaseFor, macDisplayBlocker, windowsDisplayBlocker } = require('./rules');
+const { themes } = require('./art');
 const { lockAddress, acquire, notify } = require('./lock');
 
 const WINDOWS_STATE_SCRIPT = `Add-Type -Namespace N -Name S -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);'; $s = 0; [void][N.S]::SHQueryUserNotificationState([ref]$s); $s`;
@@ -108,7 +109,7 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
                 win.showInactive();
                 win.setBounds(display.bounds);   // Windows 多屏缩放不同，显示后再校准一次
             });
-            win.loadFile(path.join(__dirname, 'nightwatch.html'), { query: { index: String(index), lang: getLanguage() === 'en-US' ? 'en' : 'zh', grow: fast ? '4' : '120' } })
+            win.loadFile(path.join(__dirname, 'nightwatch.html'), { query: { index: String(index), lang: getLanguage() === 'en-US' ? 'en' : 'zh', grow: fast ? '5' : '45', theme: settings().theme } })
                 .catch(error => log(`画面加载失败：${error.message}`));
             return win;
         });
@@ -162,7 +163,8 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
             { label: paused ? t('结束暂停', 'Resume') : t('暂停 1 小时', 'Pause for 1 hour'), enabled: Boolean(server), click: () => { pausedUntil = paused ? 0 : Date.now() + 3600000; onChange(); } },
             { type: 'separator' },
             { label: t('闲置多久出来', 'Appear after'), submenu: choices('patrolMinutes', [1, 3, 5, 10, 15, 30]) },
-            { label: t('再过多久全黑', 'Go dark after another'), submenu: choices('deepExtraMinutes', [1, 5, 10, 20, 30]) }
+            { label: t('再过多久全黑', 'Go dark after another'), submenu: choices('deepExtraMinutes', [1, 5, 10, 20, 30]) },
+            { label: t('配色', 'Color'), submenu: Object.entries(themes).map(([key, theme]) => ({ label: t(theme.zh, theme.en), type: 'radio', checked: config.theme === key, click: () => update({ theme: key }) })) }
         ];
     }
     return { start, stop, menu, active: () => Boolean(server) };

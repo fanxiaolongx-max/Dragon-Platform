@@ -8,7 +8,7 @@
     const stage = new NightwatchStage.Stage({
         ctx: canvas.getContext('2d'), width, height, scale,
         index: Number(params.get('index')) || 0, english: params.get('lang') === 'en',
-        growEvery: Number(params.get('grow')) || 120,
+        growEvery: Number(params.get('grow')) || 45, theme: params.get('theme'),
         createCanvas: (w, h) => Object.assign(document.createElement('canvas'), { width: Math.ceil(w), height: Math.ceil(h) })
     });
     const pad = v => String(v).padStart(2, '0');

@@ -1,8 +1,9 @@
 // 守夜的判定规则：纯函数，不依赖 Electron，便于测试。
 'use strict';
 
+const THEMES = Object.keys(require('./art').themes);
 const DEFAULTS = Object.freeze({
-    enabled: true, patrolMinutes: 5, deepExtraMinutes: 10,
+    enabled: true, patrolMinutes: 5, deepExtraMinutes: 10, theme: 'ice',
     // 长期占着“保持屏幕常亮”的开发工具；不忽略就永远等不到守夜
     ignoredApps: ['powerd', 'caffeinate', 'Antigravity', 'Claude', 'ChatGPT', 'Codex', 'Cursor', 'Code', 'Electron']
 });
@@ -14,6 +15,7 @@ function normalizeSettings(raw) {
         enabled: typeof s.enabled === 'boolean' ? s.enabled : DEFAULTS.enabled,
         patrolMinutes: minutes(s.patrolMinutes, DEFAULTS.patrolMinutes),
         deepExtraMinutes: minutes(s.deepExtraMinutes, DEFAULTS.deepExtraMinutes),
+        theme: THEMES.includes(s.theme) ? s.theme : DEFAULTS.theme,
         ignoredApps: Array.isArray(s.ignoredApps) ? s.ignoredApps.filter(v => typeof v === 'string') : [...DEFAULTS.ignoredApps]
     };
 }
