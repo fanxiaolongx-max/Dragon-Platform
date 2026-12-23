@@ -655,7 +655,7 @@ const PROFILE_UNHEALTHY_COOLDOWN_MS = 5 * 60 * 1000;
 
 function recordProfileHealth(profileId, ok) {
     if (!profileId) return;
-    const tenantId = getTenantId();
+    const tenantId = tenantContext.getTenantId();
     const key = `${tenantId}:${profileId}`;
     if (ok) {
         unhealthyProfileUntil.delete(key);
@@ -670,7 +670,7 @@ function recordProfileHealth(profileId, ok) {
 
 async function getBackgroundRuntimeSettings() {
     const store = await getProfileStore();
-    const tenantId = getTenantId();
+    const tenantId = tenantContext.getTenantId();
     const nowTs = Date.now();
     const isCooling = id => (unhealthyProfileUntil.get(`${tenantId}:${id}`) || 0) > nowTs;
     const toRuntime = profile => runtimeSettings({

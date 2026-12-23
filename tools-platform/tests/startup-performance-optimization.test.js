@@ -413,10 +413,13 @@ test('lan-share terminal probe caches idle/unreachable peers without wiping miss
     assert.match(source, /if \(error\.code === 'SHARED_TERMINAL_NONE' && path === '\/state'\)/);
 });
 
-test('ai-settings-repository tracks healthy chat profile and demotes cooling profiles for background tasks', () => {
+test('ai-settings-repository tracks healthy chat profile and demotes cooling profiles for background tasks', async () => {
     const source = fs.readFileSync(path.join(__dirname, '../backend/models/ai-settings-repository.js'), 'utf8');
     assert.match(source, /function recordProfileHealth\(/);
     assert.match(source, /async function getBackgroundRuntimeSettings\(/);
+    const repo = require('../backend/models/ai-settings-repository');
+    assert.doesNotThrow(() => repo.recordProfileHealth('prof-test-ok', true));
+    assert.doesNotThrow(() => repo.recordProfileHealth('prof-test-bad', false));
     const guides = fs.readFileSync(path.join(__dirname, '../backend/models/platform-tool-guides.js'), 'utf8');
     assert.match(guides, /getBackgroundRuntimeSettings/);
     assert.match(guides, /if \(autoUpdateState\.updated > 0\)/);
