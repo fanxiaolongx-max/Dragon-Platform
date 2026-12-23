@@ -4,6 +4,7 @@
 const express = require('express');
 const { runWithTenant } = require('../models/tenant-context');
 const voice = require('../models/device-voice');
+const adpcm = require('../models/device-adpcm');
 const keysRepo = require('../models/device-keys-repository');
 const { createSpeaker } = require('../models/device-speaker');
 
@@ -142,8 +143,20 @@ async function fishStreamPcm({ text, user, signal, onPcm, voiceName = '语彤' }
     return bytes;
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer } = {}) {
     const router = express.Router();
+    // 设备找服务器：不带钥匙，用挑战应答互相确认（models/device-hello.js）。
+    router.get('/hello', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const text = await hello({ id: req.query.id, nonce: req.query.nonce, address: req.socket.localAddress, port: req.socket.localPort });
+            if (!text) return res.status(404).type('text/plain').send('');
+            res.type('text/plain').send(text);
+        } catch (error) {
+            console.error('[device] hello failed:', error.message);
+            res.status(500).type('text/plain').send('');
+        }
+    });
     // 待机屏信息：三方 Agent 额度与本机占用，设备空闲时每 30–60 秒读一次。
     router.get('/status', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -167,8 +180,10 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         }
         if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
         const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
-        if (!['audio/l16', 'application/octet-stream'].includes(contentType)) {
-            return res.status(415).json({ code: 'DEVICE_AUDIO_FORMAT', error: '请上传 16 kHz、16 bit、单声道 PCM（audio/L16）' });
+        // 上传用什么格式，A 帧就用什么格式回。
+        const compressed = contentType === 'audio/x-ima-adpcm';
+        if (!compressed && !['audio/l16', 'application/octet-stream'].includes(contentType)) {
+            return res.status(415).json({ code: 'DEVICE_AUDIO_FORMAT', error: '请上传 16 kHz、单声道的 16 bit PCM（audio/L16）或 IMA ADPCM（audio/x-ima-adpcm）' });
         }
         const { device, user } = identity;
         const controller = new AbortController();
@@ -178,6 +193,8 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
         const timer = setTimeout(() => controller.abort(), TURN_TIMEOUT_MS);
         const send = (type, payload) => { if (!res.destroyed && !res.writableEnded) res.write(voice.frame(type, payload)); };
+        const outState = adpcm.createState();
+        const sendAudio = data => send('A', compressed ? adpcm.encode(outState, data) : data);
         // 没说话：设备收到 nospeech 只轻提示一句，E 是给不认识这个状态的旧固件看的。
         const endWithoutSpeech = () => {
             send('S', 'nospeech');
@@ -188,7 +205,8 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             if (res.destroyed) return;
             let pcm;
             try {
-                pcm = await readPcmBody(req, voice.MAX_INPUT_BYTES);
+                pcm = await readPcmBody(req, compressed ? voice.MAX_INPUT_BYTES / 4 : voice.MAX_INPUT_BYTES);
+                if (compressed) pcm = adpcm.decode(adpcm.createState(), pcm);
             } catch (error) {
                 return res.status(error.statusCode || 400).json({ code: error.code || 'DEVICE_UPLOAD_FAILED', error: error.message });
             }
@@ -223,7 +241,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 controller.signal.addEventListener('abort', stopSpeech, { once: true });
                 const speaker = createSpeaker({
                     synth: ({ text, signal, onPcm }) => streamTts({ text, user, signal, onPcm }),
-                    sendAudio: data => { if (!res.destroyed) send('A', data); },
+                    sendAudio,
                     signal: speech$.signal,
                     onFirstAudio: () => send('S', 'speaking'),
                     onError: error => console.warn('[device] Fish Audio TTS failed for a sentence:', error.message)
@@ -274,7 +292,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                         if (wav) {
                             const out = voice.toDevicePcm(wav);
                             for (let offset = 0; offset < out.length && !res.destroyed; offset += voice.AUDIO_FRAME_BYTES) {
-                                send('A', out.subarray(offset, offset + voice.AUDIO_FRAME_BYTES));
+                                sendAudio(out.subarray(offset, offset + voice.AUDIO_FRAME_BYTES));
                             }
                             spoken = true;
                         } else {

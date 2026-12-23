@@ -5,15 +5,22 @@
 //   node scripts/device-key.js create <账号> [设备名称]
 //   node scripts/device-key.js list <账号>
 //   node scripts/device-key.js revoke <账号> <钥匙 ID>
+//   node scripts/device-key.js public-url [https://域名 | off]   设备出门后使用的公网地址
 const keys = require('../backend/models/device-keys-repository');
 
 function usage() {
-    console.error('用法：node scripts/device-key.js create <账号> [设备名称] | list <账号> | revoke <账号> <钥匙 ID>');
+    console.error('用法：node scripts/device-key.js create <账号> [设备名称] | list <账号> | revoke <账号> <钥匙 ID> | public-url [https://域名 | off]');
     process.exit(2);
 }
 
 async function main() {
     const [command, username, extra] = process.argv.slice(2);
+    if (command === 'public-url') {
+        const hello = require('../backend/models/device-hello');
+        const url = username ? await hello.setPublicUrl(username === 'off' ? '' : username) : await hello.getPublicUrl();
+        console.log(url ? `设备出门后使用：${url}（设备下次在局域网连上时生效）` : '没有设置公网地址，设备只能在局域网使用。');
+        return;
+    }
     if (!command || !username) usage();
     if (command === 'create') {
         const { key, device } = await keys.createKey({ username, name: extra });

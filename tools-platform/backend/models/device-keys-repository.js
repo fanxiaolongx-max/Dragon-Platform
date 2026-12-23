@@ -131,10 +131,16 @@ async function authenticate(key) {
     };
 }
 
+/** 所有有效钥匙的摘要，供设备找服务器时核对身份（device-hello.js）。 */
+async function activeKeyHashes() {
+    await ensureReady();
+    return (await all('SELECT key_hash FROM device_keys WHERE revoked_at IS NULL')).map(row => row.key_hash);
+}
+
 /** 记录设备当前对话与这一轮完成的时间（每轮成功回答后调用）。 */
 async function setChatSession(id, sessionId, at = Date.now()) {
     await ensureReady();
     await run('UPDATE device_keys SET chat_session_id = ?, chat_turn_at = ? WHERE id = ?', [sessionId ? String(sessionId) : null, at, String(id || '')]);
 }
 
-module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setChatSession };
+module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setChatSession };

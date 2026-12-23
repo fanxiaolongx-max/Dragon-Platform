@@ -19,7 +19,7 @@ node scripts/device-key.js revoke <账号> <钥匙 ID>
 ## POST /api/device/voice-turn
 
 - 鉴权：`Authorization: Bearer dck_…`（在登录鉴权之前挂载，路由内校验钥匙并切到账号所在团队）。
-- 请求体：16 kHz、16 bit、单声道小端裸 PCM，`Content-Type: audio/L16`（或 `application/octet-stream`），可用分块传输边录边传；0.3–60 秒。
+- 请求体：16 kHz、16 bit、单声道小端裸 PCM，`Content-Type: audio/L16`（或 `application/octet-stream`），可用分块传输边录边传；0.3–60 秒。也可以用 IMA ADPCM（`Content-Type: audio/x-ima-adpcm`，只有 PCM 的四分之一，适合公网）：4 bit、无块头，整段共用一个状态、初值为 0，每字节先低 4 位后高 4 位（`models/device-adpcm.js`）；这时 `A` 帧也用同样格式，状态从第一个 `A` 帧连续到最后一个。
 - 对话归类：距这把钥匙上一轮完成不超过 30 分钟时接着同一个对话，超过 30 分钟自动开新对话。可选头 `X-Device-New-Session: 1` 强制开新对话（设备长按下键）。
 - 同一把钥匙同时只能有一轮（否则 429）。设备断开连接就是停止：识别、对话和合成随即中止；断开后马上开始的新一轮最多等旧的 5 秒收尾。整轮最长 150 秒。
 - 没人说话的录音不送识别（`device-voice.detectSpeech`，按 20 ms 音量与底噪比较，拿不准时照常识别），识别结果只有标点也按没说话处理，都不会产生对话记录。日志 `[device] no speech` 只记时长和音量，用来校准阈值。
@@ -31,7 +31,7 @@ node scripts/device-key.js revoke <账号> <钥匙 ID>
 | `S` | 状态：`recognizing` / `thinking` / `speaking` / `nospeech`（没听到说话，随后是 `E` 和 `D`） |
 | `T` | 识别出的文字（UTF-8） |
 | `R` | 回复文字，已去掉 Markdown，适合小屏显示 |
-| `A` | 回复语音，16 kHz、16 bit、单声道 PCM，每帧不超过 4096 字节 |
+| `A` | 回复语音，16 kHz、16 bit、单声道 PCM，每帧不超过 4096 字节；上传用 ADPCM 时为 ADPCM |
 | `E` | 给用户看的错误提示（不含供应商原始错误） |
 | `D` | 结束，JSON：`{ok, sessionId, spoken}` |
 
@@ -42,6 +42,20 @@ node scripts/device-key.js revoke <账号> <钥匙 ID>
 **辨认与朗读**：设备发起的对话在 `ai_chat_sessions.origin` 记为 `device`，首页侧栏标题前显示 📟（只加在显示上，AI 重新起名不会丢）；回答末尾的「（本轮调用工具 N 次：…）」统计保留在屏幕和网页上，朗读时去掉。
 
 **权限**：设备没有审批界面，设备发起的每一轮都以**完全访问**执行，包括读取密钥、改系统设置、删除工作目录之外的内容等危险类别，全部不弹审批卡（`agent-run-manager.applyDeviceAccess`，只读账号仍只读）。工作目录与网页首页未选目录时相同：账号的隐藏临时目录（系统临时目录下 `dragon-claw-scratch/<账号哈希>`，跨对话保留）。同一对话之后在网页里继续时恢复原来的权限模式，照常审批。`deviceClient` 标记只由 `routes/device.js` 在服务端内部设置，不能经请求体伪造；但拿到设备钥匙就等于拿到该账号在这台主机上的完全访问权，钥匙丢失时立即 `node scripts/device-key.js revoke`。
+
+## GET /api/device/hello（在家走局域网，出门走公网）
+
+设备配置里是局域网地址（`http://`）。每次连上 Wi-Fi，设备先向它提问 `?id=<设备标识>&nonce=<32 位十六进制随机数>`，答案对得上才走局域网；对不上或连不通就改用公网 HTTPS 地址。两边都不发送钥匙，因此陌生网络里碰巧占用同一 IP 的机器拿不到钥匙。
+
+- 摘要 `H = SHA256(钥匙)`；设备标识 = `HMAC-SHA256(H, "dragon-device-id-v1")` 的前 16 位十六进制。
+- 回答两行：`HMAC-SHA256(H, "dragon-hello-v1|<nonce>|<IP>:<端口>|<公网地址>")`、公网地址（可为空）。IP 和端口是服务器收到连接的本机地址，必须等于设备实际连的地址，转发来的回答因此无效。
+- 不认识的设备或参数不对返回 404。
+
+公网地址在服务器上设置，设备下次在局域网连上时自动记住，不用在设备上填写：
+
+```sh
+node scripts/device-key.js public-url https://你的域名   # off 取消
+```
 
 ## GET /api/device/status（待机屏）
 

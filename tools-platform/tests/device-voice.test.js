@@ -12,6 +12,7 @@ const voice = require('../backend/models/device-voice');
 const keys = require('../backend/models/device-keys-repository');
 const users = require('../backend/models/auth-users-repository');
 const { getTenantId } = require('../backend/models/tenant-context');
+const adpcm = require('../backend/models/device-adpcm');
 const { createVoiceRouter, createKeysRouter, pickChatSession, SESSION_GAP_MS } = require('../backend/routes/device');
 
 const servers = [];
@@ -94,6 +95,18 @@ test('device keys are shown once, stored hashed, follow the account and can be r
     assert.equal(await keys.authenticate(key), null);
 });
 
+test('ADPCM matches the firmware byte for byte', () => {
+    // 与固件 ai-passport tests/test_adpcm.c 相同的测试信号和结果
+    const triangle = (i, period, amp) => { const x = i % period; return Math.trunc((x < period / 2 ? x : period - x) * 4 * amp / period) - amp; };
+    const pcm = Buffer.alloc(4000);
+    for (let i = 0; i < 2000; i++) pcm.writeInt16LE(triangle(i, 100, i < 1000 ? 12000 : 300) + (i % 7) * 50, i * 2);
+    const hash = data => data.reduce((h, byte) => (Math.imul(h, 31) + byte) >>> 0, 0);
+    const packed = adpcm.encode(adpcm.createState(), pcm);
+    assert.equal(packed.subarray(0, 16).toString('hex'), 'ffffffff1b0010100112112232335133');
+    assert.equal(hash(packed), 767333887);
+    assert.equal(hash(adpcm.decode(adpcm.createState(), packed)), 3515156872);
+});
+
 test('voice turn streams transcript, reply and 16 kHz audio frames as the key owner', async () => {
     const calls = { chat: [], tenants: [] };
     let release;
@@ -152,6 +165,14 @@ test('voice turn streams transcript, reply and 16 kHz audio frames as the key ow
     assert.equal(calls.chat[0].sessionId, 'old-session');
     assert.equal(calls.chat[0].user.username, 'alice');
     assert.equal(stored.get('dev-1'), 'session-9', 'next turn continues the same conversation');
+
+    // 压缩格式：上传和 A 帧都是 ADPCM，长度是 PCM 的四分之一
+    const small = await framesOf(await post(adpcm.encode(adpcm.createState(), tone(1.5)), { 'Content-Type': 'audio/x-ima-adpcm' }));
+    assert.equal(small.find(item => item.type === 'T').payload.toString(), '今天天气怎么样');
+    const packed = Buffer.concat(small.filter(item => item.type === 'A').map(item => item.payload));
+    const plain = Buffer.concat(frames.filter(item => item.type === 'A').map(item => item.payload));
+    assert.deepEqual(packed, adpcm.encode(adpcm.createState(), plain), 'one continuous ADPCM stream across frames');
+    assert.equal((await post(Buffer.alloc(voice.MAX_INPUT_BYTES / 4 + 1), { 'Content-Type': 'audio/x-ima-adpcm' })).status, 413);
 
     await framesOf(await post(tone(1.5), { 'X-Device-New-Session': '1' }));
     assert.equal(calls.chat.at(-1).sessionId, '', 'device can start a new conversation');
@@ -291,6 +312,40 @@ test('standby status is a small text with agent quotas and host usage, scoped to
     const response = await fetch(`${base}/api/device/status`, { headers: { Authorization: 'Bearer dck_ok' } });
     assert.equal(await response.text(), 'T\t1\tx\n');
     assert.deepEqual(seen, [['bob', 'team-b']]);
+});
+
+test('a device can verify its LAN server without sending the key, and learns the public address', async () => {
+    const crypto = require('node:crypto');
+    const hello = require('../backend/models/device-hello');
+    await users.createUser({ username: 'hello-user', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const { key, device } = await keys.createKey({ username: 'hello-user' });
+    const hash = keys.hashKey(key);
+    await assert.rejects(hello.setPublicUrl('http://plain.test'), /https/);
+    await assert.rejects(hello.setPublicUrl('https://x.test/path'), /https/);
+    await hello.setPublicUrl('https://x.test/');
+
+    const app = express();
+    app.use('/api/device', createVoiceRouter());
+    const base = await listen(app);
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const ask = (id, value = nonce) => fetch(`${base}/api/device/hello?id=${id}&nonce=${value}`);
+    const response = await ask(hello.deviceId(hash));
+    assert.equal(response.status, 200);
+    const [mac, url, end] = (await response.text()).split('\n');
+    assert.equal(url, 'https://x.test');
+    assert.equal(end, '');
+    const expected = address => crypto.createHmac('sha256', Buffer.from(hash, 'hex')).update(`dragon-hello-v1|${nonce}|${address}|https://x.test`).digest('hex');
+    assert.equal(mac, expected(new URL(base).host));
+    assert.notEqual(mac, expected('192.168.1.20:3030'), 'an answer relayed from another address does not verify');
+    assert.equal((await ask('0'.repeat(16))).status, 404);
+    assert.equal((await ask(hello.deviceId(hash), 'short')).status, 404);
+    // 固定向量：标识算法改了就会和已经在用的设备对不上
+    assert.equal(hello.deviceId('11'.repeat(32)), '6d3a991437f5c294');
+
+    await keys.revokeKey({ id: device.id, username: 'hello-user' });
+    assert.equal((await ask(hello.deviceId(hash))).status, 404, 'revoked keys are unknown');
+    await hello.setPublicUrl('');
+    assert.equal(await hello.getPublicUrl(), '');
 });
 
 test('logged-in users manage only their own device keys', async () => {
