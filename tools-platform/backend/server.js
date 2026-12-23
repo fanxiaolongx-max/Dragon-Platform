@@ -959,6 +959,8 @@ async function startServer() {
         require('./models/shared-conversations').backfillFileRegistry().catch(error => console.warn('[shared-files] 补登记失败：', error.message || error));
         require('./models/wechat-chat-sync').start(); // 「我的微信」私有聊天库：开启后跟随本机微信明文库增量同步
         require('./models/agent-mcp').warmup().catch(error => console.warn('[agent] MCP 预连接失败：', error.message || error));
+        // 闲置守夜（护屏）：PM2 常驻的 Mac / Windows 由主服务带起；桌面端由 electron-main 内置
+        try { require('../desktop-pet/nightwatch/host').startNightwatchHost(); } catch (error) { console.warn('[nightwatch] 启动失败：', error.message || error); }
         console.log(`\n✅ Dragon Claw 已启动`);
         console.log(`   🌐 访问地址: http://localhost:${PORT}`);
         console.log(`   📦 UIVF12:   http://localhost:${PORT}/uivf12`);

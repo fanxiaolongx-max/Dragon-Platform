@@ -1,10 +1,10 @@
 {
   "zh": [
-    "硬件语音设备新增待机屏状态接口（GET /api/device/status）：以轻量制表符文本返回服务器时间日期、三方 Agent 的 5 小时与本周剩余额度及恢复时间，以及管理员主机的 CPU、内存与磁盘占用，成功轮询不刷请求日志。",
-    "修复 Claude Desktop 额度读取对 claude-code-fixed 路径及瞬态退出进程的兼容问题，同步新增 macOS 闲置渐暗护屏小程序（dragon-nightwatch）并更新月报工具内置使用引导。"
+    "「小龙守夜」闲置护屏升级为 Windows 与 macOS 通用版并默认开启：闲置 5 分钟后各显示器渐暗，原创像素小伙伴陆续出场，会聊天、传球、围篝火、围炉煮茶，动一下键鼠立即恢复；桌面端在托盘菜单中开关和调整时间，PM2 源码服务由主进程自动带起。",
+    "硬件语音设备支持在家走局域网、出门走公网：连上 Wi-Fi 时用挑战应答确认服务器身份后才发送钥匙，公网地址可用 device-key.js public-url 设置；语音上传与播放新增 IMA ADPCM 压缩格式，流量约为原来的四分之一。"
   ],
   "en": [
-    "Added the standby status endpoint (GET /api/device/status) for voice hardware devices: returns compact tab-delimited server time/date, third-party Agent 5-hour/weekly remaining quotas with reset times, and admin host CPU, memory, and disk usage without noisy access logs.",
-    "Improved Claude Desktop quota detection for claude-code-fixed paths and transient process exits, added the macOS idle screen-dimming utility (dragon-nightwatch), and refreshed built-in monthly report tool guides."
+    "Dragon Nightwatch, the idle screen care feature, now runs on both Windows and macOS and is on by default: after 5 idle minutes every display dims while original pixel friends gradually join to chat, play ball, sit by a campfire, and brew tea, and any input restores the screen at once. Toggle it or change its timing from the tray menu; PM2 source servers start it automatically from the main process.",
+    "Voice hardware devices can now use the LAN at home and a public address elsewhere: a challenge-response check confirms the server before the device key is sent, and the public address is set with device-key.js public-url. Voice upload and playback also support IMA ADPCM compression, using about a quarter of the data."
   ]
 }

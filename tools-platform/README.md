@@ -1784,6 +1784,8 @@ pm2 restart tools-platform      # 重启单实例服务，期间短暂不可用
 pm2 stop tools-platform         # 停止服务
 ```
 
+macOS / Windows 上由 PM2 运行时，主服务会同时带起闲置护屏「小龙守夜」（默认开启，`NIGHTWATCH=0` 关闭），不需要另建 PM2 进程；桌面端已内置。详见 [docs/nightwatch.md](docs/nightwatch.md)。
+
 以上启动服务命令适用于安装了 PM2 的环境；`pm2 startup` 的系统服务集成需按操作系统配置，不能把该命令视为 Windows 开机自启的通用方案。
 
 ---
