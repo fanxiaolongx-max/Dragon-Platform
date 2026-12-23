@@ -76,7 +76,10 @@ test('tool_search accepts skill IDs, preserves mixed tool requests and keeps loa
 });
 
 test('skill guidance respects loading, disabled commands and unavailable environments', async t => {
-    const reason = t.mock.method(require('../backend/models/agent-skills-store'), 'unavailableReason', async () => '');
+    const store = require('../backend/models/agent-skills-store');
+    const reason = t.mock.method(store, 'unavailableReason', async () => '');
+    // loadSection 内部自己检查 macOS 与本机微信库目录，CI（Linux）上要一并替换
+    t.mock.method(store, 'loadSection', async id => ({ meta: { id, name: id, workspace: true }, section: `### @${id}` }));
     const reg = await registry.create({ session: { disableRunCommand: true }, skillCatalog: true });
     assert.match((await reg.unknownTool('wechat-vault')).content, /load_skill/);
     const result = await reg.runMeta({ name: 'load_skill', args: { id: 'wechat-vault' } });

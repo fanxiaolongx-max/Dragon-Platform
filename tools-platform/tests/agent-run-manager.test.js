@@ -979,6 +979,9 @@ test('unknown tool names stop after two corrections without counting a denial', 
 });
 
 test('approval timeout stays a denial and never produces a tool-name correction', async t => {
+    // 审批定时器是 unref 的，测试里需要一个句柄让事件循环等到它触发
+    const alive = setInterval(() => {}, 1000);
+    t.after(() => clearInterval(alive));
     const schedule = global.setTimeout;
     t.mock.method(global, 'setTimeout', (fn, ms, ...args) =>
         schedule(fn, ms === manager.APPROVAL_TIMEOUT_MS ? 1 : ms, ...args));
