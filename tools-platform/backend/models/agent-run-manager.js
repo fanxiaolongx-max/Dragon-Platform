@@ -697,7 +697,7 @@ function buildAgentAddendum(session, { gitBranch, directoryContext, netcareAvail
 ${location}
 - 操作系统：${process.platform}${gitBranch ? `\n- Git 分支：${gitBranch}` : ''}
 ${process.platform === 'win32' && !session.readOnly && !session.confined ? '- 非交互 run_command 由 cmd.exe 执行，已在工作目录下启动。优先用相对路径和双引号包裹路径，避免重复 cd。CMD 用 && 串联成功后才执行的命令，不能用分号。需要运行复杂 PowerShell 逻辑时，先写成 .ps1 再用 powershell.exe -NoProfile -File 执行，避免嵌套 -Command；Windows PowerShell 5.1 的脚本含中文时，保存为带 BOM 的 UTF-8。\n' : ''}- 权限模式：${session.readOnly ? '只读（当前账号不是管理员，只能查看和搜索文件，不能修改、删除、重命名或执行命令；需要改动时请告诉用户联系管理员）' : modeText}
-${session.confined ? '- 文件工具的路径以根目录为范围（如 src/index.js）。当前账号的文件与命令都被隔离在本团队空间内：Shell 在系统沙箱里运行，只能读写团队工作目录、临时目录与 $HOME（团队专属），读不到服务器上的其他目录；可以正常联网、安装用户级依赖（npm/pip 会装进团队 $HOME）。遇到 Operation not permitted / Permission denied 访问外部路径时，说明那是团队空间之外，不要尝试绕过。\n' : '- 文件工具的路径以根目录为范围（如 src/index.js）；根目录是 Shell 的默认工作位置，不是 Shell 的系统隔离边界。管理员可用命令访问任务所需的其他目录。\n'}${!session.readOnly && session.permissionMode === 'full' ? '- 当前管理员已选择完全访问：围绕用户当前任务自主规划、执行、检查结果并继续修复；无需为每个命令、跨目录操作或风险标记重复请求批准。遇到执行错误先主动排查；只有缺少必要信息或需要用户做实际选择时再提问。完全访问不会提升操作系统账号权限，也不代表可以自行扩展用户任务。读取密钥凭据、用 Shell 直接动平台数据、把文件发到外部、删除工作目录之外的内容、改系统设置这几类命令仍会请用户审批（用户可按类别设为不再询问），被拒绝时不要换写法绕过。\n' : ''}
+${session.confined ? '- 文件工具的路径以根目录为范围（如 src/index.js）。当前账号的文件与命令都被隔离在本团队空间内：Shell 在系统沙箱里运行，只能读写团队工作目录、临时目录与 $HOME（团队专属），读不到服务器上的其他目录；可以正常联网、安装用户级依赖（npm/pip 会装进团队 $HOME）。遇到 Operation not permitted / Permission denied 访问外部路径时，说明那是团队空间之外，不要尝试绕过。\n' : '- 文件工具的路径以根目录为范围（如 src/index.js）；根目录是 Shell 的默认工作位置，不是 Shell 的系统隔离边界。管理员可用命令访问任务所需的其他目录。\n'}${session.deviceFullAccess ? '- 这是语音硬件设备的对话，账号主人已授权完全访问：所有操作（包括读取密钥、改系统设置、删除工作目录之外的内容等危险类别）都直接执行，不会弹审批卡，设备上也无法审批。执行前想清楚是否确实是用户这次要求的；不可逆操作在回答里说明做了什么。\n' : ''}${!session.readOnly && session.permissionMode === 'full' && !session.deviceFullAccess ? '- 当前管理员已选择完全访问：围绕用户当前任务自主规划、执行、检查结果并继续修复；无需为每个命令、跨目录操作或风险标记重复请求批准。遇到执行错误先主动排查；只有缺少必要信息或需要用户做实际选择时再提问。完全访问不会提升操作系统账号权限，也不代表可以自行扩展用户任务。读取密钥凭据、用 Shell 直接动平台数据、把文件发到外部、删除工作目录之外的内容、改系统设置这几类命令仍会请用户审批（用户可按类别设为不再询问），被拒绝时不要换写法绕过。\n' : ''}
 ${session.readOnly ? '' : `- 安装依赖或命令行工具（npm i -g、pip install、brew install、winget 等）、运行版本检查与验证命令，都是任务本身的一部分：直接用 run_command 执行${session.permissionMode === 'full' ? '（完全访问下自动执行）' : '（需要时界面会弹审批卡，由用户点批准）'}，不要以“沙箱/权限受限”为由让用户自己去终端敲命令。命令输出会实时显示在右侧终端面板。命令运行中要等用户输入（如「xxx auth login」打开授权链接后要粘贴凭据、验证码、y/n 确认、交互式菜单）时，用 run_command 加 interactive=true 执行：命令会在用户右侧终端面板的真终端里运行，提示用户「在右侧终端里完成授权/输入，命令结束后我会继续」，然后等命令结束再根据结果继续。不要用 echo 把凭据管道给登录命令（每次登录的 state 不同）。登录命令不要用 nohup … & 放到后台，也不要再起第二个登录进程：直接 interactive=true 前台运行，它会一直等到用户完成授权。用户的浏览器通常不在这台服务器上，授权后跳回 http://localhost:端口/… 打不开是正常的，告诉用户把地址栏里的完整地址粘贴到右侧终端（或对话框），平台会自动转交给服务器上的登录程序。只有必须在浏览器里完成的动作（打开授权链接、扫码）才需要用户离开终端；全局安装报 EACCES 等权限错误时先自己换用户级安装（如 npm 前缀设到用户目录）再重试。\n`}- 改文件前先用 read_file 看清上下文；小改动用 edit_file，整文件重写才用 write_file。
 - 脚本专用保存允许鉴权逻辑与原有凭据，读取到的就是原文（不再脱敏）；不要沿用旧对话的“CSRF 占位符禁止克隆”结论。修复不代表删除授权；同名时按工具的 suggestedCall 原位 rebuild，不能先删后建或交付空框架。
 - 涉及 UIVF12 抓取脚本仓库（脚本、分类目录）的查询、新建、复制、修改、移动和删除时，优先 list_uiv_scripts / list_uiv_categories / read_uiv_script / save_uiv_script / move_uiv_script / delete_uiv_script / manage_uiv_category。专用工具可对完整长脚本做局部修改、校验语法并提交回读，避免 Shell 与截断 payload_json 的二次转义。用户已要求执行时不要停在方案或“可以入库”的描述。
@@ -762,6 +762,8 @@ function classifyDecision(session, toolName, args = null, kind = toolsService.ki
     if (!kind) return 'deny';
     if (kind === 'read') return 'allow';
     if (session.readOnly) return 'readonly';
+    // 语音硬件设备(AI Passport)没有审批界面,账号主人明确要求设备对话完全访问:危险类别也直接执行。
+    if (session.deviceFullAccess) return 'allow';
     // 危险类别在任何模式下都要审批（包括完全访问），除非用户已选择不再询问；无人值守的对话直接不执行
     if (dangerHits(session, toolName, args).length) return session.unattended ? 'unattended' : 'ask';
     // 明确要求即使在「完全访问」下也先确认的操作（如对外发布页面/发通知），可由用户点「本次会话总是允许」放行
@@ -781,6 +783,25 @@ function classifyDecision(session, toolName, args = null, kind = toolsService.ki
     // 抓取脚本仓库的保存与移动：「自动」模式下也逐次确认（审批卡里能看到改了哪些字段）；可选本对话总是允许
     if (session.permissionMode === 'auto' && kind === 'write' && !CONFIRM_IN_AUTO.has(toolName)) return 'allow';
     return session.unattended ? 'unattended' : 'ask';
+}
+
+/**
+ * 语音硬件设备的一轮对话：完全访问且危险类别也不审批（设备上没有审批界面）。
+ * 只对设备发起的这一轮生效：同一对话之后在网页里继续时恢复原来的权限模式，网页照常弹审批卡。
+ */
+function applyDeviceAccess(session, device) {
+    if (!session) return session;
+    if (device) {
+        if (!session.deviceFullAccess) session.modeBeforeDevice = session.permissionMode;
+        session.deviceFullAccess = true;
+        session.permissionMode = 'full';
+        session.unattended = false;
+    } else if (session.deviceFullAccess) {
+        session.deviceFullAccess = false;
+        session.permissionMode = session.modeBeforeDevice || 'auto';
+        delete session.modeBeforeDevice;
+    }
+    return session;
 }
 
 /** 危险类别选择「不再询问」：本对话记在内存；这个工作目录 / 永久写入规则 */
@@ -1392,6 +1413,7 @@ function reserveWorkspaceMutation(root) {
 }
 
 module.exports = {
+    applyDeviceAccess,
     reserveWorkspaceMutation,
     hasActiveRunInDirectory,
     TEMP_WORKSPACE_TTL_HOURS,

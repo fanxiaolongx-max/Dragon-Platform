@@ -1,10 +1,10 @@
 {
   "zh": [
-    "修复 AI 月报导出 Outlook MSG 邮件错版问题：全面接入公共 MSG 导出引擎，自动将网格/卡片/导航转为 Outlook 原生表格，并将 ECharts 与 SVG 图表高清栅格化为内嵌 CID 图片，保持双线边框、分割线与配色一致。",
-    "桌面端冷启动与运行期深度提速：本地设备绑定 License 优先毫秒级离线核验并后台静默在线复核、扩展扫描与拷贝全异步化、修复局域网共享终端探测缓存与退避、消除 WeLink/共享会话 N+1 查询，并在打开内嵌工具时暂停首页冗余轮询与优化后台 AI 模型回退。"
+    "硬件语音设备新增流式“边想边念”能力：AI 回答流式到达时自动按句切分（首句提前切分），并发调用 Fish Audio 合成并按序下发 PCM 音频帧，大幅降低长回答首音延迟，同时支持单句容错与平台默认合成回退，朗读时自动过滤工具调用统计注脚。",
+    "完善硬件设备对话识别与权限机制：设备发起的会话持久化标记来源并在首页侧栏清晰区分，设备端执行在服务端内部开启无审批完全访问（只读账号保持只读）避免阻塞，切回网页继续对话时自动恢复原有审批策略。"
   ],
   "en": [
-    "Fixed AI Monthly Report Outlook MSG export formatting: migrated to the shared ReportMsgExport pipeline with native Outlook table layouts, high-DPI PNG CID rasterization for ECharts and inline SVGs, and preserved frames, dividers, and colors.",
-    "Improved desktop cold startup and runtime responsiveness: local v2 device-bound License verification now completes offline before background online refresh, browser extension scanning/copying moved to async I/O, fixed LAN shared-terminal probe caching, eliminated N+1 SQL queries in WeLink and shared conversations, paused hidden home pollers while tool frames are open, and added healthy-profile fallback for background AI tasks."
+    "Added streaming sentence-by-sentence TTS playback for voice hardware devices: splits streaming AI replies into sentences (with early first-sentence splitting), runs up to 2 parallel Fish Audio synthesis jobs with ordered PCM frame delivery and fallback to default TTS, and strips tool-call footers from spoken audio.",
+    "Enhanced voice device session tracking and execution access: persists device session origin for sidebar distinction, grants server-scoped full execution access during device turns (while keeping read-only accounts restricted), and restores normal approval checks when resumed on the web."
   ]
 }

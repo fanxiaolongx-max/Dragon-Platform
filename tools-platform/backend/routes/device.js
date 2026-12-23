@@ -5,6 +5,7 @@ const express = require('express');
 const { runWithTenant } = require('../models/tenant-context');
 const voice = require('../models/device-voice');
 const keysRepo = require('../models/device-keys-repository');
+const { createSpeaker } = require('../models/device-speaker');
 
 const TURN_TIMEOUT_MS = 150 * 1000;
 const FISH_TTS_URL = 'https://api.fish.audio/v1/tts';
@@ -51,7 +52,7 @@ function readPcmBody(req, limit) {
 }
 
 /** 以钥匙所属账号的身份走首页同一条对话链路；返回 { sessionId, reply }。 */
-async function chatTurn({ user, text, sessionId, signal }) {
+async function chatTurn({ user, text, sessionId, signal, onDelta }) {
     const aiRouter = require('./ai');
     const { createVirtualResponse } = require('../models/channels/dragon-claw-channel-bridge');
     let streamed = '';
@@ -60,7 +61,10 @@ async function chatTurn({ user, text, sessionId, signal }) {
     let currentSession = sessionId;
     const res = createVirtualResponse(event => {
         if (event.type === 'start' && event.sessionId) currentSession = event.sessionId;
-        else if (event.type === 'delta' && event.delta) streamed += event.delta;
+        else if (event.type === 'delta' && event.delta) {
+            streamed += event.delta;
+            onDelta?.(event.delta);
+        }
         else if (event.type === 'done') finalPayload = event;
         else if (event.type === 'error') failure = String(event.error || 'AI 回答失败');
         else if (event.type === 'http-json' && event.status >= 400) failure = String(event.body?.error || `AI 回答失败（HTTP ${event.status}）`);
@@ -72,6 +76,7 @@ async function chatTurn({ user, text, sessionId, signal }) {
         path: '/chat',
         headers: {},
         user,
+        deviceClient: true, // 设备对话完全访问（见 agent-run-manager.applyDeviceAccess）
         get: () => '',
         body: {
             messages: [{ role: 'user', content: text }],
@@ -180,41 +185,57 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 }
                 send('S', 'thinking');
                 const sessionId = pickChatSession(device, { forceNew: req.headers['x-device-new-session'] === '1' });
+                // 边想边念：回答流式到达时逐句合成下发，第一句出声不用等整段回答写完。
+                const speech$ = new AbortController();
+                const stopSpeech = () => speech$.abort();
+                controller.signal.addEventListener('abort', stopSpeech, { once: true });
+                const speaker = createSpeaker({
+                    synth: ({ text, signal, onPcm }) => streamTts({ text, user, signal, onPcm }),
+                    sendAudio: data => { if (!res.destroyed) send('A', data); },
+                    signal: speech$.signal,
+                    onFirstAudio: () => send('S', 'speaking'),
+                    onError: error => console.warn('[device] Fish Audio TTS failed for a sentence:', error.message)
+                });
+                // 屏幕上的回答跟着流式文本更新（节流，免得小屏频繁重排）。
+                let shownText = '';
+                let shownAt = 0;
+                const showStreamed = (force = false) => {
+                    const now = Date.now();
+                    if (!force && now - shownAt < 400) return;
+                    const text = voice.plainText(speaker.streamedText);
+                    if (!text || text === shownText) return;
+                    shownText = text;
+                    shownAt = now;
+                    send('R', text);
+                };
                 let answer;
                 try {
-                    answer = await chat({ user, text: transcript, sessionId, signal: controller.signal });
+                    answer = await chat({
+                        user, text: transcript, sessionId, signal: controller.signal,
+                        onDelta: delta => { speaker.push(delta); showStreamed(); }
+                    });
                 } catch (error) {
+                    stopSpeech();
                     send('E', controller.signal.aborted ? '回答超时，请重试' : String(error.message || 'AI 回答失败').slice(0, 200));
                     send('D', JSON.stringify({ ok: false }));
                     return;
+                } finally {
+                    controller.signal.removeEventListener('abort', stopSpeech);
                 }
                 if (answer.sessionId) await keys.setChatSession(device.id, answer.sessionId).catch(() => {});
-                const shown = voice.plainText(answer.reply) || '（没有回答）';
-                send('R', shown);
-                send('S', 'speaking');
-                let spoken = false;
-                const text = voice.spokenText(answer.reply);
-                // 首选 Fish Audio 流式 PCM：攒满一帧就下发，帧长保持偶数字节。
-                let pending = Buffer.alloc(0);
-                try {
-                    const bytes = await streamTts({
-                        text, user, signal: controller.signal,
-                        onPcm: (data) => {
-                            pending = pending.length ? Buffer.concat([pending, data]) : data;
-                            while (pending.length >= voice.AUDIO_FRAME_BYTES && !res.destroyed) {
-                                send('A', pending.subarray(0, voice.AUDIO_FRAME_BYTES));
-                                pending = pending.subarray(voice.AUDIO_FRAME_BYTES);
-                            }
-                        }
-                    });
-                    const tail = pending.subarray(0, pending.length & ~1);
-                    if (tail.length && !res.destroyed) send('A', tail);
-                    spoken = bytes > 0;
-                } catch (error) {
-                    if (!controller.signal.aborted) console.warn('[device] Fish Audio TTS failed, falling back:', error.message);
+                if (answer.sessionId) {
+                    await require('../models/ai-chat-repository').markOrigin(answer.sessionId, user.username, 'device')
+                        .catch(error => console.warn('[device] mark origin failed:', error.message));
                 }
+                const shown = voice.plainText(answer.reply) || '（没有回答）';
+                if (shown !== shownText) send('R', shown);
+                if (controller.signal.aborted) speech$.abort();
+                const result = await speaker.finish(answer.reply);
+                let spoken = result.audioBytes > 0;
+                const text = voice.spokenText(answer.reply);
                 // 回退：平台默认语音合成（整段 WAV，转成 16 kHz 后分帧）。
-                if (!spoken && !controller.signal.aborted && !res.destroyed) {
+                if (!spoken && text && !controller.signal.aborted && !res.destroyed) {
+                    send('S', 'speaking');
                     try {
                         const audio = await speech.synthesizeSpeech({ text, language: 'zh', signal: controller.signal });
                         const wav = voice.parseWav(audio.audio);

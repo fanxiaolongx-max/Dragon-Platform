@@ -52,6 +52,8 @@ async function ensureReady() {
             await addColumnIfMissing('ai_chat_sessions', 'auto_title_source', "TEXT NOT NULL DEFAULT ''");
             await addColumnIfMissing('ai_chat_sessions', 'agent_session_id', "TEXT NOT NULL DEFAULT ''");
             await addColumnIfMissing('ai_chat_sessions', 'agent_root', "TEXT NOT NULL DEFAULT ''");
+            // 'device'：由语音硬件设备（AI Passport）发起的对话，侧栏标题前加设备图标（routes/device.js 标记）
+            await addColumnIfMissing('ai_chat_sessions', 'origin', "TEXT NOT NULL DEFAULT ''");
             await run(`
                 CREATE TABLE IF NOT EXISTS ai_chat_messages (
                     id TEXT PRIMARY KEY,
@@ -251,7 +253,7 @@ async function listOwnedSessions({ owner, pagePath, query = '', limit = 30, offs
     }
     params.push(safeLimit, safeOffset);
     const rows = await all(
-        `SELECT s.id, s.auto_title, s.created_at, s.updated_at, s.is_archived, s.agent_session_id, s.agent_root${prefsCol},
+        `SELECT s.id, s.auto_title, s.origin, s.created_at, s.updated_at, s.is_archived, s.agent_session_id, s.agent_root${prefsCol},
                 (SELECT COUNT(*) FROM ai_chat_messages m WHERE m.session_id = s.id) AS message_count,
                 (SELECT content FROM ai_chat_messages f WHERE f.session_id = s.id AND f.role = 'user' ORDER BY f.created_at ASC, f.rowid ASC LIMIT 1) AS first_question,
                 (SELECT content FROM ai_chat_messages l WHERE l.session_id = s.id AND l.role = 'user' ORDER BY l.created_at DESC, l.rowid DESC LIMIT 1) AS last_question,
@@ -281,7 +283,8 @@ async function listOwnedSessions({ owner, pagePath, query = '', limit = 30, offs
         archived: Boolean(row.is_archived),
         pinned: Boolean(row.pref_pinned),
         messageCount: Number(row.message_count) || 0,
-        title: row.auto_title || conversationTitle(row.first_question || row.last_question),
+        title: withOriginIcon(row.origin, row.auto_title || conversationTitle(row.first_question || row.last_question)),
+        origin: row.origin || '',
         firstQuestion: String(row.first_question || '').slice(0, 160),
         discussionMode: groupIds.has(row.id) ? 'group' : null,
         lastQuestion: String(row.last_question || '').slice(0, 160),
@@ -292,11 +295,27 @@ async function listOwnedSessions({ owner, pagePath, query = '', limit = 30, offs
 /** 侧栏里这个对话显示的名字（不含用户手动改名，改名在 conversation_list_preferences） */
 async function displayTitle(sessionId, owner) {
     await ensureReady();
-    const row = await get(`SELECT s.auto_title,
+    const row = await get(`SELECT s.auto_title, s.origin,
         (SELECT content FROM ai_chat_messages m WHERE m.session_id=s.id AND m.role='user' ORDER BY m.created_at,m.rowid LIMIT 1) AS first_question
         FROM ai_chat_sessions s WHERE id=? AND owner=?`, [sessionId, String(owner || '')]);
     if (!row) return '';
-    return row.auto_title || conversationTitle(row.first_question || '');
+    return withOriginIcon(row.origin, row.auto_title || conversationTitle(row.first_question || ''));
+}
+
+const DEVICE_ICON = '📟';
+
+/** 设备发起的对话：标题前加设备图标，方便在侧栏辨认（只加在显示上，不写进 auto_title，AI 重新起名也不会丢）。 */
+function withOriginIcon(origin, title) {
+    const text = String(title || '');
+    if (origin !== 'device' || text.startsWith(DEVICE_ICON)) return text;
+    return `${DEVICE_ICON} ${text}`;
+}
+
+/** 标记对话来源（目前只有 'device'）。只标记自己的对话。 */
+async function markOrigin(sessionId, owner, origin) {
+    await ensureReady();
+    if (!sessionId || !owner) return;
+    await run("UPDATE ai_chat_sessions SET origin=? WHERE id=? AND owner=? AND origin<>?", [String(origin || ''), String(sessionId), String(owner), String(origin || '')]);
 }
 
 async function getTitleSource(sessionId, owner) {
@@ -863,6 +882,8 @@ async function getRecentMessagesForContext(sessionId, limit = RECENT_CONTEXT_MES
 }
 
 module.exports = {
+    markOrigin,
+    withOriginIcon,
     getTitleSource,
     displayTitle,
     setSharedTitle,

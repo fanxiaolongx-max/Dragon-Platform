@@ -1004,6 +1004,9 @@ async function handleChatRequest(req, res) {
                 return res.status(409).json({ code: 'AGENT_RUN_BUSY', error: '该会话有正在进行的任务，请等待完成或先停止' });
             }
         }
+        // 语音硬件设备的请求由 routes/device.js 在服务端内部构造（deviceClient 不来自请求体，外部无法伪造）：
+        // 这一轮完全访问、危险操作不审批；网页里继续同一对话时恢复原权限模式。
+        agentRunManager.applyDeviceAccess(agentSession, req.deviceClient === true);
         let agentMode = Boolean(agentSession);
 
         const channelSkillOwner = homeAgent && !fullWeLink ? await channelCanSaveSkills(channelTurn) : false;

@@ -123,13 +123,65 @@ function plainText(text) {
         .trim();
 }
 
-/** 朗读用文本：在句末截断到上限，避免合成超时。 */
+// 智能体回答末尾的工具统计，例如「（本轮调用工具 1 次：`run_command`）」：屏幕上保留，朗读时去掉。
+const TOOL_FOOTER_RE = /\s*（\s*本轮调用工具\s*\d+\s*次[^）]*）\s*$/u;
+
+/** 朗读用文本：去掉工具统计，在句末截断到上限，避免合成超时。 */
 function spokenText(text, limit = MAX_SPOKEN_CHARS) {
-    const plain = plainText(text).replace(/\s*\n\s*/g, '，');
+    const plain = plainText(String(text || '').replace(TOOL_FOOTER_RE, '')).replace(/\s*\n\s*/g, '，');
     if (plain.length <= limit) return plain;
     const head = plain.slice(0, limit);
     const cut = Math.max(head.lastIndexOf('。'), head.lastIndexOf('！'), head.lastIndexOf('？'), head.lastIndexOf('. '));
     return (cut > limit * 0.5 ? head.slice(0, cut + 1) : head) + (cut > limit * 0.5 ? '' : '……');
+}
+
+// 边想边念：AI 回答流式到达时切出完整的句子先合成。句末标点之后才切，英文句点要后跟空白（避免 3.5 被切开）。
+const SENTENCE_END_RE = /[。！？!?；;…\n]|\.(?=\s)/u;
+const FIRST_CLAUSE_MIN = 10;   // 第一句可以在逗号处提前切，越早出声越好
+const MIN_SENTENCE = 4;        // 太短的句子（"好。"）和下一句合并，减少合成请求
+const MAX_CLAUSE = 60;         // 长句没有句号时在逗号处切
+
+/**
+ * 从流式文本 buffer 里取出已经完整的句子。返回 { sentences, rest }，rest 留待后续文本拼接。
+ * first=true 表示还没念过任何内容：第一句允许在逗号处提前切出。
+ */
+function takeSentences(buffer, { first = false } = {}) {
+    const sentences = [];
+    let rest = String(buffer || '');
+    for (;;) {
+        let cut = -1;
+        let from = 0;
+        while (from < rest.length) {
+            const m = SENTENCE_END_RE.exec(rest.slice(from));
+            if (!m) break;
+            const end = from + m.index + m[0].length;
+            if (rest.slice(0, end).trim().length >= MIN_SENTENCE) {
+                cut = end;
+                break;
+            }
+            from = end;
+        }
+        if (cut < 0) {
+            const commaLimit = first && sentences.length === 0 ? FIRST_CLAUSE_MIN : MAX_CLAUSE;
+            if (rest.length >= commaLimit) {
+                const comma = Math.max(rest.lastIndexOf('，'), rest.lastIndexOf('、'), rest.lastIndexOf(', '));
+                if (comma >= MIN_SENTENCE) cut = comma + 1;
+            }
+        }
+        if (cut < 0) break;
+        // 句末连续的标点和右引号/右括号跟着上一句走。
+        while (cut < rest.length && /[。！？!?；;…”’）)\]」』]/u.test(rest[cut])) cut++;
+        sentences.push(rest.slice(0, cut));
+        rest = rest.slice(cut);
+    }
+    return { sentences, rest };
+}
+
+/** 一句话的朗读文本：去掉工具统计与 Markdown；没有可念的文字时返回空串。 */
+function speakableSentence(text) {
+    if (/（\s*本轮调用工具\s*\d+\s*次/u.test(String(text || ''))) return '';
+    const plain = plainText(text).replace(/\s*\n\s*/g, '，').trim();
+    return /[\p{L}\p{N}]/u.test(plain) ? plain : '';
 }
 
 const VOICE_CONTEXT = [
@@ -139,6 +191,8 @@ const VOICE_CONTEXT = [
 ].join('\n');
 
 module.exports = {
+    takeSentences,
+    speakableSentence,
     AUDIO_FRAME_BYTES,
     DEVICE_SAMPLE_RATE,
     MAX_INPUT_BYTES,

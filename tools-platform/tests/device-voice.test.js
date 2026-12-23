@@ -244,3 +244,103 @@ test('device turns continue one conversation and start a new one after a long ga
     assert.equal(pickChatSession({ chatSessionId: 'chat-1', chatTurnAt: null }, { now }), '', 'unknown last turn: new conversation');
     assert.equal(pickChatSession({ chatSessionId: '', chatTurnAt: now }, { now }), '');
 });
+
+test('device turns run with full access including danger categories, web turns restore the old mode', () => {
+    const manager = require('../backend/models/agent-run-manager');
+    const session = { permissionMode: 'auto', readOnly: false, unattended: false, alwaysAllow: new Set(), dangerAllowed: new Set(), dangerRules: [], root: os.tmpdir() };
+    const sudo = { command: 'sudo launchctl list' };
+
+    assert.equal(manager.classifyDecision(session, 'run_command', sudo, 'write'), 'ask');
+    manager.applyDeviceAccess(session, true);
+    assert.equal(session.permissionMode, 'full');
+    assert.equal(manager.classifyDecision(session, 'run_command', sudo, 'write'), 'allow');
+    assert.equal(manager.classifyDecision(session, 'delete_path', { path: '/tmp/x', recursive: true }, 'write'), 'allow');
+    assert.equal(manager.classifyDecision(session, 'publish_page', {}, 'confirm', { confirmInFull: true }), 'allow');
+
+    // Same chat continued from the web: approvals come back.
+    manager.applyDeviceAccess(session, false);
+    assert.equal(session.permissionMode, 'auto');
+    assert.equal(session.deviceFullAccess, false);
+    assert.equal(manager.classifyDecision(session, 'run_command', sudo, 'write'), 'ask');
+
+    // Read-only accounts stay read-only even from the device.
+    const readOnly = { ...session, readOnly: true };
+    manager.applyDeviceAccess(readOnly, true);
+    assert.equal(manager.classifyDecision(readOnly, 'write_file', {}, 'write'), 'readonly');
+    assert.equal(manager.applyDeviceAccess(null, true), null);
+});
+
+test('spoken text drops the tool-usage footer but the screen keeps it; device chats get an icon', () => {
+    const reply = '已经帮你列出来了，一共 3 个文件。\n\n（本轮调用工具 2 次：`run_command`、`read_file`✗）';
+    assert.equal(voice.spokenText(reply), '已经帮你列出来了，一共 3 个文件。');
+    assert.match(voice.plainText(reply), /本轮调用工具 2 次/);
+    assert.equal(voice.spokenText('没有用到工具。'), '没有用到工具。');
+
+    const chats = require('../backend/models/ai-chat-repository');
+    assert.equal(chats.withOriginIcon('device', '自我介绍'), '📟 自我介绍');
+    assert.equal(chats.withOriginIcon('device', '📟 自我介绍'), '📟 自我介绍');
+    assert.equal(chats.withOriginIcon('', '自我介绍'), '自我介绍');
+});
+
+test('sentences are cut from streamed text as soon as they are complete', () => {
+    assert.deepEqual(voice.takeSentences('好。我来查一下。结果是 3.5 万', { first: false }),
+        { sentences: ['好。我来查一下。'], rest: '结果是 3.5 万' });
+    // The very first clause may be cut at a comma so speech starts early.
+    assert.deepEqual(voice.takeSentences('今天北京天气晴，最高', { first: true }).sentences, ['今天北京天气晴，']);
+    assert.deepEqual(voice.takeSentences('今天北京天气晴，最高', { first: false }).sentences, []);
+    assert.deepEqual(voice.takeSentences('他说：“走吧！”然后', { first: false }).sentences, ['他说：“走吧！”']);
+    assert.equal(voice.speakableSentence('\n\n（本轮调用工具 1 次：`run_command`）'), '');
+    assert.equal(voice.speakableSentence('**好的**。'), '好的。');
+    assert.equal(voice.speakableSentence('——'), '');
+});
+
+test('the speaker synthesizes the next sentence while the current one plays, in order', async () => {
+    const { createSpeaker } = require('../backend/models/device-speaker');
+    const sent = [];
+    const started = [];
+    const release = {};
+    const synth = ({ text, onPcm }) => {
+        started.push(text);
+        return new Promise(resolve => {
+            release[text] = () => { onPcm(Buffer.alloc(5000, started.indexOf(text) + 1)); resolve(5000); };
+        });
+    };
+    let firstAudio = 0;
+    const speaker = createSpeaker({ synth, sendAudio: data => sent.push(Buffer.from(data)), onFirstAudio: () => firstAudio++ });
+    speaker.push('第一句话在这里。第二');
+    speaker.push('句话也来了！第三句还没');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(started, ['第一句话在这里。', '第二句话也来了！']);   // two in flight, before the reply is complete
+    release['第二句话也来了！']();                                       // the second finishing first must not jump the queue
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sent.length, 0);
+    release['第一句话在这里。']();
+    const done = speaker.finish('第一句话在这里。第二句话也来了！第三句还没说完。\n\n（本轮调用工具 1 次：`read_file`）');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(started, ['第一句话在这里。', '第二句话也来了！', '第三句还没说完。']);
+    release['第三句还没说完。']();
+    const result = await done;
+    const audio = Buffer.concat(sent);
+    assert.equal(result.audioBytes, 15000);
+    assert.equal(audio.length, 15000);
+    assert.equal(audio[0], 1);
+    assert.equal(audio[5000], 2);
+    assert.equal(audio[10000], 3);
+    assert.ok(sent.every(frame => frame.length % 2 === 0));
+    assert.equal(firstAudio, 1);
+});
+
+test('a failed sentence is skipped and the rest is still spoken', async () => {
+    const { createSpeaker } = require('../backend/models/device-speaker');
+    const errors = [];
+    const sent = [];
+    const speaker = createSpeaker({
+        synth: async ({ text, onPcm }) => { if (text.startsWith('坏')) throw new Error('boom'); onPcm(Buffer.alloc(4096)); return 4096; },
+        sendAudio: data => sent.push(data),
+        onError: error => errors.push(error.message)
+    });
+    const result = await speaker.finish('坏掉的一句话。好的一句话。');
+    assert.deepEqual(errors, ['boom']);
+    assert.equal(result.audioBytes, 4096);
+    assert.equal(result.failed, 1);
+});
