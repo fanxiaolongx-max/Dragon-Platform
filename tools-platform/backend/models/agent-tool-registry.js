@@ -219,9 +219,62 @@ async function create({ session, user, skillIds = [], messages = [], skillCatalo
     };
     const deferred = () => [...core.filter(item => !ALWAYS.has(item.name)), ...[...extraByName.values()].map(item => item.def)].filter(item => !session.loadedTools.has(item.name));
 
+    const activeSkill = id => userSkills.has(id) || session.loadedSkills.has(id);
+    const canLoad = skillCatalog && allowed('load_skill');
+    const canRun = coreByName.has('run_command');
+    const skillGuide = id => {
+        const names = [...(toolsets.get(TOOLSET_OF_SKILL.get(id))?.names || [])];
+        const guide = ['技能 ID 和 @名称只用于选择技能，调用函数时必须使用实际提供的工具名。'];
+        if (names.length) guide.push(`按说明使用专用工具：${names.join('、')}。`);
+        else if (canRun) {
+            guide.push('技能说明中的 Shell 命令通过 run_command 执行，每次调用都要包含必要的变量定义，遵守原有审批。');
+            if (id === 'wechat-vault') {
+                const dir = builtinSkills.builtin(id)?.dir;
+                if (dir) {
+                    const script = require('node:path').join(dir, 'scripts', id);
+                    const command = `'${script.replaceAll("'", "'\\''")}' history '联系人' --limit 20`;
+                    guide.push(`微信查询示例 run_command(${JSON.stringify({ command })})。按用户要求替换联系人和查询范围，遵守技能的环境限制。`);
+                }
+            }
+        }
+        return guide.join('');
+    };
+    const unavailableSkill = (id, content) => ({
+        content, summary: id === 'netcare-data' ? 'NetCare 连接未启用' : `当前环境不支持 @${id}`
+    });
+
+    // 只返回纠错提示。模型重新生成的调用仍须经过工具访问控制和审批。
+    const unknownTool = async name => {
+        const id = String(name).replace(/^@/, '').toLowerCase();
+        const known = builtinSkills.ID_RE.test(id) && isVisibleSkill(id)
+            && (activeSkill(id) || visibleSkillIds?.has(id) || builtinSkills.builtin(id));
+        if (known) {
+            const reason = await skillStore.unavailableReason(id);
+            if (reason) return { ...unavailableSkill(id, reason), isError: true };
+            if (activeSkill(id)) return {
+                summary: '误用了技能名，已提示模型纠正',
+                content: `@${id} 已加载，本次未执行。${skillGuide(id)}请按技能说明重新选择工具，禁止重复调用技能名。`,
+                isError: true, invalidToolName: true
+            };
+            return {
+                summary: '当前技能尚未加载',
+                content: canLoad ? `先调用 load_skill(${JSON.stringify({ id })})，按返回的说明选择工具。请勿直接调用技能名。` : `请用户先选择 @${id} 技能。`,
+                isError: true, invalidToolName: true
+            };
+        }
+        if (!withCore) return { content: '当前对话不提供该工具', summary: '工具不可用', isError: true };
+        return {
+            summary: '未知工具，已提示模型核对名称',
+            content: '工具名称无效，本次未执行。请核对当前工具列表，' + (allowed('tool_search') ? '可调用 tool_search 查找可用工具。' : '仅使用已提供的工具。') + '找不到时说明限制，不要重复调用。',
+            isError: true, invalidToolName: true
+        };
+    };
+
     const catalogPrompt = () => {
         const rest = deferred();
-        if (!rest.length) return '';
+        const guide = skillCatalog || userSkills.size || session.loadedSkills.size
+            ? '\n' + skillGuide(userSkills.has('wechat-vault') ? 'wechat-vault' : '') + '\n' : '';
+        if (!rest.length) return guide;
         const byGroup = new Map();
         for (const item of rest) {
             const group = groupOf(item.name) || 'other';
@@ -229,7 +282,7 @@ async function create({ session, user, skillIds = [], messages = [], skillCatalo
             byGroup.get(group).push(`  - ${item.name}：${summaryOf(item.description)}`);
         }
         const lines = [...byGroup].map(([group, items]) => `- ${GROUPS[group]?.label || extraGroups.get(group)?.label || '其他'}（分组 ${group}）\n${items.join('\n')}`);
-        return `\n**按需工具**：下列是工具名（不是 Shell 命令，不要用 run_command 执行），当前没有附带参数说明。需要时先调用 tool_search（select 填工具名或分组名）加载，加载后在本会话内一直可用；也可以直接按名称调用，同组工具会一并加载。${skillCatalog ? '技能目录中的技能可用 load_skill 自行加载完整流程。' : ''}\n${lines.join('\n')}\n`;
+        return guide + `\n**按需工具**：下列是工具名（不是 Shell 命令，不要用 run_command 执行），当前没有附带参数说明。需要时先调用 tool_search（select 填工具名或分组名）加载，加载后在本会话内一直可用；也可以直接按名称调用，同组工具会一并加载。${canLoad ? '技能目录中的技能可用 load_skill 自行加载完整流程。' : ''}\n${lines.join('\n')}\n`;
     };
 
     const OVERVIEW_QUERY_RE = /^(?:列出|查看)?(?:所有|全部|哪些)?(?:可用的?|已加载的?)?(?:工具|能力)(?:清单|目录|列表)?$|^(?:all|list|catalog|tools|\*)$/i;
@@ -287,7 +340,7 @@ async function create({ session, user, skillIds = [], messages = [], skillCatalo
         if (!builtinSkills.ID_RE.test(cleanId)) return { content: '技能 ID 无效。', summary: '技能 ID 无效', isError: true };
         if (!isVisibleSkill(cleanId)) return promptMissingSharedSkill(cleanId) || { content: '技能不存在或未开放。', summary: '技能未开放', isError: true };
         const unavailable = await skillStore.unavailableReason(cleanId);
-        if (unavailable) return { content: unavailable, summary: 'NetCare 连接未启用' };
+        if (unavailable) return unavailableSkill(cleanId, unavailable);
         if (file) {
             const found = await skillStore.readPackageFile(cleanId, actor, file);
             if (!found) return promptMissingSharedSkill(cleanId) || { content: `技能目录中没有 @${cleanId}。`, summary: `没有 @${cleanId}`, isError: true };
@@ -333,6 +386,7 @@ async function create({ session, user, skillIds = [], messages = [], skillCatalo
         const parts = [
             alreadyLoaded ? `（@${cleanId} 本会话已加载过，以下为完整内容。）` : '',
             loaded.section,
+            skillGuide(cleanId),
             ...newSets.map(set => set.prompt).filter(Boolean),
             toolNames.length ? `已加载工具：${toolNames.join('、')}` : '',
             ...notes
@@ -342,6 +396,7 @@ async function create({ session, user, skillIds = [], messages = [], skillCatalo
 
     return {
         definitions,
+        unknownTool,
         allowed,
         deferred,
         catalogPrompt,
@@ -379,7 +434,7 @@ async function create({ session, user, skillIds = [], messages = [], skillCatalo
                 for (const raw of ids) {
                     const id = raw.replace(/^@/, '').toLowerCase();
                     const unavailable = await require('./agent-skills-store').unavailableReason(id);
-                    if (unavailable) results.push({ content: unavailable, summary: 'NetCare 连接未启用' });
+                    if (unavailable) results.push(unavailableSkill(id, unavailable));
                     else if (skillCatalog) results.push(await loadSkill({ id }));
                     else results.push({ content: `@${id} 是技能名，请在输入框选择 @${id} 后使用；当前对话没有提供技能加载工具。`, summary: `请选择 @${id}` });
                 }

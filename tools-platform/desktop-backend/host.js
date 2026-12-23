@@ -50,7 +50,7 @@ process.on('unhandledRejection', reason => {
 });
 
 function configurePromotions() {
-    const methods = ['status', 'sync', 'frame', 'open', 'listSiteScripts', 'putSiteScript', 'runSiteScript', 'runUivMacro'];
+    const methods = ['status', 'sync', 'frame', 'open', 'listSiteScripts', 'putSiteScript', 'runSiteScript', 'runUivMacro', 'uivRun'];
     const controller = {};
     for (const method of methods) controller[method] = (...args) => rpc.call(`promotions.${method}`, args);
     // 推广画面是 JPEG：结构化克隆后变成 Uint8Array，转回 Buffer 让 express 按二进制发送

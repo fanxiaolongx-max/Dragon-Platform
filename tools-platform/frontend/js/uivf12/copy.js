@@ -2935,8 +2935,11 @@ async function openLocalUivRunner(macro, options = {}) {
     if (await isUivDesktopBrowserAvailable()) {
         // 带上自动导入会话：桌面端会把运行标签里真实下载完成的 CSV 补传给导入页（页面内拦截失败时兜底）
         const autoImport = options.autoImport ? { sessionId: options.autoImport.sessionId, token: options.autoImport.token } : undefined;
-        const result = await API.post('/api/uiv/run-uivision-macro', { ...(await buildUivRunPayload(macro)), desktopNative: true, autoImport });
+        // 从普通浏览器发起时在客户端后台抓取，本页显示进度和预览；在客户端里发起则沿用右侧浏览器
+        const background = Boolean(window.UIVCaptureMonitor) && !/Electron/i.test(navigator.userAgent);
+        const result = await API.post('/api/uiv/run-uivision-macro', { ...(await buildUivRunPayload(macro)), desktopNative: true, background, autoImport });
         if (!result.success) throw new Error(result.error || '桌面批处理启动失败');
+        if (background && result.runId) window.UIVCaptureMonitor.start(result.runId);
         return 'desktop-native';
     }
     const runId = makeRunnerId();

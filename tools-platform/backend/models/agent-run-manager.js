@@ -1157,6 +1157,7 @@ async function runAgentTurn({ session, user, client, systemInstruction, historyM
         const toolset = !outcome && registry.toolset(call.name);
         const toolsetKind = toolset?.kindOf?.(call.name) || null;
         const previewToolset = () => (typeof toolset?.preview === 'function' ? toolset.preview(call.name, call.args) : {});
+        if (!outcome && !toolset && !toolsService.kindOf(call.name, call.args)) return registry.unknownTool(call.name);
         if (toolset?.sharedMcp) {
             registry.noteCall(call.name);
             const { outcome } = await decideCall(run, call, { kind: toolsetKind, sharedMcp: true, preview: previewToolset });
@@ -1398,6 +1399,14 @@ function stats() {
     return { sessions: sessions.size, runs: runs.size, pendingApprovals: pendingApprovals.size };
 }
 
+function isRunActive(runId) {
+    return Boolean(runId && runs.has(String(runId)));
+}
+
+function activeRunIds() {
+    return [...runs.keys()];
+}
+
 const workspaceMutations = new Set();
 const relatedRoots = (a,b) => guard.samePath(a,b) || guard.isInside(a,b) || guard.isInside(b,a);
 
@@ -1460,6 +1469,8 @@ module.exports = {
     isSharedMcpApproval,
     isSharedWorkspaceApproval,
     runAgentTurn,
+    isRunActive,
+    activeRunIds,
     stats,
     _internal: { sessions, runs, pendingApprovals }
 };

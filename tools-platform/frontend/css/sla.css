@@ -2515,3 +2515,28 @@ td.frequent-copied-cell {
 .sla-more-rows td { padding: 12px 16px !important; text-align: center; color: #64748b; background: #f8fafc; font-size: 13px; }
 .sla-more-rows .sla-show-all-rows { margin-left: 8px; padding: 3px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #334155; cursor: pointer; font-size: 12px; }
 .sla-more-rows .sla-show-all-rows:hover { border-color: #94a3b8; background: #f1f5f9; }
+
+/* 导入进度：条形用 transform 推进，主线程忙时仍由合成器平滑过渡 */
+#main-wrapper.sla-importing { display: none; }
+.sla-import-progress { margin: 18px 0; padding: 22px 26px; background: #fff; border: 1px solid #dbe7f1; border-radius: 14px; box-shadow: 0 8px 28px rgba(37, 69, 101, .08); color: #35526b; }
+.sla-import-progress-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.sla-import-progress-title { font-size: 16px; color: #173c60; }
+.sla-import-progress-percent { font-size: 18px; font-weight: 700; color: #1f5f96; font-variant-numeric: tabular-nums; }
+.sla-import-progress-track { position: relative; height: 8px; border-radius: 99px; background: #e3ecf4; overflow: hidden; }
+.sla-import-progress-track > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6fa8d6, #1f5f96); transform: scaleX(0); transform-origin: left; transition: transform .35s ease-out; }
+.sla-import-progress-track.is-waiting::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .75), transparent); animation: sla-import-wait 1.4s linear infinite; }
+@keyframes sla-import-wait { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.sla-import-progress-label { margin: 10px 0 14px; font-size: 13px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sla-import-progress-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: #64788a; }
+.sla-import-progress-steps li::before { content: "○"; margin-right: 5px; }
+.sla-import-progress-steps li[data-state="done"] { color: #2e7d52; }
+.sla-import-progress-steps li[data-state="done"]::before { content: "✓"; }
+.sla-import-progress-steps li[data-state="active"] { color: #1f5f96; font-weight: 700; }
+.sla-import-progress-steps li[data-state="active"]::before { content: "●"; }
+.sla-import-progress-hint { margin: 14px 0 0; font-size: 12px; color: #64788a; }
+#sla-restored-note { margin-top: 4px; font-size: 12px; color: #64748b; font-variant-numeric: tabular-nums; }
+#summary-nav-area { scroll-margin-top: 56px; }
+#sla-newer-import { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 14px 0; padding: 10px 14px; border: 1px solid #93c5fd; border-radius: 10px; background: #eff6ff; color: #1e4e80; font-size: 13px; line-height: 1.6; }
+#sla-newer-import button { border: 1px solid #1d6fb8; background: #1d6fb8; color: #fff; border-radius: 7px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+#sla-newer-import button:disabled { opacity: .6; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .sla-import-progress-track > span { transition: none; } .sla-import-progress-track.is-waiting::after { animation: none; } }

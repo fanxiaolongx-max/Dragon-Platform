@@ -3,7 +3,21 @@
  */
 
 function evaluateAllMetrics() {
-    window.GlobalMetrics = {};
+    const steps = metricSteps();
+    while (!steps.next().done);
+}
+
+/** 与 evaluateAllMetrics 结果相同，按规则分批执行，供大批量导入使用 */
+async function evaluateAllMetricsAsync(onProgress) {
+    if (!window.SLAImportProgress) return evaluateAllMetrics();
+    await window.SLAImportProgress.drive(metricSteps(), onProgress);
+}
+
+function* metricSteps() {
+    const metrics = {};
+    const allRowsBySection = new Map();
+    const ruleTotal = Object.values(AppState).reduce((sum, state) => sum + (state.archiveSupplementary ? 0 : (state.customMetrics || []).length), 0);
+    let ruleDone = 0;
     const shouldAutoPercent = (label, colName) => (
         String(label || '').includes('率') || String(colName || '').includes('率')
     );
@@ -19,10 +33,10 @@ function evaluateAllMetrics() {
         const num = parseFloat(strVal);
         return !isNaN(num) ? (isPercent ? Math.round(num) + '%' : Math.round(num * 100) + '%') : value;
     };
-    Object.keys(AppState).forEach(secId => {
+    for (const secId of Object.keys(AppState)) {
         const state = AppState[secId];
-        if (state.archiveSupplementary || !state.customMetrics || !state.customMetrics.length) return;
-        state.customMetrics.forEach(rule => {
+        if (state.archiveSupplementary || !state.customMetrics || !state.customMetrics.length) continue;
+        for (const rule of state.customMetrics) {
             const displayLabel = typeof getMetricRuleDisplayLabel === 'function'
                 ? getMetricRuleDisplayLabel(rule)
                 : (rule.label || rule.colZ || '未命名指标');
@@ -72,12 +86,16 @@ function evaluateAllMetrics() {
 
             const getRuleDataRows = (r, defaultRows, currentSecId) => {
                 if (!r || r.scope !== 'all') return defaultRows || [];
+                const cached = allRowsBySection.get(currentSecId);
+                if (cached && cached.base === defaultRows) return cached.rows;
                 const rows = [...(defaultRows || [])];
                 Object.keys(AppState || {}).forEach(otherSecId => {
                     if (otherSecId !== currentSecId && AppState[otherSecId] && !AppState[otherSecId].archiveSupplementary && Array.isArray(AppState[otherSecId].globalData)) {
-                        rows.push(...AppState[otherSecId].globalData);
+                        // 不能用 push(...rows)：十几万行会超出函数参数上限
+                        for (const row of AppState[otherSecId].globalData) rows.push(row);
                     }
                 });
+                allRowsBySection.set(currentSecId, { base: defaultRows, rows });
                 return rows;
             };
 
@@ -90,7 +108,7 @@ function evaluateAllMetrics() {
             
             const evaluatedSubMetrics = [];
             if (rule.subMetrics && rule.subMetrics.length > 0) {
-                rule.subMetrics.forEach(sm => {
+                for (const sm of rule.subMetrics) {
                     const isCross = sm.scope === 'all' || (!sm.scope && rule.scope === 'all');
                     const effectiveSm = isCross && !sm.scope ? { ...sm, scope: 'all' } : sm;
                     const baseSecId = sm.sourceSecId || secId;
@@ -108,12 +126,16 @@ function evaluateAllMetrics() {
                     const smTargetDef = window.GlobalTargets ? (window.GlobalTargets[smTargetKey] || window.GlobalTargets[targetKey]) : null;
                     smValue = formatMetricValueByTarget(smValue, smTargetDef, shouldAutoPercent(effectiveLabel, effectiveColZ), sm.type, sm.aggregation);
                     evaluatedSubMetrics.push({ category: sm.category, value: smValue, scope: effectiveSm.scope });
-                });
+                    yield ruleDone / ruleTotal;
+                }
             }
 
-            window.GlobalMetrics[`${secId}_${rule.id}`] = { label: displayLabel, value: matchedValue, color: rule.color, subMetrics: evaluatedSubMetrics, scope: rule.scope };
-        });
-    });
+            metrics[`${secId}_${rule.id}`] = { label: displayLabel, value: matchedValue, color: rule.color, subMetrics: evaluatedSubMetrics, scope: rule.scope };
+            ruleDone++;
+            yield ruleDone / ruleTotal;
+        }
+    }
+    window.GlobalMetrics = metrics;
     renderTopStickyBar();
 }
 
@@ -753,5 +775,6 @@ document.addEventListener('DOMContentLoaded', () => {
 window.toggleMetricSub = toggleMetricSub;
 window.syncStickyBarSubExpandedState = syncStickyBarSubExpandedState;
 window.evaluateAllMetrics = evaluateAllMetrics;
+window.evaluateAllMetricsAsync = evaluateAllMetricsAsync;
 window.SLAMetrics = { getMetricWarningState, evaluateAllMetrics, renderTopStickyBar, toggleMetricSub, syncStickyBarSubExpandedState };
 window.SLATargetMonth = { get: getSLATargetMonth, set: setSLATargetMonth, init: initSLATargetMonthSelect };

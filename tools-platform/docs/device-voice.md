@@ -49,3 +49,9 @@ node --test tests/device-voice.test.js
 ```
 
 端到端：用 macOS `say` 生成中文问句，`afconvert -f WAVE -d LEI16@16000 -c 1` 转成 16 kHz，去掉 WAV 头后 POST 到接口，逐帧解析输出。已在 Gemini 识别 + Gemini 合成下验证：识别约 2.5 秒、对话约 1 秒、合成约 10 秒（合成为主要延迟）。改用 Fish Audio 流式 PCM 后，单独测量首个音频字节约 1 秒。
+
+## 网页实时同步
+
+设备的每一轮都登记在 `models/chat-live-runs.js`（`startDetached`，`origin: 'device'`，不占网页的并行名额）。网页打开着 📟 设备对话时，每 2 秒读一次 `GET /api/ai/device-runs`（只读内存、只含本账号），发现新的一轮就用 `GET /api/ai/sessions/:id/live` 接上：自动补出提问并流式显示回答，点停止也会中止设备这一轮。页面隐藏或断网超过约一分钟时，回来后按历史记录补齐。
+
+页面测试：`node_modules/.bin/electron tests/device-live-browser.cjs`。

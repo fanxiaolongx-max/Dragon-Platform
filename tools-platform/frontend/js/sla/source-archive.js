@@ -39,6 +39,7 @@
     async function archive(files,meta={}){
         // 自动导入的数据已在服务端临时会话里：直接在服务端归档，不再把全部行从页面重新上传两遍
         if(meta.autoImport){
+            window.SLAImportProgress?.stage('archive',0,'',true);
             message(label('正在服务端保存抓取到的原始表格…','Archiving captured tables on the server…'));
             const result=await request('/api/upload/source-batches/from-auto-import',json('POST',{sessionId:meta.autoImport.sessionId,token:meta.autoImport.token,source:meta.source||'uivf12',targetMonth:window.SLATargetMonth?.get?.()}));
             if(!result.uploadOriginals){uploadsOff();return null;}
@@ -56,6 +57,7 @@
         const items=[];
         for(const source of files){
             message(label(`正在保存原始表格 ${saved+1}/${files.length}：${source.name}`,`Archiving original ${saved+1}/${files.length}: ${source.name}`));
+            window.SLAImportProgress?.stage('archive',saved/files.length,`${saved+1} / ${files.length}`);
             const structured=Array.isArray(source.__uivRows);
             const file=structured?new File([csv(source.__uivRows)],source.name.replace(/\.[^.]+$/,'.csv'),{type:'text/csv'}):source;
             const form=new FormData();form.append('file',file);form.append('kind',structured?'structured':'original');form.append('originalName',file.name);

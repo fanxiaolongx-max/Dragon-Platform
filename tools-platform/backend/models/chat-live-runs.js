@@ -2,6 +2,7 @@
 // - POST /api/ai/chat 带 background:true 时，handleChatRequest 写进一个虚拟响应；真实连接只是“观看者”，
 //   页面切走、刷新、断网都不会中止回复，只有显式停止（stop）才中止。
 // - 事件按顺序缓存（连续的正文 / 思考增量合并成一条），切回来时 GET /sessions/:id/live 先补放、再接着推。
+// - 硬件设备的对话（routes/device.js）用 startDetached 登记进来：没有网页连接，但网页打开同一对话能实时接上。
 // - 同一账号同时进行的对话有上限，避免一下子把模型额度用完。
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
@@ -25,7 +26,7 @@ const sessionKey = (tenant, sessionId) => `${tenant}:${sessionId}`;
 
 function activeCount(tenant, owner) {
     let count = 0;
-    for (const run of runs.values()) if (!run.done && run.tenant === tenant && run.owner === owner) count++;
+    for (const run of runs.values()) if (!run.done && !run.origin && run.tenant === tenant && run.owner === owner) count++; // 设备对话不占网页名额
     return count;
 }
 
@@ -140,6 +141,41 @@ function watch(run, res, { prelude = null } = {}) {
     run.emitter.on('end', onEnd);
 }
 
+function createRun({ id, tenant, owner, body, origin = '' }) {
+    const last = Array.isArray(body?.messages) ? body.messages.at(-1) : null;
+    const run = {
+        id, tenant, owner, origin, sessionId: '', agentRunId: '', events: [], bytes: 0, done: false, stopRequested: false,
+        startedAt: Date.now(), emitter: new EventEmitter(), jsonResult: null,
+        question: last?.role === 'user' ? String(last.content || '') : ''
+    };
+    run.emitter.setMaxListeners(50);
+    run.res = createRunResponse(run);
+    runs.set(run.id, run);
+    return run;
+}
+
+/**
+ * 服务端内部发起的一轮（没有网页连接）：登记后网页可以用 /live 接上、也能停止。
+ * onEvent 收到每个事件；signal 中止时停止回复。处理函数结束后返回 run（出错的 JSON 响应在 run.jsonResult）。
+ */
+async function startDetached(req, handler, { origin, onEvent, signal } = {}) {
+    const run = createRun({ id: crypto.randomUUID(), tenant: tenantKey(), owner: String(req.user?.username || ''), body: req.body, origin });
+    if (onEvent) run.emitter.on('event', onEvent);
+    const abort = () => run.res.abort();
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
+    try {
+        await handler(req, run.res);
+    } catch (error) {
+        run.res.end(`${JSON.stringify({ type: 'error', error: error?.message || '回复失败' })}\n`);
+        throw error;
+    } finally {
+        signal?.removeEventListener('abort', abort);
+        if (!run.done) run.res.end();
+    }
+    return run;
+}
+
 /** POST /chat（background:true）：后台起跑，当前连接作为第一个观看者 */
 function start(req, res, handler) {
     const tenant = tenantKey();
@@ -148,15 +184,10 @@ function start(req, res, handler) {
         return res.status(429).json({ code: 'AI_TOO_MANY_RUNS', limit: MAX_PARALLEL, error: `同时进行的对话最多 ${MAX_PARALLEL} 个，请等其中一个完成或停止后再发送` });
     }
     const clientRunId = String(req.body?.clientRunId || '');
-    const run = {
+    const run = createRun({
         id: /^[A-Za-z0-9_-]{8,64}$/.test(clientRunId) && !runs.has(clientRunId) ? clientRunId : crypto.randomUUID(),
-        tenant, owner, sessionId: '', events: [], bytes: 0, done: false, stopRequested: false,
-        startedAt: Date.now(), emitter: new EventEmitter(), jsonResult: null,
-        question: (() => { const last = Array.isArray(req.body?.messages) ? req.body.messages.at(-1) : null; return last?.role === 'user' ? String(last.content || '') : ''; })()
-    };
-    run.emitter.setMaxListeners(50);
-    run.res = createRunResponse(run);
-    runs.set(run.id, run);
+        tenant, owner, body: req.body
+    });
     // 第一个观看者：处理函数开始流式输出时挂上；流开始前就出错（如 503 / 409）按原样返回 JSON
     let attached = false;
     const attach = () => { if (attached || res.destroyed || res.writableEnded) return; attached = true; watch(run, res, { prelude: { type: 'run', runId: run.id } }); };
@@ -187,6 +218,29 @@ function isRunning(sessionId, owner) {
     return Boolean(findBySession(sessionId, { owner }));
 }
 
+function setAgentRunId(sessionId, owner, agentRunId) {
+    if (!sessionId || !agentRunId) return;
+    const run = findBySession(sessionId, { owner });
+    if (run) run.agentRunId = String(agentRunId);
+}
+
+function isAgentRunActive(agentRunId) {
+    const id = String(agentRunId || '');
+    if (!id) return false;
+    for (const run of runs.values()) {
+        if (!run.done && run.agentRunId === id) return true;
+    }
+    return false;
+}
+
+function activeAgentRunIds() {
+    const out = [];
+    for (const run of runs.values()) {
+        if (!run.done && run.agentRunId) out.push(run.agentRunId);
+    }
+    return out;
+}
+
 /** GET /sessions/:id/live：切回正在回复的对话时接上（已结束不久的也能补放结果） */
 function attachLive(req, res) {
     const run = findBySession(req.params.sessionId, { owner: req.user?.username, includeDone: true });
@@ -209,9 +263,17 @@ function stop({ runId, sessionId, owner }) {
 function runningSessions(owner) {
     const tenant = tenantKey(), out = [];
     for (const run of runs.values()) {
-        if (!run.done && run.sessionId && run.tenant === tenant && run.owner === String(owner || '')) out.push({ sessionId: run.sessionId, question: run.question, startedAt: run.startedAt });
+        if (!run.done && run.sessionId && run.tenant === tenant && run.owner === String(owner || '')) out.push({ sessionId: run.sessionId, question: run.question, startedAt: run.startedAt, origin: run.origin });
     }
     return out;
 }
 
-module.exports = { start, attachLive, stop, isRunning, findBySession, runningSessions, lifecycle, MAX_PARALLEL, _runs: runs };
+/** 本账号硬件设备发起的对话轮次，含刚结束不到一分钟的（网页轮询：发现新的一轮就接上 /live） */
+function deviceRuns(owner) {
+    const tenant = tenantKey();
+    return [...runs.values()]
+        .filter(run => run.origin === 'device' && run.sessionId && run.tenant === tenant && run.owner === String(owner || ''))
+        .map(run => ({ runId: run.id, sessionId: run.sessionId, done: run.done }));
+}
+
+module.exports = { start, startDetached, deviceRuns, attachLive, stop, isRunning, setAgentRunId, isAgentRunActive, activeAgentRunIds, findBySession, runningSessions, lifecycle, MAX_PARALLEL, _runs: runs };

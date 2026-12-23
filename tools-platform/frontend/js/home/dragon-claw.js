@@ -1235,8 +1235,9 @@
             const delay = tail > 20000 ? 200 : tail > 6000 ? 90 : 26;
             const step = (pending > 800 ? 120 : pending > 240 ? 42 : pending > 60 ? 14 : Math.max(1, Math.ceil(pending / 4))) * Math.round(delay / 26);
             visible = received.slice(0, visible.length + step);
+            const follow = nearBottom(); // 内容变高之前判断：一次长出很多时也要跟到底
             draw();
-            scrollThread();
+            if (follow) scrollThread(true);
             timer = setTimeout(paint, delay);
         };
         return {
@@ -1264,8 +1265,10 @@
                 received = String(finalText ?? received);
                 visible = received;
                 resetFrozen();
+                const follow = nearBottom();
                 body.innerHTML = renderMarkdown(received, message);
                 message.classList.remove('is-streaming');
+                if (follow) scrollThread(true);
                 resolveIdle?.();
                 return received;
             },
@@ -2890,11 +2893,18 @@
         return lines.join('\n');
     }
 
+    // 设备对话同步：已经显示过的轮次、当前对话最近一次与服务器对齐的时间和最后一条消息
+    const deviceLive = { seen: new Set(), sessionId: '', lastId: '', syncedAt: 0, inflight: false };
+
     async function fetchHistoryPage(sessionId, before = '') {
         const query = `limit=${HISTORY_PAGE_SIZE}${before ? `&before=${encodeURIComponent(before)}` : ''}`;
         const url = `/api/ai/sessions/${encodeURIComponent(sessionId)}/messages?${query}`;
         const { data, diagnostics } = await runDiagnosticFetch(url, () => fetch(`/api/ai/sessions/${encodeURIComponent(sessionId)}/messages?${query}`, { headers: authHeaders() }));
         const raw = Array.isArray(data.items) ? data.items : [];
+        if (!before) {
+            if (data.endedRunId) deviceLive.seen.add(data.endedRunId);
+            Object.assign(deviceLive, { sessionId, lastId: String(raw.at(-1)?.id || ''), syncedAt: Date.now() });
+        }
         return {
             items: raw.filter(item => item && (item.role === 'user' || item.role === 'model') && item.content),
             cursor: raw[0]?.id || '', // 游标取原始第一条，空内容行也不会被重复读取
@@ -3179,7 +3189,7 @@
 
     // 上一轮因服务重启或崩溃中断（没有结束记录）：在最后一条回答下面提供「继续执行」，接着保存的步骤往下做
     function offerContinue(message) {
-        if (!message || message.querySelector('.dc-continue')) return;
+        if (!message || message.querySelector('.dc-continue') || state.livePending || state.controller) return;
         const bar = document.createElement('div');
         bar.className = 'dc-continue';
         bar.innerHTML = `<span class="dc-continue-icon" aria-hidden="true">⚡</span><span class="dc-continue-text"><b>${escapeHtml(tx('continueTitle'))}</b><span>${escapeHtml(tx('continueHint'))}</span></span><button type="button" class="dc-action dc-action--primary">${escapeHtml(tx('continueAction'))}</button>`;
@@ -3581,8 +3591,13 @@
             }
             const local = readLastChat();
             const agent = item.agent || (local?.sessionId === item.id ? local.agent : null);
-            await resumeChat({ sessionId: item.id, discussionMode:item.discussionMode, items, cursor: page.cursor, hasMore: page.hasMore, total: page.total, time: formatChatTime(items.length ? items[items.length - 1].created_at : (item.updatedAt || new Date().toISOString())), agent }, epoch);
-            if (page.live && epoch === resumeEpoch && state.sessionId === item.id) attachLive(item.id);;
+            state.livePending = Boolean(page.live);
+            try {
+                await resumeChat({ sessionId: item.id, discussionMode:item.discussionMode, items, cursor: page.cursor, hasMore: page.hasMore, total: page.total, time: formatChatTime(items.length ? items[items.length - 1].created_at : (item.updatedAt || new Date().toISOString())), agent }, epoch);
+            } finally {
+                state.livePending = false;
+            }
+            if (page.live && epoch === resumeEpoch && state.sessionId === item.id) attachLive(item.id);
             // 历史渲染完再接共享对话的实时流：追流内容要接在这段对话的末尾
             if (epoch === resumeEpoch && state.sessionId === item.id) window.HomeSharedConversations?.connectLive?.(item.id, true);
         } catch (error) {
@@ -3613,6 +3628,7 @@
     // 接上后台仍在回复的对话：补出提问，回放已生成的内容并继续接收；期间可以再切走，点停止才中止
     async function attachLive(sessionId) {
         if (state.controller || state.restoring || state.sessionId !== sessionId) return;
+        el.thread.querySelectorAll('.dc-continue').forEach(node => node.remove()); // 任务仍在后台正常执行，不显示异常中断提示
         const api = await waitForAssistant();
         if (!api?.requestLiveStream || state.controller || state.restoring || state.sessionId !== sessionId) return;
         const controller = new AbortController();
@@ -3625,6 +3641,7 @@
         const result = await streamReply({ reply, activity, controller, api, content: '', model: currentModel(), workspacePayload: workspace()?.getWorkspacePayload?.() || null, isNormalChat: false,
             request: handlers => api.requestLiveStream(sessionId, { ...handlers, onMeta: meta => {
                 handlers.onMeta(meta);
+                if (meta.type === 'live' && meta.runId) deviceLive.seen.add(meta.runId);
                 if (meta.type !== 'live' || question || !reply.isConnected) return;
                 question = String(meta.question || '');
                 if (!question) return;
@@ -3633,9 +3650,42 @@
                 addUserTools(userMessage, question, question);
                 window.DragonClawSkills?.decorateUser?.(userMessage);
                 state.messages.push({ role: 'user', content: question });
+                scrollThread(true);
             } }) });
         // 刚好在打开的间隙里回复完了：重新读一次历史（这时已经入库）
         if (result === 'gone' && state.sessionId === sessionId && !state.controller) openSession({ id: sessionId });
+    }
+
+    // 打开着硬件设备（📟）的对话时，设备上每问一轮，这里自动补出问题并接上流式回答。
+    // 返回设备正在回答的会话号，供侧栏更新转圈与新对话。
+    async function pollDeviceLive() {
+        const sessionId = state.sessionId;
+        // 正在这个对话里收回复：内容就是最新的，不算「很久没核对」
+        if (state.controller && deviceLive.sessionId === sessionId) deviceLive.syncedAt = Date.now();
+        if (!sessionId || deviceLive.inflight || external.active || state.controller || state.restoring || document.visibilityState !== 'visible') return [];
+        if (chatList.items.find(row => row.id === sessionId)?.origin !== 'device') return [];
+        deviceLive.inflight = true;
+        const current = () => state.sessionId === sessionId && !state.controller && !state.restoring && !external.active;
+        try {
+            const res = await fetch('/api/ai/device-runs', { cache: 'no-store', credentials: 'same-origin', headers: authHeaders() });
+            if (!res.ok) return [];
+            const runs = (await res.json()).items || [];
+            if (!current()) return [];
+            const fresh = runs.filter(run => run.sessionId === sessionId && !deviceLive.seen.has(run.runId));
+            // 服务器只保留结束后一分钟内的轮次：页面隐藏或断网更久、或一次漏了几轮时，重新核对历史
+            const stale = deviceLive.sessionId !== sessionId || Date.now() - deviceLive.syncedAt > 50000;
+            if (stale || fresh.length > 1) {
+                const shownId = deviceLive.sessionId === sessionId ? deviceLive.lastId : '';
+                await fetchHistoryPage(sessionId);
+                if (current() && deviceLive.lastId !== shownId) openSession({ id: sessionId });
+                else if (current() && fresh.some(run => !run.done)) attachLive(sessionId);
+            } else {
+                deviceLive.syncedAt = Date.now();
+                if (fresh.length) attachLive(sessionId);
+            }
+            return runs.filter(run => !run.done).map(run => run.sessionId);
+        } catch { return []; /* 下次再试 */ }
+        finally { deviceLive.inflight = false; }
     }
 
     function openSessionPicker(query = '') {
@@ -4445,6 +4495,10 @@
             } catch { /* 下次再试 */ }
             finally { busyPollInflight = false; }
         }, 3000);
+        setInterval(async () => {
+            const running = await pollDeviceLive();
+            if (running.some(id => !chatList.items.find(row => row.id === id)?.busy)) busyPollAt = 0; // 让上面的核对马上跑一次
+        }, 2000);
         window.addEventListener('home:channel-threads-updated', () => renderChatList());
         // ↑↓ 在列表中移动焦点
         el.chatList.addEventListener('keydown', event => {

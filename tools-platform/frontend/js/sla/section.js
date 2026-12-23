@@ -418,20 +418,32 @@ async function initSection(secId, mode, title, rawData, themeColor, baseName = '
     if (!options.reviewOnly && window.SLAPrefs && typeof window.SLAPrefs.saveSourceMeta === 'function') {
         await window.SLAPrefs.saveSourceMeta(secId);
     }
-    preprocessData(secId, rawData);
+    if (window.SLAImportProgress) {
+        // 分批预处理，期间页面仍能刷新和响应
+        await window.SLAImportProgress.drive(preprocessSteps(secId, rawData), options.onRows);
+    } else {
+        preprocessData(secId, rawData);
+    }
+    options.onRows?.(rawData.length);
     buildDOM(secId, title, themeColor);
     bindEvents(secId);
     updateView(secId);
-    evaluateAllMetrics();
+    // 批量导入时由调用方在全部表就绪后统一算一次；每张表都重算整套指标会随表数成倍变慢
+    if (!options.deferMetrics) evaluateAllMetrics();
 }
 
 function preprocessData(secId, rawData) {
+    const steps = preprocessSteps(secId, rawData);
+    while (!steps.next().done);
+}
+
+function* preprocessSteps(secId, rawData) {
     const state = AppState[secId];
     const now = new Date();
     const mode = state.mode;
     state.dateParseIssues = [];
     state._dateParseIssueKeys = new Set();
-    state.globalData = rawData.map((row, rowIndex) => {
+    const prepareRow = (row, rowIndex) => {
         let _slaDays = 999999, _slaText = '-', _slaCleanText = '-', _rowClass = '', _alertSeverity = '';
         row._slaRuleMatched = false;
         delete row._slaDeadline;
@@ -693,8 +705,17 @@ function preprocessData(secId, rawData) {
             else if (_rowClass === 'info-row') _alertSeverity = 'info';
         }
         const cleanValuesArr = Object.values(row).map(v => v != null ? v.toString().replace(/[\r\n]+/g, ' ') : '');
-        return { ...row, _slaDays, _slaText, _slaCleanText, _rowClass, _alertSeverity, _rawStringForSearch: cleanValuesArr.join('|||').toLowerCase() };
-    });
+        const prepared = { ...row, _slaDays, _slaText, _slaCleanText, _rowClass, _alertSeverity };
+        // 仅供页面内搜索：设为不可枚举，避免整行文本再随快照上传和入库一遍
+        Object.defineProperty(prepared, '_rawStringForSearch', { value: cleanValuesArr.join('|||').toLowerCase(), configurable: true, writable: true });
+        return prepared;
+    };
+    const prepared = [];
+    for (let rowIndex = 0; rowIndex < rawData.length; rowIndex++) {
+        prepared.push(prepareRow(rawData[rowIndex], rowIndex));
+        if (rowIndex % 50 === 49) yield rowIndex + 1;
+    }
+    state.globalData = prepared;
     delete state._dateParseIssueKeys;
 }
 

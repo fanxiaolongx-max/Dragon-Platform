@@ -721,12 +721,45 @@ async function listArchivedSessions({ query = '', limit = 60, offset = 0, archiv
 
 const MESSAGE_COLUMNS = 'id, session_id, role, content, tokens, cost, created_at, events, input_tokens, output_tokens, model_name, agent_final';
 
+function extractAgentRunId(messageId) {
+    const match = String(messageId || '').match(/^agent_(.+)_(?:user|model)$/);
+    return match ? match[1] : '';
+}
+
+function collectActiveAgentRunIds() {
+    const ids = new Set();
+    try {
+        for (const id of (require('./agent-run-manager').activeRunIds?.() || [])) if (id) ids.add(String(id));
+    } catch (_error) { /* ignore */ }
+    try {
+        for (const id of (require('./chat-live-runs').activeAgentRunIds?.() || [])) if (id) ids.add(String(id));
+    } catch (_error) { /* ignore */ }
+    return [...ids];
+}
+
+function activeDraftMessageIds() {
+    const out = [];
+    for (const runId of collectActiveAgentRunIds()) {
+        out.push(`agent_${runId}_user`, `agent_${runId}_model`);
+    }
+    return out;
+}
+
+function isActiveAgentRow(row) {
+    if (!row || Number(row.agent_final)) return false;
+    const runId = extractAgentRunId(row.id);
+    if (!runId) return false;
+    try { if (require('./agent-run-manager').isRunActive?.(runId)) return true; } catch (_error) { /* ignore */ }
+    try { if (require('./chat-live-runs').isAgentRunActive?.(runId)) return true; } catch (_error) { /* ignore */ }
+    return false;
+}
+
 function mapMessageRow(row) {
     let events = [];
     try { events = row.events ? JSON.parse(row.events) : []; } catch (_error) { events = []; }
     const { seq: _seq, agent_final: agentFinal, ...rest } = row;
-    // 工作区回答没有结束记录：进程重启或崩溃时中断（用户停止、出错都会写成已结束），界面可提供「继续执行」
-    const interrupted = row.role === 'model' && String(row.id || '').startsWith('agent_') && !Number(agentFinal);
+    // 工作区回答没有结束记录且当前进程已无该运行实例：进程重启或崩溃时中断（用户停止、出错都会写成已结束），界面可提供「继续执行」
+    const interrupted = row.role === 'model' && String(row.id || '').startsWith('agent_') && !Number(agentFinal) && !isActiveAgentRow(row);
     return { ...rest, events, ...(interrupted ? { interrupted: true } : {}) };
 }
 
@@ -734,12 +767,14 @@ async function listMessages(sessionId, { owner } = {}) {
     await ensureReady();
     if (owner !== undefined) await assertSessionOwner(sessionId, owner);
     if (owner !== undefined) await require('./agent-transcript-repository').syncChatSession(sessionId, `${require('./tenant-context').getTenantId()}::${owner}`);
+    const draftIds = activeDraftMessageIds();
+    const draftFilter = draftIds.length ? ` AND NOT (agent_final = 0 AND id IN (${draftIds.map(() => '?').join(',')}))` : '';
     return all(
         `SELECT ${MESSAGE_COLUMNS}
          FROM ai_chat_messages
-         WHERE session_id = ?
+         WHERE session_id = ?${draftFilter}
          ORDER BY created_at ASC, rowid ASC`,
-        [sessionId]
+        [sessionId, ...draftIds]
     ).then(rows => rows.map(mapMessageRow));
 }
 
@@ -753,8 +788,10 @@ async function listMessagesPage(sessionId, { owner, limit = 30, before = '' } = 
     // 只在打开会话（第一页）时同步工作区转录，向上翻页不重复同步
     if (owner !== undefined && !before) await require('./agent-transcript-repository').syncChatSession(sessionId, `${require('./tenant-context').getTenantId()}::${owner}`);
     const size = Math.min(100, Math.max(1, Math.floor(Number(limit)) || 30));
-    let where = 'session_id = ?';
-    const params = [sessionId];
+    const draftIds = activeDraftMessageIds();
+    const draftFilter = draftIds.length ? ` AND NOT (agent_final = 0 AND id IN (${draftIds.map(() => '?').join(',')}))` : '';
+    let where = `session_id = ?${draftFilter}`;
+    const params = [sessionId, ...draftIds];
     if (before) {
         const cursor = await get('SELECT created_at, rowid AS seq FROM ai_chat_messages WHERE id = ? AND session_id = ?', [String(before), sessionId]);
         if (!cursor) throw Object.assign(new Error('分页游标无效'), { statusCode: 400, code: 'AI_CHAT_CURSOR_INVALID' });
@@ -766,7 +803,7 @@ async function listMessagesPage(sessionId, { owner, limit = 30, before = '' } = 
         [...params, size + 1]
     );
     const hasMore = rows.length > size;
-    const total = (await get('SELECT COUNT(*) AS count FROM ai_chat_messages WHERE session_id = ?', [sessionId]))?.count || 0;
+    const total = (await get(`SELECT COUNT(*) AS count FROM ai_chat_messages WHERE session_id = ?${draftFilter}`, [sessionId, ...draftIds]))?.count || 0;
     return { items: rows.slice(0, size).reverse().map(mapMessageRow), hasMore, total };
 }
 

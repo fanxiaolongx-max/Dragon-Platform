@@ -258,7 +258,7 @@ app.use((req, res, next) => {
         const querySummary = Object.keys(safeQuery).length ? ` query=${JSON.stringify(safeQuery)}` : '';
         const externalTag = safeUrl.startsWith('/api/external/metrics') ? ' [external-metrics]' : '';
         const isRuntimeLogViewerRequest = safeUrl.startsWith('/api/platform-metrics/service-status/logs');
-        const isChatProgressPoll = safeUrl.startsWith('/api/chat-history/status');
+        const isChatProgressPoll = safeUrl.startsWith('/api/chat-history/status') || (safeUrl === '/api/ai/device-runs' && status < 400);
         if (!isRuntimeLogViewerRequest && !isChatProgressPoll) {
             console.log(`${color}[${ts}] ${req.method} ${safeUrl} #${req.requestId}${externalTag} → ${status} (${dur}ms) ${bodySize}${querySummary} ip=${client} ua="${userAgent.substring(0, 120)}"${reset}`);
         }
@@ -531,7 +531,7 @@ app.use('/api', (req, res, next) => {
         (req.method === 'PUT' && req.path === '/datacom-knowledge/preference') ||
         (['PUT', 'DELETE'].includes(req.method) && /^\/datacom-knowledge\/annotations\/[^/]+$/.test(req.path))) return next(); // 登录用户可向 AI 提问、记笔记、保存偏好；路由内校验归属，改写原文仍需管理员
     if (req.method === 'POST' && req.path === '/desktop-pet/language') return next(); // 路由内限制本机登录用户
-    if (req.method === 'POST' && /^\/platform-promotions\/desktop\/(?:sync|open\/[^/]+|site-scripts(?:\/run)?)$/.test(req.path)) return next(); // 路由内限制本机登录用户，只操作本机桌面浏览器窗口（推广卡片、浮窗脚本）
+    if (req.method === 'POST' && /^\/platform-promotions\/desktop\/(?:sync|open\/[^/]+|site-scripts(?:\/run)?|uiv-runs\/[a-f0-9]{32}\/(?:reveal|stop|close))$/.test(req.path)) return next(); // 路由内限制本机登录用户，只操作本机桌面浏览器窗口（推广卡片、浮窗脚本）
     if (req.method === 'POST' && req.path === '/platform-promotions/clicks') return next(); // 登录用户上报推广点击，路由内校验推广项
     if (req.method === 'POST' && req.path === '/ai/proactive-alert-message') return next(); // 只读 KPI 提醒文案，不修改业务数据
     if (req.method === 'POST' && req.path === '/agent-files/stat-batch') return next(); // 批量只读文件元信息查询，路由内按账号与归属逐条校验

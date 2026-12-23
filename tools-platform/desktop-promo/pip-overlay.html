@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data:">
+    <title>Dragon picture in picture</title>
+    <style>
+        html,body{margin:0;height:100%;background:transparent;overflow:hidden;user-select:none;-webkit-user-select:none}
+        #card{position:absolute;inset:14px;border-radius:12px;overflow:hidden;box-shadow:0 6px 14px rgba(15,23,42,.28),0 0 0 1px rgba(100,116,139,.28);cursor:grab;touch-action:none}
+        #card.is-dragging{cursor:grabbing}
+        img{display:block;width:100%;height:100%;pointer-events:none}
+    </style>
+</head>
+<body><div id="card"><img alt=""></div><script src="pip-overlay-page.js"></script></body>
+</html>

@@ -938,3 +938,59 @@ test('mobile client execution mode preserves explicit ask permissionMode', async
     assert.equal(manager.classifyDecision(session, 'run_command', { command: 'ls' }), 'unattended');
     assert.equal(manager.classifyDecision(session, 'write_file', { path: 'a.txt', content: 'hi' }), 'unattended');
 });
+
+test('skill name confusion gives feedback, corrected command still requires approval', async t => {
+    t.mock.method(require('../backend/models/agent-skills-store'), 'unavailableReason', async () => '');
+    const session = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'ask' });
+    const client = scriptedClient([
+        { toolCalls: [{ id: 'bad', name: 'wechat-vault', args: {} }] },
+        { toolCalls: [{ id: 'fixed', name: 'run_command', args: { command: 'echo corrected' } }] },
+        { text: 'stopped' }
+    ]);
+    const { events, write } = collector();
+    const turn = manager.runAgentTurn({ session, client, skillIds: ['wechat-vault'], systemInstruction: 'SYS',
+        historyMessages: [{ role: 'user', content: 'check' }], write, signal: new AbortController().signal });
+    const approval = await waitFor(() => events.find(event => event.type === 'approval'));
+    manager.resolveApproval(approval.id, 'deny', user, 'default');
+    const result = await turn;
+    assert.equal(approval.tool, 'run_command');
+    assert.equal(result.denied, 1);
+    assert.match(client.calls[0].systemInstruction, /run_command.*history/);
+    const hint = client.calls[1].messages.at(-1).toolResults[0].content;
+    assert.match(hint, /@wechat-vault.*run_command/);
+    assert.doesNotMatch(hint, /拒绝/);
+    assert.match(client.calls[2].messages.at(-1).toolResults[0].content, /用户拒绝了该操作/);
+    assert.match(events.find(event => event.type === 'tool_result').summary, /技能名/);
+});
+
+test('unknown tool names stop after two corrections without counting a denial', async () => {
+    const session = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'full' });
+    const client = scriptedClient([
+        ...[1, 2, 3].map(i => ({ toolCalls: [{ id: String(i), name: 'missing_tool_' + i, args: {} }] })),
+        { text: 'no tool' }
+    ]);
+    const { events, write } = collector();
+    const result = await manager.runAgentTurn({ session, client, systemInstruction: 'SYS',
+        historyMessages: [{ role: 'user', content: 'check' }], write, signal: new AbortController().signal });
+    assert.equal(result.denied, 0);
+    assert.equal(events.some(e => e.type === 'approval'), false);
+    assert.equal(events.filter(e => e.type === 'tool_result' && /未知工具/.test(e.summary)).length, 3);
+    assert.equal(client.calls[3].toolChoice, 'none');
+});
+
+test('approval timeout stays a denial and never produces a tool-name correction', async t => {
+    const schedule = global.setTimeout;
+    t.mock.method(global, 'setTimeout', (fn, ms, ...args) =>
+        schedule(fn, ms === manager.APPROVAL_TIMEOUT_MS ? 1 : ms, ...args));
+    const session = manager.ensureSession({ agentSessionId: newSessionId(), user, tenantId: 'default', root, permissionMode: 'ask' });
+    const client = scriptedClient([
+        { toolCalls: [{ id: 'cmd', name: 'run_command', args: { command: 'echo timeout' } }] },
+        { text: 'stopped' }
+    ]);
+    const { events, write } = collector();
+    const result = await manager.runAgentTurn({ session, client, systemInstruction: 'SYS',
+        historyMessages: [{ role: 'user', content: 'check' }], write, signal: new AbortController().signal });
+    assert.equal(result.denied, 1);
+    assert.equal(events.find(e => e.type === 'approval_result').decision, 'timeout');
+    assert.match(client.calls[1].messages.at(-1).toolResults[0].content, /审批超时.*不要.*重试/);
+});

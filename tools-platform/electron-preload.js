@@ -28,6 +28,13 @@ if (process.isMainFrame) contextBridge.exposeInMainWorld('DragonBrowser', {
         ipcRenderer.on('dragon-browser:uiv-import', listener);
         return () => ipcRenderer.removeListener('dragon-browser:uiv-import', listener);
     },
+    pip: rect => ipcRenderer.invoke('dragon-browser:pip', rect),
+    snapshot: () => ipcRenderer.invoke('dragon-browser:snapshot'),
+    onPip: callback => {
+        const listener = (_event, value) => callback(value);
+        ipcRenderer.on('dragon-browser:pip-pointer', listener);
+        return () => ipcRenderer.removeListener('dragon-browser:pip-pointer', listener);
+    },
     onReveal: callback => {
         const listener = (_event, reason) => callback(reason);
         ipcRenderer.on('dragon-browser:reveal', listener);

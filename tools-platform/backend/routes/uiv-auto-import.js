@@ -386,10 +386,20 @@ router.get('/:sessionId', (req, res) => {
             name: dataset.name,
             rowCount: dataset.rowCount,
             uploadedAt: dataset.uploadedAt,
-            rows: readDatasetRows(access.sessionDir, dataset)
+            // rows=0：只要清单，行数据由页面逐个数据集读取（可显示进度，也不必一次解析整批）
+            ...(req.query.rows === '0' ? {} : { rows: readDatasetRows(access.sessionDir, dataset) })
         })),
         extras: (access.meta.extras || []).filter(extra => extra && extra.status !== 'uploading').map(publicExtra)
     });
+});
+
+router.get('/:sessionId/datasets/:datasetId', (req, res) => {
+    const access = assertSessionAccess(req, res);
+    if (!access) return;
+    const dataset = access.meta && (access.meta.datasets || []).find(item => item.id === req.params.datasetId);
+    if (!dataset) return res.status(404).json({ error: '自动导入数据集不存在或已过期' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ id: dataset.id, name: dataset.name, rows: readDatasetRows(access.sessionDir, dataset) });
 });
 
 /** 供服务端直接归档：校验 token 后返回会话里的全部数据集（含行） */

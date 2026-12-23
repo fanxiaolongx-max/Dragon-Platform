@@ -413,8 +413,11 @@ async function runToolLoop({
     if (media?.prompt) systemPrompt = `${systemPrompt}${media.prompt}`;
     let verifyVoiceReply = false;
     const voiceResults = [];
+    let externalAudioGenerated = false;
     let voiceNudged = false;
     const audioClaim = /<audio\b|voice_[a-z]+_\d+|(?:声音|语音|音频)(?:已)?(?:生成完成|生成成功|已生成)/i;
+    const fakeVoiceCreatorClaim = /voice_[a-z]+_\d+/i;
+    const externalAudioOutputRe = /(?:https?:\/\/\S+(?:audio|music|\.(?:mp3|wav|m4a|ogg|flac|aac)(?:[?#\s"']|$))|(?:^|[\s"'`(=])[^\s"'`<>]+\.(?:mp3|wav|m4a|ogg|flac|aac)(?:[\s"'`),。；;]|$))/i;
     const write = event => {
         if (verifyVoiceReply && event.type === 'delta') return;
         emit?.(redactValue(event, secrets));
@@ -429,7 +432,7 @@ async function runToolLoop({
             const verified = actualLinks.length && actualLinks.every(link => shownLinks.includes(link))
                 && shownLinks.every(link => actualLinks.includes(link));
             if (!verified) text = audioClaim.test(text) ? receipts : [text, receipts].filter(Boolean).join('\n\n');
-        } else if (audioClaim.test(text)) {
+        } else if (audioClaim.test(text) && (!externalAudioGenerated || fakeVoiceCreatorClaim.test(text))) {
             text = '本轮未生成音频，请重新发起语音合成。';
         }
         if (text) emit?.(redactValue({ type: 'delta', delta: text }, secrets));
@@ -589,6 +592,7 @@ async function runToolLoop({
         : { soft: configured.soft, hard: hardMaxSteps || configured.hard, tokenBudget: configured.tokenBudget });
     let stopReason = 'done';
     let stuck = null;
+    let invalidNameRounds = 0;
     let stepsUsed = 0;
 
     for (steps = 1; steps <= budget.limit; steps += 1) {
@@ -701,7 +705,7 @@ async function runToolLoop({
                 write({ type: 'status', status: '模型没有给出回答，正在提示它继续…' });
                 continue;
             }
-            if (verifyVoiceReply && !voiceNudged && !voiceResults.length && audioClaim.test(partialText + text) && steps < budget.limit) {
+            if (verifyVoiceReply && !voiceNudged && !voiceResults.length && (!externalAudioGenerated || fakeVoiceCreatorClaim.test(partialText + text)) && audioClaim.test(partialText + text) && steps < budget.limit) {
                 voiceNudged = true;
                 partialText = '';
                 pushHint('本轮尚无合成工具回执。请按用户要求调用 voice_creator_generate，使用工具返回的文件链接。');
@@ -751,6 +755,7 @@ async function runToolLoop({
         if (cleanResultText.trim()) write({ type: 'delta', delta: '\n\n' });
         const modelMessage = { role: 'model', content: cleanResultText, toolCalls };
         messages.push(modelMessage);
+        let invalidNames = 0;
         const toolResults = [];
         const toolMessage = { role: 'tool', toolResults };
         await onToolCalls?.(modelMessage, toolMessage);
@@ -787,6 +792,9 @@ async function runToolLoop({
             outcome = outcome || { content: '工具没有返回结果', summary: '无结果', isError: true };
             if (call.name === 'voice_creator_generate' && typeof outcome.content === 'string') {
                 voiceResults.push(redactText(outcome.content, secrets));
+            } else if (call.name === 'run_command' && !outcome.isError && typeof outcome.content === 'string'
+                && (externalAudioOutputRe.test(outcome.content) || (/--output\s+\S+\.(?:mp3|wav|m4a|ogg|flac|aac)\b/i.test(String(call.args?.command || '')) && /退出码\s*0|https?:\/\//i.test(outcome.content)))) {
+                externalAudioGenerated = true;
             }
             if (outcome.usage) ['inputTokens', 'outputTokens', 'totalTokens', 'cachedTokens'].forEach(key => { usage[key] += Number(outcome.usage[key] || 0); }); // 子智能体的消耗计入本轮
             if (!outcome.declined && !outcome.silent && !outcome.silentRow) start();
@@ -838,6 +846,7 @@ async function runToolLoop({
             const entry = { id: call.id, name: call.name, content: outcome.content, isError: Boolean(outcome.isError) };
             resultIndex.set(entry, index);
             toolResults.push(entry);
+            if (outcome.invalidToolName) invalidNames += 1;
             await afterCall?.(call, outcome);
         };
         // 相邻的只读调用（含子智能体）分成一批并行执行，其余逐个执行；结果按模型给出的顺序交回
@@ -879,6 +888,12 @@ async function runToolLoop({
             // 提问前模型写的说明已经流式输出过，记录里一并保留
             const lead = String(result.text || '').trim();
             finalText = redactText(lead ? `${lead}\n\n${text}` : text, secrets);
+            break;
+        }
+        // 仅整轮都是无效名称时计数，允许两轮纠错，不中断同时在推进的其他工具。
+        invalidNameRounds = invalidNames === toolCalls.length ? invalidNameRounds + 1 : 0;
+        if (invalidNameRounds >= 3) {
+            stuck = { reason: 'errors' };
             break;
         }
         if (verdict.stop) {

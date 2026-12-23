@@ -4381,3 +4381,32 @@ body.uiv-modal-open { overflow: hidden; }
         min-height: 150px;
     }
 }
+
+/* 后台抓取小窗 */
+.uiv-monitor { position: fixed; right: 20px; bottom: 20px; z-index: 2147482000; width: min(320px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px; border: 1px solid #d5e0ec; border-radius: 14px; background: #fff; color: #274560; box-shadow: 0 16px 44px rgba(24, 48, 78, .22); font-size: 12px; line-height: 1.5; }
+.uiv-monitor[hidden], .uiv-monitor [hidden] { display: none !important; }
+.uiv-monitor header { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.uiv-monitor header strong { flex: 1; color: #173c60; font-size: 13px; font-variant-numeric: tabular-nums; }
+.uiv-monitor header button { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: #5b7389; font-size: 16px; line-height: 1; cursor: pointer; }
+.uiv-monitor header button:hover { background: #edf3f9; }
+.uiv-monitor-preview { position: relative; display: block; width: 100%; aspect-ratio: 16 / 10; padding: 0; overflow: hidden; border: 1px solid #dbe5ef; border-radius: 9px; background: #f3f7fb; color: #64788a; font: inherit; cursor: pointer; }
+.uiv-monitor-preview:disabled { cursor: default; opacity: .65; }
+.uiv-monitor-preview img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.uiv-monitor-empty { position: absolute; inset: 0; display: grid; place-items: center; }
+.uiv-monitor-hint { position: absolute; inset: auto 0 0; padding: 5px 8px; background: rgba(16, 38, 61, .78); color: #fff; font-size: 11px; opacity: 0; transition: opacity .15s; }
+.uiv-monitor-preview:not(:disabled):is(:hover, :focus-visible) .uiv-monitor-hint, .uiv-monitor[data-state="login"] .uiv-monitor-hint { opacity: 1; }
+.uiv-monitor button:focus-visible { outline: 3px solid rgba(37, 99, 235, .35); outline-offset: 1px; }
+.uiv-monitor-track { height: 6px; margin: 10px 0 8px; overflow: hidden; border-radius: 99px; background: #e3ecf4; }
+.uiv-monitor-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6fa8d6, #1f5f96); transform: scaleX(0); transform-origin: left; transition: transform .35s ease-out; }
+.uiv-monitor p { margin: 0; overflow-wrap: anywhere; }
+.uiv-monitor-status { color: #274560; font-weight: 700; }
+.uiv-monitor-detail { color: #64788a; font-size: 11px; }
+.uiv-monitor[data-state="login"] { border-color: #e9b949; }
+.uiv-monitor[data-state="login"] .uiv-monitor-status { color: #8a5a00; }
+.uiv-monitor[data-state="failed"] .uiv-monitor-status { color: #b42318; }
+.uiv-monitor footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.uiv-monitor footer button { padding: 5px 12px; border: 1px solid #c9d7e5; border-radius: 7px; background: #fff; color: #35526b; font-size: 12px; cursor: pointer; }
+.uiv-monitor footer button.primary { border-color: #1d6fb8; background: #1d6fb8; color: #fff; font-weight: 700; }
+.uiv-monitor footer button:disabled { opacity: .6; cursor: default; }
+.uiv-monitor.is-folded :is(.uiv-monitor-preview, .uiv-monitor-detail, footer) { display: none; }
+@media (prefers-reduced-motion: reduce) { .uiv-monitor-track span, .uiv-monitor-hint { transition: none; } }

@@ -74,3 +74,23 @@ test('tool_search accepts skill IDs, preserves mixed tool requests and keeps loa
         await config.saveConfig({ enabled: false });
     }
 });
+
+test('skill guidance respects loading, disabled commands and unavailable environments', async t => {
+    const reason = t.mock.method(require('../backend/models/agent-skills-store'), 'unavailableReason', async () => '');
+    const reg = await registry.create({ session: { disableRunCommand: true }, skillCatalog: true });
+    assert.match((await reg.unknownTool('wechat-vault')).content, /load_skill/);
+    const result = await reg.runMeta({ name: 'load_skill', args: { id: 'wechat-vault' } });
+    assert.equal(result.isError, false);
+    const hint = await reg.unknownTool('@wechat-vault');
+    assert.match(hint.content, /已加载/);
+    assert.doesNotMatch(hint.content, /run_command/);
+    reason.mock.mockImplementation(async () => '环境不满足');
+    for (const outcome of [
+        await reg.unknownTool('wechat-vault'),
+        await reg.runMeta({ name: 'load_skill', args: { id: 'wechat-vault' } }),
+        await reg.runMeta({ name: 'tool_search', args: { query: 'wechat-vault' } })
+    ]) {
+        assert.match(outcome.summary, /环境不支持 @wechat-vault/);
+        assert.doesNotMatch(outcome.content, /run_command|NetCare/);
+    }
+});

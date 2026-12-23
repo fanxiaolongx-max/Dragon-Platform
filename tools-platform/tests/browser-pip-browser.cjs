@@ -1,0 +1,148 @@
+/* node_modules/.bin/electron tests/browser-pip-browser.cjs
+ * 工具打开时再打开 Dragon 浏览器：浏览器铺满，工具缩成可拖动小窗，点击互换。
+ * 网页端与桌面端（原生 BrowserView）都验证；只用本机测试页。 */
+const { app, BrowserWindow, ipcMain } = require('electron');
+const assert = require('node:assert/strict');
+const express = require('express');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const root = path.resolve(__dirname, '..'), temp = fs.mkdtempSync(path.join(os.tmpdir(), 'browser-pip-'));
+app.setPath('userData', path.join(temp, 'profile'));
+app.on('window-all-closed', () => {});
+const watchdog = setTimeout(() => { console.error('Timed out'); app.exit(1); }, 60000);
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const until = async (fn, label) => { for (let i = 0; i < 160; i++) { if (await fn()) return; await wait(40); } throw new Error('Timeout: ' + label); };
+let server, stack, host, failed = false;
+
+app.whenReady().then(async () => {
+    const web = express();
+    web.use(express.json());
+    web.get('/', (_req, res) => {
+        const html = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace('<html ', '<html data-ui="v2" data-theme="light" ');
+        res.send(html.replace('</body>', '<script>document.documentElement.classList.add("platform-home");document.body.classList.add("home-mode-chat");</script>' +
+            ['shared/sidebar-resize', 'home/workspace-panel', 'home/browser-pip', 'home/browser-sidebar', 'shared/tool-navigation', 'home/tool-frame'].map(name => `<script src="/js/${name}.js"></script>`).join('') + '</body>'));
+    });
+    const frame = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800"><rect width="1280" height="800" fill="#13a"/></svg>');
+    web.get('/api/agent-workspace/browser/view', (_req, res) => res.json({ available: true, tabs: [{ id: 't', title: 'Shared page', url: 'https://example.com/' }], activeId: 't', title: 'Shared page', url: 'https://example.com/', frameId: 'f', viewport: { width: 1280, height: 800 }, image: frame, downloads: [] }));
+    web.get('/tools/fixture', (_req, res) => res.send('<!doctype html><title>Import tool</title><body style="margin:0;background:#fd6"><input id="value" style="margin:40px"><script>window.widths=[];addEventListener("resize",()=>widths.push(innerWidth))</script></body>'));
+    web.get('/tools/second', (_req, res) => res.send('<!doctype html><title>Second tool</title><body style="background:#6df">'));
+    web.get('/page', (_req, res) => res.send('<!doctype html><title>Native page</title><body style="margin:0;background:#0a7"><script>window.widths=[];addEventListener("resize",()=>widths.push(innerWidth))</script></body>'));
+    web.use('/api', (_req, res) => res.json({}));
+    web.use(express.static(path.join(root, 'frontend')));
+    server = await new Promise(resolve => { const value = web.listen(0, '127.0.0.1', () => resolve(value)); });
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const run = code => host.webContents.executeJavaScript(code, true).catch(error => { throw new Error(error.message + '\n' + code); });
+    const shot = async name => { if (process.env.SHOT_DIR) fs.writeFileSync(path.join(process.env.SHOT_DIR, name + '.png'), (await host.webContents.capturePage()).toPNG()); };
+    const open = async (desktop) => {
+        host = new BrowserWindow({ show: false, width: 1500, height: 900, webPreferences: { partition: desktop ? 'pip-desktop' : 'pip-web', contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, ...(desktop ? { preload: path.join(root, 'electron-preload.js') } : {}) } });
+        // 原生视图只有在窗口显示时才能截图；全透明显示，不打扰正在用电脑的人
+        if (desktop) { host.setOpacity(0); host.setIgnoreMouseEvents(true); host.showInactive(); }
+        await host.loadURL(base);
+        await until(() => run('Boolean(window.DragonBrowserSidebar && window.HomeToolFrame)'), 'home ready');
+        await run(`HomeToolFrame.open('/tools/fixture');void 0`);
+        await until(() => run(`Boolean(document.querySelector('#v2ToolFrame iframe').contentDocument?.querySelector('#value'))`), 'tool ready');
+        await run(`document.querySelector('#v2ToolFrame iframe').contentDocument.querySelector('#value').value='kept'`);
+        assert.equal(await run(`document.querySelector('[data-frame-act=browser]').hidden`), false, 'the tool bar offers the browser');
+    };
+    const box = selector => run(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
+    const docked = () => run(`(() => { const c = document.querySelector('.dc-pip-card'); return !c.hidden && !document.getAnimations().some(a => a.playState === 'running' && a.effect.target?.matches?.('.home-main,.dc-browser-panel,.dc-pip-card')); })()`);
+    const kept = async message => {
+        assert.equal(await run(`document.querySelector('#v2ToolFrame iframe').contentDocument.querySelector('#value').value`), 'kept', message);
+        // 左侧菜单收起时会变宽一次，但绝不能变窄
+        const widths = await run(`document.querySelector('#v2ToolFrame iframe').contentWindow.widths`);
+        assert.ok(widths.every(width => width >= 1200), 'the tool is scaled, never squeezed: ' + widths);
+    };
+
+    // ── 网页端 ──
+    await open(false);
+    await run(`document.querySelector('[data-frame-act=browser]').click()`);
+    await until(docked, 'web pip docked');
+    let main = await box('.home-main'), panel = await box('.dc-browser-panel');
+    assert.ok(panel.w >= 1490 && main.w < 430, 'browser fills the window, the tool is a small card: ' + JSON.stringify([main, panel]));
+    await kept('entering keeps the tool page');
+    await shot('pip-web-browser');
+    // 拖动后不触发切换，位置被记住
+    const drag = (dx, dy) => run(`(() => { const c = document.querySelector('.dc-pip-card'), r = c.getBoundingClientRect(), at = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y })); c.setPointerCapture = () => {}; const x = r.x + 60, y = r.y + 60; at('pointerdown', x, y); at('pointermove', x + ${dx} / 2, y + ${dy} / 2); at('pointermove', x + ${dx}, y + ${dy}); at('pointerup', x + ${dx}, y + ${dy}); })()`);
+    const before = await box('.dc-pip-card');
+    await drag(-400, -200);
+    const after = await box('.dc-pip-card');
+    assert.ok(Math.abs(after.x - before.x + 400) <= 2 && Math.abs(after.y - before.y + 200) <= 2, 'card follows the pointer');
+    assert.equal(await run(`document.querySelector('.home-main').classList.contains('is-pip')`), true, 'dragging does not swap');
+    await drag(0, 0);
+    await until(async () => await docked() && await run(`document.querySelector('.dc-browser-panel').classList.contains('is-pip')`), 'swap to the tool');
+    main = await box('.home-main'); panel = await box('.dc-browser-panel');
+    assert.ok(main.w >= 1490 && panel.w < 430);
+    await shot('pip-web-tool');
+    // 改为并排并记住，再切回画中画
+    await run(`document.querySelector('.dc-pip-card [data-pip=split]').click()`);
+    await until(async () => (await box('.home-main')).w > 300 && !(await run(`document.body.classList.contains('dc-pip')`)), 'split layout');
+    assert.ok((await box('.home-main')).w + (await box('.dc-browser-panel')).w <= 1502, 'side by side');
+    await run(`document.querySelector('[data-browser=layout]').click()`);
+    await until(docked, 'pip again');
+    await run(`document.querySelector('.dc-browser-panel [data-browser=close]').click()`);
+    await until(async () => !(await run(`document.body.classList.contains('dc-pip')`)), 'closing the browser restores the tool');
+    assert.ok((await box('.home-main')).w > 1000);
+    // 对话默认与浏览器并排；手动切到画中画后，对话缩成小窗，点击可换回
+    await run('HomeToolFrame.close();void 0');
+    await until(() => run(`!document.body.classList.contains('v2-tool-open')`), 'back to the conversation');
+    await run('DragonBrowserSidebar.open()'); await wait(300);
+    assert.equal(await run(`document.body.classList.contains('dc-pip')`), false, 'conversations stay side by side by default');
+    await run(`document.querySelector('[data-browser=layout]').click()`);
+    await until(docked, 'conversation as the small card');
+    assert.equal(await run(`document.querySelector('.dc-pip-card [data-pip=close]').hidden`), true, 'a conversation cannot be closed from the card');
+    await shot('pip-web-chat-small');
+    await drag(0, 0);
+    await until(async () => await docked() && await run(`document.querySelector('.dc-browser-panel').classList.contains('is-pip')`), 'conversation full size');
+    await shot('pip-web-chat-full');
+    await run(`document.querySelector('.dc-pip-card [data-pip=close]').click()`);
+    await until(async () => !(await run(`document.body.classList.contains('dc-pip')`)), 'browser closed from the card');
+    host.setSize(600, 800); await wait(150);
+    await run('DragonBrowserSidebar.open()'); await wait(200);
+    assert.equal(await run(`document.body.classList.contains('dc-pip')`), false, 'narrow screens keep the drawer');
+    host.destroy();
+
+    // ── 桌面端 ──
+    stack = require('../desktop-promo/promo-stack').createPromoStack({ statePath: path.join(temp, 'promo.json'), getSidebarHost: () => host, getAppBaseUrl: () => base });
+    require('../desktop-browser-sidebar').registerBrowserSidebar({ ipcMain, getWindow: () => host, getBaseUrl: () => base, browser: stack });
+    await open(true);
+    const native = await stack.openAgentPage({ url: base + '/page' });
+    await native.webContents.loadURL(base + '/page');
+    const views = () => host.getBrowserViews();
+    const overlay = () => views().find(view => view.webContents.getURL().endsWith('pip-overlay.html'));
+    await until(() => views().length === 2 && overlay(), 'native page and mirrored card');
+    assert.equal(views().at(-1), overlay(), 'the mirrored card stays above the native page');
+    await until(() => overlay().webContents.executeJavaScript(`document.querySelector('img').naturalWidth > 100`), 'card mirrors the tool');
+    const mirrored = await overlay().webContents.executeJavaScript(`(() => { const i = document.querySelector('img'), c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [...x.getImageData(c.width / 2, c.height * .8, 1, 1).data]; })()`);
+    assert.ok(mirrored[0] > 230 && mirrored[2] < 150, 'the card shows the tool page: ' + mirrored);
+    const nativeWidth = native.webContents.executeJavaScript('innerWidth');
+    assert.ok(await nativeWidth >= 1480, 'the browser uses the whole window');
+    await native.webContents.executeJavaScript('window.widths=[]');
+    // 从原生镜像拖动、点击
+    const card = overlay().getBounds(), pointer = events => overlay().webContents.executeJavaScript(`(() => { for (const [type, dx, dy] of ${JSON.stringify(events)}) DragonPipBridge.pointer({ type, x: 60, y: 80, dx, dy }); })()`);
+    await pointer([['down', 0, 0], ['move', -150, -60], ['up', -300, -120]]);
+    await until(() => Math.abs(overlay().getBounds().x - card.x + 300) <= 2, 'native card follows the drag');
+    await pointer([['down', 0, 0], ['up', 0, 0]]);
+    await until(async () => views().length === 0 && await docked(), 'browser shrinks into the card');
+    assert.ok((await box('.home-main')).w >= 1490);
+    const snapshotColor = await run(`(() => { const i = document.querySelector('.dc-pip-snapshot'), c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [i.hidden, ...x.getImageData(50, 50, 1, 1).data]; })()`);
+    assert.ok(snapshotColor[0] === false && snapshotColor[2] > 130 && snapshotColor[1] < 60, 'the small browser keeps showing the page: ' + snapshotColor);
+    await native.webContents.executeJavaScript(`document.body.style.background='#d03'`);
+    await until(() => run(`(() => { const i = document.querySelector('.dc-pip-snapshot'), c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(50, 50, 1, 1).data[0] > 180; })()`), 'the small browser stays live');
+    await shot('pip-desktop-tool');
+    await kept('swapping keeps the tool page');
+    await run(`document.querySelector('.dc-pip-hit').click()`);
+    await until(() => views().length === 2, 'browser back to full size');
+    assert.deepEqual(await native.webContents.executeJavaScript('widths'), [], 'the web page is not re-laid out by swapping');
+    // 浏览器开着时打开另一个工具：工具铺满，浏览器留作小窗
+    await run(`HomeToolFrame.open('/tools/second');void 0`);
+    await until(async () => views().length === 0 && await docked(), 'new tool in front, browser kept');
+    await run(`document.querySelector('.dc-pip-card [data-pip=close]').click()`);
+    await until(() => run(`document.getElementById('dcBrowserPanel').hidden`), 'close from the card');
+    assert.equal(BrowserWindow.getAllWindows().length <= 2, true, 'the parking window is released');
+    console.log('PASS: picture in picture on web and desktop — full-size browser, live draggable card, swap both ways, split preference, no re-layout.');
+}).catch(error => { console.error(error); failed = true; }).finally(async () => {
+    clearTimeout(watchdog);
+    stack?.destroy(); if (host && !host.isDestroyed()) host.destroy();
+    server?.closeAllConnections(); server?.close();
+    await wait(300);
+    app.exit(failed ? 1 : 0);
+});

@@ -36,6 +36,14 @@ function registerBrowserSidebar({ ipcMain, getWindow, getBaseUrl, browser, onRea
         const w = Math.min(Math.round(bounds.width * zoom), width - x), h = Math.min(Math.round(bounds.height * zoom), height - y);
         browser.setBrowserSidebarBounds?.(w > 0 && h > 0 ? { x, y, width: w, height: h } : null);
     });
+    // 画中画：在原生页面上方镜像宿主网页里的小窗；snapshot 供切换动画衔接
+    ipcMain.handle('dragon-browser:pip', (event, rect) => {
+        if (!browserSidebarSender(event) || !browser.setBrowserPip) return false;
+        if (!rect) return browser.setBrowserPip(null);
+        if (!['x', 'y', 'width', 'height'].every(key => Number.isFinite(rect[key]) && rect[key] >= 0 && rect[key] < 1e5) || !rect.width || !rect.height) return false;
+        return browser.setBrowserPip({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+    });
+    ipcMain.handle('dragon-browser:snapshot', event => (browserSidebarSender(event) && browser.snapshotBrowser ? browser.snapshotBrowser() : null));
     ipcMain.on('dragon-browser:reading', (event, active) => {
         if (browserSidebarSender(event) && typeof active === 'boolean') onReadingChange(active);
     });

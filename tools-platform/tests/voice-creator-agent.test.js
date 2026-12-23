@@ -129,3 +129,52 @@ test('voice generation verifies the tool receipt before streaming or saving an a
         assert.equal(result.text.includes(real), generate);
     }
 });
+
+test('voice guard preserves successful external audio generation (e.g. thcli-audio via run_command) while still blocking fake links', async () => {
+    const { runToolLoop } = require('../backend/models/agent-loop');
+    const cosUrl = 'https://aigc-output-audio-file.cos.example.com/christmas_song.mp3';
+    const runCommandDef = {
+        name: 'run_command',
+        description: 'run shell command',
+        parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'] }
+    };
+
+    // Case 1: thcli-audio succeeds via run_command while voice-creator is also loaded
+    let calls = 0;
+    const deltas = [];
+    const okResult = await runToolLoop({
+        client: { generateText: async () => {
+            calls++;
+            if (calls === 1) {
+                return { toolCalls: [{ id: 'cmd-1', name: 'run_command', args: { command: 'thcli +gen wand/minimax-music/generation --output ./christmas_song.mp3' } }] };
+            }
+            return { text: `圣诞节音频已生成完成：${cosUrl}` };
+        } },
+        builtins: [], systemPrompt: '可使用 voice_creator_generate 或 thcli-audio',
+        messages: [{ role: 'user', content: '生成圣诞音乐' }],
+        tools: [...voiceAgent.definitions(), runCommandDef], toolAccess: () => true,
+        executeCall: async () => ({ content: `$ thcli +gen ...\n${cosUrl}\n— 退出码 0`, summary: '退出码 0' }),
+        write: event => { if (event.type === 'delta') deltas.push(event.delta); }
+    });
+    assert.equal(okResult.text, `圣诞节音频已生成完成：${cosUrl}`);
+    assert.equal(deltas.join(''), okResult.text);
+    assert.doesNotMatch(okResult.text, /本轮未生成音频/);
+
+    // Case 2: run_command fails (isError: true), model hallucinates success -> must still be blocked
+    let failCalls = 0;
+    const failResult = await runToolLoop({
+        client: { generateText: async () => {
+            failCalls++;
+            if (failCalls === 1) {
+                return { toolCalls: [{ id: 'cmd-2', name: 'run_command', args: { command: 'thcli +gen wand/minimax-music/generation --output ./christmas_song.mp3' } }] };
+            }
+            return { text: '音频已生成完成！' };
+        } },
+        builtins: [], systemPrompt: '可使用 voice_creator_generate',
+        messages: [{ role: 'user', content: '生成圣诞音乐' }],
+        tools: [...voiceAgent.definitions(), runCommandDef], toolAccess: () => true,
+        executeCall: async () => ({ content: '已超时（60000ms）并终止', summary: '超时', isError: true }),
+        write: () => {}
+    });
+    assert.equal(failResult.text, '本轮未生成音频，请重新发起语音合成。');
+});

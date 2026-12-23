@@ -486,6 +486,7 @@
     <script src="/js/sla/i18n.js"></script>
     <script src="/js/sla/config.js"></script>
     <script src="/js/sla/prefs.js"></script>
+    <script src="/js/sla/import-progress.js"></script>
     <script src="/js/sla/source-archive.js"></script>
     <script src="/js/sla/metric-snapshot-sync.js"></script>
     <script src="/js/sla/upload.js"></script>
@@ -572,6 +573,8 @@
                     if (window.initCategories) await window.initCategories();
                 });
             }
+            // 自动导入的耗时基本都在最后一步，让进度条按真实工作量分配
+            if (new URLSearchParams(location.search).has('uivImportSession')) startup?.weigh?.('workspace', 20);
             await load('meta',()=>initSLASourceMeta());
             if (window.refreshMetricRulePrefsCache) await load('rules',()=>window.refreshMetricRulePrefsCache());
             await load('targets',()=>SLASection.initGlobalTargets());

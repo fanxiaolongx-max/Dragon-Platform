@@ -207,6 +207,8 @@ app.whenReady().then(async()=>{
  const nativeItem=expression=>nativeMenus.at(-1)?.template.find(item=>expression.test(item.label||''));
  await makeHost(true);
  await host.webContents.session.cookies.set({url:base,name:'tools_token',value:'main-fixture-session',httpOnly:true,sameSite:'lax'});
+ // This suite covers the side-by-side layout; picture in picture has its own test.
+ await evaluate('localStorage.setItem("dragon_browser_layout_tool","split");void 0');
  // Launch from an embedded tool without entering a historical conversation.
  await evaluate(`HomeToolFrame.open('/site');void 0`);
  await until(()=>evaluate('!!document.querySelector("#v2ToolFrame iframe").contentDocument?.querySelector("#value")'));

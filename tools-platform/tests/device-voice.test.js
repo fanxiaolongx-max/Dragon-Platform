@@ -344,3 +344,52 @@ test('a failed sentence is skipped and the rest is still spoken', async () => {
     assert.equal(result.audioBytes, 4096);
     assert.equal(result.failed, 1);
 });
+
+test('a device turn is registered as a live run the web page can follow and stop', async () => {
+    const live = require('../backend/models/chat-live-runs');
+    const aiRouter = require('../backend/routes/ai');
+    const { chatTurn } = require('../backend/routes/device');
+    const { runWithTenant } = require('../backend/models/tenant-context');
+    const original = aiRouter.handleChatRequest;
+    const user = { username: 'alice', tenantId: 'team-a' };
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    let aborted = false;
+    try {
+        aiRouter.handleChatRequest = async (req, res) => {
+            assert.equal(req.deviceClient, true);
+            res.on('close', () => { aborted = true; });
+            res.flushHeaders();
+            res.write('{"type":"start","sessionId":"chat-live"}\n{"type":"delta","delta":"你"}\n');
+            await gate;
+            res.end('{"type":"delta","delta":"好"}\n{"type":"done","sessionId":"chat-live","reply":"你好"}\n');
+        };
+        const deltas = [];
+        const turn = runWithTenant('team-a', () => chatTurn({ user, text: '在吗', sessionId: '', signal: new AbortController().signal, onDelta: d => deltas.push(d) }));
+        await new Promise(resolve => setImmediate(resolve));
+        runWithTenant('team-a', () => {
+            const run = live.findBySession('chat-live', { owner: 'alice' });
+            assert.equal(run.question, '在吗');
+            assert.deepEqual(live.deviceRuns('alice'), [{ runId: run.id, sessionId: 'chat-live', done: false }]);
+            assert.deepEqual(live.deviceRuns('bob'), [], 'other accounts cannot see it');
+        });
+        runWithTenant('team-b', () => assert.deepEqual(live.deviceRuns('alice'), [], 'other tenants cannot see it'));
+        release();
+        assert.deepEqual(await turn, { sessionId: 'chat-live', reply: '你好' });
+        assert.deepEqual(deltas, ['你', '好']);
+        runWithTenant('team-a', () => assert.equal(live.deviceRuns('alice')[0].done, true, 'kept briefly after it ends'));
+        assert.equal(aborted, false);
+
+        aiRouter.handleChatRequest = async (_req, res) => res.status(503).json({ error: '模型未配置' });
+        await assert.rejects(runWithTenant('team-a', () => chatTurn({ user, text: 'x', sessionId: '', signal: new AbortController().signal })), /模型未配置/);
+
+        const controller = new AbortController();
+        aiRouter.handleChatRequest = (_req, res) => new Promise(resolve => { res.on('close', () => { aborted = true; res.end(); resolve(); }); });
+        const cancelled = runWithTenant('team-a', () => chatTurn({ user, text: 'x', sessionId: '', signal: controller.signal }));
+        setImmediate(() => controller.abort());
+        await assert.rejects(cancelled, /回答超时/);
+        assert.equal(aborted, true);
+    } finally {
+        aiRouter.handleChatRequest = original;
+    }
+});

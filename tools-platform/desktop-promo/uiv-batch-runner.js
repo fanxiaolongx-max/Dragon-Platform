@@ -2,6 +2,7 @@
 // No Node evaluation of script content; all JavaScript runs in the sandboxed page.
 'use strict';
 
+const { randomBytes } = require('crypto');
 const { forwardRunDownloads } = require('./uiv-download-import');
 
 const SUPPORTED = new Set(['echo', 'store', 'open', 'pause', 'executeScript', 'gotoIf_v2', 'gotoLabel', 'label', 'while_v2', 'endWhile']);
@@ -42,7 +43,7 @@ function substitute(source, variables, javascript = false) {
     });
 }
 
-async function runMacro(macro, page, { wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+async function runMacro(macro, page, { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), onCommand = () => {} } = {}) {
     const { labels, loops } = prepareMacro(macro);
     const variables = Object.create(null);
     const wc = page.webContents;
@@ -62,6 +63,7 @@ async function runMacro(macro, page, { wait = ms => new Promise(resolve => setTi
     for (let index = 0; index < macro.Commands.length; index++) {
         if (wc.isDestroyed()) return;
         const command = macro.Commands[index];
+        onCommand(command, index);
         const target = substitute(command.Target, variables, command.Command === 'executeScript' || command.Command === 'gotoIf_v2' || command.Command === 'while_v2');
         switch (command.Command) {
         case 'store': variables[command.Value] = target; break;
@@ -104,30 +106,114 @@ async function runMacro(macro, page, { wait = ms => new Promise(resolve => setTi
     }
 }
 
+// 从生成的批脚本里读出进度：只取任务名、站点和序号，不碰页面返回内容（可能含凭据）
+function createProgress(macro) {
+    const { labels, loops } = prepareMacro(macro);
+    const siteOf = target => { try { return new URL(target).host; } catch { return ''; } };
+    const count = test => macro.Commands.filter(test).length;
+    const progress = {
+        state: 'running', done: 0, total: count(command => /^uivResult_\d+$/.test(command.Value || '')), task: '',
+        site: '', siteIndex: 0, siteTotal: count(command => command.Command === 'open')
+    };
+    const loginLoops = macro.Commands.flatMap((command, index) => command.Command === 'while_v2' && /uivLoginStatus_site_/.test(command.Target) ? [[index, loops.get(index)]] : []);
+    const stopped = labels.get('UIVF12_BATCH_STOPPED') ?? Infinity, end = labels.get('UIVF12_BATCH_END') ?? -1;
+    progress.onCommand = (command, index) => {
+        const inLogin = loginLoops.some(([start, finish]) => index > start && index <= finish);
+        if (inLogin) progress.state = 'login';
+        else if (index > stopped && index < end) progress.state = 'stopped';
+        else if (progress.state === 'login' && command.Command !== 'while_v2') progress.state = 'running';
+        if (command.Command === 'open') { progress.site = siteOf(command.Target); progress.siteIndex++; progress.task = ''; }
+        const run = /^uivResult_(\d+)$/.exec(command.Value || ''), audited = /^uivDownloadAudit_(\d+)$/.exec(command.Value || '');
+        if (run) progress.task = String(command.Description || '').replace(/^[^:]*:\s*/, '').slice(0, 120);
+        if (audited) progress.done = Number(audited[1]);
+    };
+    return progress;
+}
+
+const FRAME_CACHE_MS = 900, FRAME_WAIT_MS = 2500, FRAME_STALE_MS = 10000;
+const FINISHED_KEEP_MS = 10 * 60 * 1000;
+// 浏览器会把后台网页的定时器降到每分钟一次；超过这个时间没来查询才算网页已关闭
+const WATCHER_MS = 90 * 1000;
+const STOP_SCRIPT = `(() => {
+    let bag = {};
+    try { bag = JSON.parse(window.name) || {}; } catch (_) {}
+    bag.uivf12BatchControl = { ...bag.uivf12BatchControl, stopRequested: true, stoppedAt: Date.now() };
+    window.name = JSON.stringify(bag);
+})()`;
+
 function createUivBatchRunner({ openPage, onError, getAppBaseUrl = null, forwardDownloads = forwardRunDownloads }) {
-    let active = null;
+    let active = null, latest = null;
+    const alive = job => job.page && !job.page.webContents.isDestroyed();
+    function closeFinished(job) {
+        if (job && job.background && !job.revealed && job.finishedAt && alive(job)) job.page.close?.();
+    }
+    async function frame(job) {
+        if (!alive(job)) return null;
+        if (job.frame && Date.now() - job.frameAt < FRAME_CACHE_MS) return job.frame;
+        // 页面移交期间截图可能迟迟不返回：同时只留一个请求，过久则放弃重来
+        if (!job.capture || Date.now() - job.captureAt > FRAME_STALE_MS) {
+            job.captureAt = Date.now();
+            const capture = job.capture = job.page.webContents.capturePage(undefined, { stayHidden: true }).then(image => {
+                if (!image || image.isEmpty()) return;
+                job.frame = (image.getSize().width > 640 ? image.resize({ width: 640, quality: 'good' }) : image).toJPEG(72);
+                job.frameAt = Date.now();
+            }).catch(() => {}).finally(() => { if (job.capture === capture) job.capture = null; });
+        }
+        let timer;
+        await Promise.race([job.capture, new Promise(resolve => { timer = setTimeout(resolve, FRAME_WAIT_MS); })]);
+        clearTimeout(timer);
+        return job.frame || null;
+    }
     return {
-        async start(macro, { autoImport = null } = {}) {
-            prepareMacro(macro);
+        /** 网页端查询 / 操作自己发起的那次后台抓取；编号对不上返回 null */
+        async control(id, action = 'status') {
+            const job = latest && latest.id === id ? latest : null;
+            if (!job) return null;
+            job.seenAt = Date.now();
+            if (action === 'frame') return frame(job);
+            if (action === 'reveal') { if (!alive(job) || !job.page.reveal?.()) return null; job.revealed = true; }
+            if (action === 'stop' && !job.finishedAt && alive(job)) await job.page.webContents.executeJavaScript(STOP_SCRIPT);
+            if (action === 'close') closeFinished(job);
+            const { onCommand, ...progress } = job.progress;
+            return { id: job.id, ...progress, open: alive(job), startedAt: job.startedAt, finishedAt: job.finishedAt || null, importPath: job.importPath || null };
+        },
+        /** 完成页要打开导入页时：网页还在看着就交给网页，否则返回 false 沿用客户端打开 */
+        offerImport(tabId, href) {
+            const job = latest;
+            if (!job || !job.background || job.page?.id !== tabId || Date.now() - job.seenAt > WATCHER_MS) return false;
+            job.importPath = href;
+            return true;
+        },
+        async start(macro, { autoImport = null, background = false } = {}) {
+            const progress = createProgress(macro);
             if (active) throw new Error('已有批脚本正在运行，请先停止或关闭运行标签 / A batch is already running');
-            const job = {};
-            active = job;
+            const job = { id: randomBytes(16).toString('hex'), background, progress, startedAt: Date.now(), seenAt: Date.now() };
+            closeFinished(latest);
+            active = latest = job;
             try {
-                const page = await openPage({ name: macro.Name || 'UIVF12', url: 'about:blank' });
+                const page = await openPage({ name: macro.Name || 'UIVF12', url: 'about:blank', background });
+                job.page = page;
                 const stopForwarding = forwardDownloads({
                     webContents: page.webContents, autoImport, baseUrl: autoImport && getAppBaseUrl ? getAppBaseUrl() : '',
                     onError: () => console.warn('[UIVF12] 下载文件补传自动导入失败')
                 });
                 page.webContents.once('destroyed', () => { stopForwarding(); if (active === job) active = null; });
-                job.done = runMacro(macro, page).catch(() => {
+                job.done = runMacro(macro, page, { onCommand: progress.onCommand }).then(() => {
+                    if (page.webContents.isDestroyed()) progress.state = 'closed';
+                    else if (progress.state !== 'stopped') progress.state = 'completed';
+                }, () => {
+                    progress.state = page.webContents.isDestroyed() ? 'closed' : 'failed';
                     // Do not surface raw page errors: they may contain tokens.
-                    if (!page.webContents.isDestroyed()) onError(page);
+                    // 后台抓取由网页显示失败状态，不在桌面弹窗
+                    if (!background && !page.webContents.isDestroyed()) onError(page);
                 }).finally(() => {
+                    job.finishedAt = Date.now();
                     if (active === job) active = null;
+                    if (background) setTimeout(closeFinished, FINISHED_KEEP_MS, job).unref?.();
                     // 最后一个文件可能还在写盘；之后用户在这个标签里手动下载的不再算进本次导入
                     setTimeout(stopForwarding, 60000).unref?.();
                 });
-                return { mode: 'desktop-native', success: true };
+                return { mode: 'desktop-native', success: true, runId: job.id };
             } catch (error) { if (active === job) active = null; throw error; }
         }
     };

@@ -230,12 +230,24 @@ async function syncChatTurn(row) {
         userEvents: recovery.userEvents, transcript: restoreInterruptedTranscript(JSON.parse(row.transcript), row.status) });
 }
 
+function isAgentRunActive(runId) {
+    if (!runId) return false;
+    try {
+        if (require('./agent-run-manager').isRunActive?.(runId)) return true;
+    } catch (_error) { /* ignore circular/early init */ }
+    try {
+        if (require('./chat-live-runs').isAgentRunActive?.(runId)) return true;
+    } catch (_error) { /* ignore */ }
+    return false;
+}
+
 async function syncChatSession(sessionId, owner) {
     await ensureReady();
     const rows = await all(`SELECT * FROM agent_session_turns t WHERE owner = ? AND chat_session_id = ?
         AND NOT EXISTS (SELECT 1 FROM ai_chat_messages m WHERE m.id = 'agent_' || t.run_id || '_model' AND m.agent_final = 1)
         ORDER BY rowid`, [owner, sessionId]);
     for (const row of rows) {
+        if (isAgentRunActive(row.run_id)) continue; // 当前进程仍在正常运行中，不按异常中断同步
         let recovery = {};
         try { recovery = JSON.parse(row.recovery || '{}'); } catch (_error) { continue; }
         if (recovery.chatSessionId === sessionId) await syncChatTurn(row);

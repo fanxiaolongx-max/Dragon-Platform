@@ -5,6 +5,7 @@ const pageLayoutScript=require('../backend/models/browser-page-layout').script;
 const { savedUrl } = require('./browser-library');
 const { captureSite, loginOrigin, attachBrowserLogin } = require('./browser-credentials');
 const { createDownloadToast } = require('./download-toast');
+const { createPipOverlay } = require('./pip-overlay');
 const TAB_HEIGHT = 34;
 const TOOLBAR_HEIGHT = 40;
 const PANEL_HEIGHT = 240, FIND_HEIGHT = 38;
@@ -30,6 +31,52 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
         if(tab.page.webContents.getURL()==='about:blank')tab.page.webContents.executeJavaScript(`(()=>{if(location.href!=='about:blank')return;document.documentElement.style.cssText='background:${color};color:${dark?'#e2e8f0':'#172033'};color-scheme:${dark?'dark':'light'}';document.body.style.background='${color}';})()`).catch(()=>{});
     }
     let sidebarHost = null, sidebarBounds = null, sidebarMode = false, attachedHost = null;
+    // 后台标签（网页发起的抓取）放在一个从不显示的窗口里：页面照常排版、运行，也能截取预览画面；
+    // 用户在浏览器里切到它时再移过去，离开后放回来。
+    // 画中画里缩小的浏览器也这样停放，尺寸不变，切回来不会重排。
+    let parking = null, pipParking = false, lastBounds = null;
+    const PARKED_SIZE = { width: 1280, height: 800 };
+    function park(tab) {
+        if (!(tab?.background || (pipParking && tab?.id === activeId)) || tab.closed || tab.parked || tab.page.webContents.isDestroyed()) return;
+        if (!parking || parking.isDestroyed()) parking = new BrowserWindow({ ...PARKED_SIZE, show: false, frame: false, skipTaskbar: true, focusable: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } });
+        const size = lastBounds || PARKED_SIZE, [width, height] = parking.getContentSize();
+        if (width < size.width || height < size.height) parking.setContentSize(Math.max(width, size.width), Math.max(height, size.height));
+        parking.addBrowserView(tab.page);
+        tab.page.setBounds({ x: 0, y: 0, width: size.width, height: size.height });
+        tab.parked = true;
+    }
+    function unpark(tab) {
+        if (!tab?.parked) return;
+        tab.parked = false;
+        if (parking && !parking.isDestroyed()) parking.removeBrowserView(tab.page);
+        if (tab.closed) releaseParking();
+    }
+    function releaseParking() {
+        if (!parking || pipParking || tabs.some(item => item.parked)) return;
+        if (!parking.isDestroyed()) parking.destroy();
+        parking = null;
+    }
+    function setPipParking(value) {
+        pipParking = value;
+        for (const tab of tabs) if (tab.parked && !tab.background && !(value && tab.id === activeId)) unpark(tab);
+        if (value && !attached) park(active());
+        releaseParking();
+    }
+    const pipOverlay = createPipOverlay({
+        getHost: () => sidebarMode && sidebarHost && !sidebarHost.isDestroyed() ? sidebarHost : null,
+        onEvent: value => { if (sidebarHost && !sidebarHost.isDestroyed()) sidebarHost.webContents.send('dragon-browser:pip-pointer', value); }
+    });
+    async function snapshot() {
+        const wc = active()?.page.webContents;
+        if (!wc || wc.isDestroyed()) return null;
+        let timer;
+        const image = await Promise.race([
+            wc.capturePage(undefined, { stayHidden: true }).catch(() => null),
+            new Promise(resolve => { timer = setTimeout(() => resolve(null), 700); })
+        ]);
+        clearTimeout(timer);
+        return image && !image.isEmpty() ? 'data:image/jpeg;base64,' + image.toJPEG(82).toString('base64') : null;
+    }
     // 侧栏模式没有下载面板/提示条：在「下载」按钮下方用置顶透明视图显示下载横幅。
     const downloadToast = createDownloadToast({
         getHost: () => sidebarMode && shown ? sidebarHost : null,
@@ -106,7 +153,9 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
     function detach() {
         detachOperator();
         if (attached && attachedHost && !attachedHost.isDestroyed()) attachedHost.removeBrowserView(attached);
+        const left = attached && tabs.find(tab => tab.page === attached);
         attached = null; attachedHost = null;
+        park(left);
     }
 
     function layoutOperator(tab){
@@ -140,13 +189,14 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
     function layout() {
         if (!win || win.isDestroyed() || !shown) return;
         if (sidebarMode) {
-            if (!sidebarHost || sidebarHost.isDestroyed() || !sidebarBounds) { detach(); return; }
+            if (!sidebarHost || sidebarHost.isDestroyed() || !sidebarBounds) { detach(); if (pipParking) setPipParking(true); return; }
             const tab = active();
             if (attached !== tab?.page || attachedHost !== sidebarHost) {
                 detach();
-                if (tab) { sidebarHost.addBrowserView(tab.page); attached = tab.page; attachedHost = sidebarHost; }
+                if (tab) { unpark(tab); sidebarHost.addBrowserView(tab.page); attached = tab.page; attachedHost = sidebarHost; }
             }
             if (tab) { tab.page.setBounds(sidebarBounds); tab.onLayout?.();layoutOperator(tab); }
+            pipOverlay.raise();
             downloadToast.raise();
             return;
         }
@@ -155,9 +205,10 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
         const tab = active();
         if (attached !== tab?.page) {
             detach();
-            if (tab) { win.addBrowserView(tab.page); attached = tab.page; attachedHost = win; }
+            if (tab) { unpark(tab); win.addBrowserView(tab.page); attached = tab.page; attachedHost = win; }
         }
         for (const tab of tabs) {
+            if (tab.parked) continue;
             tab.page.setBounds({ x: 0, y: top, width, height: Math.max(1, height - top) });
             if (tab.id === activeId) tab.onLayout?.();
         }
@@ -191,6 +242,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
         tab.closed = true;
         if (tab.tool) clearTimeout(tab.tool.timer);
         if (attached === tab.page) detach();
+        unpark(tab);
         if(tab.operatorView&&!tab.operatorView.webContents.isDestroyed())tab.operatorView.webContents.close();
         tab.onModeChange?.(false);
         if (tab.release) tab.release();
@@ -557,7 +609,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
         wc.setWindowOpenHandler(details => {
             if (tab.closed || (tab.context && !shown)) return { action: 'deny' };
             const url = webUrl(details.url);
-            if (url && onOpenAppUrl(url)) return { action: 'deny' };
+            if (url && onOpenAppUrl(url, tab)) return { action: 'deny' };
             if (url) {
                 const loadOptions = { httpReferrer: details.referrer };
                 if (details.postBody) {
@@ -573,7 +625,13 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
             onPageCreated(tab);
             whenReady().then(() => { if (!tab.closed && !wc.isDestroyed()) wc.loadURL(tab.link.url, options.loadOptions).catch(() => {}); });
         }
-        showTab(tab.id, options.revealReason);
+        if (tab.background) {
+            // 不显示、不抢焦点，也不切走用户正在看的标签
+            if (!active()) activeId = tab.id;
+            park(tab);
+            if (shown) layout();
+            pushState();
+        } else showTab(tab.id, options.revealReason);
         return tab;
     }
 
@@ -581,6 +639,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
         const fromSidebar = sidebarMode && sidebarHost && !sidebarHost.isDestroyed() && sender === sidebarHost.webContents;
         if(fromSidebar&&action==='sidebar-menu'){sidebarMenu(payload);return true;}
         if(fromSidebar&&action==='theme'){if(['light','dark'].includes(payload)){sidebarTheme=payload;tabs.forEach(tab=>{themePage(tab);sendZoomState(tab,{announce:false});});downloadToast.refreshConfig();}return true;}
+        if(fromSidebar&&action==='pip-park'){setPipParking(payload===true);return true;}
         if(fromSidebar&&action==='download-anchor'){downloadToast.setAnchor(payload);return true;}
         if (!win && fromSidebar && action === 'new-tab') { open({ link: { name: T('新标签页', 'New tab'), url: 'about:blank' } }); return true; }
         if (!win || (sender !== win.webContents && !fromSidebar)) return false;
@@ -746,12 +805,13 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
     return {
         setSidebar(host) {
             if(sidebarMode&&sidebarHost===host){layout();pushState();return;}
-            detach(); downloadToast.reset(); sidebarHost = host; sidebarBounds = null; sidebarMode = Boolean(host);
+            detach(); downloadToast.reset(); pipOverlay.hide(); if (pipParking) setPipParking(false); sidebarHost = host; sidebarBounds = null; sidebarMode = Boolean(host);
             if (host && win && !win.isDestroyed()) win.hide();
             if (tabs.length) visibility(true);
             layout(); pushState();
         },
-        setSidebarBounds(bounds) { sidebarBounds = bounds; layout(); },
+        setSidebarBounds(bounds) { sidebarBounds = bounds; if (bounds) lastBounds = bounds; layout(); },
+        setPip: rect => pipOverlay.set(rect), snapshot,
         // Compatibility for older renderer callers: open externally, never detach the native page.
         popout() {
             const url=webUrl(active()?.page.webContents.getURL());
@@ -771,7 +831,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
             pushState();
         },
         getWindow: () => sidebarMode && sidebarHost && !sidebarHost.isDestroyed() ? sidebarHost : win, pushState,
-        destroy() { disposeAll(); downloadToast.destroy(); if (win && !win.isDestroyed()) win.destroy(); },
+        destroy() { disposeAll(); pipOverlay.destroy(); pipParking = false; releaseParking(); downloadToast.destroy(); if (win && !win.isDestroyed()) win.destroy(); },
         findContext: context => tabs.find(tab => tab.context === context)
     };
 }

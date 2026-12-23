@@ -67,7 +67,14 @@ function createPromoStack({ statePath, extensionsStatePath, siteScriptsPath, get
         // reveal would wait forever and the new tab (e.g. a batch run's login page) stays hidden.
         if(!host.webContents.isLoading())host.webContents.send('dragon-browser:reveal',reason);
     }
-    function openBrowser(options){ensureSession();prepareSidebar(options.revealReason);return browser.open(options);}
+    function openBrowser(options){ensureSession();if(!options.background)prepareSidebar(options.revealReason);return browser.open(options);}
+    function revealTab(id){
+        if(!browser.list().some(tab=>tab.id===id))return false;
+        prepareSidebar('manual');browser.showTab(id,'manual');
+        const host=browser.getWindow();
+        if(host&&!host.isDestroyed()){if(host.isMinimized())host.restore();host.show();host.focus();if(process.platform==='darwin')app.focus({steal:true});}
+        return true;
+    }
     function rebuildSidebarPromotions(){
         const active=stackWanted()&&!state.paused&&!hiddenToday(),links=active?enabledLinks().slice(0,Math.max(1,Number(config?.maxLinks)||3)):[];
         const signature=JSON.stringify(links.map(link=>[link.id,link.url]));if(signature===promotionSignature)return;
@@ -110,11 +117,13 @@ function createPromoStack({ statePath, extensionsStatePath, siteScriptsPath, get
     const T = (zh, en) => (english() ? en : zh);
     const isBig = card => !!card.inBrowser;
     const browser = createDragonBrowser({
-        onOpenAppUrl: url => {
-            if (!getAppBaseUrl || !getSidebarHost) return false;
+        onOpenAppUrl: (url, tab) => {
+            if (!getAppBaseUrl) return false;
             const href = require('./uiv-import-navigation').resolveUivImportPath(url, getAppBaseUrl());
             if (!href) return false;
-            const host = getSidebarHost();
+            // 网页发起的后台抓取：由网页自己打开导入页，数据留在用户正在用的浏览器里
+            if (tab && uivBatchRunner.offerImport(tab.id, href)) return true;
+            const host = getSidebarHost?.();
             if (!host || host.isDestroyed()) return false;
             setImmediate(() => { if (!host.isDestroyed()) host.webContents.send('dragon-browser:uiv-import', href); });
             return true;
@@ -618,15 +627,17 @@ function createPromoStack({ statePath, extensionsStatePath, siteScriptsPath, get
         // 等空白页首次加载完再交出，避免随后加载 about:blank 盖掉智能体的导航
         setBrowserSidebar(host) { ensureSession(); browser.setSidebar(host);if(pendingSidebarReveal){host.webContents.send('dragon-browser:reveal',pendingSidebarReveal);pendingSidebarReveal=false;} },
         setBrowserSidebarBounds(bounds) { if(bounds)pendingSidebarReveal=false;browser.setSidebarBounds(bounds); },
+        setBrowserPip(rect) { return browser.setPip(rect); },
+        snapshotBrowser() { return browser.snapshot(); },
         browserSidebarAction(sender, action, payload) { return browser.handleAction(sender, action, payload); },
         popoutBrowser() { browser.popout(); },
-        openAgentPage({ name = 'Dragon Claw', url = 'about:blank', revealReason = 'manual' } = {}) {
+        openAgentPage({ name = 'Dragon Claw', url = 'about:blank', revealReason = 'manual', background = false } = {}) {
             ensureSession();
-            const tab = openBrowser({ link: { name, url }, revealReason });
+            const tab = openBrowser({ link: { name, url }, revealReason, background });
             const wc = tab.page.webContents;
             return new Promise(resolve => {
                 const timer = setTimeout(done, 3000);
-                function done() { clearTimeout(timer); wc.removeListener('did-stop-loading', done); resolve({id:tab.id,webContents:wc,close:()=>browser.closeTab(tab.id),setOperatorState:value=>tab.setOperatorState(value),setOperatorHandler:handler=>{tab.operatorAction=handler;}}); }
+                function done() { clearTimeout(timer); wc.removeListener('did-stop-loading', done); resolve({id:tab.id,webContents:wc,reveal:()=>revealTab(tab.id),close:()=>browser.closeTab(tab.id),setOperatorState:value=>tab.setOperatorState(value),setOperatorHandler:handler=>{tab.operatorAction=handler;}}); }
                 wc.once('did-stop-loading', done);
             });
         },
@@ -660,6 +671,7 @@ function createPromoStack({ statePath, extensionsStatePath, siteScriptsPath, get
         handleAction,
         init() { ensureSession(); return extensions.whenReady(); },
         runUivMacro: (macro, options) => uivBatchRunner.start(macro, options),
+        uivRun: (id, action) => uivBatchRunner.control(id, action),
         // 数据抓取页「🖥 Dragon 浏览器」：缓存脚本；run 为 true 时打开站点窗口，登录完成后自动运行
         putSiteScript(site, { run = true } = {}) {
             const saved = siteScripts.put(site);

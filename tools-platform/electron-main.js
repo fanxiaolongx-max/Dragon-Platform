@@ -2725,7 +2725,7 @@ function startBackendProcess() {
     const fetchServer = createFetchServer({ getRpc, fetchFor: aiUpstreamFetch });
     const browserServer = createBrowserServer({ getRpc, getController: () => desktopPromotions });
     const promotionHandlers = {};
-    for (const method of ['status', 'sync', 'frame', 'open', 'listSiteScripts', 'putSiteScript', 'runSiteScript', 'runUivMacro']) {
+    for (const method of ['status', 'sync', 'frame', 'open', 'listSiteScripts', 'putSiteScript', 'runSiteScript', 'runUivMacro', 'uivRun']) {
         promotionHandlers[`promotions.${method}`] = (...args) => {
             if (typeof desktopPromotions[method] !== 'function') throw new Error('桌面浏览器不可用，请重新启动桌面应用 / Desktop browser unavailable');
             return desktopPromotions[method](...args);

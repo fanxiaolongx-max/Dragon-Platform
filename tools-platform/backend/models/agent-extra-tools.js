@@ -144,6 +144,7 @@ async function forChat({ owner, user, chatSessionId, readOnly, write, signal, se
     return {
         definitions: () => registry.definitions(),
         allowed: registry.allowed,
+        unknownTool: registry.unknownTool,
         prompt: registry.catalogPrompt(),
         handles: name => registry.isMeta(name) || Boolean(registry.toolset(name)),
         hasUpgrade: () => Boolean(pendingUpgrade),
@@ -204,7 +205,7 @@ async function runChannelTurn({ extras, client, systemInstruction, messages, own
         write: event => (event.type === 'delta' ? (bufferText ? undefined : onDelta?.(event.delta)) : onEvent?.(event)),
         signal, maxOutputTokens, temperature, sensitiveValues, task: String(messages.at(-1)?.content || ''), callIdPrefix: 'channel',
         artifactOwner: owner, artifactSession: chatSessionId || 'channel',
-        executeCall: async () => ({ content: '当前对话不提供该工具', summary: '工具不可用', isError: true }),
+        executeCall: async call => extras?.unknownTool?.(call.name) ?? ({ content: '当前对话不提供该工具', summary: '工具不可用', isError: true }),
         toolsUnsupported: () => ({ note: '（当前模型不支持工具调用，不能加载技能或联网搜索；如用户需要，请说明需要管理员切换支持函数调用的模型，不要编造结果。）' })
     });
     if (bufferText) onDelta?.(result.text || '');

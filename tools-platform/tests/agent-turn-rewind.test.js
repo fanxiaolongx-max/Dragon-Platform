@@ -82,3 +82,47 @@ test('a turn with no end record is flagged as interrupted so the chat can offer 
     assert.equal(byId['agent_run-crashed_user'].interrupted, undefined);
     assert.equal('agent_final' in byId['agent_run-done_model'], false);
 });
+
+test('an active in-flight workspace run is hidden from history and never flagged as interrupted while switching chats', async () => {
+    const chatLiveRuns = require('../backend/models/chat-live-runs');
+    const owner = 'admin';
+    const sessionId = await chatRepo.getOrCreateSession({ owner, pagePath: '/', pageTitle: 'home' });
+    await chatRepo.upsertAgentTurn({ sessionId, owner, runId: 'run-prev', agentSessionId: 'agent-live', root, transcript: [{ role: 'user', content: 'prev' }], content: 'prev-done', final: true });
+
+    const session = manager.ensureSession({ agentSessionId: `live-switch-${process.pid}`, user, tenantId: 'default', root, permissionMode: 'full' });
+    const run = manager.beginRun(session, () => {}, new AbortController().signal);
+    try {
+        await chatRepo.upsertAgentTurn({
+            sessionId, owner, runId: run.id, agentSessionId: session.id, root,
+            transcript: [{ role: 'user', content: 'working now' }],
+            content: '（上次运行没有结束记录，已恢复保存的步骤）', final: false
+        });
+        // While active in agentRunManager, switching back must NOT return the draft or flag interrupted
+        const page = await chatRepo.listMessagesPage(sessionId, { owner, limit: 10 });
+        assert.deepEqual(page.items.map(item => item.id), ['agent_run-prev_user', 'agent_run-prev_model']);
+        assert.equal(page.total, 2);
+        assert.equal(page.items.some(item => item.interrupted), false);
+
+        const allMsgs = await chatRepo.listMessages(sessionId, { owner });
+        assert.deepEqual(allMsgs.map(item => item.id), ['agent_run-prev_user', 'agent_run-prev_model']);
+
+        // Even during the handoff window after agentRunManager ends but while chatLiveRuns is still finishing
+        const fakeLive = { id: 'live-1', tenant: 'default', owner, sessionId, agentRunId: run.id, done: false };
+        chatLiveRuns._runs.set(fakeLive.id, fakeLive);
+        run.end();
+        try {
+            const handoffPage = await chatRepo.listMessagesPage(sessionId, { owner, limit: 10 });
+            assert.deepEqual(handoffPage.items.map(item => item.id), ['agent_run-prev_user', 'agent_run-prev_model']);
+        } finally {
+            chatLiveRuns._runs.delete(fakeLive.id);
+        }
+
+        // Once neither agentRunManager nor chatLiveRuns holds the run (true crash/restart), it surfaces as interrupted
+        const crashedPage = await chatRepo.listMessagesPage(sessionId, { owner, limit: 10 });
+        const crashedModel = crashedPage.items.find(item => item.id === `agent_${run.id}_model`);
+        assert.ok(crashedModel, 'truly crashed turn must still surface after run is gone');
+        assert.equal(crashedModel.interrupted, true);
+    } finally {
+        if (manager.isRunActive(run.id)) run.end();
+    }
+});

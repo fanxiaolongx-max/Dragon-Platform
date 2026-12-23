@@ -1525,7 +1525,10 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             interactiveTerminal: Boolean(req.socket) && !channelTurn && streamRequested,
             userEvents: channelUserEvents,
             sharedMemoryTurn: isSharedConversation || Boolean(channelTurn),
-            onRunStarted: runId => { agentRunId = runId; },
+            onRunStarted: runId => {
+                agentRunId = runId;
+                if (savedSessionId && req.user?.username) chatLiveRuns.setAgentRunId(savedSessionId, req.user.username, runId);
+            },
             sensitiveValues,
             session: agentSession,
             user: req.user,
@@ -2061,6 +2064,11 @@ router.post('/chat', checkAuth, (req, res) => (req.body?.background === true && 
     : handleChatRequest(req, res)));
 // 切回正在回复的对话：补放已输出的内容并接着推送；没有进行中的回复返回 204
 router.get('/sessions/:sessionId/live', checkAuth, (req, res) => chatLiveRuns.attachLive(req, res));
+// 硬件设备正在进行 / 刚结束的轮次：网页打开着设备对话时轮询（只读内存），据此接上 /live
+router.get('/device-runs', checkAuth, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items: chatLiveRuns.deviceRuns(req.user?.username) });
+});
 // 停止后台回复：按 runId（新对话还没有会话号）或会话号
 router.post('/runs/:runId/stop', checkAuth, (req, res) => res.json({ stopped: chatLiveRuns.stop({ runId: req.params.runId, owner: req.user?.username }) }));
 router.post('/sessions/:sessionId/stop', checkAuth, (req, res) => res.json({ stopped: chatLiveRuns.stop({ sessionId: req.params.sessionId, owner: req.user?.username }) }));
@@ -2470,7 +2478,7 @@ router.get('/sessions', checkAuth, async (req, res) => {
                 const listed = new Set(items.map(item => item.id));
                 const fresh = running.filter(run => !listed.has(run.sessionId))
                     .map(run => ({ id: run.sessionId, createdAt: new Date(run.startedAt).toISOString().replace('T', ' ').slice(0, 19), updatedAt: new Date(run.startedAt).toISOString().replace('T', ' ').slice(0, 19), archived: false, pinned: false, messageCount: 0,
-                        title: require('../models/ai-chat-repository').conversationTitle?.(run.question) || run.question.slice(0, 40), firstQuestion: run.question.slice(0, 160), lastQuestion: run.question.slice(0, 160), discussionMode: null, agent: null, busy: true, lastUserAt: new Date(run.startedAt).toISOString() }));
+                        origin: run.origin || '', title: aiChatRepo.withOriginIcon(run.origin, aiChatRepo.conversationTitle?.(run.question) || run.question.slice(0, 40)), firstQuestion: run.question.slice(0, 160), lastQuestion: run.question.slice(0, 160), discussionMode: null, agent: null, busy: true, lastUserAt: new Date(run.startedAt).toISOString() }));
                 items.unshift(...fresh);
             }
             // 旧对话的长标题在后台逐个交给模型精简，下次读取列表时生效
@@ -2611,9 +2619,12 @@ router.get('/sessions/:sessionId/messages', checkAuth, async (req, res) => {
         }
         // 带 limit 时分页（恢复对话渐进加载，before 为更早一页的游标）；不带则返回全部，兼容旧调用方
         if (req.query.limit !== undefined) {
+            // 查库前就已结束的一轮必定包含在这页里：告诉网页不用再接它的直播
+            const ended = chatLiveRuns.findBySession(req.params.sessionId, { owner: req.user.username, includeDone: true });
+            const endedRunId = ended?.done ? ended.id : '';
             const page = await aiChatRepo.listMessagesPage(req.params.sessionId, { owner: req.user.username, limit: req.query.limit, before: req.query.before || '' });
             // live：这个对话正有回复在后台进行，页面打开后接上 /live
-            return res.json({ ...page, items: liteMessages(req.params.sessionId, page.items), live: chatLiveRuns.isRunning(req.params.sessionId, req.user.username) });
+            return res.json({ ...page, items: liteMessages(req.params.sessionId, page.items), live: chatLiveRuns.isRunning(req.params.sessionId, req.user.username), endedRunId });
         }
         const items = await aiChatRepo.listMessages(req.params.sessionId, { owner: req.user.username });
         res.json({ items: liteMessages(req.params.sessionId, items) });

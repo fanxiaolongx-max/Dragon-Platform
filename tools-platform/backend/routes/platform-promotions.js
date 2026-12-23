@@ -170,6 +170,31 @@ desktop.post('/site-scripts/run', async (req, res) => {
     }
 });
 
+// 网页发起的后台抓取：进度、预览画面，以及弹出客户端浏览器 / 停止 / 收起
+desktop.param('runId', (req, res, next, id) => (/^[a-f0-9]{32}$/.test(id) ? next() : res.status(404).end()));
+desktop.get('/uiv-runs/:runId/frame', async (req, res) => {
+    try {
+        const jpeg = await req.desktopPromotions.uivRun(req.params.runId, 'frame');
+        res.setHeader('Cache-Control', 'no-store');
+        if (!jpeg) return res.status(204).end();
+        res.type('image/jpeg').send(Buffer.from(jpeg)); // 跨进程传来的是 Uint8Array
+    } catch (error) {
+        res.status(500).json({ error: error.message || '读取抓取画面失败' });
+    }
+});
+async function controlUivRun(req, res) {
+    try {
+        const run = await req.desktopPromotions.uivRun(req.params.runId, req.params.action || 'status');
+        res.setHeader('Cache-Control', 'no-store');
+        if (!run) return res.status(404).json({ code: 'UIV_RUN_GONE', error: '抓取任务已结束或客户端已重启' });
+        res.json(run);
+    } catch (error) {
+        res.status(500).json({ error: error.message || '操作抓取任务失败' });
+    }
+}
+desktop.get('/uiv-runs/:runId', controlUivRun);
+desktop.post('/uiv-runs/:runId/:action(reveal|stop|close)', controlUivRun);
+
 router.use('/desktop', desktop);
 
 module.exports = router;

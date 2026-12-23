@@ -54,12 +54,12 @@ function readPcmBody(req, limit) {
 /** 以钥匙所属账号的身份走首页同一条对话链路；返回 { sessionId, reply }。 */
 async function chatTurn({ user, text, sessionId, signal, onDelta }) {
     const aiRouter = require('./ai');
-    const { createVirtualResponse } = require('../models/channels/dragon-claw-channel-bridge');
+    const chatLiveRuns = require('../models/chat-live-runs');
     let streamed = '';
     let finalPayload = null;
     let failure = null;
     let currentSession = sessionId;
-    const res = createVirtualResponse(event => {
+    const onEvent = event => {
         if (event.type === 'start' && event.sessionId) currentSession = event.sessionId;
         else if (event.type === 'delta' && event.delta) {
             streamed += event.delta;
@@ -67,11 +67,9 @@ async function chatTurn({ user, text, sessionId, signal, onDelta }) {
         }
         else if (event.type === 'done') finalPayload = event;
         else if (event.type === 'error') failure = String(event.error || 'AI 回答失败');
-        else if (event.type === 'http-json' && event.status >= 400) failure = String(event.body?.error || `AI 回答失败（HTTP ${event.status}）`);
-    });
-    if (signal.aborted) res.abort();
-    else signal.addEventListener('abort', () => res.abort(), { once: true });
-    await aiRouter.handleChatRequest({
+    };
+    // 登记为后台直播的一轮：网页开着同一个对话时能实时看到问题和流式回答
+    const run = await chatLiveRuns.startDetached({
         method: 'POST',
         path: '/chat',
         headers: {},
@@ -89,7 +87,8 @@ async function chatTurn({ user, text, sessionId, signal, onDelta }) {
             agent: 'dragon-claw-home',
             uiLanguage: 'zh-CN'
         }
-    }, res);
+    }, aiRouter.handleChatRequest, { origin: 'device', onEvent, signal });
+    if (run.jsonResult?.status >= 400) failure = String(run.jsonResult.body?.error || `AI 回答失败（HTTP ${run.jsonResult.status}）`);
     if (failure) throw Object.assign(new Error(failure), { code: 'DEVICE_CHAT_FAILED' });
     if (signal.aborted && !finalPayload) throw Object.assign(new Error('回答超时'), { code: 'DEVICE_CHAT_TIMEOUT' });
     return { sessionId: finalPayload?.sessionId || currentSession || '', reply: String(finalPayload?.reply || streamed).trim() };

@@ -92,31 +92,58 @@ function buildCachedSectionNav(sections, summaryTitle) {
     return buildSectionTabs(sections || [], summaryTitle);
 }
 
-function persistWorkspaceCache(sections, meta = {}) {
+// 浏览器给每个站点的 localStorage 上限约 500 万字符；超过就不必再把剩下的行也序列化一遍
+const SLA_WORKSPACE_CACHE_MAX_CHARS = 5 * 1024 * 1024;
+
+function* workspaceCacheJsonSteps(payload, sections) {
+    const parts = [`${JSON.stringify(payload).slice(0, -1)},"sections":[`];
+    let size = parts[0].length;
+    const push = text => {
+        parts.push(text);
+        size += text.length;
+        if (size > SLA_WORKSPACE_CACHE_MAX_CHARS) throw Object.assign(new Error('Workspace exceeds the local storage limit'), { name: 'QuotaExceededError' });
+    };
+    for (let index = 0; index < sections.length; index++) {
+        const { data, ...section } = sections[index];
+        push(`${index ? ',' : ''}${JSON.stringify(section).slice(0, -1)},"data":[`);
+        for (let start = 0; start < data.length; start += 100) {
+            push((start ? ',' : '') + JSON.stringify(sanitizeWorkspaceRows(data.slice(start, start + 100))).slice(1, -1));
+            yield;
+        }
+        push(']}');
+    }
+    push(']}');
+    return parts.join('');
+}
+
+async function runImportSteps(steps) {
+    if (window.SLAImportProgress) return window.SLAImportProgress.drive(steps);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
+}
+
+async function persistWorkspaceCache(sections, meta = {}) {
     if (!Array.isArray(sections) || !sections.length) return;
     const rows = sections.reduce((sum, section) => sum + (Array.isArray(section.data) ? section.data.length : 0), 0);
-    const payload = {
-        version: 1,
-        savedAt: new Date().toISOString(),
-        meta,
-        sections: sections.map(section => ({
-            secId: section.secId,
-            mode: section.mode,
-            title: section.title,
-            themeColor: section.themeColor,
-            baseName: section.baseName || '',
-            sourceFiles: Array.isArray(section.sourceFiles) ? section.sourceFiles : [],
-            originalSchemaHash: section.originalSchemaHash || '',
-            savedRules: section.savedRules || [],
-            archiveSupplementary: !!section.archiveSupplementary,
-            data: sanitizeWorkspaceRows(section.data)
-        }))
-    };
+    const cacheSections = sections.map(section => ({
+        secId: section.secId,
+        mode: section.mode,
+        title: section.title,
+        themeColor: section.themeColor,
+        baseName: section.baseName || '',
+        sourceFiles: Array.isArray(section.sourceFiles) ? section.sourceFiles : [],
+        originalSchemaHash: section.originalSchemaHash || '',
+        savedRules: section.savedRules || [],
+        archiveSupplementary: !!section.archiveSupplementary,
+        data: Array.isArray(section.data) ? section.data : []
+    }));
     try {
-        localStorage.setItem(SLA_WORKSPACE_CACHE_KEY, JSON.stringify(payload));
+        const json = await runImportSteps(workspaceCacheJsonSteps({ version: 1, savedAt: new Date().toISOString(), meta }, cacheSections));
+        localStorage.setItem(SLA_WORKSPACE_CACHE_KEY, json);
         localStorage.removeItem(SLA_WORKSPACE_CACHE_STATUS_KEY);
         logSLAUploadStep('已缓存本次导入工作区', {
-            sections: payload.sections.length,
+            sections: cacheSections.length,
             rows
         });
     } catch (err) {
@@ -128,7 +155,7 @@ function persistWorkspaceCache(sections, meta = {}) {
                 status: 'too_large',
                 savedAt: new Date().toISOString(),
                 rows,
-                sections: payload.sections.length,
+                sections: cacheSections.length,
                 files: Array.isArray(meta.files) ? meta.files : [],
                 errorName: err && err.name ? err.name : '',
                 message: err && err.message ? err.message : ''
@@ -139,11 +166,43 @@ function persistWorkspaceCache(sections, meta = {}) {
         renderWorkspaceCacheNotice({
             status: 'too_large',
             rows,
-            sections: payload.sections.length,
+            sections: cacheSections.length,
             files: Array.isArray(meta.files) ? meta.files : []
         }, { preserveWorkspace: true });
         if (typeof showToast === 'function') showToast(SLAT('sla.upload.cacheLarge'), 'warning');
     }
+}
+
+/** 初始化一批表：各表分批预处理、都先不画明细，全部就绪后统一算一次指标 */
+async function initWorkspaceSections(sections, extraOptions = () => ({})) {
+    const progress = window.SLAImportProgress;
+    const total = sections.reduce((sum, section) => sum + section.data.length, 0);
+    const done = new Map();
+    const english = window.ToolsI18n?.getLanguage?.() === 'en-US';
+    await Promise.all(sections.map(section => window.SLASection.initSection(
+        section.secId, section.mode, section.title, section.data, section.themeColor || '#555', section.baseName || '', section.sourceFiles || [],
+        {
+            deferTableRender: true, deferMetrics: true,
+            onRows: count => {
+                done.set(section.secId, count);
+                const rows = [...done.values()].reduce((sum, value) => sum + value, 0);
+                progress?.stage('analyze', total ? rows / total : 1, `${rows.toLocaleString()} / ${total.toLocaleString()} ${english ? 'rows' : '行'}`);
+            },
+            ...extraOptions(section)
+        }
+    )));
+    progress?.stage('metrics');
+    if (window.evaluateAllMetricsAsync) await window.evaluateAllMetricsAsync(ratio => progress?.stage('metrics', ratio));
+    else window.evaluateAllMetrics?.();
+    progress?.reveal();
+}
+
+/** 包住一次导入/恢复，显示进度；已在进度中（自动导入套着批量导入）时沿用外层的 */
+async function withImportProgress(stages, work, title) {
+    const progress = window.SLAImportProgress;
+    if (!progress || progress.active()) return work();
+    progress.begin(stages, title);
+    try { return await work(); } finally { progress.finish(); }
 }
 
 function readWorkspaceCacheStatus() {
@@ -218,6 +277,7 @@ function dismissWorkspaceCacheNotice() {
 }
 
 function resetRuntimeWorkspace() {
+    if (restoredNote || newerImport) clearImportNotes();
     window.SLAMetricSnapshotSync?.reset();
     if (window.AppState) {
         Object.keys(window.AppState).forEach(key => { delete window.AppState[key]; });
@@ -251,7 +311,7 @@ function setGlobalRuleBoxCollapsed(collapsed) {
     ruleBox.hidden = Boolean(collapsed);
 }
 
-function activateSectionTab(secId) {
+function activateSectionTab(secId, { initial = false } = {}) {
     const sectionId = String(secId || '');
     if (!sectionId) return;
     document.querySelectorAll('#main-wrapper .section-card').forEach(section => {
@@ -267,7 +327,9 @@ function activateSectionTab(secId) {
         if (container) delete container.dataset.lazyPlaceholder;
         if (typeof updateView === 'function') updateView(sectionId);
     }
-    const section = document.getElementById(`section-${sectionId}`);
+    // 首次打开停在标签区：导入时间、更新提示和表格同屏可见；之后切换标签才定位到表格
+    const nav = initial ? document.getElementById('summary-nav-area') : null;
+    const section = nav?.scrollIntoView ? nav : document.getElementById(`section-${sectionId}`);
     if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
@@ -281,8 +343,10 @@ function sortArchiveReviewSections(sections) {
 }
 
 function activateInitialSection(sections) {
+    // 先收起规则区再定位，否则页面变短后会滚过头
+    setGlobalRuleBoxCollapsed(true);
     const first = Array.isArray(sections) && sections.length ? sections[0] : null;
-    if (first && first.secId) activateSectionTab(first.secId);
+    if (first && first.secId) activateSectionTab(first.secId, { initial: true });
 }
 
 async function clearWorkspaceCache({ skipConfirm = false } = {}) {
@@ -327,7 +391,9 @@ async function restoreCachedWorkspaceInternal() {
         : [];
     if (payload?.meta?.type === 'archive-review') sortArchiveReviewSections(sections);
     if (!sections.length || !window.SLASection || typeof window.SLASection.initSection !== 'function') {
-        return renderWorkspaceCacheNotice(readWorkspaceCacheStatus());
+        const status = readWorkspaceCacheStatus();
+        checkNewerServerImport(null, null);
+        return renderWorkspaceCacheNotice(status);
     }
     if (payload.meta?.type === 'archive-review' && payload.meta.reviewMonitoringVersion !== 1 && payload.meta.sourceSnapshotId) {
         try {
@@ -369,17 +435,19 @@ async function restoreCachedWorkspaceInternal() {
     try {
         if (mainWrapper) mainWrapper.innerHTML = '';
         if (payload.meta?.selectedTargetMonth) window.SLATargetMonth?.set?.(payload.meta.selectedTargetMonth);
-        const initPromises = sections.map((section, index) =>
-            window.SLASection.initSection(section.secId, section.mode, section.title, section.data, section.themeColor || '#555', section.baseName || '', section.sourceFiles || [], { deferTableRender: index > 0, reviewOnly: payload.meta?.type === 'archive-review', originalSchemaHash:section.originalSchemaHash, savedRules:section.savedRules, archiveSupplementary:section.archiveSupplementary })
-        );
+        const ready = withImportProgress(['analyze', 'metrics'], () => initWorkspaceSections(sections, section => ({
+            reviewOnly: payload.meta?.type === 'archive-review', originalSchemaHash:section.originalSchemaHash, savedRules:section.savedRules, archiveSupplementary:section.archiveSupplementary
+        })), ['正在恢复上次导入的数据', 'Restoring the last import']);
         if (summaryNav) {
             const navHtml = buildCachedSectionNav(sections, payload.meta && payload.meta.summaryTitle);
             summaryNav.innerHTML = navHtml;
             summaryNav.style.display = navHtml ? 'block' : 'none';
         }
-        await Promise.all(initPromises);
+        await ready;
         activateInitialSection(sections);
         if (payload.meta?.type === 'archive-review') renderArchiveReviewNotice(payload.meta);
+        else renderRestoredNote(payload);
+        checkNewerServerImport(payload.savedAt, payload.meta?.metricSnapshotContext?.sourceBatchId);
         setGlobalRuleBoxCollapsed(true);
         logSLAUploadStep('已恢复上次导入工作区', {
             savedAt: payload.savedAt,
@@ -474,7 +542,8 @@ function logSLAUploadError(step, error, detail) {
 }
 
 async function readFiles(files) {
-    const promises = files.map(file => new Promise(resolve => {
+    const progress = window.SLAImportProgress;
+    const readFile = file => new Promise(resolve => {
         const reader = new FileReader();
         reader.onload = e => {
             try {
@@ -493,9 +562,14 @@ async function readFiles(files) {
             } catch (err) { resolve([]); }
         };
         reader.readAsArrayBuffer(file);
-    }));
-    const results = await Promise.all(promises);
-    return results.reduce((a, b) => a.concat(b), []);
+    });
+    const results = [];
+    for (const file of files) {
+        progress?.stage('parse', 0, file.name);
+        await progress?.pause();
+        results.push(await readFile(file));
+    }
+    return results.flat();
 }
 
 function getVersionSuffixFromName(name) {
@@ -566,12 +640,12 @@ async function readSources(sources) {
     const files = [];
     (sources || []).forEach(source => {
         if (source && Array.isArray(source.__uivRows)) {
-            out.push(...normalizeStructuredRows(source.name, source.__uivRows));
+            for (const row of normalizeStructuredRows(source.name, source.__uivRows)) out.push(row);
         } else if (source) {
             files.push(source);
         }
     });
-    if (files.length) out.push(...await readFiles(files));
+    if (files.length) for (const row of await readFiles(files)) out.push(row);
     return out;
 }
 
@@ -601,9 +675,9 @@ async function handleSpecificUploadInternal(e, forceMode) {
     };
     const colorMap = { rectification: '#1976d2', risk: '#7b1fa2', special: '#00796b', sr: '#d9480f', vulnerability: '#c2410c' };
     const sourceFiles = getSourceNames(files);
-    await window.SLASection.initSection(forceMode, forceMode, titleMap[forceMode], rawData, colorMap[forceMode], '', sourceFiles);
+    await initWorkspaceSections([{ secId: forceMode, mode: forceMode, title: titleMap[forceMode], data: rawData, themeColor: colorMap[forceMode], sourceFiles }], () => ({ deferTableRender: false }));
     setGlobalRuleBoxCollapsed(true);
-    persistWorkspaceCache([{
+    await persistWorkspaceCache([{
         secId: forceMode,
         mode: forceMode,
         title: titleMap[forceMode],
@@ -616,7 +690,7 @@ async function handleSpecificUploadInternal(e, forceMode) {
     e.target.value = '';
 
     // 指标快照直接读取计算结果，不依赖浏览器重绘。
-    await captureAndUploadSnapshot(files.map(f => f.name), { source: 'manual', sourceBatchId });
+    await captureAndUploadSnapshot(files.map(f => f.name), { source: 'manual', sourceBatchId, metricsReady: true });
 }
 
 async function handleBatchUpload(e) {
@@ -670,17 +744,16 @@ async function processBatchFilesInternal(files, meta = {}) {
         }
     });
 
-    if (groups.rectification.files.length) groups.rectification.data = await readSources(groups.rectification.files);
-    if (groups.special.files.length)       groups.special.data       = await readSources(groups.special.files);
-    if (groups.risk.files.length)          groups.risk.data          = await readSources(groups.risk.files);
-    if (groups.sr.files.length)            groups.sr.data            = await readSources(groups.sr.files);
-    if (groups.vulnerability.files.length) groups.vulnerability.data = await readSources(groups.vulnerability.files);
-    for (const key in groups.others)       groups.others[key].data   = await readSources(groups.others[key].files);
+    const pendingGroups = [...SLA_MONITORING_SECTION_ORDER.map(key => groups[key]), ...Object.values(groups.others)].filter(group => group.files.length);
+    for (const [index, group] of pendingGroups.entries()) {
+        window.SLAImportProgress?.stage('parse', index / pendingGroups.length, group.title);
+        await window.SLAImportProgress?.pause();
+        group.data = await readSources(group.files);
+    }
 
     document.getElementById('main-wrapper').innerHTML = '';
     resetRuntimeWorkspace();
     const batchTitle = SLAT('sla.upload.batchSuccess', { count: files.length });
-    const initPromises = [];
     const cacheSections = [];
     for (const key of SLA_MONITORING_SECTION_ORDER) {
         const g = groups[key];
@@ -696,24 +769,22 @@ async function processBatchFilesInternal(files, meta = {}) {
         }
     });
 
-    cacheSections.forEach((section, index) => {
-        initPromises.push(window.SLASection.initSection(section.secId, section.mode, section.title, section.data, section.themeColor || '#555', section.baseName || '', section.sourceFiles || [], { deferTableRender: index > 0 }));
-    });
+    const ready = initWorkspaceSections(cacheSections);
 
     const navHtml = buildSectionTabs(cacheSections, batchTitle);
     document.getElementById('summary-nav-area').innerHTML = navHtml;
     document.getElementById('summary-nav-area').style.display = 'block';
     
     // 等待所有表格的数据预处理完成；只有当前标签页渲染明细表 DOM。
-    await Promise.all(initPromises);
+    await ready;
     activateInitialSection(cacheSections);
     if (cacheSections.length) setGlobalRuleBoxCollapsed(true);
-    persistWorkspaceCache(cacheSections, { type: meta.type || 'batch', summaryTitle: meta.summaryTitle || batchTitle, files: files.map(f => f.name), source: meta.source || '' });
+    await persistWorkspaceCache(cacheSections, { type: meta.type || 'batch', summaryTitle: meta.summaryTitle || batchTitle, files: files.map(f => f.name), source: meta.source || '' });
     
     API.logHistory('sla', meta.historyAction || '批量导入', `${files.length} 个文件`);
     
     // 所有来源初始化完成后统一计算并保存，不依赖 DOM 重绘时机。
-    await captureAndUploadSnapshot(files.map(f => f.name), { source: meta.source || 'manual', sourceBatchId });
+    await captureAndUploadSnapshot(files.map(f => f.name), { source: meta.source || 'manual', sourceBatchId, metricsReady: true });
     return files.length;
 }
 
@@ -781,6 +852,30 @@ async function importUivAutoSessionExtras(params, meta) {
 async function importUivAutoSession() {
     const params = getUivAutoImportParams();
     if (!params) return false;
+    return withImportProgress(['receive', 'archive', 'parse', 'analyze', 'metrics', 'save'], () => importUivAutoSessionInternal(params));
+}
+
+/** 逐个取数据集：进度按真实行数推进，也避免一次解析整批几十 MB 的 JSON */
+async function fetchAutoImportRows(sessionUrl, query, datasets) {
+    const total = datasets.reduce((sum, dataset) => sum + Number(dataset.rowCount || 0), 0);
+    const sources = [];
+    let received = 0;
+    for (const dataset of datasets) {
+        window.SLAImportProgress?.stage('receive', total ? received / total : 0, dataset.name || '');
+        let rows = dataset.rows; // 旧版服务端仍会随会话一起返回全部行
+        if (!Array.isArray(rows)) {
+            const response = await fetch(`${sessionUrl}/datasets/${encodeURIComponent(dataset.id)}${query}`, { cache: 'no-store' });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            rows = (await response.json()).rows;
+        }
+        received += Number(dataset.rowCount || 0);
+        if (Array.isArray(rows) && rows.length) sources.push({ name: dataset.name || `${dataset.id}.csv`, __uivRows: rows });
+        await window.SLAImportProgress?.pause();
+    }
+    return sources;
+}
+
+async function importUivAutoSessionInternal(params) {
     applyAutoImportTargetMonth(params.targetMonth);
     const mainWrapper = document.getElementById('main-wrapper');
     const summaryNav = document.getElementById('summary-nav-area');
@@ -799,7 +894,7 @@ async function importUivAutoSession() {
         if (!response.ok) throw new Error('HTTP ' + response.status);
     }
     try {
-        const metaUrl = sessionUrl + query;
+        const metaUrl = sessionUrl + query + '&rows=0';
         const meta = await fetch(metaUrl, { cache: 'no-store' }).then(res => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             return res.json();
@@ -818,10 +913,7 @@ async function importUivAutoSession() {
             return true;
         }
         if (!datasets.length) throw new Error('自动导入会话中没有可导入数据集');
-        const sources = datasets.map(dataset => ({
-            name: dataset.name || `${dataset.id}.csv`,
-            __uivRows: Array.isArray(dataset.rows) ? dataset.rows : []
-        })).filter(source => source.__uivRows.length);
+        const sources = await fetchAutoImportRows(sessionUrl, query, datasets);
         if (!sources.length) throw new Error('自动导入数据集为空');
         const importedCount = await processBatchFiles(sources, {
             type: 'uiv-auto-import',
@@ -854,8 +946,33 @@ async function importUivAutoSession() {
     }
 }
 
+/** 分批序列化快照；内容与 JSON.stringify(snapshot) 等价 */
+function* snapshotJsonSteps(snapshot) {
+    const { sourceSections, expiringTickets, ...rest } = snapshot;
+    const parts = [JSON.stringify(rest).slice(0, -1)];
+    function* pushArray(items, size) {
+        for (let start = 0; start < items.length; start += size) {
+            parts.push((start ? ',' : '') + JSON.stringify(items.slice(start, start + size)).slice(1, -1));
+            yield;
+        }
+    }
+    parts.push(',"sourceSections":[');
+    for (const [index, { rows, ...section }] of sourceSections.entries()) {
+        parts.push(`${index ? ',' : ''}${JSON.stringify(section).slice(0, -1)},"rows":[`);
+        yield* pushArray(rows, 100);
+        parts.push(']}');
+    }
+    parts.push('],"expiringTickets":[');
+    yield* pushArray(expiringTickets, 100);
+    parts.push(']}');
+    return new Blob(parts, { type: 'application/json' });
+}
+
 async function captureAndUploadSnapshot(fileNames, meta = {}) {
-    window.evaluateAllMetrics?.();
+    if (!meta.metricsReady) window.evaluateAllMetrics?.();
+    // 仅导入流程持有页面锁、数据不会中途变化，才可以分批让步；改规则后的重算保持一次算完
+    const breathe = meta.metricsReady && window.SLAImportProgress ? () => window.SLAImportProgress.pause() : null;
+    window.SLAImportProgress?.stage('save');
     const snapshot = {
         id: meta.updateId || window.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`,
         timestamp: new Date().toISOString(),
@@ -937,7 +1054,8 @@ async function captureAndUploadSnapshot(fileNames, meta = {}) {
     });
 
     // 用计算结果保存全部指标和子指标，折叠、隐藏或尚未重绘的页面不影响快照。
-    Object.entries(window.GlobalMetrics || {}).forEach(([metricKey, metric]) => {
+    for (const [metricKey, metric] of Object.entries(window.GlobalMetrics || {})) {
+        await breathe?.();
         const { label, value } = metric;
         const target = window.GlobalTargets?.[metricKey];
         const { isWarn, gap } = window.SLAMetrics.getMetricWarningState(metric, target, snapshot.selectedTargetMonth);
@@ -967,10 +1085,9 @@ async function captureAndUploadSnapshot(fileNames, meta = {}) {
             child.sourceFiles = [...new Set(childSources.flatMap(section => section.sourceFiles || []))];
         }
         snapshot.topMetrics.push({ key: metricKey, label, value: String(value), gap, isWarn, color, subMetrics, sourceSection: sectionKey || '', sourceLinkVersion: 2, sourceSectionKeys: sourceSections.map(section => section.key), sourceFiles, rule: rule || null, sourceSelections, savedTarget: target?.[snapshot.selectedTargetMonth] ?? null });
-    });
+    }
 
     const snapshotStats = {
-        requestBytes: getJSONBytes(snapshot),
         files: snapshot.files.length,
         summaryCount: snapshot.summary.length,
         topMetricCount: snapshot.topMetrics.length,
@@ -979,7 +1096,10 @@ async function captureAndUploadSnapshot(fileNames, meta = {}) {
 
     try {
         logSLAUploadStep('开始上传历史快照', snapshotStats);
-        await API[meta.updateId?'put':'post'](meta.updateId?'/api/sla/snapshots/'+encodeURIComponent(meta.updateId):'/api/sla/snapshot', snapshot);
+        window.SLAImportProgress?.stage('save', .5, '', true);
+        await breathe?.();
+        const body = breathe && !meta.updateId ? await window.SLAImportProgress.drive(snapshotJsonSteps(snapshot)) : snapshot;
+        await API[meta.updateId?'put':'post'](meta.updateId?'/api/sla/snapshots/'+encodeURIComponent(meta.updateId):'/api/sla/snapshot', body);
         logSLAUploadStep('历史快照上传成功', snapshotStats);
         if(!meta.ruleRefresh)showToast('✅ 预警结果已生成历史快照并存档');
     } catch (e) {
@@ -1022,8 +1142,9 @@ async function captureAndUploadSnapshot(fileNames, meta = {}) {
     return snapshot;
 }
 
-async function handleSpecificUpload(e, mode) { return window.SLASourceArchive.withLock(() => handleSpecificUploadInternal(e, mode)); }
-async function processBatchFiles(files, meta = {}) { return window.SLASourceArchive.withLock(() => processBatchFilesInternal(files, meta)); }
+const MANUAL_IMPORT_STAGES = ['archive', 'parse', 'analyze', 'metrics', 'save'];
+async function handleSpecificUpload(e, mode) { return window.SLASourceArchive.withLock(() => withImportProgress(MANUAL_IMPORT_STAGES, () => handleSpecificUploadInternal(e, mode))); }
+async function processBatchFiles(files, meta = {}) { return window.SLASourceArchive.withLock(() => withImportProgress(MANUAL_IMPORT_STAGES, () => processBatchFilesInternal(files, meta))); }
 
 function renderArchiveReviewNotice(meta) {
     const nav = document.getElementById('summary-nav-area');
@@ -1045,6 +1166,76 @@ window.addEventListener?.('tools:languagechange', () => {
     const note = document.querySelector('.sla-archive-review-note');
     if (note?._reviewMeta) renderArchiveReviewNotice(note._reviewMeta);
 });
+
+function formatImportTime(value) {
+    const time = new Date(value), english = window.ToolsI18n?.getLanguage?.() === 'en-US';
+    if (!Number.isFinite(time.getTime())) return '';
+    const text = time.toLocaleString(english ? 'en-US' : 'zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+    const ago = minutes < 1 ? (english ? 'just now' : '刚刚')
+        : days ? (english ? `${days} d ago` : `${days} 天前`)
+            : hours ? (english ? `${hours} h ago` : `${hours} 小时前`) : (english ? `${minutes} min ago` : `${minutes} 分钟前`);
+    return english ? `${text} (${ago})` : `${text}（${ago}）`;
+}
+
+let restoredNote = null, newerImport = null;
+function paintImportNotes() {
+    const english = window.ToolsI18n?.getLanguage?.() === 'en-US';
+    const nav = document.getElementById('summary-nav-area');
+    document.getElementById('sla-restored-note')?.remove();
+    document.getElementById('sla-newer-import')?.remove();
+    if (!nav) return;
+    if (restoredNote) {
+        const note = document.createElement('div');
+        note.id = 'sla-restored-note';
+        const source = restoredNote.source === 'uivf12' ? (english ? 'automatic capture' : '自动抓取') : (english ? 'manual import' : '手动导入');
+        const files = restoredNote.files ? (english ? ` · ${restoredNote.files} files` : ` · ${restoredNote.files} 个文件`) : '';
+        note.textContent = (english ? 'Restored automatically · imported ' : '已自动恢复 · 数据导入于 ') + formatImportTime(restoredNote.savedAt) + ` · ${source}${files}`;
+        const title = nav.querySelector('.sla-section-tabs-title');
+        if (title) title.after(note); else nav.prepend(note);
+    }
+    if (newerImport) {
+        const note = document.createElement('div'), text = document.createElement('span'), button = document.createElement('button');
+        note.id = 'sla-newer-import';
+        note.setAttribute('role', 'status');
+        const source = newerImport.importSource === 'uivf12' ? (english ? 'automatic capture' : '自动抓取') : (english ? 'manual import' : '手动导入');
+        text.textContent = (english ? 'A newer import is available on the server (possibly from the desktop app or another browser): ' : '服务器上有更新的导入数据（可能来自桌面客户端或其他浏览器）：') + formatImportTime(newerImport.timestamp) + ` · ${source}`;
+        button.type = 'button';
+        button.textContent = english ? 'Load latest data' : '加载最新数据';
+        button.onclick = async () => {
+            button.disabled = true;
+            try { await loadArchivedSnapshot(newerImport); restoredNote = null; newerImport = null; paintImportNotes(); }
+            catch (error) { button.disabled = false; if (typeof showToast === 'function') showToast(error.message, 'error'); }
+        };
+        note.append(text, button);
+        nav.append(note);
+        nav.style.display = 'block';
+    }
+}
+
+function renderRestoredNote(payload) {
+    restoredNote = { savedAt: payload.savedAt, source: payload.meta?.source || payload.meta?.metricSnapshotContext?.source, files: payload.meta?.files?.length || 0 };
+    paintImportNotes();
+}
+
+function clearImportNotes() {
+    restoredNote = null; newerImport = null;
+    paintImportNotes();
+}
+
+/** 工作区缓存只存在于当前浏览器：客户端或其他浏览器导入过更新的一批时给出提示，由用户决定是否加载 */
+async function checkNewerServerImport(savedAt, sourceBatchId) {
+    try {
+        const items = await API.get('/api/sla/snapshots?view=summary');
+        const latest = (Array.isArray(items) ? items : []).filter(item => item?.sourceBatchId && item.timestamp)
+            .reduce((best, item) => (!best || Date.parse(item.timestamp) > Date.parse(best.timestamp) ? item : best), null);
+        // 改指标规则会为同一批数据另存快照，按批次判断才不会误报
+        if (!latest || latest.sourceBatchId === sourceBatchId || (savedAt && Date.parse(latest.timestamp) <= Date.parse(savedAt))) return;
+        newerImport = latest;
+        paintImportNotes();
+    } catch (error) { logSLAUploadError('检查服务器上的最新导入', error); }
+}
+window.addEventListener?.('tools:languagechange', () => { if (restoredNote || newerImport) paintImportNotes(); });
 
 function archivedImportDescriptor(file, saved) {
     const known = ['rectification','risk','special','sr','vulnerability'];
@@ -1080,7 +1271,7 @@ async function loadArchivedSnapshot(snapshot, options = {}) {
                     if (!primary.has(descriptor.secId)) primary.set(descriptor.secId,descriptor);
                     const section=primary.get(descriptor.secId);
                     section.sourceFiles.push(file.name);
-                    section.data.push(...normalizeStructuredRows(file.name,sanitizeWorkspaceRows(sheet.rows)));
+                    for (const row of normalizeStructuredRows(file.name,sanitizeWorkspaceRows(sheet.rows))) section.data.push(row);
                 } else supplementary.push({
                     secId:'other_archive_'+generateSchemaHash(file.id+'@@'+sheet.name),
                     mode:'other',title:file.name+' / '+sheet.name,data:sanitizeWorkspaceRows(sheet.rows),themeColor:'#1565c0',
@@ -1094,7 +1285,7 @@ async function loadArchivedSnapshot(snapshot, options = {}) {
         const nav = document.getElementById('summary-nav-area');
         main.innerHTML = '';
         resetRuntimeWorkspace();
-        await Promise.all(sections.map((section, index) => window.SLASection.initSection(section.secId, section.mode, section.title, section.data, section.themeColor, section.baseName, section.sourceFiles, { deferTableRender: index > 0, reviewOnly: true, originalSchemaHash:section.originalSchemaHash, savedRules:section.savedRules, archiveSupplementary:section.archiveSupplementary })));
+        await withImportProgress(['analyze', 'metrics'], () => initWorkspaceSections(sections, section => ({ reviewOnly: true, originalSchemaHash:section.originalSchemaHash, savedRules:section.savedRules, archiveSupplementary:section.archiveSupplementary })), ['正在加载服务器上的导入数据', 'Loading imported data from the server']);
         if (snapshot.selectedTargetMonth) window.SLATargetMonth?.set?.(snapshot.selectedTargetMonth);
         if (typeof evaluateAllMetrics==='function') evaluateAllMetrics();
         const savedAt = new Date(snapshot.timestamp).toLocaleString(window.ToolsI18n?.getLanguage?.() === 'en-US' ? 'en-US' : 'zh-CN', { hour12: false });
@@ -1113,7 +1304,7 @@ async function loadArchivedSnapshot(snapshot, options = {}) {
         reviewMeta.metricSnapshotContext={files:files.map(file=>file.name),source:'archive-review',sourceBatchId:snapshot.sourceBatchId,month:snapshot.selectedTargetMonth};
         window.SLAMetricSnapshotSync?.bind(reviewMeta.metricSnapshotContext);
         reviewMeta.metricSnapshotContext.fingerprint=window.SLAMetricSnapshotSync?.fingerprint();
-        persistWorkspaceCache(sections, reviewMeta);
+        await persistWorkspaceCache(sections, reviewMeta);
         return { files:files.length, sheets:worksheetCount };
     });
 }
