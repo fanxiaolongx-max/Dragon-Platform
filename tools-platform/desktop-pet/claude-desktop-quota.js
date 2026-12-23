@@ -35,11 +35,14 @@ async function readDesktopClaudeCredential(options = {}) {
             // Only inspect Claude Desktop's own bundled Code child processes, for this account.
             // The OS credential stays inside the main process and is sent only to Anthropic.
             const output=await execute('/bin/ps',['-axo','pid=,comm=']);
-            const prefix=path.join(dir,'claude-code')+path.sep;
+            const prefixes=['claude-code','claude-code-fixed'].map(name=>path.join(dir,name)+path.sep);
             const processes=output.split('\n').map(line=>/^\s*(\d+)\s+(.+)$/.exec(line)).filter(m=>
-                m && m[2].startsWith(prefix) && m[2].endsWith('/claude.app/Contents/MacOS/claude'));
+                m && prefixes.some(prefix=>m[2].startsWith(prefix)) && m[2].endsWith('/claude.app/Contents/MacOS/claude'));
             for (const process of processes.reverse().slice(0,12)) {
-                const env=await execute('/bin/ps',['eww','-p',process[1],'-o','command=']);
+                // A session may close between listing processes and reading its details.
+                let env;
+                try { env=await execute('/bin/ps',['eww','-p',process[1],'-o','command=']); }
+                catch (_) { continue; }
                 if (environmentValue(env,'CLAUDE_CODE_ACCOUNT_UUID') !== account) continue;
                 if (environmentValue(env,'ANTHROPIC_BASE_URL') !== 'https://api.anthropic.com') continue;
                 const token=environmentValue(env,'CLAUDE_CODE_OAUTH_TOKEN');

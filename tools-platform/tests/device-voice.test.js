@@ -241,6 +241,58 @@ test('talking again right after interrupting waits for the old turn instead of f
     assert.equal(JSON.parse(frames.at(-1).payload).ok, true);
 });
 
+test('standby status is a small text with agent quotas and host usage, scoped to the key owner', async () => {
+    const status = require('../backend/models/device-status');
+    const now = new Date(2026, 11, 23, 20, 44, 5);
+    const at = (day, hour, minute) => new Date(2026, 11, day, hour, minute).toISOString();
+    const quota = (id, five, week, fiveReset, weekReset) => ({ id, label: id, windows: [
+        { id: 'weekly', remainingPercent: week, resetsAt: weekReset }, { id: '5h', remainingPercent: five, resetsAt: fiveReset }] });
+    const result = {
+        providers: ['codex', 'claudecode', 'antigravity'],
+        quotas: {
+            codex: { status: 'live', groups: [quota('codex', 34.4, 46, at(23, 22, 54), at(28, 7, 31)), quota('extra', 1, 1)] },
+            claudecode: { status: 'auth_required', groups: [] },
+            antigravity: { status: 'cached', groups: [quota('gemini', 100, 0, at(23, 21, 4), at(27, 7, 0)), quota('third-party', 100, 92.8, null, null)] }
+        }
+    };
+    assert.deepEqual(status.agentRows(result, now), [
+        { name: 'Codex', five: 34, week: 46, reset: '22:54' },
+        { name: 'Claude', five: -1, week: -1, reset: '' },
+        { name: 'Gemini', five: 100, week: 0, reset: '12/27' },
+        { name: 'AG Claude', five: 100, week: 93, reset: '' }
+    ]);
+    assert.equal(status.resetText(at(24, 0, 54), now), '00:54', 'past midnight is still a time');
+    assert.equal(status.resetText(at(23, 20, 0), now), '', 'already over');
+    assert.equal(status.format({ now, agents: [{ name: 'Co\tdex\n', five: 34, week: 46, reset: '22:54' }], meters: [{ name: '内存', used: 76 }] }),
+        'T\t74645\t12月23日 周三\nA\tCo dex\t34\t46\t22:54\nM\t内存\t76\n');
+    const vm = ['Mach Virtual Memory Statistics: (page size of 16384 bytes)', 'Pages wired down:   200.', 'Pages purgeable:   10.', 'Anonymous pages:   310.', 'Pages occupied by compressor:   250.'].join('\n');
+    assert.equal(status.parseVmStat(vm, 1000 * 16384), 75);
+    assert.equal(status.parseVmStat('', 1000), -1);
+
+    const readHost = async () => [{ name: 'CPU', used: 12 }];
+    assert.match(await status.statusText({ username: 'boss', role: 'admin' }, { readQuota: async () => result, readHost }), /^T\t\d+\t.*\nA\tCodex[^]*\nM\tCPU\t12\n$/);
+    const plain = await status.statusText({ username: 'alice', role: 'user' }, { readQuota: async () => { throw Object.assign(new Error('no'), { status: 403 }); }, readHost });
+    assert.match(plain, /^T\t[^\n]*\n$/, 'no host usage or quota for ordinary accounts');
+    const slow = await status.statusText({ username: 'slow', role: 'user' }, { readQuota: () => new Promise(resolve => setTimeout(() => resolve(result), 60)), readHost, quotaWaitMs: 10 });
+    assert.ok(!slow.includes('Codex'), 'slow quota does not hold up the device');
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.match(await status.statusText({ username: 'slow', role: 'user' }, { readQuota: () => new Promise(() => {}), readHost, quotaWaitMs: 10 }), /Codex/, 'the last reading is served next time');
+    const real = await status.hostMeters(os.tmpdir());
+    assert.ok(real.length >= 3 && real.every(item => item.used >= 0 && item.used <= 100), JSON.stringify(real));
+
+    const seen = [];
+    const app = express();
+    app.use('/api/device', createVoiceRouter({
+        keys: { authenticate: async key => key === 'dck_ok' ? { device: { id: 'd' }, user: { username: 'bob', role: 'user', tenantId: 'team-b' } } : null },
+        status: async user => { seen.push([user.username, getTenantId()]); return 'T\t1\tx\n'; }
+    }));
+    const base = await listen(app);
+    assert.equal((await fetch(`${base}/api/device/status`)).status, 401);
+    const response = await fetch(`${base}/api/device/status`, { headers: { Authorization: 'Bearer dck_ok' } });
+    assert.equal(await response.text(), 'T\t1\tx\n');
+    assert.deepEqual(seen, [['bob', 'team-b']]);
+});
+
 test('logged-in users manage only their own device keys', async () => {
     await users.createUser({ username: 'bob', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
     const app = express();

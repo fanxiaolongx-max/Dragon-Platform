@@ -215,6 +215,24 @@ test('Claude Desktop binds to its active account, prioritizes desktop over a dif
     assert.equal(q.extraUsage.percent,21);
     assert.equal(q.extraUsage.remainingPercent,79);
 });
+test('macOS Claude recognizes fixed installs and skips closed or unrelated sessions', async t => {
+    const {dir,account}=temporaryDesktop(t);
+    const entry=(pid,folder)=>pid+' '+path.join(dir,folder,'a','claude.app','Contents','MacOS','claude');
+    const visited=[];
+    const result=await readDesktopClaudeCredential({directory:dir,platform:'darwin',run:async(_file,args)=>{
+        if (args.includes('pid=,comm=')) return [
+            entry(1,'claude-code-fixed'), entry(2,'claude-code-fixed'),
+            entry(3,'claude-code-fixed'), entry(4,'claude-code-fixed-backup')
+        ].join('\n');
+        const pid=args[2];
+        visited.push(pid);
+        if (pid==='3') throw new Error('session closed');
+        return 'CLAUDE_CODE_ACCOUNT_UUID='+(pid==='2'?'other':account)+
+            ' ANTHROPIC_BASE_URL=https://api.anthropic.com CLAUDE_CODE_OAUTH_TOKEN=fixture';
+    }});
+    assert.deepEqual(visited,['3','2','1']);
+    assert.equal(result.status,'ready');
+});
 test('Windows desktop cache decryption rejects expired, other-account and other-provider entries',async t=>{
     const {dir,account}=temporaryDesktop(t);
     const key='acct:'+account+'|client:org:https://api.anthropic.com:user:profile user:inference';

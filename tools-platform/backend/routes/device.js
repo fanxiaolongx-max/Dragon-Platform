@@ -142,8 +142,20 @@ async function fishStreamPcm({ text, user, signal, onPcm, voiceName = '语彤' }
     return bytes;
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText } = {}) {
     const router = express.Router();
+    // 待机屏信息：三方 Agent 额度与本机占用，设备空闲时每 30–60 秒读一次。
+    router.get('/status', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const identity = await keys.authenticate(bearer(req));
+            if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+            res.type('text/plain').send(await runWithTenant(identity.user.tenantId, () => status(identity.user)));
+        } catch (error) {
+            console.error('[device] status failed:', error.message);
+            res.status(500).json({ code: 'DEVICE_STATUS_ERROR', error: '读取信息失败' });
+        }
+    });
     router.post('/voice-turn', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         let identity;

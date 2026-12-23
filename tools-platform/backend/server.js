@@ -258,7 +258,7 @@ app.use((req, res, next) => {
         const querySummary = Object.keys(safeQuery).length ? ` query=${JSON.stringify(safeQuery)}` : '';
         const externalTag = safeUrl.startsWith('/api/external/metrics') ? ' [external-metrics]' : '';
         const isRuntimeLogViewerRequest = safeUrl.startsWith('/api/platform-metrics/service-status/logs');
-        const isChatProgressPoll = safeUrl.startsWith('/api/chat-history/status') || (safeUrl === '/api/ai/device-runs' && status < 400);
+        const isChatProgressPoll = safeUrl.startsWith('/api/chat-history/status') || (['/api/ai/device-runs', '/api/device/status'].includes(safeUrl) && status < 400);
         if (!isRuntimeLogViewerRequest && !isChatProgressPoll) {
             console.log(`${color}[${ts}] ${req.method} ${safeUrl} #${req.requestId}${externalTag} → ${status} (${dur}ms) ${bodySize}${querySummary} ip=${client} ua="${userAgent.substring(0, 120)}"${reset}`);
         }

@@ -1,10 +1,10 @@
 {
   "zh": [
-    "微信本地金库新增离线版本化归档能力：支持定期对聊天数据库和媒体文件建立带 SHA-256 校验的独立快照，可通过 archive 子命令按历史 UTC 版本查询已删除消息与旧记录，普通查询缺少本地图片、文件或视频时自动回退读取已挂载归档。",
-    "新增微信归档守护进程与 30 天本机附件安全保留策略：每日首次归档校验通过后才清理超过 30 天且已完成完整备份校验的旧附件，并在 wechat-vault status 中展示归档与清理状态。"
+    "硬件语音设备新增待机屏状态接口（GET /api/device/status）：以轻量制表符文本返回服务器时间日期、三方 Agent 的 5 小时与本周剩余额度及恢复时间，以及管理员主机的 CPU、内存与磁盘占用，成功轮询不刷请求日志。",
+    "修复 Claude Desktop 额度读取对 claude-code-fixed 路径及瞬态退出进程的兼容问题，同步新增 macOS 闲置渐暗护屏小程序（dragon-nightwatch）并更新月报工具内置使用引导。"
   ],
   "en": [
-    "Added versioned offline archive support for the WeChat local vault: creates SHA-256 verified snapshots of chat databases and media files, supports querying deleted or historical messages by UTC snapshot via the archive subcommand, and falls back to mounted archives when local media is missing.",
-    "Added the wechat-archive watcher and verified 30-day local attachment retention policy: prunes old attachments only after archive integrity, snapshot, and SHA-256 checks pass, and surfaces archive and cleanup status in wechat-vault status."
+    "Added the standby status endpoint (GET /api/device/status) for voice hardware devices: returns compact tab-delimited server time/date, third-party Agent 5-hour/weekly remaining quotas with reset times, and admin host CPU, memory, and disk usage without noisy access logs.",
+    "Improved Claude Desktop quota detection for claude-code-fixed paths and transient process exits, added the macOS idle screen-dimming utility (dragon-nightwatch), and refreshed built-in monthly report tool guides."
   ]
 }
