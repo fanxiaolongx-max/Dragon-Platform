@@ -18,7 +18,24 @@ function pickChatSession(device, { forceNew = false, now = Date.now(), gapMs = S
     if (!device.chatTurnAt || now - device.chatTurnAt > gapMs) return '';
     return device.chatSessionId;
 }
-const activeDevices = new Set();
+// 设备 ID → { controller, finished }：同一台设备同时只有一轮。
+const activeDevices = new Map();
+// 用户打断后马上再说：旧的一轮已断开、正在收尾，等它一会儿而不是报"上一轮还没结束"。
+const PREVIOUS_TURN_WAIT_MS = 5000;
+
+async function claimDevice(id, controller) {
+    const previous = activeDevices.get(id);
+    if (previous?.controller.signal.aborted) {
+        let timer;
+        await Promise.race([previous.finished, new Promise(resolve => { timer = setTimeout(resolve, PREVIOUS_TURN_WAIT_MS); })]);
+        clearTimeout(timer);
+    }
+    if (activeDevices.has(id)) return null;
+    let release;
+    const finished = new Promise(resolve => { release = resolve; });
+    activeDevices.set(id, { controller, finished });
+    return () => { activeDevices.delete(id); release(); };
+}
 
 function bearer(req) {
     const header = String(req.headers.authorization || '');
@@ -142,14 +159,21 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             return res.status(415).json({ code: 'DEVICE_AUDIO_FORMAT', error: '请上传 16 kHz、16 bit、单声道 PCM（audio/L16）' });
         }
         const { device, user } = identity;
-        if (activeDevices.has(device.id)) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
-        activeDevices.add(device.id);
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), TURN_TIMEOUT_MS);
         const onClose = () => { if (!res.writableEnded) controller.abort(); };
         res.on('close', onClose);
+        const release = await claimDevice(device.id, controller);
+        if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
+        const timer = setTimeout(() => controller.abort(), TURN_TIMEOUT_MS);
         const send = (type, payload) => { if (!res.destroyed && !res.writableEnded) res.write(voice.frame(type, payload)); };
+        // 没说话：设备收到 nospeech 只轻提示一句，E 是给不认识这个状态的旧固件看的。
+        const endWithoutSpeech = () => {
+            send('S', 'nospeech');
+            send('E', '没听到说话，请按住再说一次');
+            send('D', JSON.stringify({ ok: false, reason: 'nospeech' }));
+        };
         try {
+            if (res.destroyed) return;
             let pcm;
             try {
                 pcm = await readPcmBody(req, voice.MAX_INPUT_BYTES);
@@ -160,10 +184,11 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             res.setHeader('Content-Type', 'application/x-device-voice-frames');
             res.setHeader('X-Accel-Buffering', 'no');
             res.flushHeaders();
-            if (pcm.length < voice.MIN_INPUT_BYTES) {
-                send('E', '录音太短，请按住按键说完再松开');
-                send('D', JSON.stringify({ ok: false }));
-                return;
+            if (pcm.length < voice.MIN_INPUT_BYTES) return endWithoutSpeech();
+            const heard = voice.detectSpeech(pcm);
+            if (!heard.speech) {
+                console.log(`[device] no speech: ${(pcm.length / 2 / voice.DEVICE_SAMPLE_RATE).toFixed(1)}s, noise ${heard.noise}, peak ${heard.peak}, voiced ${heard.voicedMs}ms`);
+                return endWithoutSpeech();
             }
             await runWithTenant(user.tenantId, async () => {
                 send('S', 'recognizing');
@@ -176,12 +201,8 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     send('D', JSON.stringify({ ok: false }));
                     return;
                 }
+                if (!voice.hasWords(transcript)) return endWithoutSpeech();
                 send('T', transcript);
-                if (!transcript) {
-                    send('E', '没听清，请再说一遍');
-                    send('D', JSON.stringify({ ok: false }));
-                    return;
-                }
                 send('S', 'thinking');
                 const sessionId = pickChatSession(device, { forceNew: req.headers['x-device-new-session'] === '1' });
                 // 边想边念：回答流式到达时逐句合成下发，第一句出声不用等整段回答写完。
@@ -257,7 +278,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         } finally {
             clearTimeout(timer);
             res.off('close', onClose);
-            activeDevices.delete(device.id);
+            release();
             if (!res.writableEnded && res.headersSent) res.end();
         }
     });

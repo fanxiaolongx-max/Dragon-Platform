@@ -190,7 +190,60 @@ const VOICE_CONTEXT = [
     '用户的话由语音识别转写，可能有同音错字，请按最合理的意思理解。'
 ].join('\n');
 
+// 有没有人说话：没说话的录音不送识别，否则识别模型会把底噪硬编成一句话。
+// 按 20 ms 一帧算音量（先去直流），以最安静的一成帧当底噪；明显高于底噪且连续达到 120 ms 才算说话。
+// 按键声、敲击声只有几十毫秒，不会误判；拿不准时（例如环境一直很吵）一律当作说了话，宁可多识别也不漏。
+const SPEECH_FRAME_SAMPLES = DEVICE_SAMPLE_RATE / 50;
+const SPEECH_MIN_RMS = 150;
+const SPEECH_NOISE_RATIO = 2.5;
+const SPEECH_LOUD_NOISE_RMS = 1200;
+const SPEECH_MIN_FRAMES = 6;
+const SPEECH_MAX_GAP_FRAMES = 2;
+
+function detectSpeech(pcm) {
+    const frames = Math.floor(pcm.length / 2 / SPEECH_FRAME_SAMPLES);
+    if (!frames) return { speech: false, voicedMs: 0, noise: 0, peak: 0 };
+    const levels = [];
+    for (let f = 0; f < frames; f++) {
+        let sum = 0;
+        let squares = 0;
+        for (let i = 0; i < SPEECH_FRAME_SAMPLES; i++) {
+            const sample = pcm.readInt16LE((f * SPEECH_FRAME_SAMPLES + i) * 2);
+            sum += sample;
+            squares += sample * sample;
+        }
+        const mean = sum / SPEECH_FRAME_SAMPLES;
+        levels.push(Math.sqrt(Math.max(0, squares / SPEECH_FRAME_SAMPLES - mean * mean)));
+    }
+    const sorted = [...levels].sort((a, b) => a - b);
+    const noise = sorted[Math.floor(frames / 10)];
+    const threshold = Math.max(SPEECH_MIN_RMS, noise * SPEECH_NOISE_RATIO);
+    let longest = 0;
+    let run = 0;
+    let gap = 0;
+    for (const level of levels) {
+        if (level >= threshold) {
+            run++;
+            gap = 0;
+            longest = Math.max(longest, run);
+        } else if (++gap > SPEECH_MAX_GAP_FRAMES) run = 0;
+    }
+    return {
+        speech: longest >= SPEECH_MIN_FRAMES || noise >= SPEECH_LOUD_NOISE_RMS,
+        voicedMs: longest * 20,
+        noise: Math.round(noise),
+        peak: Math.round(sorted[frames - 1])
+    };
+}
+
+/** 识别结果里有没有真正的字（只有标点或空白等于没说话）。 */
+function hasWords(text) {
+    return /[\p{L}\p{N}]/u.test(String(text || ''));
+}
+
 module.exports = {
+    detectSpeech,
+    hasWords,
     takeSentences,
     speakableSentence,
     AUDIO_FRAME_BYTES,

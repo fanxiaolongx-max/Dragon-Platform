@@ -1,14 +1,10 @@
 {
   "zh": [
-    "Dragon 浏览器新增画中画：打开浏览器时默认铺满，之前打开的页面缩成可拖动的小窗，点击小窗即可用动画互换；浏览器开着时再打开工具，浏览器留作小窗。可随时切回并排显示并记住选择，网页端与桌面端均支持。",
-    "数据导入页不再因数据较大而卡住：解析、指标计算与归档改为分段执行，并显示真实进度条；自动恢复数据时标注导入时间，服务器有更新的导入数据时可一键加载。",
-    "从网页发起的自动抓取改为在桌面客户端后台运行：网页右下角显示抓取进度与实时预览，点击预览才打开客户端浏览器，完成后直接在网页中导入。",
-    "硬件语音设备的对话会实时同步到网页：打开该对话即可看到提问和正在生成的回答，也可在网页上停止；同时修复切换会话时把仍在运行的回答误标为中断的问题，AI 叫错工具名时会得到纠正提示。"
+    "硬件语音设备会先判断有没有人说话：没说话、只有按键声或只有底噪的录音不再送去识别，也不会产生多余的对话记录，设备只轻声提示“没听到说话，请按住再说一次”。",
+    "语音设备支持打断后马上再说：断开连接即中止上一轮的识别、对话和朗读，新的一轮会等它收尾，不再提示“上一轮对话还没结束”。"
   ],
   "en": [
-    "Added picture in picture to the Dragon browser: the browser opens full size while the page you had open becomes a draggable card, and clicking the card swaps the two with an animation. Opening a tool while the browser is open keeps the browser as the card. You can switch back to side by side at any time, and the choice is remembered. Available on web and desktop.",
-    "The data import page no longer freezes on larger data: parsing, metrics and archiving run in small steps with a measured progress bar. Restored data now shows when it was imported, and newer imports on the server can be loaded in one click.",
-    "Captures started from the web now run in the background of the desktop app: the web page shows progress and a live preview, the client browser opens only when you click the preview, and the finished data is imported in the web page.",
-    "Voice device conversations now sync to the web live: open the conversation to see the question and the answer as it streams, and stop it from there. Also fixed running answers being marked as interrupted when switching chats, and the AI now gets a correction hint when it uses a wrong tool name."
+    "Voice devices now check whether anyone spoke: recordings with silence, a button click or only background noise are no longer sent for recognition and no longer create empty conversations. The device simply asks you to hold the button and speak again.",
+    "You can interrupt a voice device and speak again right away: disconnecting stops the previous recognition, reply and speech, and the new turn waits for it to finish instead of reporting that the last turn is still running."
   ]
 }

@@ -21,13 +21,14 @@ node scripts/device-key.js revoke <账号> <钥匙 ID>
 - 鉴权：`Authorization: Bearer dck_…`（在登录鉴权之前挂载，路由内校验钥匙并切到账号所在团队）。
 - 请求体：16 kHz、16 bit、单声道小端裸 PCM，`Content-Type: audio/L16`（或 `application/octet-stream`），可用分块传输边录边传；0.3–60 秒。
 - 对话归类：距这把钥匙上一轮完成不超过 30 分钟时接着同一个对话，超过 30 分钟自动开新对话。可选头 `X-Device-New-Session: 1` 强制开新对话（设备长按下键）。
-- 同一把钥匙同时只能有一轮（否则 429）。整轮最长 150 秒。
+- 同一把钥匙同时只能有一轮（否则 429）。设备断开连接就是停止：识别、对话和合成随即中止；断开后马上开始的新一轮最多等旧的 5 秒收尾。整轮最长 150 秒。
+- 没人说话的录音不送识别（`device-voice.detectSpeech`，按 20 ms 音量与底噪比较，拿不准时照常识别），识别结果只有标点也按没说话处理，都不会产生对话记录。日志 `[device] no speech` 只记时长和音量，用来校准阈值。
 
 鉴权、格式、长度错误返回 JSON 和 4xx；之后返回 200 和二进制帧流 `application/x-device-voice-frames`，每帧 = 1 字节类型 + 4 字节小端长度 + 负载：
 
 | 类型 | 负载 |
 | --- | --- |
-| `S` | 状态：`recognizing` / `thinking` / `speaking` |
+| `S` | 状态：`recognizing` / `thinking` / `speaking` / `nospeech`（没听到说话，随后是 `E` 和 `D`） |
 | `T` | 识别出的文字（UTF-8） |
 | `R` | 回复文字，已去掉 Markdown，适合小屏显示 |
 | `A` | 回复语音，16 kHz、16 bit、单声道 PCM，每帧不超过 4096 字节 |

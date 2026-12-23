@@ -157,10 +157,18 @@ test('voice turn streams transcript, reply and 16 kHz audio frames as the key ow
     assert.equal(calls.chat.at(-1).sessionId, '', 'device can start a new conversation');
 
     const short = await framesOf(await post(tone(0.1)));
-    assert.deepEqual(short.map(item => item.type), ['E', 'D']);
-    const silent = await framesOf(await post(Buffer.alloc(20000)));
-    assert.deepEqual(silent.map(item => item.type), ['S', 'T', 'E', 'D']);
-    assert.equal(silent[2].payload.toString(), '没听清，请再说一遍');
+    assert.deepEqual(short.map(item => item.type), ['S', 'E', 'D']);
+    assert.equal(short[0].payload.toString(), 'nospeech');
+    const recognized = calls.tenants.length;
+    const chats = calls.chat.length;
+    const silent = await framesOf(await post(Buffer.alloc(64000)));
+    assert.deepEqual(silent.map(item => item.type), ['S', 'E', 'D']);
+    assert.equal(silent[0].payload.toString(), 'nospeech');
+    assert.equal(calls.tenants.length, recognized, 'silence is never sent to speech recognition');
+    const wordless = await framesOf(await post(tone(0.5)));   // 识别不出字
+    assert.deepEqual(wordless.map(item => item.type), ['S', 'S', 'E', 'D']);
+    assert.equal(wordless[1].payload.toString(), 'nospeech');
+    assert.equal(calls.chat.length, chats, 'nothing said, nothing asked');
 
     speech.recognize = async () => ({ text: '合成' });
     const ttsFailed = await framesOf(await post(tone(1.5)));
@@ -175,6 +183,62 @@ test('voice turn streams transcript, reply and 16 kHz audio frames as the key ow
     slowChat = false;
     release();
     assert.equal((await first).status, 200);
+});
+
+test('speech detection ignores silence, hum, clicks and DC offset but keeps quiet and short speech', () => {
+    let seed = 7;
+    const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 * 2 - 1; };
+    // parts: [起点秒, 时长秒, 振幅]；底噪为均匀噪声，RMS 约为振幅的 0.58
+    const record = (seconds, noise, parts = [], dc = 0) => {
+        const pcm = Buffer.alloc(seconds * 16000 * 2);
+        for (let i = 0; i < pcm.length / 2; i++) {
+            let value = dc + random() * noise;
+            for (const [at, length, amplitude] of parts) if (i >= at * 16000 && i < (at + length) * 16000) value += Math.sin(i / 8) * amplitude;
+            pcm.writeInt16LE(Math.round(value), i * 2);
+        }
+        return pcm;
+    };
+    const heard = pcm => voice.detectSpeech(pcm).speech;
+    assert.equal(heard(Buffer.alloc(0)), false);
+    assert.equal(heard(record(2, 0)), false);
+    assert.equal(heard(record(2, 170)), false, 'quiet room');
+    assert.equal(heard(record(2, 900)), false, 'steady fan');
+    assert.equal(heard(record(2, 170, [], 2000)), false, 'DC offset is not loudness');
+    assert.equal(heard(record(2, 170, [[0, 0.04, 9000], [1.9, 0.06, 9000]])), false, 'button clicks');
+    assert.equal(heard(record(2, 170, [[0.8, 0.2, 700]])), true, 'one quiet syllable');
+    assert.equal(heard(record(1, 170, [[0, 0.85, 4000]])), true, 'talking right up to the release');
+    assert.equal(heard(record(2, 900, [[0.5, 0.6, 5000]])), true, 'talking over a fan');
+    assert.equal(heard(record(2, 4000)), true, 'very loud surroundings: let recognition decide');
+    assert.equal(voice.hasWords('。…'), false);
+    assert.equal(voice.hasWords('好'), true);
+});
+
+test('talking again right after interrupting waits for the old turn instead of failing', async () => {
+    let finishOld;
+    let asked = 0;
+    const chat = ({ signal }) => ++asked === 1
+        ? new Promise((_resolve, reject) => { finishOld = { signal, stop: () => reject(new Error('stopped')) }; })
+        : Promise.resolve({ sessionId: 's', reply: '好的。' });
+    const app = express();
+    app.use('/api/device', createVoiceRouter({
+        speech: { recognize: async () => ({ text: '你好' }) }, chat,
+        keys: { authenticate: async () => ({ device: { id: 'dev-stop', chatSessionId: '' }, user: { username: 'bob', role: 'user', tenantId: 'team-b' } }), setChatSession: async () => {} },
+        streamTts: async ({ onPcm }) => { onPcm(Buffer.alloc(64)); return 64; }
+    }));
+    const base = await listen(app);
+    const post = signal => fetch(`${base}/api/device/voice-turn`, { method: 'POST', headers: { Authorization: 'Bearer dck_any', 'Content-Type': 'audio/L16' }, body: tone(1), signal });
+    const stop = new AbortController();
+    const first = post(stop.signal).then(response => response.arrayBuffer()).catch(() => 'stopped');
+    while (!finishOld) await new Promise(resolve => setTimeout(resolve, 5));
+    stop.abort();
+    assert.equal(await first, 'stopped');
+    while (!finishOld.signal.aborted) await new Promise(resolve => setTimeout(resolve, 5));
+    const second = post();
+    setTimeout(finishOld.stop, 100);   // 旧的一轮晚一点才收尾
+    const response = await second;
+    assert.equal(response.status, 200);
+    const frames = voice.parseFrames(Buffer.from(await response.arrayBuffer())).frames;
+    assert.equal(JSON.parse(frames.at(-1).payload).ok, true);
 });
 
 test('logged-in users manage only their own device keys', async () => {
