@@ -40,6 +40,21 @@ W=/Volumes/512G/06-工具开发/privacy-policy/tools-platform/backend/agent-skil
 
 会话名可写备注、昵称或微信号，模糊匹配取第一个；有歧义先 `contacts --query`。时间都是开罗 UTC+2。`recent`/`latest`/`history` 会先做一次增量同步。
 
+### 256G 历史归档
+
+当用户查已删除的消息或实时库找不到的旧记录时，先运行 `$W archive list`，选删除前的 UTC 版本。不要把不同版本重复计数。归档查询使用主账号的独立快照，普通查询缺少图片、文件、视频时会尝试已挂载的归档。
+
+- `$W archive history "会话名" --limit 20` 查询最新快照。
+- `$W archive --at 20261223T181232Z search "关键词" --format text` 查询指定历史版本。以本机实际版本号为准。
+- `$W archive --at 20261223T181232Z media "会话名" --type image --view` 从归档读取媒体。
+- 快照只覆盖成功归档时已有的记录。媒体按相对路径查找，同路径的旧文件另存于 versions，未下载的原件无法补回。不要将归档当作可直接导入微信的官方备份。
+
+本机微信进程使用独立的 `PM2_HOME=$HOME/.local/share/wechat-archive/pm2`。管理时先设置这个环境变量，或直接用 `$W status`。登录任务为 `com.dragon.wechat-archive`。wechat-realtime 同步到 512G，wechat-archive 每轮完成后等 10 分钟，失败等 60 秒。两块盘都需在线。本机已启用 30 天附件保留策略，见下方说明。手动检查可在 scripts 目录用对应虚拟环境执行 `python wv_archive.py verify`，它校验最新数据库和媒体索引内全部文件。
+
+每天本地时间首次成功归档后，watch 进程按 `~/.local/share/wechat-archive/retention.json` 检查指定主账号。只有 30 天以上未修改且创建、元数据变更也超过 30 天的 msg/attach、msg/video、msg/file 普通附件才进入候选。跳过隐藏文件、下载临时文件、无法解码的图片和未全部满足条件的硬链接。删除前验证挂载卷、512G 恢复副本、最新数据库快照、媒体目录索引和候选文件 SHA-256。校验失败时保留本机文件，后续重试。手动 sync 和 verify 不清理。用 `$W status` 查看上次完成日期和清理统计。暂停清理可在停止归档进程后移走 retention.json，再启动归档进程。不要删除 unlock、volume.json 或外接盘恢复副本。
+
+加密镜像为 `/Volumes/256G/WechatArchive.sparsebundle`，虚拟容量 50 GiB。保留本机 `~/.local/share/wechat-archive/` 中的解锁文件和卷配置，恢复副本位于 `/Volumes/512G/.wechat-archive-recovery/`，禁止打印或上传解锁内容。保留平台图片解码配置。不要直接拔盘，先暂停归档任务并卸载镜像。低于 3 GiB 余量会暂停写入，无自动淘汰。检查 512G 实时日志目录下的 archive.out.log 和 archive.err.log 确认最近一轮成功。
+
 > [!TIP]
 > **查“今天谁找我了 / 今天消息”的正确做法**：
 > - `$W recent N` 是按**最近 N 分钟滚动查询**，不是按自然日零点切分；直接跑 `recent 1440` 在凌晨或跨天时会把昨天一整天混进来，且结果极长易被截断。

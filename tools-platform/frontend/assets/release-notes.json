@@ -1,10 +1,10 @@
 {
   "zh": [
-    "硬件语音设备会先判断有没有人说话：没说话、只有按键声或只有底噪的录音不再送去识别，也不会产生多余的对话记录，设备只轻声提示“没听到说话，请按住再说一次”。",
-    "语音设备支持打断后马上再说：断开连接即中止上一轮的识别、对话和朗读，新的一轮会等它收尾，不再提示“上一轮对话还没结束”。"
+    "微信本地金库新增离线版本化归档能力：支持定期对聊天数据库和媒体文件建立带 SHA-256 校验的独立快照，可通过 archive 子命令按历史 UTC 版本查询已删除消息与旧记录，普通查询缺少本地图片、文件或视频时自动回退读取已挂载归档。",
+    "新增微信归档守护进程与 30 天本机附件安全保留策略：每日首次归档校验通过后才清理超过 30 天且已完成完整备份校验的旧附件，并在 wechat-vault status 中展示归档与清理状态。"
   ],
   "en": [
-    "Voice devices now check whether anyone spoke: recordings with silence, a button click or only background noise are no longer sent for recognition and no longer create empty conversations. The device simply asks you to hold the button and speak again.",
-    "You can interrupt a voice device and speak again right away: disconnecting stops the previous recognition, reply and speech, and the new turn waits for it to finish instead of reporting that the last turn is still running."
+    "Added versioned offline archive support for the WeChat local vault: creates SHA-256 verified snapshots of chat databases and media files, supports querying deleted or historical messages by UTC snapshot via the archive subcommand, and falls back to mounted archives when local media is missing.",
+    "Added the wechat-archive watcher and verified 30-day local attachment retention policy: prunes old attachments only after archive integrity, snapshot, and SHA-256 checks pass, and surfaces archive and cleanup status in wechat-vault status."
   ]
 }

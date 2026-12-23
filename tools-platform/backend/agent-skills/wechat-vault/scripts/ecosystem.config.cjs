@@ -24,5 +24,19 @@ module.exports = {
             YICHEN_WECHAT_DIR: YICHEN,
             PYTHONDONTWRITEBYTECODE: '1'
         }
+    }, {
+        name: 'wechat-archive',
+        script: path.join(__dirname, 'wv_archive.py'),
+        args: 'watch',
+        interpreter: path.join(YICHEN, '.venv/bin/python'),
+        interpreter_args: '-u',
+        cwd: __dirname,
+        autorestart: true,
+        exp_backoff_restart_delay: 5000,
+        out_file: path.join(LOGS, 'archive.out.log'),
+        error_file: path.join(LOGS, 'archive.err.log'),
+        merge_logs: true,
+        time: true,
+        env: { PYTHONDONTWRITEBYTECODE: '1' }
     }]
 };

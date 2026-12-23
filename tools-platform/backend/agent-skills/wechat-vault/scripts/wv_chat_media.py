@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import shutil
+import tempfile
 import sys
 from pathlib import Path
 
@@ -39,6 +42,29 @@ def voice_info(dec, voices, chat_user: str, row: dict, key: str) -> dict:
     wm.silk_to_mp3(data, target)
     info.update(local=True, voice=str(target))
     return info
+
+
+def cache_archive_file(info: dict) -> None:
+    # Keep the web API allowlist unchanged. Only stage the requested archived file.
+    if not info.get("file"):
+        return
+    from wv_archive import ROOT
+    source = Path(info["file"]).resolve()
+    if not source.is_relative_to(ROOT / "media/msg"):
+        return
+    target = wm.secure_dir(wm.VAULT / "media-cache/archive") / (
+        hashlib.sha256(str(source).encode()).hexdigest() + source.suffix)
+    if not target.exists() or target.stat().st_size != source.stat().st_size or target.stat().st_mtime_ns < source.stat().st_mtime_ns:
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as tmp:
+            try:
+                with source.open("rb") as f:
+                    shutil.copyfileobj(f, tmp)
+                tmp.flush()
+                os.replace(tmp.name, target)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+    info.setdefault("name", source.name)
+    info["file"] = str(target)
 
 
 def main() -> int:
@@ -79,6 +105,7 @@ def main() -> int:
                 out[key] = voice_info(dec, voices, chat_user, row, key)
             else:
                 out[key] = wv.describe(dec, chat_user, row, budget, hardlink) or {"kind": None}
+                cache_archive_file(out[key])
         except Exception as error:  # noqa: BLE001 单条失败不影响同批其他消息
             out[key] = {"error": f"{type(error).__name__}: {str(error)[:120]}"}
     sys.stdout.write(json.dumps(out, ensure_ascii=False))

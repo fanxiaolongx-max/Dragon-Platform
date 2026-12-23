@@ -15,6 +15,7 @@ Documents/app_data/net/kvcomm/key_<code>_* 的文件名；保存在 Dragon 保�
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -39,6 +40,7 @@ from Crypto.Cipher import AES  # noqa: E402
 
 CAIRO = ZoneInfo("Africa/Cairo")
 VAULT = Path("/Volumes/512G/wechat-local-vault")
+ARCHIVE = None
 DEFAULT_EXPORT = VAULT / "exports" / "media"
 WHISPER_MODEL = Path(os.environ.get("WV_WHISPER_MODEL", "/Volumes/512G/models/whisper/ggml-large-v3-turbo-q5_0.bin"))
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
@@ -58,6 +60,9 @@ def cairo(ts: int) -> str:
 
 
 def account_dir() -> Path:
+    if ARCHIVE:
+        from wv_archive import ROOT
+        return ROOT / 'media'
     db = vc.resolve_db_dir()
     if not db:
         sys.exit("找不到微信账号目录（~/.config/wechat-local-vault.json 缺 wxid/db_base_path）")
@@ -257,7 +262,43 @@ def _months(ts: int) -> list[str]:
     return [datetime.fromtimestamp(ts).strftime("%Y-%m")]
 
 
-def image_files(acct: Path, chat_user: str, ts: int, md5: str | None) -> dict:
+@functools.lru_cache(maxsize=1)
+def archive_media(acct: Path) -> Path | None:
+    """Live lookups stay usable without the archive disk."""
+    from wv_archive import account, ROOT, mount
+    if not ROOT.is_mount():
+        return None
+    try:
+        if acct == account():
+            mount()
+            return ROOT / "media"
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def image_files(acct, chat_user, ts, md5):
+    found = _image_files(acct, chat_user, ts, md5)
+    if md5 and "hd" not in found and (backup := archive_media(acct)):
+        return _image_files(backup, chat_user, ts, md5) | found
+    return found
+
+
+def video_files(acct, ts, md5):
+    found = _video_files(acct, ts, md5)
+    if md5 and "video" not in found and (backup := archive_media(acct)):
+        return _video_files(backup, ts, md5) | found
+    return found
+
+
+def file_path(acct, ts, info, hardlink):
+    path = _file_path(acct, ts, info, hardlink)
+    if not path and (backup := archive_media(acct)):
+        return _file_path(backup, ts, info, hardlink)
+    return path
+
+
+def _image_files(acct: Path, chat_user: str, ts: int, md5: str | None) -> dict:
     if not md5:
         return {}
     base = acct / "msg/attach" / hashlib.md5(chat_user.encode()).hexdigest()
@@ -273,7 +314,7 @@ def image_files(acct: Path, chat_user: str, ts: int, md5: str | None) -> dict:
     return found
 
 
-def video_files(acct: Path, ts: int, md5: str | None) -> dict:
+def _video_files(acct: Path, ts: int, md5: str | None) -> dict:
     if not md5:
         return {}
     root = acct / "msg/video"
@@ -288,7 +329,7 @@ def video_files(acct: Path, ts: int, md5: str | None) -> dict:
     return {}
 
 
-def file_path(acct: Path, ts: int, info: dict, hardlink: sqlite3.Connection | None) -> str | None:
+def _file_path(acct: Path, ts: int, info: dict, hardlink: sqlite3.Connection | None) -> str | None:
     title = info["title"]
     for m in _months(ts):
         p = vc.received_file_path(acct / "msg/file" / m, title, info["size"])
@@ -299,7 +340,7 @@ def file_path(acct: Path, ts: int, info: dict, hardlink: sqlite3.Connection | No
             for name, month in hardlink.execute(
                     "SELECT f.file_name, d.username FROM file_hardlink_info_v4 f LEFT JOIN dir2id d ON d.rowid=f.dir1 WHERE f.md5=?", (info["md5"],)):
                 p = acct / "msg/file" / str(month) / name
-                if p.is_file():
+                if p.is_file() and p.resolve().is_relative_to((acct / "msg/file").resolve()):
                     return str(p)
         except sqlite3.Error:
             pass
@@ -347,7 +388,7 @@ class Voices:
 
 
 def collect(chat_query: str, types: set[str], since: int | None, until: int | None, limit: int) -> tuple[dict, list[dict]]:
-    dec = vc.resolve_decrypted_dir()
+    dec = ARCHIVE or vc.resolve_decrypted_dir()
     contacts, _ = vc.load_contacts(dec)
     chat = vc.resolve_chat(chat_query, contacts)
     if not chat:
@@ -417,7 +458,7 @@ def wxid_real() -> str:
         if not _ME:
             name = wxid()
             cands = name_candidates()
-            dec = vc.resolve_decrypted_dir()
+            dec = ARCHIVE or vc.resolve_decrypted_dir()
             contacts, _ = vc.load_contacts(dec)
             _ME = next((c for c in cands if c in contacts), cands[-1] if len(cands) > 1 else name)
     return _ME
@@ -604,7 +645,7 @@ def cmd_stats(_a) -> int:
                      else "封面 _thumb.jpg" if f.endswith("_thumb.jpg") else Path(f).suffix.lower() or "无扩展名")
                 kinds[k] = kinds.get(k, 0) + 1
         res[name] = {"files": n, "MB": round(size / 1e6, 1), "kinds": dict(sorted(kinds.items(), key=lambda x: -x[1])[:8])}
-    dec = vc.resolve_decrypted_dir()
+    dec = ARCHIVE or vc.resolve_decrypted_dir()
     vn = vs = 0
     for p in sorted((dec / "message").glob("media_*.db")):
         with vc.connect(p) as con:

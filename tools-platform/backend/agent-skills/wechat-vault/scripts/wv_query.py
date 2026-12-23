@@ -146,7 +146,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.no_media:
         args.media_limit = -1
-    decrypted = vc.resolve_decrypted_dir(None)
+    import wv_media
+    decrypted = wv_media.ARCHIVE or vc.resolve_decrypted_dir(None)
     if args.cmd == "recent":
         rows = recent(decrypted, args.minutes, args.limit_per_chat, args.media_limit)
         vc.output(rows, args.format, lambda shown: render_recent(shown, args.minutes))

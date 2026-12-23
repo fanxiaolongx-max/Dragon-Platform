@@ -8,12 +8,16 @@ CLI="$YICHEN/scripts/vault_cli.py"
 VAULT=/Volumes/512G/wechat-local-vault
 SERVICE=wechat-realtime
 export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
+if [ -d "$HOME/.local/share/wechat-archive/pm2" ]; then
+  export PM2_HOME="$HOME/.local/share/wechat-archive/pm2"
+fi
 cmd="${1:-help}"; shift || true
 if [ "$cmd" = recent ] || [ "$cmd" = latest ] || [ "$cmd" = history ]; then
   # 顺手补一次增量（与常驻服务用文件锁互斥；本进程无权限读微信容器时静默跳过）
   "$PY" "$HERE/realtime_sync.py" --once >/dev/null 2>&1 || true
 fi
 case "$cmd" in
+  archive) exec "$PY" "$HERE/wv_archive.py" query "$@" ;;
   recent)  m="${1:-10}"; [ $# -gt 0 ] && shift; exec "$PY" "$HERE/wv_query.py" recent --minutes "$m" "$@" ;;
   latest)  exec "$PY" "$HERE/wv_query.py" latest "$@" ;;
   history) exec "$PY" "$HERE/wv_query.py" history "$@" ;;
@@ -23,10 +27,24 @@ case "$cmd" in
            exec "$PY" "$CLI" "$cmd" "$@" ;;
   export)  exec "$PY" "$CLI" export "$@" ;;
   status)
+    pm2 describe wechat-archive 2>/dev/null | grep -E "status|uptime" | sed 's/^/wechat-archive /' || true
     pm2 describe "$SERVICE" 2>/dev/null | grep -E "status|uptime|restarts|out log|error log" || echo "pm2 里没有 $SERVICE"
     pm2 jlist 2>/dev/null | "$PY" -c "import json,sys;[print(f\"cpu={p['monit']['cpu']}% mem={p['monit']['memory']//1048576}MB pid={p['pid']}\") for p in json.load(sys.stdin) if p['name']=='$SERVICE']" || true
     "$PY" - "$VAULT/realtime/status.json" <<'PYEOF'
-import json, sys
+import json, sys, sqlite3
+from pathlib import Path
+home = Path.home()/".local/share/wechat-archive"
+try:
+    if not (home/"retention.json").is_file() or json.loads((home/"retention.json").read_text()).get("days") != 30:
+        print("微信附件自动清理未启用")
+    elif not (home/"volume").is_mount():
+        print("微信附件保留 30 天，归档卷未挂载")
+    else:
+        with sqlite3.connect((home/"volume/index.sqlite").as_uri()+"?mode=ro",uri=True) as db:
+            row = db.execute("SELECT date,removed,bytes FROM cleanup ORDER BY date DESC LIMIT 1").fetchone()
+        print("微信附件保留 30 天，" + (f"上次检查 {row[0]}，清理 {row[1]} 个路径，去重后 {row[2]} 字节" if row else "等待首次校验"))
+except (sqlite3.Error, OSError, ValueError):
+    print("暂时无法读取附件清理状态")
 try:
     s = json.load(open(sys.argv[1]))
 except Exception as e:
@@ -50,6 +68,7 @@ PYEOF
   help|*)
     cat <<'HELP'
 用法: wechat-vault <命令>
+  archive list | archive [--at UTC版本号] history|media|search|latest|sessions|contacts ...
   recent [分钟] [--format json]   最近 N 分钟新消息（默认 10），时间为开罗 UTC+2
   latest [--limit N]              库里最新消息时间 + 最近会话
     （recent/latest/history 默认给图片/视频/文件/语音附本地信息，图片解码到 media-cache 可直接显示；
