@@ -192,7 +192,8 @@ const API = {
         const res = await fetch(`${API_BASE}${path}`, {
             method: 'POST',
             headers: getAuthHeaders(),
-            body: JSON.stringify(body),
+            // 大载荷可由调用方分批序列化成 Blob，避免一次 JSON.stringify 卡住页面
+            body: typeof Blob !== 'undefined' && body instanceof Blob ? body : JSON.stringify(body),
             ...(signal ? { signal } : {})
         });
         if (!res.ok || !res.headers.get('Content-Type')?.includes('application/x-ndjson')) return handleResponse(res, { method: 'POST', path });

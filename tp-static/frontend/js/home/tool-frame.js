@@ -13,6 +13,9 @@
     const staticNav = window.ToolsStaticNavigation;
     let root, frame, titleEl, iconEl, surface, skeleton, surfaceMessage, retry;
     let assistantObserver, surfaceObserver, resizeObserver, surfaceFrame, surfaceId = 0, activeSurface = 0;
+    let syncBrowserButton = () => {};
+    // 桌面端用原生浏览器，网页端用账号共享的浏览器；静态门户没有后端，不提供
+    const browserAvailable = () => Boolean(window.DragonBrowser || (!staticNav && window.DragonBrowserPip && document.getElementById('dcBrowserToggle')));
     let leaveConfirming = false, leaveBypass = false;
 
     function toolConfirmLeaveHook() {
@@ -183,7 +186,8 @@
         const reloadButton = root.querySelector('[data-frame-act="reload"]');
         const externalButton = root.querySelector('[data-frame-act="external"]');
         const closeButton = root.querySelector('[data-frame-act="close"]');
-        const syncBrowserButton = () => {
+        syncBrowserButton = () => {
+            browserButton.hidden = !browserAvailable() || Boolean(activeSurface) || /datacom-protocol-expert/.test(state.href) && Boolean(desktop);
             browserButton.textContent = L('浏览器', 'Browser');
             browserButton.title = L('显示或收起 Dragon 浏览器', 'Show or hide Dragon Browser');
             browserButton.setAttribute('aria-pressed', String(document.body.classList.contains('dc-browser-open')));
@@ -365,7 +369,7 @@
         iconEl.innerHTML = iconHtml(info.icon);
         frame.title = titleEl.textContent;
         root.hidden = false;
-        root.querySelector('[data-frame-act=browser]').hidden = !window.DragonBrowser || Boolean(useSurface);
+        syncBrowserButton();
         document.body.classList.add('v2-tool-open');
         if (useSurface) {
             if (frame.hasAttribute('src')) frame.contentWindow.location.replace('about:blank');

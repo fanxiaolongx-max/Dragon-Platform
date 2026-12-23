@@ -15,9 +15,9 @@
     let keyQueue=[],keySending=false,keyTimer=null,keyEpoch=0;
     let busy=false,refreshing=false,controller=null,viewEpoch=0,timer=null,lastHeartbeat=0,manualToken='';
     const suspended=new Set();
-    let toolAllowsBrowser=false;
+    let toolAllowsBrowser=false,pip=null,pipWant=null;
     let pickActive=false,swarmPickCleanup=null;
-    const icons={bookmark:'<path d="m10 2 2.5 5 5.5.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.5-.8Z"/>',back:'<path d="m12 4-6 6 6 6M6 10h11"/>',forward:'<path d="m8 4 6 6-6 6M3 10h11"/>',reload:'<path d="M16 7a7 7 0 1 0 1 6M16 3v5h-5"/>',extensions:'<path d="M7 3h3a2 2 0 1 1 4 0h3v5a2 2 0 1 0 0 4v5h-5a2 2 0 1 0-4 0H3v-5a2 2 0 1 1 0-4V3z"/>',downloads:'<path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/>',more:'<circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/>',tabs:'<path d="m5 8 5 5 5-5"/>',external:'<path d="M11 3h6v6M17 3 8 12M8 4H3v13h13v-5"/>',close:'<path d="m5 5 10 10M15 5 5 15"/>','new-tab':'<path d="M10 3v14M3 10h14"/>',keyboard:'<rect x="2" y="4" width="16" height="12" rx="2"/><path d="M5 7h1m3 0h1m3 0h2M5 10h1m3 0h1m3 0h2M6 13h8"/>','pick-element':'<circle cx="10" cy="10" r="5.5"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/><circle cx="10" cy="10" r="1.5"/>'};
+    const icons={layout:'<rect x="2.5" y="4" width="15" height="12" rx="2"/><rect x="10" y="9.5" width="5.5" height="4.5" rx="1" fill="currentColor"/>',bookmark:'<path d="m10 2 2.5 5 5.5.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.5-.8Z"/>',back:'<path d="m12 4-6 6 6 6M6 10h11"/>',forward:'<path d="m8 4 6 6-6 6M3 10h11"/>',reload:'<path d="M16 7a7 7 0 1 0 1 6M16 3v5h-5"/>',extensions:'<path d="M7 3h3a2 2 0 1 1 4 0h3v5a2 2 0 1 0 0 4v5h-5a2 2 0 1 0-4 0H3v-5a2 2 0 1 1 0-4V3z"/>',downloads:'<path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/>',more:'<circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/>',tabs:'<path d="m5 8 5 5 5-5"/>',external:'<path d="M11 3h6v6M17 3 8 12M8 4H3v13h13v-5"/>',close:'<path d="m5 5 10 10M15 5 5 15"/>','new-tab':'<path d="M10 3v14M3 10h14"/>',keyboard:'<rect x="2" y="4" width="16" height="12" rx="2"/><path d="M5 7h1m3 0h1m3 0h2M5 10h1m3 0h1m3 0h2M6 13h8"/>','pick-element':'<circle cx="10" cy="10" r="5.5"/><path d="M10 2v3M10 15v3M2 10h3M15 10h3"/><circle cx="10" cy="10" r="1.5"/>'};
     const icon=name=>`<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||icons.more}</svg>`;
     function menuButton(action,label,disabled=false){return `<button type="button" data-browser="${action}"${disabled?' disabled':''}>${esc(label)}</button>`;}
     function syncTheme(force=false){
@@ -142,7 +142,7 @@
     }
     function showError(message){errorUntil=Date.now()+6000;status.textContent=message;}
     function fit(){
-        if(!open||!autoFit)return;
+        if(!open||!autoFit||pip?.front)return;
         const left=Math.max(0,document.querySelector('.home-main')?.getBoundingClientRect().left||0),available=innerWidth-left;
         const preferred=Number(state.layout?.preferredWidth);
         // 手机页面按手机宽度收窄；电脑页面尽量放宽，只给中间对话留出可读的宽度。
@@ -170,7 +170,8 @@
     function bounds(){
         raf=0;positionMenu();if(!bridge||!connected)return;
         const modal=[...document.querySelectorAll('[aria-modal="true"],.app-dialog,.modal.open')].some(node=>node.getClientRects().length&&getComputedStyle(node).visibility!=='hidden');
-        if(!open||suspended.size||document.hidden||document.body.classList.contains('dc-sidebar-resizing')||modal||panel?.classList.contains('is-swarm-canvas')){sendDownloadAnchor(null);return bridge.bounds(null);}
+        if(!open||suspended.size||document.hidden||document.body.classList.contains('dc-sidebar-resizing')||modal||panel?.classList.contains('is-swarm-canvas')||(pip&&!pip.nativeAllowed())){sendDownloadAnchor(null);pip?.syncOverlay(false);return bridge.bounds(null);}
+        pip?.syncOverlay(true);
         const rect=surface.getBoundingClientRect();bridge.bounds(rect.width>0&&rect.height>0?{x:rect.x,y:rect.y,width:rect.width,height:rect.height}:null);
         sendDownloadAnchor(rect.width>0&&rect.height>0?downloadAnchor():null);
     }
@@ -205,7 +206,14 @@
     function layout(){if(!raf)raf=requestAnimationFrame(bounds);}
     function visibility(){
         const visible=open&&!suspended.size;if(!visible)streamController?.abort();panel.hidden=!visible;document.body.classList.toggle('dc-browser-open',visible);toggle.setAttribute('aria-pressed',String(visible));
-        if(readingVisible!==visible){readingVisible=visible;bridge?.reading?.(visible);window.dispatchEvent(new CustomEvent('dragon-claw:browser-reading',{detail:{active:visible}}));}layout();
+        if(readingVisible!==visible){readingVisible=visible;bridge?.reading?.(visible);window.dispatchEvent(new CustomEvent('dragon-claw:browser-reading',{detail:{active:visible}}));}syncPip();layout();
+    }
+    // 与已打开的页面组成画中画（js/home/browser-pip.js）；窄屏、并排偏好下不启用
+    function syncPip(){
+        if(!pip)return;const visible=open&&!suspended.size,had=pip.front,want=pipWant;pipWant=null;pip.sync(visible,want);
+        const button=panel.querySelector('[data-browser=layout]');button.hidden=!pip.supported();button.setAttribute('aria-pressed',String(Boolean(pip.front)));
+        const label=pip.front?L('改为并排显示','Show side by side'):L('改为画中画','Use picture in picture');button.title=label;button.setAttribute('aria-label',label);
+        if(had&&!pip.front&&visible){autoFit=true;requestAnimationFrame(fit);}
     }
     function startRefresh(){
         if(bridge||timer)return;
@@ -221,7 +229,9 @@
         window.ChatFiles?.closePreview();window.DragonClawWorkspace?.closePanel?.();window.DragonTerminalSidebar?.close?.();
         if(!liveCanvas&&panel?.classList.contains('is-swarm-canvas'))window.DragonHtmlSwarm?.deactivate?.();
         // 普通桌面工具与侧栏并排显示；独立原生工具视图仍暂停挂载，避免互相覆盖。
-        if(toolAllowsBrowser)suspended.delete('tool');
+        // 网页端没有用户操作时不把浏览器盖到正在用的工具上。
+        if(toolAllowsBrowser&&(bridge||!auto))suspended.delete('tool');
+        if(!auto&&pip?.front==='page')pipWant='browser';
         if(!bridge)loadBookmarks();
         const fresh=!open;if(fresh)collapseMenu();open=true;
         if(!liveCanvas&&bridge&&(!connected||!docked)){connected=await bridge.connect().catch(()=>false);docked=connected;}
@@ -636,6 +646,7 @@
         }
         if(name==='bookmark')return toggleBookmark();
         if(name==='close')return close(true);
+        if(name==='layout')return pip?.setPreferred(!pip.front);
         if(name==='dismiss-menu'){menu='';renderMenu();return layout();}
         if(['more','downloads','extensions','tabs','keyboard','history','bookmarks'].includes(name)){
             setMenu(name);
@@ -682,7 +693,7 @@
         toggle=document.getElementById('dcBrowserToggle');const workspace=document.getElementById('dcWorkspacePanel');if(!toggle||!workspace)return;
         panel=document.createElement('aside');panel.className='dc-browser-panel';panel.classList.toggle('dc-browser-native',Boolean(bridge));panel.id='dcBrowserPanel';panel.hidden=true;
         const button=(name)=>`<button type="button" data-browser="${name}">${icon(name)}</button>`;
-        panel.innerHTML=`<header class="dc-browser-head"><strong>Dragon 浏览器</strong><div class="dc-browser-tabbar"><div class="dc-browser-tabs" role="tablist"></div>${button('new-tab')}${button('tabs')}</div><div class="dc-browser-window-actions">${button('external')}${button('close')}</div></header><form class="dc-browser-address"><div class="dc-browser-navigation">${button('back')}${button('forward')}${button('reload')}</div><div class="dc-browser-url-wrap"><input autocomplete="off" spellcheck="false" enterkeyhint="go"><div class="dc-browser-status-badge" role="status" aria-live="polite" hidden><span class="dc-browser-status-dot" aria-hidden="true"></span><span class="dc-browser-status-text"></span></div></div><button type="submit" class="dc-browser-go" aria-label="Go">↵</button><div class="dc-browser-toolbar-actions">${button('pick-element')}${button('bookmark')}${button('keyboard')}${button('extensions')}${button('downloads')}${button('more')}</div></form><div class="dc-browser-hint" hidden></div><section class="dc-browser-popup" hidden><div class="dc-browser-popup-content"></div></section><section class="dc-browser-flyout" role="menu" hidden></section><div class="dc-browser-find" hidden><input data-find-input><span data-find-count></span><button type="button" data-find-forward="false">↑</button><button type="button" data-find-forward="true">↓</button><button type="button" data-browser="find-close">×</button></div><div class="dc-browser-control" hidden><label></label><div class="dc-browser-type"><input data-remote-text autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" data-browser="send-text"></button></div><div class="dc-browser-control-options"><label><input type="checkbox" data-replace><span data-label="replace"></span></label><label><input type="checkbox" data-mask><span data-label="mask"></span></label><label><input type="checkbox" data-drag-mode><span data-label="drag"></span></label></div><div class="dc-browser-upload"><button type="button" data-browser="upload"></button><input type="file" data-local-files hidden></div><div class="dc-browser-control-keys"><button type="button" data-browser="remote-up"></button><button type="button" data-browser="remote-down"></button><button type="button" data-browser="remote-tab"></button><button type="button" data-browser="remote-backspace"></button><button type="button" data-browser="remote-enter"></button><button type="button" data-browser="remote-zoom"></button></div></div><div class="dc-browser-surface"><div class="dc-browser-agent-view"><div class="dc-browser-agent-status" role="status"></div><img hidden></div></div>`;
+        panel.innerHTML=`<header class="dc-browser-head"><strong>Dragon 浏览器</strong><div class="dc-browser-tabbar"><div class="dc-browser-tabs" role="tablist"></div>${button('new-tab')}${button('tabs')}</div><div class="dc-browser-window-actions">${button('layout')}${button('external')}${button('close')}</div></header><form class="dc-browser-address"><div class="dc-browser-navigation">${button('back')}${button('forward')}${button('reload')}</div><div class="dc-browser-url-wrap"><input autocomplete="off" spellcheck="false" enterkeyhint="go"><div class="dc-browser-status-badge" role="status" aria-live="polite" hidden><span class="dc-browser-status-dot" aria-hidden="true"></span><span class="dc-browser-status-text"></span></div></div><button type="submit" class="dc-browser-go" aria-label="Go">↵</button><div class="dc-browser-toolbar-actions">${button('pick-element')}${button('bookmark')}${button('keyboard')}${button('extensions')}${button('downloads')}${button('more')}</div></form><div class="dc-browser-hint" hidden></div><section class="dc-browser-popup" hidden><div class="dc-browser-popup-content"></div></section><section class="dc-browser-flyout" role="menu" hidden></section><div class="dc-browser-find" hidden><input data-find-input><span data-find-count></span><button type="button" data-find-forward="false">↑</button><button type="button" data-find-forward="true">↓</button><button type="button" data-browser="find-close">×</button></div><div class="dc-browser-control" hidden><label></label><div class="dc-browser-type"><input data-remote-text autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" data-browser="send-text"></button></div><div class="dc-browser-control-options"><label><input type="checkbox" data-replace><span data-label="replace"></span></label><label><input type="checkbox" data-mask><span data-label="mask"></span></label><label><input type="checkbox" data-drag-mode><span data-label="drag"></span></label></div><div class="dc-browser-upload"><button type="button" data-browser="upload"></button><input type="file" data-local-files hidden></div><div class="dc-browser-control-keys"><button type="button" data-browser="remote-up"></button><button type="button" data-browser="remote-down"></button><button type="button" data-browser="remote-tab"></button><button type="button" data-browser="remote-backspace"></button><button type="button" data-browser="remote-enter"></button><button type="button" data-browser="remote-zoom"></button></div></div><div class="dc-browser-surface"><div class="dc-browser-agent-view"><div class="dc-browser-agent-status" role="status"></div><img hidden></div></div>`;
         workspace.after(panel);surface=panel.querySelector('.dc-browser-surface');address=panel.querySelector('.dc-browser-address input');tabsNode=panel.querySelector('.dc-browser-tabs');hint=panel.querySelector('.dc-browser-hint');image=panel.querySelector('.dc-browser-agent-view img');statusBadge=panel.querySelector('.dc-browser-status-badge');statusTextNode=panel.querySelector('.dc-browser-status-text');agentStatusNode=panel.querySelector('.dc-browser-agent-status');controlBox=panel.querySelector('.dc-browser-control');textInput=panel.querySelector('[data-remote-text]');
         status={
             get textContent(){return statusTextNode?.textContent||agentStatusNode?.textContent||'';},
@@ -701,6 +712,7 @@
             if(manualToken&&!busy&&!keySending&&!keyQueue.length&&!gesture&&!idleRelease&&Date.now()-lastActivity>=5000){idleRelease=true;api('release').then(()=>refresh(true)).catch(()=>{}).finally(()=>{idleRelease=false;});}
         },200);
         panel.querySelector('.dc-browser-agent-view').hidden=Boolean(bridge);
+        pip=window.DragonBrowserPip?.create({panel,surface,bridge,layout,close:()=>close(true),changed:visibility,title:()=>state.tabs.find(tab=>tab.id===state.activeId)?.title||''})||null;
         window.SidebarResize?.bind({panel,cssVar:'--browser-panel-width',storageKey:'dragon_browser_sidebar_width',defaultWidth:480,onManualResize:()=>{autoFit=false;}});
         toggle.addEventListener('click',()=>open?close(true):show());panel.querySelector('form').addEventListener('submit',event=>{event.preventDefault();navigate();});
         panel.addEventListener('click',event=>{const button=event.target.closest('button');if(!button)return;if(button.dataset.browser)action(button.dataset.browser);if(button.dataset.tab){if(bridge)bridge.action('tab-select',button.dataset.tab);else command('select-tab',{tabId:button.dataset.tab});}if(button.dataset.closeTab){const closedId=button.dataset.closeTab,closed=state.tabs.find(tab=>tab.id===closedId);if(closed&&/^https?:/.test(closed.url))closedTabs.push(closed);closedTabs=closedTabs.slice(-20);const lastTab=state.tabs.filter(tab=>tab.id!==closedId&&!tab.pending).length===0;if(bridge)bridge.action('tab-close',closedId);else command('close-tab',{tabId:closedId});if(lastTab)close(true);}});
@@ -774,11 +786,15 @@
         image.addEventListener('drop',event=>{event.preventDefault();if(manualToken&&event.dataTransfer?.files.length)uploadFiles(event.dataTransfer.files,relative(event));});
         image.addEventListener('wheel',event=>{if(!manualToken&&!state.operator?.active&&!busy&&state.available&&!event.ctrlKey&&!zoomed){event.preventDefault();const deltaY=Math.max(-3000,Math.min(3000,Math.round(event.deltaY)));command('takeover').then(()=>input('scroll',{x:.5,y:.5,deltaY}));return;}if(intent(event))return;if(!manualToken||event.ctrlKey||zoomed)return;event.preventDefault();wheelDelta+=event.deltaY;clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>{const deltaY=Math.max(-3000,Math.min(3000,Math.round(wheelDelta)));wheelDelta=0;if(!busy)input('scroll',{x:.5,y:.5,deltaY});},120);},{passive:false});
         for(const[name,key]of[['home:hub','hub'],['home:tool-frame','tool']])window.addEventListener(name,event=>{
-            if(key==='tool')toolAllowsBrowser=Boolean(bridge&&event.detail?.open&&event.detail?.browserAllowed);
+            if(key==='tool'){
+                toolAllowsBrowser=Boolean(event.detail?.open&&event.detail?.browserAllowed);
+                // 浏览器开着时再打开工具：工具铺满，浏览器缩成小窗继续可见
+                if(toolAllowsBrowser&&open&&!suspended.size&&pip?.supported()&&pip.preferred()){pipWant='page';visibility();return;}
+            }
             event.detail?.open?suspended.add(key):suspended.delete(key);visibility();
         });
         window.addEventListener('dragon-claw:sidebar-layout',layout);window.addEventListener('dragon-claw:browser-update',event=>{if(bridge)return;if(event.detail?.tool==='browser_navigate'){autoFit=true;pageWidth=0;}if(innerWidth>860||open)show({auto:true});});
-        window.matchMedia('(max-width: 860px)').addEventListener('change',event=>{if(event.matches)close();});window.addEventListener('resize',()=>{if(autoFit)fit();layout();});window.addEventListener('tools:languagechange',render);
+        window.matchMedia('(max-width: 860px)').addEventListener('change',event=>{if(event.matches)close();});window.addEventListener('resize',()=>{if(autoFit)fit();if(open)syncPip();layout();});new MutationObserver(()=>{if(pip?.front)syncPip();}).observe(document.body,{attributes:true,attributeFilter:['class']});window.addEventListener('tools:languagechange',render);
         window.addEventListener('beforeunload',()=>{if(manualToken)api('release',{},true).catch(()=>{});bridge?.bounds(null);bridge?.reading?.(false);});document.addEventListener('visibilitychange',()=>{layout();if(document.hidden){if(gesture?.remote){gesture.ended=true;remotePointer(gesture,'cancel',{});gesture=null;}streamController?.abort();}else if(open){refresh(true);}});
         document.addEventListener('pointerdown',event=>{if(innerWidth<=860&&open&&!panel.contains(event.target)&&!toggle.contains(event.target)&&!event.target.closest('[aria-modal="true"],.app-dialog'))close(true);});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu){menu='';renderMenu();layout();event.preventDefault();return;}if(event.key==='Escape'&&open&&!event.defaultPrevented&&!document.querySelector('[aria-modal="true"]'))close(true);});
         new ResizeObserver(layout).observe(surface);new MutationObserver(records=>{if(records.every(record=>record.target.closest?.('.dc-msg-body')))return;layout();}).observe(document.body,{attributes:true,childList:true,subtree:true,attributeFilter:['class','hidden','open','style']});/* 回答流式输出只改消息正文，不影响侧栏位置：跳过，免得每帧都量一次布局 */
@@ -787,7 +803,7 @@
             try {
                 const url=new URL(href,location.origin);
                 if(url.origin!==location.origin||url.pathname!=='/sla'||url.searchParams.get('autoImport')!=='1')return;
-                if(window.HomeToolFrame?.open(url.pathname+url.search))close();
+                if(window.HomeToolFrame?.open(url.pathname+url.search)&&!pip?.front)close();
             }catch{}
         });
         const pickBtn=panel?.querySelector('[data-browser="pick-element"]');

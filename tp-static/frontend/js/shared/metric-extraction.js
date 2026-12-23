@@ -12,6 +12,8 @@ function getMetricRuleConditions(rule) {
 // 普通值里出现的竖线仍按原文匹配；别名里的「空」「非空」与单独的 [空]/[非空] 含义相同。
 const ALIAS_LIST = /^\[[^\[\]|]*\](?:\s*\|\s*\[[^\[\]|]*\])+$/;
 function metricConditionAliases(pattern) {
+    // 绝大多数条件值不含别名；逐格匹配时先用最便宜的判断排除
+    if (typeof pattern === 'string' && !pattern.includes('|')) return null;
     const text = String(pattern === undefined || pattern === null ? '' : pattern).trim();
     if (!ALIAS_LIST.test(text)) return null;
     return Array.from(text.matchAll(/\[([^\[\]|]*)\]/g), match => match[1].trim()).filter(Boolean)
@@ -39,16 +41,16 @@ function formatMetricConditionAliases(aliases) {
 }
 
 function metricRuleRowMatches(row, rule, includePrimary = true) {
-    const tests = [];
-    if (includePrimary && rule && rule.colX) {
-        tests.push(() => metricRuleCellMatches(row && row[rule.colX], rule.valY));
+    // 每行每条规则都会走到这里，避免逐行创建闭包
+    const useOr = Boolean(rule && rule.type === 'extract_multi' && rule.filterLogic === 'or');
+    const hasPrimary = Boolean(includePrimary && rule && rule.colX);
+    if (hasPrimary && metricRuleCellMatches(row && row[rule.colX], rule.valY) === useOr) return useOr;
+    const conditions = getMetricRuleConditions(rule);
+    if (!hasPrimary && !conditions.length) return true;
+    for (const item of conditions) {
+        if (metricRuleCellMatches(row && row[item.column], item.value) === useOr) return useOr;
     }
-    getMetricRuleConditions(rule).forEach(item => {
-        tests.push(() => metricRuleCellMatches(row && row[item.column], item.value));
-    });
-    if (!tests.length) return true;
-    const useOr = rule && rule.type === 'extract_multi' && rule.filterLogic === 'or';
-    return useOr ? tests.some(test => test()) : tests.every(test => test());
+    return !useOr;
 }
 
 function parseMetricNumericValue(value) {

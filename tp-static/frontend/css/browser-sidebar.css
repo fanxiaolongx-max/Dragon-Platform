@@ -141,3 +141,27 @@ html[data-theme=dark] .dc-browser-zoom-hud{background:rgba(15,23,42,.92);border-
 .dc-browser-zoom-pct{padding:0 4px;font-variant-numeric:tabular-nums;font-weight:700}
 .dc-browser-zoom-reset{font-size:11px;padding:0 8px;background:rgba(15,23,42,.06)!important}
 html[data-theme=dark] .dc-browser-zoom-reset{background:rgba(255,255,255,.1)!important}
+
+/* 画中画（js/home/browser-pip.js）：浏览器与页面都按主区全尺寸铺开，收起的一方只做等比缩放 */
+@media(min-width:861px){
+ html.platform-home body.dc-pip.dc-pip .home-content.home-workspace{grid-template-columns:var(--v2-side-width,240px) minmax(0,1fr)}
+ html.platform-home body.dc-pip.dc-pip.v2-side-collapsed .home-content.home-workspace{grid-template-columns:minmax(0,1fr)}
+ html.platform-home body.dc-pip :is(.home-main,.dc-browser-panel){position:fixed;top:0;left:var(--dc-pip-left,0px);width:calc(100vw - var(--dc-pip-left,0px));height:100dvh;min-height:0;max-height:none;margin:0;border-left:0;transform-origin:0 0;z-index:20;background:var(--v2-bg);overflow:hidden;will-change:transform}
+ html.platform-home body.dc-pip:not(.v2-tool-open) .home-main{overflow:auto}
+ html.platform-home body.dc-pip :is(.home-main,.dc-browser-panel).is-pip{z-index:30;border-radius:0 0 var(--dc-pip-radius) var(--dc-pip-radius);pointer-events:none}
+ html.platform-home body.dc-pip.dc-pip-swapping :is(.home-main,.dc-browser-panel).is-pip{z-index:10}
+ html.platform-home body.dc-pip.dc-pip-swapping :is(.home-main,.dc-browser-panel):not(.is-pip){z-index:30}
+ body.dc-pip .dc-browser-panel>.dc-sidebar-resize{display:none}
+ body.dc-pip .dc-browser-native .dc-browser-surface{margin-left:0}
+}
+.dc-pip-snapshot{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:fill;background:#fff}
+.dc-pip-snapshot[hidden],.dc-pip-card[hidden],.dc-pip-card [hidden]{display:none!important}
+.dc-pip-card{position:fixed;z-index:1040;border-radius:12px;box-shadow:0 16px 44px rgba(15,23,42,.26),0 0 0 1px rgba(100,116,139,.3);cursor:grab;touch-action:none;user-select:none;-webkit-app-region:no-drag}
+.dc-pip-card:hover{box-shadow:0 20px 52px rgba(15,23,42,.32),0 0 0 2px var(--v2-accent,#10a37f)}
+.dc-pip-card.is-dragging{cursor:grabbing}
+.dc-pip-bar{position:relative;z-index:1;display:flex;align-items:center;height:28px;box-sizing:border-box;padding:0 4px 0 10px;border-radius:12px 12px 0 0;background:var(--v2-side,#f3f4f6);color:var(--v2-ink2,#475569);font-size:12px;font-weight:600}
+.dc-pip-bar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dc-pip-bar button{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:none;color:inherit;cursor:pointer}
+.dc-pip-bar button:hover{background:var(--v2-hover,#94a3b833);color:var(--v2-ink,#111827)}
+.dc-pip-hit{position:absolute;inset:0;width:100%;padding:0;border:0;border-radius:12px;background:none;cursor:inherit}
+.dc-pip-card button:focus-visible{outline:2px solid var(--v2-accent,#10a37f);outline-offset:-2px}

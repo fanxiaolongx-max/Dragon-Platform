@@ -71,8 +71,8 @@
       "description": "用于维护部门负向事件与违规记录、扣罚规则、人员名册与操作审计日志，支持草稿发布、规则分类筛选和人员 CSV 导入导出。",
       "href": "./department-reward-penalty/index.html",
       "encrypted": false,
-      "fingerprint": "de9b190b9ddb2e21926029dd2cf5de56188e2871195eddb8f227842712eaacbc",
-      "updatedAt": "2026-12-23T07:12:11.319Z"
+      "fingerprint": "c2923dd4b13f4b2c19b88e48dadf844be432b17e318d1a29809fe72cb6d97716",
+      "updatedAt": "2026-12-23T17:12:11.678Z"
     },
     {
       "slug": "reward-program",
@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "6425ae6d819655027aa9ef29b03d3147954952c6a3c8bc5b4c63f20aac2d8f34",
-      "updatedAt": "2026-12-23T07:12:02.483Z"
+      "fingerprint": "c766262ebe1482586c7c575ec0dbebdc77fdbb33ca0319e00dfc2c5b554c6a59",
+      "updatedAt": "2026-12-23T17:12:02.585Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "bf30e34c173aa9d6686b36f879047900ebee147bb5257eb8fb167b86badb0b15",
-      "updatedAt": "2026-12-23T07:12:03.313Z"
+      "fingerprint": "dc0bf0b47d395ded480353ba03bbfe88661d9f96a3ad42be3968702ee3a779b2",
+      "updatedAt": "2026-12-23T17:12:03.399Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "a7297d90288dd7ca0fb8afda7704101667b9aeabffb56672d18e5e45d31a96ba",
-      "updatedAt": "2026-12-23T07:12:03.616Z"
+      "fingerprint": "d3983775214337d724f12060f9e2ff5bee59d49f26b0028f6dac07ce21690169",
+      "updatedAt": "2026-12-23T17:12:03.686Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "2ca2a5625909ba6b7544095b3ff81c57eaa8cd8e91f9f72475f064b6ee17fb6f",
-      "updatedAt": "2026-12-23T07:12:03.766Z"
+      "fingerprint": "562ba37e0c112fddc239c59f9c798eade2405b766e145da4cdc63def2260629d",
+      "updatedAt": "2026-12-23T17:12:03.827Z"
     },
     {
       "slug": "monthly",
@@ -466,8 +466,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./monthly/index.html",
       "encrypted": false,
-      "fingerprint": "20a232e3867f96f2a9e486da02621eae480d9d0f0e2f7db98a8250cdc002b6fd",
-      "updatedAt": "2026-12-22T21:12:04.436Z"
+      "fingerprint": "b94355e44c5a4065350729d68b423a526585392f26d37f8c4951dc249d7f1657",
+      "updatedAt": "2026-12-23T17:12:04.627Z"
     },
     {
       "slug": "topic-analysis",
@@ -476,8 +476,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./topic-analysis/index.html",
       "encrypted": false,
-      "fingerprint": "4a987a5ef826856968b8c9d1b232ad811a5afb586f7eca24218d889db2b30ecd",
-      "updatedAt": "2026-12-22T21:12:04.501Z"
+      "fingerprint": "e6526ed548d44feb53f46e493b7a74402cc43d5e56812daf7af5d209af1ff782",
+      "updatedAt": "2026-12-23T17:12:04.696Z"
     },
     {
       "slug": "bigscreen",
