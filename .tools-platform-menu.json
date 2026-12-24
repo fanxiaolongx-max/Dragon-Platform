@@ -62,8 +62,8 @@
       "description": "数通协议知识库：OSPF、Juniper 跨厂商策略等知识的分类整理，配合二维拓扑、报文时序、按位图解与分步实验，理解复杂协议机制。",
       "href": "./datacom-protocol-expert/index.html",
       "encrypted": false,
-      "fingerprint": "8883e9f939d14feafabf2af2603323d813bd824c03d302ef3266ad84898174ad",
-      "updatedAt": "2026-12-23T07:12:11.954Z"
+      "fingerprint": "5ec57014a47bed663812f5a44a8a2e3715b29f6202695c8755c6662e10189599",
+      "updatedAt": "2026-12-24T03:12:10.074Z"
     },
     {
       "slug": "department-reward-penalty",
@@ -71,8 +71,8 @@
       "description": "用于维护部门负向事件与违规记录、扣罚规则、人员名册与操作审计日志，支持草稿发布、规则分类筛选和人员 CSV 导入导出。",
       "href": "./department-reward-penalty/index.html",
       "encrypted": false,
-      "fingerprint": "c2923dd4b13f4b2c19b88e48dadf844be432b17e318d1a29809fe72cb6d97716",
-      "updatedAt": "2026-12-23T17:12:11.678Z"
+      "fingerprint": "c4a19b703c3eb2b6411f01d6cdf9ef9c366025e16faa197e5ad4a35c5e776f2b",
+      "updatedAt": "2026-12-24T03:12:09.753Z"
     },
     {
       "slug": "reward-program",
@@ -107,8 +107,8 @@
       "description": "查询产品是否属于强控业务比对范围，支持产品数据导入导出、服务器保存、模糊检索和静态快照同步。",
       "href": "./tool-mumxi3px/index.html",
       "encrypted": false,
-      "fingerprint": "b01ba5c5289a15018f4e03ece9c71bfa862c9f48cd1329f61b331d29e74bdbf9",
-      "updatedAt": "2026-12-23T07:12:11.815Z"
+      "fingerprint": "e25f86bd503e16b46231de7937920f5dbf2e4051f791088222eda4270d704472",
+      "updatedAt": "2026-12-24T03:12:09.987Z"
     },
     {
       "slug": "tool-mqp55fna",
@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "c766262ebe1482586c7c575ec0dbebdc77fdbb33ca0319e00dfc2c5b554c6a59",
-      "updatedAt": "2026-12-23T17:12:02.585Z"
+      "fingerprint": "8ec38643750a57445be197c12f2f24468d89b05f24d593f19f09be3d71b12970",
+      "updatedAt": "2026-12-24T03:12:01.931Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "dc0bf0b47d395ded480353ba03bbfe88661d9f96a3ad42be3968702ee3a779b2",
-      "updatedAt": "2026-12-23T17:12:03.399Z"
+      "fingerprint": "936dc6d51267ded612863aafb2faaf542f1d41511ff99e5bd2aea24eb1022295",
+      "updatedAt": "2026-12-24T03:12:02.686Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "d3983775214337d724f12060f9e2ff5bee59d49f26b0028f6dac07ce21690169",
-      "updatedAt": "2026-12-23T17:12:03.686Z"
+      "fingerprint": "4b5fe2a6fc7a66b27a5942277b94a8ac026f057308804cd1ea56fa7fd5c60bec",
+      "updatedAt": "2026-12-24T03:12:02.901Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "562ba37e0c112fddc239c59f9c798eade2405b766e145da4cdc63def2260629d",
-      "updatedAt": "2026-12-23T17:12:03.827Z"
+      "fingerprint": "6224f18979d463f4f46c83b7ce285767c567121a85385748b1ea4436b1022c48",
+      "updatedAt": "2026-12-24T03:12:03.025Z"
     },
     {
       "slug": "monthly",
