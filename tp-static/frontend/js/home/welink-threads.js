@@ -220,9 +220,19 @@
 
     function shortTime(value) {
         const date = new Date(value);
-        if (Number.isNaN(date.getTime())) return '';
-        const sameDay = new Date().toDateString() === date.toDateString();
-        return sameDay ? date.toLocaleTimeString(lang(), { hour: '2-digit', minute: '2-digit', hour12: false }) : date.toLocaleDateString(lang(), { month: 'short', day: 'numeric' });
+        const ms = date.getTime();
+        if (Number.isNaN(ms)) return '';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (diffSec < 60) return lang() === 'en-US' ? 'now' : '刚刚';
+        const mins = Math.floor(diffSec / 60);
+        if (mins < 60) return `${mins}m`;
+        const hours = Math.floor(mins / 60);
+        if (hours < 24) return `${hours}h`;
+        const days = Math.floor(hours / 24);
+        if (days < 30) return `${days}d`;
+        const months = Math.floor(days / 30);
+        if (months < 12) return `${months}mo`;
+        return `${Math.floor(days / 365)}y`;
     }
 
     const ICONS = {
@@ -1230,7 +1240,7 @@
             live.modelName = ev.modelName || live.modelName;
             live.usage = ev.usage || live.usage;
             live.rounds = ev.rounds || live.rounds;
-            api.addCopy?.(live.aiEl, finalText, { modelName: live.modelName, usage: live.usage, rounds: live.rounds });
+            api.addCopy?.(live.aiEl, finalText, { modelName: live.modelName, usage: live.usage, rounds: live.rounds, createdAt: Date.now() });
             if (nearBottom) api.scrollToBottom();
             renderThreads();
             await pollNewMessages({ force: true });
@@ -1366,7 +1376,9 @@
                 });
                 main.appendChild(chips);
             }
-            api.addCopy(message, item.content, { modelName: item.modelName || '', usage: item.usage || null, rounds: item.rounds || [] });
+            api.addCopy(message, item.content, { modelName: item.modelName || '', usage: item.usage || null, rounds: item.rounds || [], createdAt: item.createdAt });
+        } else {
+            api.addUserCopy?.(message, item.content, { createdAt: item.createdAt });
         }
         const meta = document.createElement('div');
         meta.className = 'wl-msg-meta';

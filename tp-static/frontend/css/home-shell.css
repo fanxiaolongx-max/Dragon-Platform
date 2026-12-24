@@ -765,7 +765,11 @@ html.platform-home:not([data-theme="dark"]) .dc-msg-body .ai-markdown-table tbod
 html.platform-home:not([data-theme="dark"]) .dc-msg-body .ai-table-wrap { border-color: var(--v2-line); }
 
 html.platform-home:not([data-theme="dark"]) .dc-msg-tools button,
-html.platform-home:not([data-theme="dark"]) .dc-msg-tools { color: var(--v2-ink3); }
+html.platform-home:not([data-theme="dark"]) .dc-msg-tools,
+html.platform-home:not([data-theme="dark"]) .dc-msg-time { color: var(--v2-ink3); }
+html.platform-home:not([data-theme="dark"]) .dc-msg-tools .dc-msg-icon:hover { background: var(--v2-hover); color: var(--v2-ink); }
+html.platform-home:not([data-theme="dark"]) .dc-msg-tools .dc-msg-icon.is-active[data-dc-vote="up"] { color: var(--v2-accent, #0f766e); background: rgba(16, 163, 127, 0.12); }
+html.platform-home:not([data-theme="dark"]) .dc-msg-tools .dc-msg-icon.is-active[data-dc-vote="down"] { color: #dc2626; background: rgba(220, 38, 38, 0.1); }
 /* 工具区 */
 html.platform-home:not([data-theme="dark"]) .home-tools-title { color: var(--v2-ink); font-weight: 650; }
 

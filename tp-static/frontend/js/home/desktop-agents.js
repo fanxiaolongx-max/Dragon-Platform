@@ -101,14 +101,20 @@
     function renderControls() { if (!root)
         return; const header = root.querySelector('.desktop-agents-controls'); header.innerHTML = `<div class="desktop-agent-providers" role="group" aria-label="${L('选择第三方 Agent', 'Select an agent')}">${Object.entries(names).map(([id, name]) => `<button type="button" class="desktop-agent-provider" data-desktop-provider="${id}" aria-pressed="${state.provider === id}" aria-label="${name}" title="${name}"><img src="./tp-static/frontend/assets/desktop-agents/${id}.png" width="24" height="24" alt="" draggable="false">${window.HomeConversationList?.healthDot(providerHealth(id))||''}</button>`).join('')}</div><button type="button" data-desktop-sync title="${L('立即重新读取最近对话列表，不必等待自动刷新；对话正文独立更新', 'Reread the recent conversation list now, without waiting. Open conversations update separately.')}" ${state.loading || !state.settings?.enabled ? 'disabled' : ''}>${L(state.loading ? '刷新中…' : '刷新列表', state.loading ? 'Refreshing…' : 'Refresh list')}</button><button type="button" data-desktop-settings title="${L('桌面 Agent 设置', 'Desktop agent settings')}" aria-label="${L('桌面 Agent 设置', 'Desktop agent settings')}">⚙</button>`; const status = state.providers.find(p => p.id === state.provider); root.querySelector('.desktop-agents-status').textContent = state.error || (!state.settings?.enabled ? L('在全局设置连接本机桌面后，最近对话会自动同步。', 'Connect this desktop in global settings to sync recent chats.') : status?.reason || L('正在读取桌面对话…', 'Reading desktop chats…')); }
     function shortTime(value) {
-        const date = new Date(value), now = new Date(), pad = n => String(n).padStart(2, '0');
-        if (date.toDateString() === now.toDateString())
-            return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-        const yesterday = new Date(now);
-        yesterday.setDate(now.getDate() - 1);
-        if (date.toDateString() === yesterday.toDateString())
-            return L('昨天', 'Yesterday');
-        return date.getFullYear() === now.getFullYear() ? `${date.getMonth() + 1}/${date.getDate()}` : `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+        const date = new Date(value);
+        const ms = date.getTime();
+        if (Number.isNaN(ms)) return '';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (diffSec < 60) return L('刚刚', 'now');
+        const mins = Math.floor(diffSec / 60);
+        if (mins < 60) return `${mins}m`;
+        const hours = Math.floor(mins / 60);
+        if (hours < 24) return `${hours}h`;
+        const days = Math.floor(hours / 24);
+        if (days < 30) return `${days}d`;
+        const months = Math.floor(days / 30);
+        if (months < 12) return `${months}mo`;
+        return `${Math.floor(days / 365)}y`;
     }
     const sidebarDate = item => window.HomeConversationList?.activityDate(item) ?? item.updatedAt;
     function render() {
@@ -424,7 +430,7 @@
             const rounds = items[same].rounds;
             if (rounds?.length && JSON.stringify(rounds) !== JSON.stringify(view.rows[same].item.rounds)) {
                 view.rows[same].node.querySelector('.dc-msg-tools')?.remove();
-                api.addCopy(view.rows[same].node, items[same].content, { rounds, modelName: rounds.at(-1)?.model || '' });
+                api.addCopy(view.rows[same].node, items[same].content, { rounds, modelName: rounds.at(-1)?.model || '', createdAt: items[same].createdAt });
                 view.rows[same].item = items[same];
             }
             same++;
@@ -440,7 +446,11 @@
         const anchor = view.thinking, fresh = [];
         const add = () => { for (const item of items.slice(same)) {
             const node = api.addMessage(item.role === 'user' ? 'user' : 'ai', item.role === 'user' ? item.content : '', anchor ? { before: anchor } : undefined);
-            api.addCopy(node, item.content, item.rounds?.length ? { rounds: item.rounds, modelName: item.rounds.at(-1)?.model || '' } : undefined);
+            if (item.role === 'user') {
+                api.addUserCopy ? api.addUserCopy(node, item.content, { createdAt: item.createdAt }) : api.addCopy(node, item.content, { createdAt: item.createdAt });
+            } else {
+                api.addCopy(node, item.content, { ...(item.rounds?.length ? { rounds: item.rounds, modelName: item.rounds.at(-1)?.model || '' } : {}), createdAt: item.createdAt });
+            }
             fillMessage(node, item);
             fresh.push({ item, node });
         } };

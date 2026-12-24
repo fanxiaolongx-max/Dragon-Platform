@@ -2188,18 +2188,29 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
             try { await postComment({ anchor, body }); area.value = ''; cmt.open.delete(anchor); applyComments(); }
             catch (error) { toast(error.message); } finally { form.classList.remove('is-busy'); }
         });
-        // 消息渲染完（工具栏出现）或换了对话：补上评论按钮与标记
+        // 消息渲染完（工具栏出现）或换了对话：补上评论按钮与标记（只监听 #dcThread，避免全局 body 任意 class 变动触发扫描）
         let applyTimer = 0;
         const schedule = () => { clearTimeout(applyTimer); applyTimer = setTimeout(() => { if (cmtActive()) refreshComments(); else if (cmt.sessionId) resetComments(); }, 120); };
-        new MutationObserver(records => {
-            for (const record of records) {
-                if (record.target.closest?.('.dc-msg-body')) continue; // 流式输出只改正文，不会出现新消息或工具栏
-                for (const node of record.addedNodes) {
-                    if (node.nodeType === 1 && (node.classList.contains('dc-msg') || node.classList.contains('dc-msg-tools') || node.querySelector?.('.dc-msg-tools'))) return schedule();
+        const attachCommentObserver = () => {
+            const thread = document.getElementById('dcThread');
+            if (!thread || thread.dataset.shcCmtObserved) return Boolean(thread);
+            thread.dataset.shcCmtObserved = '1';
+            new MutationObserver(records => {
+                for (const record of records) {
+                    if (record.type === 'attributes') { if (record.target === thread) return schedule(); continue; }
+                    if (record.target.closest?.('.dc-msg-body')) continue; // 流式输出只改正文，不会出现新消息或工具栏
+                    for (const node of record.addedNodes) {
+                        if (node.nodeType === 1 && (node.classList.contains('dc-msg') || node.classList.contains('dc-msg-tools') || node.querySelector?.('.dc-msg-tools'))) return schedule();
+                    }
                 }
-                if (record.type === 'attributes' && record.target.id === 'dcThread') return schedule();
-            }
-        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+            }).observe(thread, { childList: true, subtree: true });
+            new MutationObserver(() => schedule()).observe(thread, { attributes: true, attributeFilter: ['class'] });
+            return true;
+        };
+        if (!attachCommentObserver()) {
+            const waiter = new MutationObserver(() => { if (attachCommentObserver()) waiter.disconnect(); });
+            waiter.observe(document.body, { childList: true, subtree: true });
+        }
     }
 
     // ── 启动 ──
@@ -2272,6 +2283,10 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
                     }
                 };
             }
+        },
+        syncAfterOpen: sessionId => {
+            if (!sessionId || !isShared(sessionId)) return;
+            if (currentSession() === sessionId) syncActive(true);
         },
         connectLive,
         disconnectLive,
