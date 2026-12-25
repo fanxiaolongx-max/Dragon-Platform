@@ -7,7 +7,9 @@ const { createAntigravityReader } = require('./antigravity-quota');
 const fetchAntigravityQuota = cachedReader('antigravity',createAntigravityReader());
 const fetchCodexQuota = cachedReader('codex',readCodexQuota);
 const claudeRetry = {};
-const fetchClaudeQuota = cachedReader('claudecode', () => readClaudeQuota({ retry: claudeRetry }), 120000);
+// Manual refreshes share Claude's minimum interval with automatic polling.
+const readClaudeCached = cachedReader('claudecode', () => readClaudeQuota({ retry: claudeRetry }), 5 * 60000);
+const fetchClaudeQuota = () => readClaudeCached();
 const readers = { antigravity: fetchAntigravityQuota, codex: fetchCodexQuota, claudecode: fetchClaudeQuota };
 async function checkAntigravityAlive() {
     return (await fetchAntigravityQuota()).status === 'live';

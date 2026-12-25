@@ -76,3 +76,10 @@ test('reads only the configured owner from SQLite', async () => {
     try { const rows = await readSamples(file, 'alice'); assert.equal(rows.length, 1); assert.equal(rows[0].remaining, 80); assert.equal(rows[0].credits_balance,100); }
     finally { fs.rmSync(dir, { recursive:true, force:true }); }
 });
+
+test('Kindle skips a six-minute Claude sample when refreshing stale Codex', async () => {
+    const now = Date.now();
+    const collect = createFallbackCollector({ now: () => now, enabledProviders: async () => ['codex', 'claudecode'],
+        collect: async (_, __, stale) => assert.deepEqual(stale, ['codex']) });
+    assert.equal(await collect([{ provider: 'claudecode', sampled_at: now - 360000 }], 'default', 'admin'), true);
+});

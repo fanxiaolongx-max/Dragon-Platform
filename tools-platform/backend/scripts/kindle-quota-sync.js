@@ -15,12 +15,13 @@ function createFallbackCollector({ collect, enabledProviders = async () => ['cla
     return async (rows, tenant, owner) => {
         const time = now();
         const fresh = provider => rows.some(row => (!provider || row.provider === provider) &&
-            row.sampled_at <= time + 60000 && time - row.sampled_at < FALLBACK_AGE);
+            row.sampled_at <= time + 60000 && time - row.sampled_at < (provider === 'claudecode' ? FALLBACK_INTERVAL : FALLBACK_AGE));
         if (lastAttempt && time - lastAttempt < FALLBACK_INTERVAL) return false;
         const enabled = await enabledProviders(tenant, owner);
-        if (!enabled.length || enabled.every(fresh)) return false;
+        const stale = enabled.filter(id => !fresh(id));
+        if (!stale.length) return false;
         lastAttempt = time;
-        await collect(tenant, owner);
+        await collect(tenant, owner, stale);
         return true;
     };
 }
@@ -31,9 +32,12 @@ const collectFallback = createFallbackCollector({ enabledProviders: (tenant, own
         const settings = await require('../models/desktop-agents/repository').access(owner);
         return PROVIDERS.filter(id => settings.providers[id]);
     });
-}, collect: (tenant, owner) => {
+}, collect: (tenant, owner, stale) => {
     const { runWithTenant } = require('../models/tenant-context');
-    return runWithTenant(tenant, () => require('../models/desktop-agents/quota').read(owner));
+    const detector = require('../../desktop-pet/quota-detector');
+    return runWithTenant(tenant, () => require('../models/desktop-agents/quota').read(owner, {
+        detect: (force, providers) => detector.detectAllQuotas(force, providers.filter(id => stale.includes(id)))
+    }));
 } });
 
 function buildPayload(rows, now = Date.now()) {

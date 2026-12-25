@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
     const mockSettings = { enabled: true, providers: { codex: true, claudecode: true, antigravity: true } };
     const mockQuotas = {
         codex: { creditsBalance: 2476.957975, status: 'live', updatedAt: Date.now(), membership: { label: 'Plus' }, groups: [{ id: 'codex', windows: [{ id: '5h', remainingPercent: 80 }, { id: 'weekly', remainingPercent: 65 }] }] },
-        claudecode: { extraUsage: { enabled: true, used: 24.88, limit: 120, currency: 'USD', percent: 21 }, status: 'live', updatedAt: Date.now(), membership: { label: 'Max' }, groups: [{ id: 'claudecode', windows: [{ id: '5h', remainingPercent: 50 }, { id: 'weekly', remainingPercent: 40 }] }] },
+        claudecode: { cacheReason: 'rate_limited', extraUsage: { enabled: true, used: 24.88, limit: 120, currency: 'USD', percent: 21 }, status: 'cached', updatedAt: new Date(2026, 11, 25, 10, 17).getTime(), membership: { label: 'Max' }, groups: [{ id: 'claudecode', windows: [{ id: '5h', remainingPercent: 50 }, { id: 'weekly', remainingPercent: 40 }] }] },
         antigravity: { creditsBalance: 1743, status: 'live', updatedAt: Date.now(), membership: { label: 'Ultra' }, groups: [
             { id: 'gemini', windows: [{ id: '5h', remainingPercent: 90 }, { id: 'weekly', remainingPercent: 0 }] },
             { id: 'third-party', windows: [{ id: '5h', remainingPercent: 80 }, { id: 'weekly', remainingPercent: 0 }] }
@@ -106,6 +106,10 @@ app.whenReady().then(async () => {
     assert.match(await evaluate('document.querySelector(".dqb-peek-extra").textContent'), /剩余充值额度.*2,476 credits/);
     await evaluate('document.querySelector(".dqb-row.claudecode").dispatchEvent(new PointerEvent("pointerenter"))');
     await until('document.querySelector(".dqb-peek[data-provider=claudecode]")');
+    assert.match(await evaluate('document.querySelector(".dqb-peek-status").textContent'), /缓存.*查询受限/);
+    assert.match(await evaluate('document.querySelector(".dqb-peek-foot").textContent'), /更新于.*10:17/);
+    assert.match(await evaluate('document.querySelector(".dqb-row.claudecode .dqb-detail").textContent'), /缓存.*10:17/);
+    assert.equal(await evaluate('document.querySelector(".dqb-row.claudecode .dqb-value").textContent'), '50%');
     assert.notEqual(await evaluate('getComputedStyle(document.querySelector(".dqb-peek [data-window=\\"5h\\"] .dqb-track i")).backgroundColor'), 'rgba(0, 0, 0, 0)', 'claudecode 5h peek bar fill should use brand color');
     await evaluate('document.querySelector(".dqb-row.antigravity").dispatchEvent(new PointerEvent("pointerenter"))');
     await until('document.querySelector(".dqb-peek[data-provider=antigravity]")');

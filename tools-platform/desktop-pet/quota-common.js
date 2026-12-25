@@ -79,7 +79,10 @@ function cachedReader(provider, read, ttl = 60000, now = Date.now) {
         pending = Promise.resolve().then(read).catch(() => unavailable(provider)).then(value => {
             checked = now();
             if (value.status === 'live' && value.active) last = value;
-            else if (last && checked - last.updatedAt < 15 * 60000 && !['api_key','signed_out','not_installed','auth_required','desktop_session_required'].includes(value.status)) {
+            else if (last && value.status === 'rate_limited') {
+                // Keep the entire dated snapshot, even across a reset. Never record it as live.
+                value = { ...last, status:'cached', cacheReason:'rate_limited', checkedAt:checked };
+            } else if (last && checked - last.updatedAt < 15 * 60000 && !['api_key','signed_out','not_installed','auth_required','desktop_session_required'].includes(value.status)) {
                 value = { ...last, status:'cached', checkedAt:checked, groups:last.groups.map(g => ({ ...g, windows:g.windows.map(w => ({...w,
                     remainingPercent:w.resetsAt && Date.parse(w.resetsAt) <= checked ? null : w.remainingPercent
                 })) })) };

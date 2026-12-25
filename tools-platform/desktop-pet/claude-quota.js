@@ -5,7 +5,7 @@ const path = require('path');
 const { run, requestJson, windowQuota, snapshot, unavailable, membership } = require('./quota-common');
 const { readDesktopClaudeCredential } = require('./claude-desktop-quota');
 const { panelUsageData } = require('./claude-usage-panel');
-const DESKTOP_RATE_LIMIT_PAUSE_MS = 10 * 60 * 1000;
+const RATE_LIMIT_PAUSE_MS = 10 * 60 * 1000;
 
 function parseClaudeQuota(data, subscriptionType = null) {
     const windows = [];
@@ -75,8 +75,6 @@ async function readClaudeQuota(options = {}) {
     if (desktop.status === 'desktop_session_required')
         return await panel() || unavailable('claudecode', desktop.status);
     if (!desktop.token && desktop.status !== 'not_installed') return unavailable('claudecode',desktop.status);
-    if (desktop.token && now() < retry.desktopAfter)
-        return await panel() || unavailable('claudecode', 'rate_limited');
     let auth = null;
     if (!desktop.token) {
         try { auth = JSON.parse(await execute(claudeCommand(home),['auth','status','--json'])); } catch (_) {}
@@ -104,10 +102,13 @@ async function readClaudeQuota(options = {}) {
         } catch (_) {}
     }
     if (typeof token !== 'string' || !token) return unavailable('claudecode',auth?.loggedIn ? 'auth_required' : 'signed_out');
+    if (now() < retry.after)
+        return await panel() || unavailable('claudecode', 'rate_limited');
     try {
         const result = await request('https://api.anthropic.com/api/oauth/usage',{
-            headers:{Authorization:'Bearer '+token,'anthropic-beta':'oauth-2025-04-20'}
+            retries: 0, headers:{Authorization:'Bearer '+token,'anthropic-beta':'oauth-2025-04-20'}
         });
+        retry.delay = 0;
         const quota = parseClaudeQuota(result, subscriptionType);
         if (!quota.active) return await panel() || quota;
         quota.source = desktop.token ? 'desktop' : 'cli';
@@ -116,7 +117,10 @@ async function readClaudeQuota(options = {}) {
     } catch (error) {
         if ([401,403].includes(error.statusCode)) return unavailable('claudecode', 'auth_required');
         const limited = error.statusCode === 429;
-        if (limited && desktop.token && platform === 'darwin') retry.desktopAfter = now() + DESKTOP_RATE_LIMIT_PAUSE_MS;
+        if (limited) {
+            retry.delay = Math.min(60 * 60000, retry.delay ? retry.delay * 2 : RATE_LIMIT_PAUSE_MS);
+            retry.after = now() + retry.delay;
+        }
         return await panel() || unavailable('claudecode', limited ? 'rate_limited' : 'unavailable');
     }
 }

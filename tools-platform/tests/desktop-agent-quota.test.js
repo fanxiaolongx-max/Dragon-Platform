@@ -74,3 +74,26 @@ test('hasAny is false when enabled providers have no active or cached quota', as
     assert.deepEqual(data.providers, ['codex', 'claudecode', 'antigravity']);
     assert.equal(data.hasAny, false);
 });
+
+test('rate limit restores only the current owner’s last web snapshot without adding history', async () => {
+    const history = require('../backend/models/pet-quota-history-repository');
+    const at = Date.now() - 3600000;
+    const record = (owner, device, offset) => history.record(owner, device, {
+        claudecode: { ...live('claudecode'), updatedAt: at + offset }
+    }, at + offset);
+    const detect = async () => ({ claudecode: { status: 'rate_limited' } });
+    await record('bob', 'web-server', 200);
+    await record('alice', 'other-device', 100);
+    assert.equal((await quota.read('alice', { detect })).quotas.claudecode.status, 'rate_limited');
+    await record('alice', 'web-server', 0);
+    const data = await quota.read('alice', { detect });
+    assert.equal(data.hasAny, true);
+    const snapshot = data.quotas.claudecode;
+    assert.equal(snapshot.status, 'cached');
+    assert.equal(snapshot.cacheReason, 'rate_limited');
+    assert.equal(snapshot.updatedAt, at);
+    assert.equal(snapshot.groups[0].windows[0].remainingPercent, 80);
+    assert.equal((await history.history('alice', 'web-server', 'claudecode')).lastSampleAt, at);
+    const signedOut = await quota.read('alice', { detect: async () => ({ claudecode: { status: 'signed_out' } }) });
+    assert.equal(signedOut.quotas.claudecode.status, 'signed_out');
+});

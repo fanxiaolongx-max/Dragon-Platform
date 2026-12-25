@@ -10,6 +10,7 @@ let lastForce = 0;
 function publicQuota(value) {
     if (!value || typeof value !== 'object') return null;
     return {
+        ...(value.cacheReason === 'rate_limited' ? { cacheReason: 'rate_limited' } : {}),
         status: value.status, membership: value.membership || null, updatedAt: value.updatedAt || null,
         creditsBalance: Number.isFinite(value.creditsBalance) && value.creditsBalance > 0 ? value.creditsBalance : null,
         groups: (Array.isArray(value.groups) ? value.groups : []).slice(0, 10).map(group => ({
@@ -34,6 +35,10 @@ async function read(owner, { force = false, detect = detector.detectAllQuotas } 
     const all = providers.length ? await detect(force, providers) : {};
     if (providers.length) await history.record(owner, DEVICE, Object.fromEntries(providers.map(id => [id, all[id]]))).catch(() => {});
     const quotas = Object.fromEntries(providers.map(id => [id, publicQuota(all[id])]));
+    if (quotas.claudecode?.status === 'rate_limited' || quotas.claudecode?.cacheReason === 'rate_limited') {
+        const cached = await history.latestClaude(owner, DEVICE).catch(() => null);
+        if (cached && cached.updatedAt > (quotas.claudecode.updatedAt || 0)) quotas.claudecode = publicQuota(cached);
+    }
     const hasAny = providers.some(id => ['live', 'cached'].includes(quotas[id]?.status));
     return { providers, quotas, hasAny, checkedAt: Date.now() };
 }

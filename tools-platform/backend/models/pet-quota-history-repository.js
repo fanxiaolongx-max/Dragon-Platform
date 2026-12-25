@@ -76,6 +76,24 @@ async function record(owner, device, quotas, now = Date.now()) {
     await db.run('DELETE FROM desktop_pet_quota_details WHERE owner=? AND device=? AND sampled_at<?', [...keys, now - 90 * DAY]);
     return rows.length;
 }
+// Recover one complete web measurement after a process restart. Never mix reset periods.
+async function latestClaude(owner, device, now = Date.now()) {
+    const keys = scope(owner, device);
+    await ensureReady();
+    const rows = await db.all(`SELECT group_id,group_label,window_id,window_label,sampled_at,remaining,resets_at,duration_minutes
+        FROM desktop_pet_quota_samples WHERE owner=? AND device=? AND provider='claudecode'
+        AND sampled_at=(SELECT MAX(sampled_at) FROM desktop_pet_quota_samples
+            WHERE owner=? AND device=? AND provider='claudecode' AND sampled_at BETWEEN ? AND ?)`,
+        [...keys, ...keys, now - 90 * DAY, now]);
+    if (!rows.length) return null;
+    const groups = new Map();
+    for (const row of rows) {
+        if (!groups.has(row.group_id)) groups.set(row.group_id, { id: row.group_id, label: row.group_label, windows: [] });
+        groups.get(row.group_id).windows.push({ id: row.window_id, label: row.window_label,
+            remainingPercent: row.remaining, resetsAt: row.resets_at || null, durationMinutes: row.duration_minutes });
+    }
+    return { status: 'cached', cacheReason: 'rate_limited', updatedAt: rows[0].sampled_at, groups: [...groups.values()] };
+}
 // device 为 ANY_DEVICE 时合并本账号所有安装的采样（同一账号的额度，网页额度栏用）；按时间桶取最后一点，重复采样自然合并
 const ANY_DEVICE = '*';
 async function history(owner, device, provider, days = 1, now = Date.now()) {
@@ -106,4 +124,4 @@ async function history(owner, device, provider, days = 1, now = Date.now()) {
     }
     return {provider, from, to:now, days, step, ...coverage, series:[...groups.values()]};
 }
-module.exports = {ensureReady, record, history, samples, identifier, ANY_DEVICE};
+module.exports = {ensureReady, record, history, latestClaude, samples, identifier, ANY_DEVICE};

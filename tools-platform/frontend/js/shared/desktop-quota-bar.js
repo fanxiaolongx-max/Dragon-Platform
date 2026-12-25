@@ -93,6 +93,7 @@
     }
     function stateText(id) {
         const source = quotas?.[id], t = strings();
+        if (source?.status === 'cached' && source.cacheReason === 'rate_limited') return t.states.cached + ' · ' + t.states.rate_limited;
         return !quotas ? t.loading : !source ? t.states.unavailable : t.states[source.status] || t.states.unavailable;
     }
     function usable(id, map = quotas) { return ['live', 'cached'].includes(map?.[id]?.status); }
@@ -179,8 +180,11 @@
             row.querySelector('.dqb-label').textContent = nameOf(id);
             row.querySelector('.dqb-plan').textContent = source?.membership?.label || '';
             row.querySelector('.dqb-plan').title = source?.membership?.label || t.unknown;
-            row.querySelector('.dqb-detail').textContent = source?.status === 'live' ? '' : stateText(id);
-            row.setAttribute('aria-label', nameOf(id) + ' · ' + stateText(id));
+            const cachedAt = source?.status === 'cached' && source.updatedAt ? time(source.updatedAt) : '';
+            const detail = row.querySelector('.dqb-detail');
+            detail.textContent = cachedAt ? t.states.cached + ' · ' + cachedAt : source?.status === 'live' ? '' : stateText(id);
+            detail.title = stateText(id) + (cachedAt ? ' · ' + t.updated + cachedAt : '');
+            row.setAttribute('aria-label', nameOf(id) + ' · ' + detail.title);
             row.querySelectorAll('.dqb-cell').forEach(node => paintCell(node, id, windowOf(group, node.dataset.window)));
             const extraBlock = row.querySelector('.dqb-row-extra');
             const nextExtra = isExpanded() ? extraUsageBlock(id, source, 'dqb-row-extra') : null;

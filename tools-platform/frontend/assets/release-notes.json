@@ -1,12 +1,12 @@
 {
   "zh": [
-    "数据导入页点「加载最新数据」后立刻显示进度，能看到已读取几张表；多张表同时读取，加载更快。",
-    "设置里新增「硬件设备」：可以停用丢失的语音设备，找回后再恢复，不用重新配置。",
-    "语音设备会主动提醒：定时指令执行完、很久的对话结束、磁盘快满或 Agent 额度快用完时响一声并显示标题。"
+    "Claude Code 额度改为至少每 5 分钟查询一次（手动刷新也遵守该间隔），接口限流时自动退避并保留上次成功读数与缓存时间，避免额度栏频繁显示不可用。",
+    "服务重启后若 Claude Code 额度处于限流状态，网页额度栏会自动从历史采样恢复最近一次完整读数并标注缓存时间。",
+    "Kindle 额度补采改为仅对数据过期的服务商单独补采，不再重复请求仍新鲜的 Claude Code 接口。"
   ],
   "en": [
-    "Load latest data on the import page now shows progress right away, including how many files have been read. Several files are read at once, so loading is faster.",
-    "Settings now has a Devices page: turn off a lost voice device and turn it back on later without setting it up again.",
-    "Voice devices now alert you when a scheduled command finishes, a long chat ends, the disk is nearly full or an agent quota is running low."
+    "Claude Code quota checks now wait at least 5 minutes between requests (including manual refresh), back off automatically on rate limits, and keep showing the last successful reading with its cached timestamp.",
+    "After a service restart during a Claude Code rate limit, the web quota bar now restores the latest complete reading from saved history with its cached time.",
+    "Kindle quota fallback now refreshes only stale providers instead of re-querying Claude Code while its data is still fresh."
   ]
 }

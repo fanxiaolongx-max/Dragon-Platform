@@ -398,3 +398,47 @@ test('quota HTTP transport retries a dropped read and timeout once but does not 
     await assert.rejects(requestJson(base + '/large'), /response_too_large/);
     assert.equal(counts.get('/large'), 1);
 });
+
+test('Claude keeps the original snapshot across prolonged limits and clears it on auth failure', async () => {
+    let now = Date.now(), status = 'live';
+    const read = cachedReader('claudecode', async () => status === 'live'
+        ? { ...parseClaudeQuota({ five_hour: { utilization: 15 }, seven_day: { utilization: 2 } }), updatedAt: now }
+        : unavailable('claudecode', status), 300000, () => now);
+    const first = await read();
+    status = 'rate_limited';
+    now += 3600000;
+    const cached = await read();
+    assert.equal(cached.status, 'cached');
+    assert.equal(cached.cacheReason, status);
+    assert.equal(cached.updatedAt, first.updatedAt);
+    assert.deepEqual(cached.groups[0].windows.map(w => w.remainingPercent), [85, 98]);
+    status = 'auth_required';
+    assert.equal((await read(true)).status, status);
+    status = 'rate_limited';
+    assert.equal((await read(true)).status, status);
+});
+
+test('repeated Claude limits back off to an hour and success resets the delay', async () => {
+    let now = Date.now(), calls = 0, limited = true;
+    const options = { platform: 'win32', now: () => now, retry: {},
+        readDesktop: async () => ({ token: 'mock' }),
+        requestJson: async () => {
+            calls++;
+            if (limited) throw Object.assign(new Error(), { statusCode: 429 });
+            return { five_hour: { utilization: 20 } };
+        } };
+    for (const minutes of [10, 20, 40, 60, 60]) {
+        await readClaudeQuota(options);
+        assert.equal(options.retry.after, now + minutes * 60000);
+        now = options.retry.after - 1;
+        const count = calls;
+        await readClaudeQuota(options);
+        assert.equal(calls, count);
+        now++;
+    }
+    limited = false;
+    assert.equal((await readClaudeQuota(options)).status, 'live');
+    limited = true;
+    await readClaudeQuota(options);
+    assert.equal(options.retry.after, now + 600000);
+});
