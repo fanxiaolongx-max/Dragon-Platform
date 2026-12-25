@@ -150,7 +150,7 @@
     }
 
     class Stage {
-        constructor({ ctx, width, height, scale, index, theme, scene, createCanvas }) {
+        constructor({ ctx, width, height, scale, index, theme, scene, createCanvas, overlay = false }) {
             this.width = width;
             this.height = height;
             this.scale = scale;
@@ -163,7 +163,10 @@
             ctx.scale(scale, scale);
             let seed = 7384 + index;
             const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-            if (this.scene === 'rain') this.rain = rainLayer(this, createCanvas, random);
+            // overlay：画面由 WebGL 层负责，这里只留调暗和时钟
+            this.overlay = overlay;
+            if (overlay) return;
+            if (this.scene === 'rain' || this.scene === 'classic') this.rain = rainLayer(this, createCanvas, random);
             else {
                 this.sky = skyLayer(this, createCanvas, random);
                 // 亮星共用光晕，避免每帧重复创建径向渐变。
@@ -204,7 +207,8 @@
             this.time += dt;
             this.dark = Math.max(0, Math.min(1, this.dark + dt*(this.deep ? 1 : -1)));
             const { ctx, width, height, time } = this;
-            if (this.dark < 1) {
+            if (this.overlay) ctx.clearRect(0, 0, width, height);
+            else if (this.dark < 1) {
                 if (this.rain) this.rain(ctx, time);
                 else this.drawSky();
             }

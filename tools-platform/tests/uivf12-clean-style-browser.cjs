@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
         const ground = node => { const layers = []; for (let n = node; n; n = n.parentElement) { const s = getComputedStyle(n); if (s.backgroundImage !== 'none') return null; const c = rgb(s.backgroundColor); if (c.length === 3 || c[3] > 0) layers.push(c); if (c.length === 3 || c[3] === 1) break; } return layers.reverse().reduce((base, [r, g, b, a = 1]) => [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)], [255, 255, 255]); };
         const issues = [];
         for (const node of document.querySelectorAll('.page-content *')) {
-            if (!node.offsetParent || node.closest('.response-sample-guide-popover') || ['OPTION', 'svg'].includes(node.tagName)) continue;
+            if (!node.offsetParent || ['OPTION', 'svg'].includes(node.tagName)) continue;
             const style = getComputedStyle(node), text = [...node.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join('');
             if (text) {
                 if (style.fontSize !== '0px' && parseFloat(style.fontSize) < 12) issues.push(`字号 ${style.fontSize}: ${text.slice(0, 20)}`);
@@ -93,10 +93,57 @@ app.whenReady().then(async () => {
     delete builtin.uiv;
     assert.deepEqual(builtin, { labels: ['UIV', 'F12'], copied: 2, compiles: true, url: 'https://netcare.huawei.com/', posts: [], pack: 0 });
     await shot('uiv-builtin');
+    // 响应示例的填写说明：点击才打开，悬停不打开；点外面、Esc 收起；例子不覆盖已有内容
+    const guide = await run(() => {
+        const $ = id => document.getElementById(id), shown = () => getComputedStyle($('responseSampleGuidePopover')).display !== 'none';
+        $('responseSampleInput').value = '';
+        $('responseSampleGuideTrigger').scrollIntoView({ block: 'center' });
+        const box = $('responseSampleGuideTrigger').getBoundingClientRect();
+        return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), shown: shown() };
+    });
+    const guideShown = () => run(() => getComputedStyle(document.getElementById('responseSampleGuidePopover')).display !== 'none');
+    const click = () => run(() => document.getElementById('responseSampleGuideTrigger').click());
+    assert.equal(guide.shown, false);
+    win.webContents.sendInputEvent({ type: 'mouseMove', x: guide.x, y: guide.y });
+    await wait(300);
+    assert.equal(await guideShown(), false, '悬停不打开');
+    await run(() => document.getElementById('responseSampleLabel').click());
+    assert.equal(await guideShown(), false, '点标题文字不打开');
+    for (const theme of ['dark', 'light']) {
+        await run(value => { document.documentElement.dataset.platformTheme = value; document.body.classList.toggle('uiv-light-theme', value === 'light'); }, theme);
+        await click();
+        assert.equal(await guideShown(), true);
+        await wait(300);
+        assert.deepEqual(await audit(), [], '填写说明 ' + theme);
+        await shot('uiv-guide-' + theme);
+        if (theme === 'dark') await run(() => document.body.click());
+        else await run(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+        assert.equal(await guideShown(), false, '点外面或 Esc 收起');
+    }
+    await click();
+    await run(() => document.querySelectorAll('.guide-example-btn')[1].click());
+    assert.equal(await guideShown(), false);
+    assert.ok(await run(() => document.getElementById('responseSampleInput').value.includes('chart_rep_office_detail')));
+    await click();
+    assert.equal(await run(() => [...document.querySelectorAll('.guide-example-btn')].every(button => button.disabled) && !document.getElementById('responseSampleGuideKeep').hidden), true);
+    await shot('uiv-guide-filled');
+    await run(() => UIVWorkbench.toggleGuide('responseSampleGuidePopover', false));
+    // 请求 URL、请求负载的说明同样点击打开，且同时只开一处
+    for (const name of ['url', 'payload']) {
+        await run(value => { document.getElementById(value + 'GuideTrigger').scrollIntoView({ block: 'center' }); document.getElementById(value + 'GuideTrigger').click(); }, name);
+        assert.deepEqual(await run(() => [...document.querySelectorAll('.response-sample-guide-popover.open')].map(node => node.id)), [name + 'GuidePopover']);
+        { const issues = await audit(); assert.deepEqual(issues, [], name + ' 说明 ' + JSON.stringify(issues)); }
+        await shot('uiv-guide-' + name);
+    }
+    await run(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    assert.equal(await run(() => document.querySelector('.response-sample-guide-popover.open') === null && document.activeElement.id === 'payloadGuideTrigger'), true);
     win.setSize(420, 900);
     await wait(500);
     assert.equal(await run(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
     await shot('uiv-narrow');
+    await run(() => { document.getElementById('responseSampleGuideTrigger').scrollIntoView({ block: 'center' }); UIVWorkbench.toggleGuide('responseSampleGuidePopover', true); });
+    assert.equal(await run(() => { const box = document.getElementById('responseSampleGuidePopover').getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth + 1; }), true, '窄屏说明不出界');
+    await shot('uiv-guide-narrow');
     console.log('PASS');
 }).catch(error => { console.error(error); failed = true; }).finally(async () => {
     clearTimeout(watchdog);

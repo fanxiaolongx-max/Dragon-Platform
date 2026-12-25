@@ -133,7 +133,29 @@
 
             <!-- ── 中间：输入与解析区 ── -->
             <div class="left-panel">
-                <label class="panel-label">1. 请求 URL 目标地址:</label>
+                <div class="panel-label">
+                    <span class="response-sample-label-wrap">
+                        <span data-uiv-i18n="uiv.input.urlLabel">1. 请求 URL 目标地址:</span>
+                        <button type="button" class="response-sample-guide-badge" id="urlGuideTrigger" data-guide="urlGuidePopover" aria-expanded="false" aria-controls="urlGuidePopover">
+                            <span class="guide-badge-icon" aria-hidden="true"></span>
+                            <span class="guide-badge-text" data-uiv-i18n="uiv.sampleGuide.badgeText">这里填什么？</span>
+                        </button>
+                        <div id="urlGuidePopover" class="response-sample-guide-popover" role="dialog" aria-labelledby="urlGuideTitle">
+                            <div class="guide-head">
+                                <strong id="urlGuideTitle" data-uiv-i18n="uiv.sampleGuide.popoverTitle">这里填什么？</strong>
+                                <button type="button" class="guide-close" onclick="UIVWorkbench.toggleGuide('urlGuidePopover', false)" aria-label="关闭" title="关闭" data-uiv-title="uiv.sampleGuide.close">×</button>
+                            </div>
+                            <p data-uiv-i18n="uiv.urlGuide.intro">填网页取数据时访问的接口地址。它和浏览器地址栏里的网址通常不一样。</p>
+                            <ol>
+                                <li data-uiv-i18n="uiv.urlGuide.step1">打开要抓数据的网页，按 F12，点「网络」（Network）</li>
+                                <li data-uiv-i18n="uiv.urlGuide.step2">刷新页面，点开返回数据的那条请求。「响应」（Response）里能看到表格内容的就是它</li>
+                                <li data-uiv-i18n="uiv.urlGuide.step3">右键这条请求，选「复制」→「复制网址」（Copy URL），粘贴到下面的框</li>
+                            </ol>
+                            <p class="guide-sample"><span data-uiv-i18n="uiv.sampleGuide.looksLike">大概长这样：</span><code>https://example.com/api/v1/list</code></p>
+                            <p class="guide-note" data-uiv-i18n="uiv.urlGuide.note">地址应以 https:// 开头。常用平台可以先在下拉框里选，再换成你复制的地址。</p>
+                        </div>
+                    </span>
+                </div>
                 <div class="request-url-area">
                     <div class="input-row">
                         <select id="urlPreset">
@@ -150,96 +172,64 @@
                     <div id="urlSuggestionPanel" class="url-suggestion-panel" hidden></div>
                 </div>
 
-                <label class="panel-label" style="display:flex; justify-content:space-between; align-items:center;">
-                    2. 请求负载 Payload (JSON):
-                    <span style="font-size:12px; color:#475569; font-weight:600;">粘贴后可点击格式化</span>
-                </label>
+                <div class="panel-label" style="display:flex; justify-content:space-between; align-items:center;">
+                    <span class="response-sample-label-wrap">
+                        <span data-uiv-i18n="uiv.input.payloadLabel">2. 请求负载 Payload (JSON):</span>
+                        <button type="button" class="response-sample-guide-badge" id="payloadGuideTrigger" data-guide="payloadGuidePopover" aria-expanded="false" aria-controls="payloadGuidePopover">
+                            <span class="guide-badge-icon" aria-hidden="true"></span>
+                            <span class="guide-badge-text" data-uiv-i18n="uiv.sampleGuide.badgeText">这里填什么？</span>
+                        </button>
+                        <div id="payloadGuidePopover" class="response-sample-guide-popover" role="dialog" aria-labelledby="payloadGuideTitle">
+                            <div class="guide-head">
+                                <strong id="payloadGuideTitle" data-uiv-i18n="uiv.sampleGuide.popoverTitle">这里填什么？</strong>
+                                <button type="button" class="guide-close" onclick="UIVWorkbench.toggleGuide('payloadGuidePopover', false)" aria-label="关闭" title="关闭" data-uiv-title="uiv.sampleGuide.close">×</button>
+                            </div>
+                            <p data-uiv-i18n="uiv.payloadGuide.intro">填网页发给接口的查询条件，例如哪个月、哪个地区、第几页。这一项必填。</p>
+                            <ol>
+                                <li data-uiv-i18n="uiv.payloadGuide.step1">在刚才复制网址的同一条请求里，点「载荷」（Payload）</li>
+                                <li data-uiv-i18n="uiv.payloadGuide.step2">点「查看源代码」（view source），全选并复制</li>
+                                <li data-uiv-i18n="uiv.payloadGuide.step3">粘贴到下面的框，内容会自动检查并排好格式</li>
+                            </ol>
+                            <p class="guide-sample"><span data-uiv-i18n="uiv.sampleGuide.looksLike">大概长这样：</span><code>{"month": "2026-12", "pageNo": 1, "pageSize": 100}</code></p>
+                            <p class="guide-note" data-uiv-i18n="uiv.payloadGuide.note">内容应以 { 或 [ 开头。如果看不到「载荷」，说明这条请求没有查询条件，请换一条，或改用下方的「AI抓取数据脚本生成器」。</p>
+                        </div>
+                    </span>
+                    <span data-uiv-i18n="uiv.input.payloadHint" style="font-size:12px; color:#475569; font-weight:600;">粘贴后可点击格式化</span>
+                </div>
                 <textarea id="jsonInput" placeholder='{"srcTenantId":"...", "answerParamList": [...]}'></textarea>
                 <div id="payloadViewer"></div>
 
-                <label class="panel-label response-sample-header-label" style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; position:relative;">
+                <div class="panel-label response-sample-header-label" style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; position:relative;">
                     <span class="response-sample-label-wrap" id="responseSampleLabelWrap">
                         <span id="responseSampleLabel" data-uiv-i18n="uiv.input.responseSampleLabel">3. 响应示例 Response Sample (JSON):</span>
-                        <span class="response-sample-guide-badge" id="responseSampleGuideTrigger" title="鼠标悬停查看支持的格式结构与动态示例（可一键填入测试）" data-uiv-title="uiv.sampleGuide.badgeTitle">
+                        <button type="button" class="response-sample-guide-badge" id="responseSampleGuideTrigger" data-guide="responseSampleGuidePopover" aria-expanded="false" aria-controls="responseSampleGuidePopover">
                             <span class="guide-badge-icon" aria-hidden="true"></span>
-                            <span class="guide-badge-text" data-uiv-i18n="uiv.sampleGuide.badgeText">支持格式与动态示例</span>
-                        </span>
-                        <!-- 悬浮解释栏 Popover -->
-                        <div id="responseSampleGuidePopover" class="response-sample-guide-popover" role="tooltip">
-                            <div class="guide-popover-header">
-                                <div class="guide-popover-title">
-                                    <span class="guide-title-icon"></span>
-                                    <strong data-uiv-i18n="uiv.sampleGuide.popoverTitle">响应示例支持格式与数据聚焦指南</strong>
-                                </div>
-                                <span class="guide-popover-tag" data-uiv-i18n="uiv.sampleGuide.popoverTag">能力与限制速查</span>
+                            <span class="guide-badge-text" data-uiv-i18n="uiv.sampleGuide.badgeText">这里填什么？</span>
+                        </button>
+                        <!-- 点击才打开的填写说明 -->
+                        <div id="responseSampleGuidePopover" class="response-sample-guide-popover" role="dialog" aria-labelledby="responseSampleGuideTitle">
+                            <div class="guide-head">
+                                <strong id="responseSampleGuideTitle" data-uiv-i18n="uiv.sampleGuide.popoverTitle">这里填什么？</strong>
+                                <button type="button" class="guide-close" onclick="UIVWorkbench.toggleGuide('responseSampleGuidePopover', false)" aria-label="关闭" title="关闭" data-uiv-title="uiv.sampleGuide.close">×</button>
                             </div>
-                            <div class="guide-popover-desc" data-uiv-i18n="uiv.sampleGuide.popoverDesc">
-                                粘贴接口的真实 JSON 响应示例，工具将自动深度识别其中的<strong>所有数据表与图表组件</strong>。当响应中存在多张表（如大盘概览、区域汇总、代表处明细等）时，可指定关键词或手动选择目标表，精准生成提取逻辑，彻底避免抓错表。
+                            <p data-uiv-i18n="uiv.sampleGuide.intro">粘贴网页接口返回的数据，工具就知道有哪些表、哪些列。可以不填。</p>
+                            <ol>
+                                <li data-uiv-i18n="uiv.sampleGuide.step1">打开要抓数据的网页，按 F12，点「网络」（Network）</li>
+                                <li data-uiv-i18n="uiv.sampleGuide.step2">刷新页面，点开返回数据的那条请求</li>
+                                <li data-uiv-i18n="uiv.sampleGuide.step3">在「响应」（Response）里全选、复制，粘贴到下面的框</li>
+                            </ol>
+                            <p class="guide-note" data-uiv-i18n="uiv.sampleGuide.note">内容应以 { 或 [ 开头。以 &lt; 开头的是网页代码，换一条请求再试。里面有多张表时，粘贴后可以选要哪一张。</p>
+                            <div class="guide-examples">
+                                <span data-uiv-i18n="uiv.sampleGuide.exampleLabel">先填个例子看看：</span>
+                                <button type="button" class="guide-example-btn" onclick="UIVWorkbench.fillSampleFromGuide('standard')" data-uiv-i18n="uiv.sampleGuide.tabStandard">一张表</button>
+                                <button type="button" class="guide-example-btn" onclick="UIVWorkbench.fillSampleFromGuide('datafab')" data-uiv-i18n="uiv.sampleGuide.tabDatafab">多张表</button>
+                                <button type="button" class="guide-example-btn" onclick="UIVWorkbench.fillSampleFromGuide('nested')" data-uiv-i18n="uiv.sampleGuide.tabNested">分页列表</button>
                             </div>
-
-                            <!-- 格式结构说明卡片 -->
-                            <div class="guide-formats-grid">
-                                <div class="guide-format-card">
-                                    <div class="guide-format-badge badge-datafab">格式 ① DataFab 多组件图表</div>
-                                    <div class="guide-format-pattern"><code>{"data": [{"metadata": [...], "data": [...]}]}</code></div>
-                                    <p class="guide-format-text" data-uiv-i18n="uiv.sampleGuide.descDatafab">自动探测每个组件的字段定义、行数与样本，支持按图表名、代表处或字段关键词精准聚焦提取。</p>
-                                </div>
-                                <div class="guide-format-card">
-                                    <div class="guide-format-badge badge-standard">格式 ② 标准对象数组列表</div>
-                                    <div class="guide-format-pattern"><code>{"data": [{"id": 1, ...}]} / {"list": [...]} / {"rows": [...]}</code></div>
-                                    <p class="guide-format-text" data-uiv-i18n="uiv.sampleGuide.descStandard">自动将首行对象的全部键提取为表头字段，适用于通用 REST API 与微服务业务列表接口。</p>
-                                </div>
-                                <div class="guide-format-card">
-                                    <div class="guide-format-badge badge-nested">格式 ③ 深度嵌套分页对象</div>
-                                    <div class="guide-format-pattern"><code>{"result": {"records": [...], "total": 100}}</code></div>
-                                    <p class="guide-format-text" data-uiv-i18n="uiv.sampleGuide.descNested">自动递归搜索深层数组并映射提取路径，兼容各种嵌套层级和分页包装结构。</p>
-                                </div>
-                            </div>
-
-                            <!-- 能力与限制提示 -->
-                            <div class="guide-capabilities-row">
-                                <div class="guide-cap-item cap-supported">
-                                    <span class="cap-icon">✅</span>
-                                    <div>
-                                        <b data-uiv-i18n="uiv.sampleGuide.capTitle">核心能力：</b>
-                                        <span data-uiv-i18n="uiv.sampleGuide.capList">多表自动探测、字段解析、关键词打分匹配、多表冲突引导与一键选择、汇总行自动融合提取。</span>
-                                    </div>
-                                </div>
-                                <div class="guide-cap-item cap-limit">
-                                    <span class="cap-icon">⚠️</span>
-                                    <div>
-                                        <b data-uiv-i18n="uiv.sampleGuide.limitTitle">使用限制：</b>
-                                        <span data-uiv-i18n="uiv.sampleGuide.limitList">必须为合法 JSON 文本；不支持 HTML 页面代码、二进制流、加密内容或验证码保护接口。</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- 动态示例展示与切换 -->
-                            <div class="guide-example-section">
-                                <div class="guide-example-header">
-                                    <span class="guide-example-label" data-uiv-i18n="uiv.sampleGuide.exampleLabel">动态结构示例（可一键填入测试）：</span>
-                                    <div class="guide-example-tabs">
-                                        <button type="button" class="guide-example-tab active" data-tab="datafab" onclick="UIVWorkbench.switchSampleGuideTab('datafab', event)" data-uiv-i18n="uiv.sampleGuide.tabDatafab">DataFab 多组件(含代表处)</button>
-                                        <button type="button" class="guide-example-tab" data-tab="standard" onclick="UIVWorkbench.switchSampleGuideTab('standard', event)" data-uiv-i18n="uiv.sampleGuide.tabStandard">标准对象数组</button>
-                                        <button type="button" class="guide-example-tab" data-tab="nested" onclick="UIVWorkbench.switchSampleGuideTab('nested', event)" data-uiv-i18n="uiv.sampleGuide.tabNested">嵌套分页结果</button>
-                                    </div>
-                                </div>
-                                <div class="guide-example-code-wrap">
-                                    <pre id="responseSampleGuideCode" class="guide-example-code"></pre>
-                                </div>
-                                <div class="guide-example-actions">
-                                    <button type="button" class="guide-example-fill-btn" onclick="UIVWorkbench.fillSampleFromGuide(event)">
-                                        <span data-uiv-i18n="uiv.sampleGuide.fillBtn">一键填入当前示例至响应框</span>
-                                    </button>
-                                    <button type="button" class="guide-example-copy-btn" onclick="UIVWorkbench.copySampleFromGuide(event)">
-                                        <span data-uiv-i18n="uiv.sampleGuide.copyBtn">复制示例 JSON</span>
-                                    </button>
-                                </div>
-                            </div>
+                            <p class="guide-keep" id="responseSampleGuideKeep" hidden data-uiv-i18n="uiv.sampleGuide.keepContent">框里已有内容，清空后才能填例子。</p>
                         </div>
                     </span>
                     <span id="responseSampleHint" style="font-size:12px; color:#475569; font-weight:600;" data-uiv-i18n="uiv.input.responseSampleHint">可选，用于识别多表并聚焦提取</span>
-                </label>
+                </div>
                 <textarea id="responseSampleInput" placeholder='可选：粘贴接口返回的 JSON 响应示例。多表响应时可聚焦提取指定数据（如代表处、明细表等）' data-uiv-placeholder="uiv.input.responseSamplePlaceholder"></textarea>
                 <div id="responseSampleViewer" style="display:none;"></div>
 

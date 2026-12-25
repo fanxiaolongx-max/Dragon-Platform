@@ -1,12 +1,12 @@
 {
   "zh": [
-    "屏保在随机角落用小字显示时间、日期和 Dragon Claw 版本，连接三方 Agent 后还会显示剩余额度；默认场景改为数字雨，启动 3 小时后才调暗，可在菜单中关闭角落信息。",
-    "内置浏览器接管更流畅：画面改为实时推送，可直接拖动滑块，鼠标样式与悬停效果同步显示，并修复滚动时画面突然放大的问题。",
-    "未选工作空间的对话现在遵守所选的「完全访问」模式；「本次会话不再询问」按对话保存，服务重启后仍然有效，危险操作仍会确认。"
+    "动态屏保的数字雨会不断幻化：字符重组成双螺旋、神经元、眼睛、面孔、城市、花、黑洞、游龙、水母等 15 种形态，参数和次序随机；原来的样式保留为「经典数字雨」。",
+    "屏保角落的额度更简洁：「5小时」「本周」只在表头出现一次，下面只列数字。",
+    "数据抓取页的请求 URL、请求负载和响应示例各有一个「这里填什么？」按钮，点开就是三步操作说明；响应示例还能一键填入例子，框里已有内容时不会被覆盖。"
   ],
   "en": [
-    "The screen saver now shows the time, date, and Dragon Claw version in a random corner, plus remaining quotas for connected agents. It defaults to Digital Rain and dims after 3 hours; corner info can be turned off in the menu.",
-    "Taking over the built-in browser is smoother: live pushed frames, direct slider dragging, and synced cursor and hover states. Pages no longer suddenly zoom in while scrolling.",
-    "Chats without a workspace folder now follow the selected Full access mode, and \"Always allow this session\" is saved per conversation across restarts. Dangerous operations still ask for confirmation."
+    "The Digital Rain screen saver now morphs: the same glyphs regroup into 15 forms such as a double helix, neurons, an eye, a face, a city, a flower, a black hole, a dragon and jellyfish, in random order with random details. The previous look stays available as Classic Digital Rain.",
+    "The screen saver corner now names the 5h and weekly columns once and lists only the numbers below.",
+    "On the data capture page, the request URL, payload and response sample each have a \"What goes here?\" button that explains the job in three short steps. The response sample can also fill in an example without overwriting what you already pasted."
   ]
 }

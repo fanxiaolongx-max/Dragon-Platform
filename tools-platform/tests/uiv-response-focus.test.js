@@ -56,12 +56,14 @@ test('uivf12 i18n dictionaries contain bilingual response sample and focus keys'
         'uiv.focus.activeLog',
         'uiv.sampleGuide.badgeText',
         'uiv.sampleGuide.popoverTitle',
-        'uiv.sampleGuide.popoverDesc',
-        'uiv.sampleGuide.descDatafab',
-        'uiv.sampleGuide.descStandard',
-        'uiv.sampleGuide.descNested',
-        'uiv.sampleGuide.fillBtn',
-        'uiv.sampleGuide.copyBtn'
+        'uiv.sampleGuide.intro',
+        'uiv.sampleGuide.step1',
+        'uiv.sampleGuide.step2',
+        'uiv.sampleGuide.step3',
+        'uiv.sampleGuide.note',
+        'uiv.sampleGuide.keepContent',
+        'uiv.sampleGuide.looksLike',
+        ...['url', 'payload'].flatMap(name => ['intro', 'step1', 'step2', 'step3', 'note'].map(key => `uiv.${name}Guide.${key}`))
     ];
 
     for (const key of expectedKeys) {

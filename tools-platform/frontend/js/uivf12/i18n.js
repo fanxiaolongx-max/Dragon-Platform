@@ -77,26 +77,31 @@
             'uiv.focus.clearTitle': '清除数据聚焦',
             'uiv.focus.closeModal': '关闭',
             'uiv.focus.activeLog': '🎯 数据聚焦已激活: {detail}',
-            'uiv.sampleGuide.badgeText': '支持格式与动态示例',
-            'uiv.sampleGuide.badgeTitle': '鼠标悬停查看支持的格式结构与动态示例（可一键填入测试）',
-            'uiv.sampleGuide.popoverTitle': '响应示例支持格式与数据聚焦指南',
-            'uiv.sampleGuide.popoverTag': '能力与限制速查',
-            'uiv.sampleGuide.popoverDesc': '粘贴接口的真实 JSON 响应示例，工具将自动深度识别其中的所有数据表与图表组件。当响应中存在多张表（如大盘概览、区域汇总、代表处明细等）时，可指定关键词或手动选择目标表，精准生成提取逻辑，彻底避免抓错表。',
-            'uiv.sampleGuide.descDatafab': '自动探测每个组件的字段定义、行数与样本，支持按图表名、代表处或字段关键词精准聚焦提取。',
-            'uiv.sampleGuide.descStandard': '自动将首行对象的全部键提取为表头字段，适用于通用 REST API 与微服务业务列表接口。',
-            'uiv.sampleGuide.descNested': '自动递归搜索深层数组并映射提取路径，兼容各种嵌套层级和分页包装结构。',
-            'uiv.sampleGuide.capTitle': '核心能力：',
-            'uiv.sampleGuide.capList': '多表自动探测、字段解析、关键词打分匹配、多表冲突引导与一键选择、汇总行自动融合提取。',
-            'uiv.sampleGuide.limitTitle': '使用限制：',
-            'uiv.sampleGuide.limitList': '必须为合法 JSON 文本；不支持 HTML 页面代码、二进制流、加密内容或验证码保护接口。',
-            'uiv.sampleGuide.exampleLabel': '动态结构示例（可一键填入测试）：',
-            'uiv.sampleGuide.tabDatafab': 'DataFab 多组件(含代表处)',
-            'uiv.sampleGuide.tabStandard': '标准对象数组',
-            'uiv.sampleGuide.tabNested': '嵌套分页结果',
-            'uiv.sampleGuide.fillBtn': '一键填入当前示例至响应框',
-            'uiv.sampleGuide.copyBtn': '复制示例 JSON',
-            'uiv.sampleGuide.toastFilled': '✅ 示例已填入并完成智能解析！',
-            'uiv.sampleGuide.toastCopied': '✅ 示例 JSON 已复制到剪贴板！',
+            'uiv.sampleGuide.badgeText': '这里填什么？',
+            'uiv.sampleGuide.popoverTitle': '这里填什么？',
+            'uiv.sampleGuide.close': '关闭',
+            'uiv.sampleGuide.intro': '粘贴网页接口返回的数据，工具就知道有哪些表、哪些列。可以不填。',
+            'uiv.sampleGuide.step1': '打开要抓数据的网页，按 F12，点「网络」（Network）',
+            'uiv.sampleGuide.step2': '刷新页面，点开返回数据的那条请求',
+            'uiv.sampleGuide.step3': '在「响应」（Response）里全选、复制，粘贴到下面的框',
+            'uiv.sampleGuide.note': '内容应以 { 或 [ 开头。以 < 开头的是网页代码，换一条请求再试。里面有多张表时，粘贴后可以选要哪一张。',
+            'uiv.sampleGuide.exampleLabel': '先填个例子看看：',
+            'uiv.sampleGuide.tabStandard': '一张表',
+            'uiv.sampleGuide.tabDatafab': '多张表',
+            'uiv.sampleGuide.tabNested': '分页列表',
+            'uiv.sampleGuide.keepContent': '框里已有内容，清空后才能填例子。',
+            'uiv.sampleGuide.toastFilled': '例子已填入',
+            'uiv.sampleGuide.looksLike': '大概长这样：',
+            'uiv.urlGuide.intro': '填网页取数据时访问的接口地址。它和浏览器地址栏里的网址通常不一样。',
+            'uiv.urlGuide.step1': '打开要抓数据的网页，按 F12，点「网络」（Network）',
+            'uiv.urlGuide.step2': '刷新页面，点开返回数据的那条请求。「响应」（Response）里能看到表格内容的就是它',
+            'uiv.urlGuide.step3': '右键这条请求，选「复制」→「复制网址」（Copy URL），粘贴到下面的框',
+            'uiv.urlGuide.note': '地址应以 https:// 开头。常用平台可以先在下拉框里选，再换成你复制的地址。',
+            'uiv.payloadGuide.intro': '填网页发给接口的查询条件，例如哪个月、哪个地区、第几页。这一项必填。',
+            'uiv.payloadGuide.step1': '在刚才复制网址的同一条请求里，点「载荷」（Payload）',
+            'uiv.payloadGuide.step2': '点「查看源代码」（view source），全选并复制',
+            'uiv.payloadGuide.step3': '粘贴到下面的框，内容会自动检查并排好格式',
+            'uiv.payloadGuide.note': '内容应以 { 或 [ 开头。如果看不到「载荷」，说明这条请求没有查询条件，请换一条，或改用下方的「AI抓取数据脚本生成器」。',
             'uiv.input.filePlaceholder': '文件名前缀 (例如：PBI_代表处数据)',
             'uiv.input.fileGuideBadge': 'AI 命名',
             'uiv.input.fileGuideTitle': '生成前后均可修改',
@@ -576,26 +581,31 @@
             'uiv.focus.clearTitle': 'Clear data focus',
             'uiv.focus.closeModal': 'Close',
             'uiv.focus.activeLog': '🎯 Data focus active: {detail}',
-            'uiv.sampleGuide.badgeText': 'Formats & Examples',
-            'uiv.sampleGuide.badgeTitle': 'Hover to view supported formats and interactive examples (1-click fill)',
-            'uiv.sampleGuide.popoverTitle': 'Response Sample Format Guide & Data Focus',
-            'uiv.sampleGuide.popoverTag': 'Capabilities & Limits',
-            'uiv.sampleGuide.popoverDesc': 'Paste a real JSON response from DevTools. The tool automatically detects all data tables and chart components. When multiple tables exist (overview, regional summary, rep office details), you can set a keyword or pick a target table to ensure accurate extraction.',
-            'uiv.sampleGuide.descDatafab': 'Auto-detects component fields, row counts, and samples. Supports focusing on specific tables (e.g. rep office) by keyword or index.',
-            'uiv.sampleGuide.descStandard': 'Extracts all object keys as headers. Suitable for general REST API list responses.',
-            'uiv.sampleGuide.descNested': 'Recursively scans deep arrays and maps extraction paths, supporting nested pagination objects.',
-            'uiv.sampleGuide.capTitle': 'Key Capabilities:',
-            'uiv.sampleGuide.capList': 'Multi-table discovery, field parsing, keyword scoring, conflict guidance, and summary row fusion.',
-            'uiv.sampleGuide.limitTitle': 'Limitations:',
-            'uiv.sampleGuide.limitList': 'Must be valid JSON; does not support raw HTML, binary streams, encrypted payloads, or CAPTCHA-protected APIs.',
-            'uiv.sampleGuide.exampleLabel': 'Dynamic Structure Examples (Test with 1-click):',
-            'uiv.sampleGuide.tabDatafab': 'DataFab Multi-Component',
-            'uiv.sampleGuide.tabStandard': 'Standard Array',
-            'uiv.sampleGuide.tabNested': 'Nested Pagination',
-            'uiv.sampleGuide.fillBtn': 'Fill Current Example to Input',
-            'uiv.sampleGuide.copyBtn': 'Copy Example JSON',
-            'uiv.sampleGuide.toastFilled': '✅ Sample filled and parsed successfully!',
-            'uiv.sampleGuide.toastCopied': '✅ Sample JSON copied to clipboard!',
+            'uiv.sampleGuide.badgeText': 'What goes here?',
+            'uiv.sampleGuide.popoverTitle': 'What goes here?',
+            'uiv.sampleGuide.close': 'Close',
+            'uiv.sampleGuide.intro': 'Paste the data the page\'s API returns, so the tool knows its tables and columns. You can leave this empty.',
+            'uiv.sampleGuide.step1': 'Open the page you want to capture, press F12 and choose Network',
+            'uiv.sampleGuide.step2': 'Reload the page and open the request that returns the data',
+            'uiv.sampleGuide.step3': 'Under Response, select all, copy, and paste it into the box below',
+            'uiv.sampleGuide.note': 'It should start with { or [. If it starts with <, that is page code: try another request. If it holds several tables, you can pick one after pasting.',
+            'uiv.sampleGuide.exampleLabel': 'Try an example:',
+            'uiv.sampleGuide.tabStandard': 'One table',
+            'uiv.sampleGuide.tabDatafab': 'Several tables',
+            'uiv.sampleGuide.tabNested': 'Paged list',
+            'uiv.sampleGuide.keepContent': 'The box already has content. Clear it to try an example.',
+            'uiv.sampleGuide.toastFilled': 'Example filled in',
+            'uiv.sampleGuide.looksLike': 'It looks like this:',
+            'uiv.urlGuide.intro': 'The API address the page calls to get its data. It is usually not the address shown in the browser bar.',
+            'uiv.urlGuide.step1': 'Open the page you want to capture, press F12 and choose Network',
+            'uiv.urlGuide.step2': 'Reload the page and open the request that returns the data. It is the one whose Response shows your table',
+            'uiv.urlGuide.step3': 'Right-click that request, choose Copy, then Copy URL, and paste it into the box below',
+            'uiv.urlGuide.note': 'It should start with https://. For a common platform, pick it from the list first, then replace it with the address you copied.',
+            'uiv.payloadGuide.intro': 'The query the page sends to the API, such as which month, region or page. This one is required.',
+            'uiv.payloadGuide.step1': 'In the same request you copied the URL from, choose Payload',
+            'uiv.payloadGuide.step2': 'Choose view source, then select all and copy',
+            'uiv.payloadGuide.step3': 'Paste it into the box below. It is checked and formatted for you',
+            'uiv.payloadGuide.note': 'It should start with { or [. If there is no Payload tab, that request has no query: try another one, or use AI adapter.',
             'uiv.input.filePlaceholder': 'File prefix, for example: PBI_Office_Data',
             'uiv.input.fileGuideBadge': 'AI Naming',
             'uiv.input.fileGuideTitle': 'Editable before or after generation',
@@ -1110,23 +1120,6 @@
             if (input) importLabel.appendChild(input);
         }
 
-        const panelLabels = document.querySelectorAll('.left-panel > .panel-label');
-        if (panelLabels[0]) panelLabels[0].textContent = t('uiv.input.urlLabel');
-        if (panelLabels[1]) {
-            const hint = panelLabels[1].querySelector('span') || document.createElement('span');
-            panelLabels[1].textContent = t('uiv.input.payloadLabel');
-            hint.style.cssText = 'font-size:12px; color:#888; font-weight:normal;';
-            hint.textContent = t('uiv.input.payloadHint');
-            panelLabels[1].appendChild(hint);
-        }
-        if (panelLabels[2]) {
-            const labelSpan = document.getElementById('responseSampleLabel');
-            const hintSpan = document.getElementById('responseSampleHint');
-            if (labelSpan) labelSpan.textContent = t('uiv.input.responseSampleLabel');
-            if (hintSpan) hintSpan.textContent = t('uiv.input.responseSampleHint');
-            setText('.guide-badge-text', t('uiv.sampleGuide.badgeText'));
-            setTitle('#responseSampleGuideTrigger', t('uiv.sampleGuide.badgeTitle'));
-        }
         setPlaceholder('#responseSampleInput', t('uiv.input.responseSamplePlaceholder'));
         setPlaceholder('#responseFocusKeyword', t('uiv.focus.keywordPlaceholder'));
         setText('#uivResponseChoiceTitle', t('uiv.focus.modalTitle'));

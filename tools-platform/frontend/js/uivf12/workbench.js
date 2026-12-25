@@ -10,7 +10,6 @@ let selectedFocusTableIndex = -1;
 let currentScriptTitle = '';
 let currentScriptTitleInputName = '';
 let userExplicitlySelectedTable = false;
-let currentSampleGuideTab = 'datafab';
 
 function getEl(id) {
     const doc = typeof document !== 'undefined' ? document : (typeof window !== 'undefined' ? window.document : null);
@@ -85,7 +84,7 @@ function formatAndAnalyzeJSON() {
 }
 
 // ──────────────────────────────────────────────────────────
-// 响应示例指南模板与交互控制 (Sample Guide & Dynamic Examples)
+// 响应示例的填写说明与例子（点击才打开）
 // ──────────────────────────────────────────────────────────
 const SAMPLE_GUIDE_TEMPLATES = {
     datafab: {
@@ -152,79 +151,40 @@ const SAMPLE_GUIDE_TEMPLATES = {
     }
 };
 
-function renderSampleGuideCode() {
-    const codeEl = getEl('responseSampleGuideCode');
-    if (!codeEl) return;
-    const template = SAMPLE_GUIDE_TEMPLATES[currentSampleGuideTab] || SAMPLE_GUIDE_TEMPLATES.datafab;
-    codeEl.textContent = JSON.stringify(template, null, 2);
+/** 打开或收起一处填写说明；不传 open 时切换。同时只开一处 */
+function toggleGuide(id, open) {
+    const popover = getEl(id);
+    if (!popover) return;
+    const next = typeof open === 'boolean' ? open : !popover.classList.contains('open');
+    if (next) {
+        closeGuides();
+        // 框里有用户自己的内容时不让例子覆盖
+        const filled = Boolean(getEl('responseSampleInput')?.value.trim());
+        popover.querySelectorAll('.guide-example-btn').forEach(button => { button.disabled = filled; });
+        const keep = popover.querySelector('.guide-keep');
+        if (keep) keep.hidden = !filled;
+    }
+    popover.classList.toggle('open', next);
+    document.querySelector(`[data-guide="${id}"]`)?.setAttribute('aria-expanded', String(next));
 }
 
-function switchSampleGuideTab(tabKey, event) {
-    if (event) {
-        event.stopPropagation();
-        event.preventDefault();
-    }
-    if (!SAMPLE_GUIDE_TEMPLATES[tabKey]) return;
-    currentSampleGuideTab = tabKey;
-    const tabs = typeof document !== 'undefined' ? document.querySelectorAll('.guide-example-tab') : [];
-    tabs.forEach(tab => {
-        if (tab.getAttribute('data-tab') === tabKey) tab.classList.add('active');
-        else tab.classList.remove('active');
-    });
-    renderSampleGuideCode();
+/** 收起已打开的说明，返回它对应的按钮 */
+function closeGuides() {
+    const popover = document.querySelector('.response-sample-guide-popover.open');
+    if (!popover) return null;
+    toggleGuide(popover.id, false);
+    return document.querySelector(`[data-guide="${popover.id}"]`);
 }
 
-function fillSampleFromGuide(event) {
-    if (event) {
-        event.stopPropagation();
-        event.preventDefault();
-    }
-    const template = SAMPLE_GUIDE_TEMPLATES[currentSampleGuideTab] || SAMPLE_GUIDE_TEMPLATES.datafab;
-    const jsonStr = JSON.stringify(template, null, 4);
-    const input = getEl('responseSampleInput');
-    const viewer = getEl('responseSampleViewer');
-    if (input) {
-        input.value = jsonStr;
-        input.style.display = 'block';
-    }
+function fillSampleFromGuide(name) {
+    const template = SAMPLE_GUIDE_TEMPLATES[name], input = getEl('responseSampleInput'), viewer = getEl('responseSampleViewer');
+    if (!template || !input || input.value.trim()) return;
+    input.value = JSON.stringify(template, null, 4);
+    input.style.display = 'block';
     if (viewer) viewer.style.display = 'none';
     formatAndAnalyzeResponseSample();
-    const popover = getEl('responseSampleGuidePopover');
-    if (popover) popover.classList.remove('pinned');
-    if (typeof showToast === 'function') {
-        showToast(safeT('uiv.sampleGuide.toastFilled'));
-    }
-}
-
-function copySampleFromGuide(event) {
-    if (event) {
-        event.stopPropagation();
-        event.preventDefault();
-    }
-    const template = SAMPLE_GUIDE_TEMPLATES[currentSampleGuideTab] || SAMPLE_GUIDE_TEMPLATES.datafab;
-    const jsonStr = JSON.stringify(template, null, 4);
-    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        navigator.clipboard.writeText(jsonStr).then(() => {
-            if (typeof showToast === 'function') showToast(safeT('uiv.sampleGuide.toastCopied'));
-        }).catch(() => {
-            if (window.UIVCopy?.copyFallback) window.UIVCopy.copyFallback(jsonStr);
-        });
-    } else if (window.UIVCopy?.copyFallback) {
-        window.UIVCopy.copyFallback(jsonStr);
-        if (typeof showToast === 'function') showToast(safeT('uiv.sampleGuide.toastCopied'));
-    }
-}
-
-function toggleSampleGuidePinned(event) {
-    if (event) {
-        event.stopPropagation();
-        event.preventDefault();
-    }
-    const popover = getEl('responseSampleGuidePopover');
-    if (popover) {
-        popover.classList.toggle('pinned');
-        renderSampleGuideCode();
-    }
+    closeGuides();
+    if (typeof showToast === 'function') showToast(safeT('uiv.sampleGuide.toastFilled'));
 }
 
 
@@ -823,16 +783,14 @@ if (typeof document !== 'undefined') {
                 kwTimer = setTimeout(() => onResponseKeywordInput(), 200);
             });
         }
-        const guideTrigger = getEl('responseSampleGuideTrigger');
-        if (guideTrigger && !guideTrigger.__boundGuide && typeof guideTrigger.addEventListener === 'function') {
-            guideTrigger.__boundGuide = true;
-            guideTrigger.addEventListener('click', (e) => toggleSampleGuidePinned(e));
-            guideTrigger.addEventListener('mouseenter', () => renderSampleGuideCode());
-        }
-        const labelWrap = getEl('responseSampleLabelWrap');
-        if (labelWrap && !labelWrap.__boundGuide && typeof labelWrap.addEventListener === 'function') {
-            labelWrap.__boundGuide = true;
-            labelWrap.addEventListener('mouseenter', () => renderSampleGuideCode());
+        const guideTriggers = document.querySelectorAll?.('[data-guide]') || [];
+        if (guideTriggers.length && !guideTriggers[0].__boundGuide) {
+            guideTriggers[0].__boundGuide = true;
+            guideTriggers.forEach(trigger => trigger.addEventListener('click', () => toggleGuide(trigger.dataset.guide)));
+            document.addEventListener('click', event => {
+                if (!event.target.closest?.('.response-sample-guide-popover, [data-guide]')) closeGuides();
+            });
+            document.addEventListener('keydown', event => { if (event.key === 'Escape') closeGuides()?.focus(); });
         }
     };
     if (document.readyState === 'loading') {
@@ -858,11 +816,8 @@ window.UIVWorkbench = {
     clearResponseFocus,
     onResponseKeywordInput,
     getResponseFocusConfig,
-    switchSampleGuideTab,
     fillSampleFromGuide,
-    copySampleFromGuide,
-    toggleSampleGuidePinned,
-    renderSampleGuideCode,
+    toggleGuide,
     isExplicitlySelected: () => userExplicitlySelectedTable,
     SAMPLE_GUIDE_TEMPLATES,
     getParsedPayload: () => parsedPayloadObj,

@@ -56,7 +56,7 @@ test('desktop app and PM2 service never show at the same time', async () => {
 });
 
 test('legacy palettes are preserved and unknown scenes use the default rain', () => {
-    assert.deepEqual(Object.keys(Art.scenes), ['galaxy', 'orbit', 'rain']);
+    assert.deepEqual(Object.keys(Art.scenes), ['galaxy', 'orbit', 'rain', 'classic']);
     for (const theme of ['ice', 'moon', 'violet', 'amber']) {
         const config = normalizeSettings({ theme });
         assert.equal(config.theme, theme);
@@ -75,11 +75,26 @@ test('corner text shows time, date, version and only agents with quota data', ()
     const now = new Date(2026, 11, 25, 9, 5), agents = [{ name: 'Codex', five: 99, week: 27 }, { name: 'Claude', five: -1, week: 0 }, { name: 'Gemini', five: -1, week: -1 }];
     const zh = content({ now, version: '1.2.3', agents });
     assert.deepEqual([zh.time, zh.date, zh.product], ['09:05', '12月25日 周五', 'Dragon Claw v1.2.3']);
-    assert.deepEqual(zh.agents.map(row => [row.name, ...row.cells.map(cell => cell && cell.value)]), [['Codex', 99, 27], ['Claude', null, 0]]);
+    assert.deepEqual(zh.agents.map(row => [row.name, ...row.cells]), [['Codex', 99, 27], ['Claude', null, 0]]);
     assert.equal(content({ now, lang: 'en' }).date, 'Fri, Dec 25');
+    assert.deepEqual([zh.columns, content({ now, lang: 'en' }).columns], [['5小时', '本周'], ['5h', 'Week']]);
     assert.deepEqual(content({ now, agents: null }).agents, []);
     assert.equal(normalizeSettings({}).cornerInfo, true);
     assert.equal(normalizeSettings({ cornerInfo: false }).cornerInfo, false);
+});
+
+test('corner quota labels appear once, above the numbers', () => {
+    const { Corner, content, STAY } = require('../desktop-pet/nightwatch/corner');
+    const texts = [], corner = new Corner({ width: 1920, height: 1080 });
+    const ctx = { save() {}, restore() {}, beginPath() {}, fill() {}, roundRect() {}, fillText: text => texts.push(text), measureText: text => ({ width: text.length*9 }) };
+    const draw = agents => { texts.length = 0; corner.info = content({ now: new Date(), version: '1.0.0', agents }); corner.time = STAY/2; corner.draw(ctx, 0, 1); return texts; };
+    draw([{ name: 'Codex', five: 99, week: 26 }, { name: 'Claude', five: 92, week: 91 }]);
+    assert.deepEqual(['5小时', '本周'].map(label => texts.filter(text => text === label).length), [1, 1]);
+    assert.ok(['99%', '26%', '92%', '91%'].every(value => texts.includes(value)));
+    draw([{ name: 'Codex', five: -1, week: 26 }]);
+    assert.ok(!texts.includes('5小时') && texts.includes('本周'));
+    draw([]);
+    assert.ok(!texts.includes('本周'));
 });
 
 test('corner block stays on screen, fades and always moves to a different corner', () => {
@@ -143,8 +158,9 @@ test('all scenes animate, reuse textures, and suspend animation while dimmed', (
         stage.deep = false;
         stage.draw(1, '21:08');
         assert.ok(images.length);
-        assert.equal(allocations, scene === 'rain' ? 3 : 2);
-        if (scene === 'rain') {
+        const rain = scene === 'rain' || scene === 'classic';
+        assert.equal(allocations, rain ? 3 : 2);
+        if (rain) {
             for (const [, , , sw, sh, x, y, dw, dh] of images) {
                 assert.equal(sw, dw);
                 assert.equal(sh, dh);
@@ -156,6 +172,48 @@ test('all scenes animate, reuse textures, and suspend animation while dimmed', (
             assert.equal(background.length, 3, 'native texture is never resized');
             const drift = Math.abs(first[0][1] - background[1]);
             assert.ok(drift > 0 && drift < 1, 'slow pans advance by fractional pixels');
+        }
+    }
+});
+
+test('every morphing form is finite, fills the particle budget and pairs particles by screen position', () => {
+    const { build, settle, names } = require('../desktop-pet/nightwatch/forms');
+    let seed = 5;
+    const random = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296), points = 12000;
+    assert.ok(names.length >= 15 && names.includes('rain'));
+    for (const name of names) for (const aspect of [16/9, 9/16]) {
+        const draft = build(name, { points, aspect, random }), size = draft.points.length;
+        const sum = list => list.reduce((total, value) => total + value, 0), before = sum(draft.points), form = settle(draft);
+        assert.equal(form.points.length, points*12); assert.equal(size, points*12);
+        assert.ok([form.points, form.lines, form.boxes].every(list => list.every(Number.isFinite)), name);
+        assert.ok(Math.abs(sum(form.points) - before) < Math.abs(before)*1e-3 + 1, `${name} keeps all particles`);
+        assert.ok(form.lines.length <= 30000*12);
+        for (let t = 0; t <= form.hold + 7; t += 3) { const { eye, at } = form.camera(t); assert.ok([...eye, ...at].every(Number.isFinite)); }
+    }
+    // 雨的横向位置应随序号递增：同序号的粒子在画面上相近
+    const rain = settle(build('rain', { points, random })), mean = from => { let total = 0; for (let i = from; i < from + 1000; i++) total += rain.points[i*12]; return total/1000; };
+    assert.ok(mean(0) < mean(5500) && mean(5500) < mean(11000));
+});
+
+test('the playlist opens with rain and shows every form before repeating', () => {
+    const { Playlist, names } = require('../desktop-pet/nightwatch/forms');
+    const list = new Playlist(), order = Array.from({ length: 200 }, () => list.next()), rest = order.filter(name => name !== 'rain');
+    assert.equal(order[0], 'rain');
+    for (let i = 1; i < order.length; i++) assert.notEqual(order[i], order[i-1]);
+    assert.equal(new Set(rest.slice(0, names.length - 1)).size, names.length - 1);
+});
+
+test('the city camera never flies through a building', () => {
+    const { build } = require('../desktop-pet/nightwatch/forms');
+    for (let seed = 1; seed < 9; seed++) {
+        let value = seed*7919;
+        const random = () => ((value = Math.imul(value, 1664525) + 1013904223 >>> 0) / 4294967296), city = build('city', { points: 4000, random });
+        for (let t = 0; t <= city.hold + 7; t += 0.2) {
+            const [x, y, z] = city.camera(t).eye;
+            for (let i = 0; i < city.boxes.length; i += 8) {
+                const [bx, bz, w, d, h] = city.boxes.subarray(i, i + 5);
+                assert.ok(y > h || Math.abs(x - bx) > w/2 + 0.05 || Math.abs(z - bz) > d/2 + 0.05, `inside a building at ${t.toFixed(1)}s`);
+            }
         }
     }
 });
