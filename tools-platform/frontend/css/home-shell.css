@@ -770,6 +770,15 @@ html.platform-home:not([data-theme="dark"]) .dc-msg-time { color: var(--v2-ink3)
 html.platform-home:not([data-theme="dark"]) .dc-msg-tools .dc-msg-icon:hover { background: var(--v2-hover); color: var(--v2-ink); }
 html.platform-home:not([data-theme="dark"]) .dc-msg-tools .dc-msg-icon.is-active[data-dc-vote="up"] { color: var(--v2-accent, #0f766e); background: rgba(16, 163, 127, 0.12); }
 html.platform-home:not([data-theme="dark"]) .dc-msg-tools .dc-msg-icon.is-active[data-dc-vote="down"] { color: #dc2626; background: rgba(220, 38, 38, 0.1); }
+html.platform-home:not([data-theme="dark"]) .dc-fb-guide { border-color: rgba(220, 38, 38, 0.2); background: rgba(254, 242, 242, 0.72); }
+html.platform-home:not([data-theme="dark"]) .dc-fb-label { color: var(--v2-ink2); }
+html.platform-home:not([data-theme="dark"]) .dc-fb-chip { background: var(--v2-bg); border-color: var(--v2-line); color: var(--v2-ink); }
+html.platform-home:not([data-theme="dark"]) .dc-fb-chip:hover { border-color: rgba(220, 38, 38, 0.45); color: #b91c1c; }
+html.platform-home:not([data-theme="dark"]) .dc-fb-chip.is-selected { background: rgba(220, 38, 38, 0.1); border-color: rgba(220, 38, 38, 0.55); color: #b91c1c; }
+html.platform-home:not([data-theme="dark"]) .dc-fb-report { background: var(--v2-bg); border-color: var(--v2-line-strong); color: var(--v2-ink); }
+html.platform-home:not([data-theme="dark"]) .dc-fb-report:hover { background: rgba(220, 38, 38, 0.08); border-color: rgba(220, 38, 38, 0.4); color: #b91c1c; }
+html.platform-home:not([data-theme="dark"]) .dc-fb-close { color: var(--v2-ink3); }
+html.platform-home:not([data-theme="dark"]) .dc-fb-close:hover { background: var(--v2-hover); color: var(--v2-ink); }
 /* 工具区 */
 html.platform-home:not([data-theme="dark"]) .home-tools-title { color: var(--v2-ink); font-weight: 650; }
 
@@ -1532,6 +1541,17 @@ html.platform-home body.v2-side-peek .v2-side-float [data-v2-float="newChat"] { 
 html.platform-home body.v2-side-collapsed :is(.dc-chat-head, .v2-tool-frame-bar) { padding-left: calc(var(--v2-float-end) + 12px); }
 
 html.platform-home body.v2-side-collapsed.v2-hub-open .home-main { padding-top: 56px; }
+
+/* 收起后浮动按钮与当前标题栏同一中线。网页和 Windows 按标题栏居中；Mac 桌面版按钮要对齐窗口红绿灯（中线 32px），由标题栏下移来对齐 */
+@media (min-width: 861px) {
+html:not(.is-desktop-app) .v2-side-float { top: 10px; }
+html:not(.is-desktop-app) body.v2-tool-open .v2-side-float { top: 8px; }
+/* 画中画时浏览器占满主区，同样要给浮动按钮让位 */
+html.platform-home body.dc-pip.v2-side-collapsed .dc-browser-head { box-sizing: border-box; min-height: 52px; padding: 0 10px 0 calc(var(--v2-float-end) + 12px); }
+html.platform-home body.dc-pip.v2-side-collapsed.v2-tool-open .dc-browser-head { min-height: 48px; }
+html.desktop-mac.platform-home body.v2-side-collapsed :is(.dc-chat-head, .v2-tool-frame-bar),
+html.desktop-mac.platform-home body.dc-pip.v2-side-collapsed .dc-browser-head { box-sizing: border-box; height: 52px; min-height: 52px; padding-top: 12px; }
+}
 
 /* 宽屏：收起后侧栏不占位；悬停浮动按钮时从左侧滑出为浮层，移开收回 */
 @media (min-width: 861px) {

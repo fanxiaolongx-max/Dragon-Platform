@@ -19,8 +19,8 @@ function refreshTray() {
     if (!tray) {
         const mac = process.platform === 'darwin';
         tray = new Tray(mac ? nativeImage.createEmpty() : path.join(__dirname, '../../frontend/assets/icon-windows.ico'));
-        if (mac) tray.setTitle('👾');
-        tray.setToolTip(language() === 'zh-CN' ? '小龙守夜' : 'Dragon Nightwatch');
+        if (mac) tray.setTitle('✦');
+        tray.setToolTip(language() === 'zh-CN' ? '动态屏保' : 'Animated Screen Saver');
     }
     tray.setContextMenu(Menu.buildFromTemplate(nightwatch.menu()));
 }

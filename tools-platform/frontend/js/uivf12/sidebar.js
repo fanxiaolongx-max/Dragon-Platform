@@ -515,16 +515,17 @@ function renderSidebar(scripts, categories) {
 
         const titleSpan = document.createElement('span');
         titleSpan.className = 'cat-title';
-        titleSpan.innerHTML = `<span class="cat-arrow">▶</span> 📂 ${UIVI18n.categoryLabel(catName)} <span style="color:#aaa;font-weight:normal;">(${catScripts.length})</span>`;
+        titleSpan.innerHTML = `<span class="cat-arrow" aria-hidden="true"></span><span class="repo-cat-name">${UIVI18n.categoryLabel(catName)}</span><span class="cat-count">${catScripts.length}</span>`;
 
         const actionSpan = document.createElement('div');
         actionSpan.className = 'category-actions';
 
-        if (catScripts.length > 0) {
+        // 内置任务不进 F12 打包，只有内置任务的分类不显示打包按钮
+        if (catScripts.some(script => !script.captureExtra)) {
             const copyCatBtn = document.createElement('button');
             copyCatBtn.className = 'cat-copy-btn';
-            copyCatBtn.innerHTML = '📦';
             copyCatBtn.title = UIVT('uiv.category.copyTitle');
+            copyCatBtn.setAttribute('aria-label', copyCatBtn.title);
             copyCatBtn.onclick = e => { e.stopPropagation(); window.UIVBatch.buildAndCopyMasterScript(catScripts, UIVI18n.categoryLabel(catName)); };
             actionSpan.appendChild(copyCatBtn);
         }
@@ -532,8 +533,8 @@ function renderSidebar(scripts, categories) {
         if (isCustom) {
             const delCatBtn = document.createElement('button');
             delCatBtn.className = 'cat-del-btn';
-            delCatBtn.innerHTML = '✖';
             delCatBtn.title = UIVT('uiv.category.deleteTitle');
+            delCatBtn.setAttribute('aria-label', delCatBtn.title);
             delCatBtn.onclick = e => { e.stopPropagation(); deleteCategory(catName); };
             actionSpan.appendChild(delCatBtn);
         }
@@ -547,7 +548,7 @@ function renderSidebar(scripts, categories) {
         contentDiv.className = 'category-content';
 
         if (catScripts.length === 0) {
-            contentDiv.innerHTML = `<div style="color:#666;font-size:11px;text-align:center;padding:5px;">${UIVT('uiv.category.empty')}</div>`;
+            contentDiv.innerHTML = `<div class="cat-empty">${UIVT('uiv.category.empty')}</div>`;
         }
 
         catScripts.forEach(script => {
@@ -570,19 +571,44 @@ function buildBuiltinCaptureItem(script) {
     item.title = UIVT('uiv.script.builtinCaptureTitle');
     const itemTitle = document.createElement('div');
     itemTitle.className = 'script-item-title';
-    itemTitle.innerText = '🧩 ' + script.name;
+    itemTitle.innerText = script.name;
+
+    // 代码由平台按当前版本现场生成，不存库，所以能看、能复制，不能改名或删除
+    const withCode = use => {
+        const built = window.UIVCaptureExtras?.buildStandaloneCode(script);
+        if (built) use(built); else showToast(UIVT('uiv.toast.builtinUnavailable'), 'error');
+    };
+    const copyButton = (className, label, pick, typeName) => {
+        const button = document.createElement('button');
+        button.className = `mini-btn ${className}`;
+        button.type = 'button';
+        button.innerText = label;
+        button.onclick = () => withCode(built => window.UIVCopy.copyFromMemory(pick(built), typeName));
+        return button;
+    };
+    item.addEventListener('dblclick', e => {
+        if (e.target.tagName === 'BUTTON') return;
+        withCode(built => {
+            window.UIVWorkbench.fillWorkbench({ ...script, ...built });
+            window.__uivBuiltinOutput = built.code;
+            showToast(UIVT('uiv.toast.builtinFilled', { name: script.name }));
+        });
+    });
+
     const actionsDiv = document.createElement('div');
     actionsDiv.className = 'sidebar-actions';
+    const btnGroup = document.createElement('div');
+    btnGroup.style.cssText = 'display:flex;gap:5px;';
+    btnGroup.append(
+        copyButton('uiv', 'UIV', built => built.code, 'UI.Vision'),
+        copyButton('con', 'F12', built => built.consoleCode, UIVT('uiv.copy.consoleScript'))
+    );
     const badge = document.createElement('span');
-    badge.style.cssText = 'font-size:10px;color:#93c5fd;border:1px solid rgba(147,197,253,.45);border-radius:999px;padding:1px 7px;';
+    badge.className = 'builtin-badge';
     badge.innerText = UIVT('uiv.script.builtinCaptureBadge');
-    const site = document.createElement('span');
-    site.style.cssText = 'font-size:10px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-    try { site.innerText = new URL(script.url).hostname; } catch (e) { site.innerText = script.url || ''; }
-    actionsDiv.appendChild(badge);
-    actionsDiv.appendChild(site);
-    item.appendChild(itemTitle);
-    item.appendChild(actionsDiv);
+    badge.title = UIVT('uiv.script.builtinLocked');
+    actionsDiv.append(btnGroup, badge);
+    item.append(itemTitle, actionsDiv);
     return item;
 }
 
@@ -606,14 +632,14 @@ function buildScriptItem(script) {
         if (e.target.tagName === 'BUTTON') return;
         window.UIVWorkbench.fillWorkbench(script);
         const orig = item.style.backgroundColor;
-        item.style.backgroundColor = '#2e7d32';
+        item.style.backgroundColor = 'var(--c-accent-soft)';
         setTimeout(() => item.style.backgroundColor = orig, 300);
         showToast(UIVT('uiv.toast.filled', { name: script.name }));
     });
 
     const itemTitle = document.createElement('div');
     itemTitle.className = 'script-item-title';
-    itemTitle.innerText = '📄 ' + script.name;
+    itemTitle.innerText = script.name;
     itemTitle.title = script.name;
 
     const actionsDiv = document.createElement('div');
@@ -641,7 +667,6 @@ function buildScriptItem(script) {
     const renBtn = document.createElement('button');
     renBtn.className = 'mini-btn ren';
     renBtn.type = 'button';
-    renBtn.innerText = '✏️';
     renBtn.title = UIVT('uiv.script.renameTitle', { name: script.name });
     renBtn.setAttribute('aria-label', renBtn.title);
     renBtn.draggable = false;
@@ -654,7 +679,7 @@ function buildScriptItem(script) {
     const delBtn = document.createElement('button');
     delBtn.className = 'mini-btn del';
     delBtn.type = 'button';
-    delBtn.innerText = `🗑 ${UIVT('uiv.script.deleteAction')}`;
+    delBtn.innerText = UIVT('uiv.script.deleteAction');
     delBtn.title = UIVT('uiv.script.deleteTitle', { name: script.name });
     delBtn.setAttribute('aria-label', delBtn.title);
     delBtn.draggable = false;

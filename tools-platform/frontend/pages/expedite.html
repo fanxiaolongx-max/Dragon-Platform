@@ -962,9 +962,11 @@
         @media (max-width: 600px) { .welink-send-dialog .ws-channels { grid-template-columns: 1fr; } }
     </style>
     <link rel="stylesheet" href="/css/startup-screen.css">
+    <link rel="stylesheet" href="/css/clean-ui.css">
+    <link rel="stylesheet" href="/css/expedite-clean.css">
 </head>
 
-<body>
+<body class="expedite-page clean-ui">
     <script src="/js/shared/startup-screen.js" data-startup-page="expedite"></script>
     <div class="page-container">
         <div class="controls">
@@ -977,10 +979,10 @@
                     <option value="" data-i18n="loading">加载中...</option>
                 </select>
                 <button class="btn-secondary" onclick="openTemplateModal()">
-                    📝 <span data-i18n="btn_template">模板配置</span>
+                    <i class="ui-ico" data-i="note"></i> <span data-i18n="btn_template">模板配置</span>
                 </button>
                 <button class="btn-secondary" onclick="openIgnoreModal()">
-                    ⚙️ <span data-i18n="btn_ignore">忽略关键词</span>
+                    <i class="ui-ico" data-i="gear"></i> <span data-i18n="btn_ignore">忽略关键词</span>
                 </button>
                 <button class="btn-copy" onclick="copyToClipboard()">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1015,7 +1017,7 @@
 
         <div class="card" id="main-card">
             <div class="empty-state" id="loading-state">
-                <h3>⏳ <span data-i18n="extracting_data">正在提取最新失败指标数据...</span></h3>
+                <h3><span data-i18n="extracting_data">正在提取最新失败指标数据...</span></h3>
             </div>
             <div id="content-state" style="display:none;">
 
@@ -1023,7 +1025,7 @@
                     style="margin-bottom: 24px; padding: 16px; background: #fff; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border-left: 4px solid #0078d4;">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div style="display: flex; align-items: flex-start; gap: 8px;">
-                            <span style="font-size: 24px;">🚀</span>
+                            <span class="exp-block-icon"><i class="ui-ico" data-i="send"></i></span>
                             <div>
                                 <h3 style="font-size: 15px; color: #1e293b; margin: 0; margin-bottom: 8px;"
                                     data-i18n="welink_auto">WeLink 自动化分发
@@ -1035,7 +1037,7 @@
                                     style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px;">
                                     <button class="btn-copy" onclick="openDistributionModal()"
                                         style="padding: 6px 16px; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; white-space: nowrap;">
-                                        ⚙️ <span data-i18n="btn_config_dist">配置高级分发策略</span>
+                                        <i class="ui-ico" data-i="gear"></i> <span data-i18n="btn_config_dist">配置高级分发策略</span>
                                     </button>
                                     <label
                                         style="font-size: 13px; color: #334155; display: flex; align-items: center; gap: 4px; cursor: pointer;">
@@ -1063,11 +1065,11 @@
                             <!-- 桌面版内网：用本机已登录的 welink-cli 直接发送（js/expedite-welink-send.js 决定是否显示、能否点击） -->
                             <button type="button" class="btn-primary btn-welink-send" id="btn-welink-send" hidden aria-disabled="true"
                                 onclick="window.openWelinkSendModal && window.openWelinkSendModal()">
-                                📨 <span data-i18n="btn_welink_send">WeLink 一键发送</span>
+                                <i class="ui-ico" data-i="send"></i> <span data-i18n="btn_welink_send">WeLink 一键发送</span>
                             </button>
                             <button class="btn-primary" onclick="generateAndCopyWLS()"
                                 style="padding: 8px 16px; background: #0078d4; white-space: nowrap;">
-                                📋 <span data-i18n="btn_copy_script">复制自动化脚本</span>
+                                <i class="ui-ico" data-i="copy"></i> <span data-i18n="btn_copy_script">复制自动化脚本</span>
                             </button>
                         </div>
                     </div>
@@ -1096,7 +1098,7 @@
                         style="background: #fff; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); padding: 20px;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="font-size: 24px;">📊</span>
+                                <span class="exp-block-icon"><i class="ui-ico" data-i="chart"></i></span>
                                 <div>
                                     <h3 style="font-size: 15px; color: #1e293b; margin: 0;" data-i18n="excel_title">关联
                                         Excel 报表</h3>
@@ -1107,7 +1109,7 @@
                             <div>
                                 <button class="btn-primary" onclick="downloadExcelReport()"
                                     style="padding: 8px 16px; background: #10b981; white-space: nowrap;">
-                                    ⬇️ <span data-i18n="btn_dl_excel">下载 Excel 文件</span>
+                                    <i class="ui-ico" data-i="export"></i> <span data-i18n="btn_dl_excel">下载 Excel 文件</span>
                                 </button>
                             </div>
                         </div>
@@ -1125,7 +1127,7 @@
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="distribution-modal-title"
             aria-describedby="distribution-modal-desc">
             <div class="modal-header">
-                <h3 id="distribution-modal-title"><span data-i18n="modal_dist_title">⚙️ WeLink 高级分发策略配置</span></h3>
+                <h3 id="distribution-modal-title"><span data-i18n="modal_dist_title">WeLink 高级分发策略配置</span></h3>
                 <button type="button" class="close-btn" onclick="closeDistributionModal()" aria-label="关闭"
                     data-i18n-aria-label="btn_close_policy">&times;</button>
             </div>
@@ -1138,7 +1140,7 @@
                         <!-- Dynamic Categories will be rendered here via JS -->
                     </div>
                     <div class="dist-right">
-                        <h4 class="dist-roster-title" data-i18n="pool_emp_title">👤 员工名册 <span class="dist-muted">(点选复用)</span></h4>
+                        <h4 class="dist-roster-title" data-i18n="pool_emp_title">员工名册 <span class="dist-muted">(点选复用)</span></h4>
                         <div id="dist-roster-pool">
                             <!-- Roster chips -->
                         </div>
@@ -1165,7 +1167,7 @@
                 <div class="dist-footer-actions">
                     <button type="button" class="btn-secondary" onclick="closeDistributionModal()" data-i18n="btn_close_policy">关闭</button>
                     <button type="button" class="btn btn-primary dist-save-button" id="btn-save-policy" onclick="saveDistributionPolicy()"><span
-                            data-i18n="btn_save_policy">💾 保存全部配置</span></button>
+                            data-i18n="btn_save_policy">保存全部配置</span></button>
                 </div>
             </div>
         </div>
@@ -1176,7 +1178,7 @@
     <div class="modal-overlay" id="ignore-modal" onclick="if(event.target === this) closeIgnoreModal()">
         <div class="modal-content">
             <div class="modal-header">
-                <h3><span data-i18n="modal_ignore_title">🚫 忽略关键词配置</span></h3>
+                <h3><span data-i18n="modal_ignore_title">忽略关键词配置</span></h3>
                 <button class="close-btn" onclick="closeIgnoreModal()">&times;</button>
             </div>
             <p style="font-size: 12px; color: #64748b; margin-top: 0; margin-bottom: 12px;"
@@ -1196,7 +1198,7 @@
     <div class="modal-overlay" id="template-modal" onclick="if(event.target === this) closeTemplateModal()">
         <div class="modal-content" style="width: 800px; max-width: 95vw;">
             <div class="modal-header">
-                <h3><span data-i18n="modal_tpl_title">📝 催办模板配置</span></h3>
+                <h3><span data-i18n="modal_tpl_title">催办模板配置</span></h3>
                 <button class="close-btn" onclick="closeTemplateModal()">&times;</button>
             </div>
 
@@ -1322,31 +1324,31 @@
                 "opt_meet": "Meeting Invite",
                 "btn_copy_script": "Copy Auto Script",
                 "btn_welink_send": "Send via WeLink",
-                "img_title": "📸 Related Dashboard Screenshot",
+                "img_title": "Related Dashboard Screenshot",
                 "btn_copy_small": "Copy Small Image",
                 "btn_copy_orig": "Copy Original Image",
                 "click_fs": "Click for fullscreen",
                 "excel_title": "Related Excel Report",
                 "excel_desc": "Professional high-res matrix table",
                 "btn_dl_excel": "Download Excel File",
-                "modal_dist_title": "⚙️ WeLink Advanced Distribution Strategy",
+                "modal_dist_title": "WeLink Advanced Distribution Strategy",
                 "modal_dist_desc": "Select a person or group from the roster, then click a category card to assign. The system generates personalized reminders by category. Save all configurations to apply your changes.",
                 "network_mapping_title": "Ticket Network Name Mapping",
                 "network_mapping_desc": "Map raw network names in the third section to metric categories above. Unmapped tickets remain in the full brief and are excluded from personal chats.",
-                "pool_emp_title": "👤 Employee Roster <span class=\"dist-muted\">(Click to reuse)</span>",
+                "pool_emp_title": "Employee Roster <span class=\"dist-muted\">(Click to reuse)</span>",
                 "roster_id_label": "Employee / Group ID",
                 "roster_name_label": "Name / Group remark (optional)",
                 "btn_close_policy": "Close",
                 "dist_save_hint": "Save your changes to apply the distribution strategy",
                 "btn_add_roster": "＋ Add to Pending Pool",
-                "btn_save_policy": "💾 Save All Configurations",
+                "btn_save_policy": "Save All Configurations",
                 "input_emp_placeholder": "Enter Emp ID or Group ID (e.g. l00123)",
                 "input_name_placeholder": "Remark Name/Group Name (Optional)",
-                "modal_ignore_title": "🚫 Ignore Keywords Config",
+                "modal_ignore_title": "Ignore Keywords Config",
                 "modal_ignore_desc": "If a metric name contains the following keywords, it will NOT appear in the expedite brief.",
                 "input_ignore_placeholder": "Enter keyword to ignore (e.g. Storage)",
                 "btn_add": "Add",
-                "modal_tpl_title": "📝 Expedite Template Config",
+                "modal_tpl_title": "Expedite Template Config",
                 "tpl_lbl_group_greet": "Group Greeting",
                 "tpl_help_group_greet": "Used for group scenarios (group chat/email/meeting). Default: @所有人 Hi Team,",
                 "tpl_lbl_header": "Header Template",
@@ -1362,7 +1364,7 @@
                 "btn_cancel": "Cancel",
                 "btn_save_config": "Save Config",
                 "btn_close_fs": "✖ Close Fullscreen",
-                "fs_help": "🖱️ Scroll to zoom / Left click to drag",
+                "fs_help": "Scroll to zoom / Left click to drag",
                 "lbl_img_link": "Img DL Link",
                 "lbl_excel_link": "Excel DL Link",
                 "ph_img_link": "https://...",
@@ -1399,31 +1401,31 @@
                 "opt_meet": "会议邀请",
                 "btn_copy_script": "复制自动化脚本",
                 "btn_welink_send": "WeLink 一键发送",
-                "img_title": "📸 关联看板截图",
+                "img_title": "关联看板截图",
                 "btn_copy_small": "复制小尺寸图",
                 "btn_copy_orig": "复制原图",
                 "click_fs": "点击全屏查看",
                 "excel_title": "关联 Excel 报表",
                 "excel_desc": "专业的高清排版短板透视矩阵表格",
                 "btn_dl_excel": "下载 Excel 文件",
-                "modal_dist_title": "⚙️ WeLink 高级分发策略配置",
+                "modal_dist_title": "WeLink 高级分发策略配置",
                 "modal_dist_desc": "先在员工名册中选择人员或群组，再点击分类卡片进行分配。系统按分类生成专属催办信息，修改后请保存全部配置。",
                 "network_mapping_title": "单据网络名称映射",
                 "network_mapping_desc": "将第三部分的原始网络名对应到上方指标分类。未匹配的单据只显示在全量简报中，不会发给专属单聊。",
-                "pool_emp_title": "👤 员工名册 <span class=\"dist-muted\">(点选复用)</span>",
+                "pool_emp_title": "员工名册 <span class=\"dist-muted\">(点选复用)</span>",
                 "roster_id_label": "工号 / 群组 ID",
                 "roster_name_label": "姓名 / 群组备注（可选）",
                 "btn_close_policy": "关闭",
                 "dist_save_hint": "修改完成后，保存以应用分发策略",
                 "btn_add_roster": "＋ 添加至待分配库",
-                "btn_save_policy": "💾 保存全部配置",
+                "btn_save_policy": "保存全部配置",
                 "input_emp_placeholder": "输入工号或群ID (如: l00123)",
                 "input_name_placeholder": "备注姓名/群名 (可选)",
-                "modal_ignore_title": "🚫 忽略关键词配置",
+                "modal_ignore_title": "忽略关键词配置",
                 "modal_ignore_desc": "如果指标名称（中文或英文）包含以下关键词，则不会出现在一键催办的文本中。",
                 "input_ignore_placeholder": "输入要忽略的关键词 (如: Storage)",
                 "btn_add": "添加",
-                "modal_tpl_title": "📝 催办模板配置",
+                "modal_tpl_title": "催办模板配置",
                 "tpl_lbl_group_greet": "群发问候语 (Group Greeting)",
                 "tpl_help_group_greet": "群发场景(群聊/邮件/会议)使用，默认: @所有人 Hi Team,",
                 "tpl_lbl_header": "头部模板 (Header)",
@@ -1439,7 +1441,7 @@
                 "btn_cancel": "取消",
                 "btn_save_config": "保存配置",
                 "btn_close_fs": "✖ 关闭全屏 (Close)",
-                "fs_help": "🖱️ 鼠标滚轮缩放 / 左键拖拽平移",
+                "fs_help": "鼠标滚轮缩放 / 左键拖拽平移",
                 "lbl_img_link": "截图下载链接",
                 "lbl_excel_link": "Excel下载链接",
                 "ph_img_link": "https://...",
@@ -1746,7 +1748,7 @@
             try {
                 document.getElementById('content-state').style.display = 'none';
                 document.getElementById('loading-state').style.display = 'block';
-                document.getElementById('loading-state').innerHTML = `<h3>⏳ 正在提取数据...</h3><p>快照: ${snapshot_id}</p>`;
+                document.getElementById('loading-state').innerHTML = `<h3>正在提取数据...</h3><p>快照: ${snapshot_id}</p>`;
 
                 const failingPath = month ? `/api/db/failing/${snapshot_id}?month=${encodeURIComponent(month)}` : `/api/db/failing/${snapshot_id}`;
                 latestFailingData = await API.get(failingPath);
@@ -2086,11 +2088,11 @@
             });
 
             let finalHtml = `
-            <div class="dist-roster-heading">${window.currentLang === 'zh' ? '👤 员工名单' : '👤 Employee List'}</div>
+            <div class="dist-roster-heading">${window.currentLang === 'zh' ? '员工名单' : 'Employee List'}</div>
             <div class="dist-roster-list">
                 ${userPoolHtml || `<span class="dist-empty">${window.currentLang === 'zh' ? '暂无人员，请在下方添加' : 'No personnel, please add below'}</span>`}
             </div>
-            <div class="dist-roster-heading">${window.currentLang === 'zh' ? '👥 群组名单' : '👥 Group List'}</div>
+            <div class="dist-roster-heading">${window.currentLang === 'zh' ? '群组名单' : 'Group List'}</div>
             <div class="dist-roster-list">
                 ${groupPoolHtml || `<span class="dist-empty">${window.currentLang === 'zh' ? '暂无群组，请在下方添加' : 'No groups, please add below'}</span>`}
             </div>`;
@@ -2116,12 +2118,12 @@
 
             let catHtml = '';
             dynamicCats.forEach(cat => {
-                catHtml += renderCategory(cat, window.currentLang === 'zh' ? `专属单聊分发: [${cat}]` : `Single Chat Dist: [${cat}]`, '💬');
+                catHtml += renderCategory(cat, window.currentLang === 'zh' ? `专属单聊分发: [${cat}]` : `Single Chat Dist: [${cat}]`, '<i class="ui-ico" data-i="chat"></i>');
             });
 
-            catHtml += renderCategory('GLOBAL_GROUP', window.currentLang === 'zh' ? '全局群聊推送 (全量报告)' : 'Global Group Push (Full Report)', '👥');
-            catHtml += renderCategory('GLOBAL_EMAIL', window.currentLang === 'zh' ? '全局邮件抄送 (全量报告)' : 'Global Email CC (Full Report)', '📧');
-            catHtml += renderCategory('GLOBAL_MEET', window.currentLang === 'zh' ? '日程/会议邀请 (发起沟通)' : 'Calendar/Meeting Invite (Initiate Comm)', '📅');
+            catHtml += renderCategory('GLOBAL_GROUP', window.currentLang === 'zh' ? '全局群聊推送 (全量报告)' : 'Global Group Push (Full Report)', '<i class="ui-ico" data-i="users"></i>');
+            catHtml += renderCategory('GLOBAL_EMAIL', window.currentLang === 'zh' ? '全局邮件抄送 (全量报告)' : 'Global Email CC (Full Report)', '<i class="ui-ico" data-i="mail"></i>');
+            catHtml += renderCategory('GLOBAL_MEET', window.currentLang === 'zh' ? '日程/会议邀请 (发起沟通)' : 'Calendar/Meeting Invite (Initiate Comm)', '<i class="ui-ico" data-i="calendar"></i>');
 
             categoriesContainer.innerHTML = catHtml;
             renderNetworkMappings();

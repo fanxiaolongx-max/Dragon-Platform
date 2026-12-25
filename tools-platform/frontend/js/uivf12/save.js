@@ -210,7 +210,7 @@ function syncCategorySelect(categories = []) {
         const opt = document.createElement('option');
         opt.value = cat;
         const displayLabel = window.UIVI18n ? window.UIVI18n.categoryLabel(cat) : cat;
-        opt.textContent = `📁 ${displayLabel}`;
+        opt.textContent = displayLabel;
         select.appendChild(opt);
     });
 
@@ -232,6 +232,8 @@ async function saveCurrentScript() {
     let codeConsole = document.getElementById('consoleOutput').value;
     const url = document.getElementById('requestUrl').value.trim();
     if (!codeUIV || !codeConsole) { showToast(UIVT('uiv.save.needGenerate'), 'warning'); return; }
+    // 内置脚本再存一份会让批脚本重复抓取，而且不会随平台更新
+    if (window.__uivBuiltinOutput && codeUIV === window.__uivBuiltinOutput) { showToast(UIVT('uiv.save.builtin'), 'warning'); return; }
 
     // 不管 AI 命名当前处于何种状态（分析中、生成中或就绪），都支持立即保存当前脚本，不阻断保存流程
     window.UIVAINaming?.markSaved?.();

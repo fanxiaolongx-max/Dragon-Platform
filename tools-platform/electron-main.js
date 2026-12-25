@@ -2554,7 +2554,7 @@ function safeSiteScripts() {
     try { return desktopPromotions.listSiteScripts(); } catch (_) { return []; }
 }
 
-// 闲置守夜（护屏）：独立于桌宠开关，默认开启，托盘可关
+// 动态屏保：独立于桌宠开关，默认开启，托盘可关
 let nightwatch = null;
 function startNightwatch() {
     if (nightwatch || smokeProfile) return;
@@ -2636,7 +2636,7 @@ function refreshTrayMenu() {
         ] : [
         {label:petT('显示 Agent 额度侧栏','Show agent quota sidebar'),type:'checkbox',checked:petManager.isQuotaStandalone()&&petManager.isQuotaPanelEnabled(),click:item=>{petManager.setQuotaStandalone(item.checked);petManager.setQuotaPanelEnabled(item.checked);refreshTrayMenu();}}
         ]),
-        ...(nightwatch ? [{ label: petT('👾 小龙守夜（闲置护屏）', '👾 Nightwatch (idle screen care)'), submenu: nightwatch.menu() }] : []),
+        ...(nightwatch ? [{ label: petT('动态屏保', 'Animated Screen Saver'), submenu: nightwatch.menu() }] : []),
         {
             label: petT('📣 浏览器推广', '📣 Browser promotions'),
             submenu: [

@@ -1,12 +1,30 @@
 {
   "zh": [
-    "聊天里的命令和代码块右上角新增复制按钮，点一下就能复制原文，长命令左右滚动时按钮不动；共享对话、悬浮助手和文件预览同样可用。",
-    "桌面 Agent 的一次回答由多段组成时，不再每段都显示复制按钮：中间段落鼠标移上去才出现，完整操作栏只留在末尾。",
-    "修复知识图谱里很多工具文件点开后显示「知识文件不存在」：未收录进索引的文件现在直接读取内容，图片、音频等会说明为何没有文字。"
+    "数据导入页：可点的按钮都有了清晰边框；表很多时标签条左右有箭头和渐隐提示，新增「全部表」面板，可搜索、按风险监控和独立表分组、看到每张表的行数与紧急数。",
+    "数据导入页顶部的滚动指标改为一格一个，名称和数值分深浅；点击指标或子指标可直接跳到取数的那张表，点「收起多行」会把展开的子指标一起收起。",
+    "数据抓取页换成与数据导入页一致的简洁风格：每块只有一个主按钮，图标、字号和弹窗统一，深色和浅色主题都适配；左侧脚本仓库的分类和脚本各自成块，更容易分清。",
+    "数据抓取页的内置「专题分析」脚本现在可以双击查看代码，也可以用 UIV、F12 按钮单独复制运行，抓完直接下载 JSON。",
+    "各页面的加载卡片改为 logo 静止、周围单色光晕缓慢呼吸，不再来回晃动。",
+    "报表看板、一键催办、旧月报和 AI 月报换成同一套简洁风格：主按钮统一颜色，图标和弹窗一致，颜色主要用来表示是否达标。报表看板的工具栏按钮现在会跟随语言切换。",
+    "旧月报的临期/超期单据改成按网络和类型排列的紧凑表格，超期标红、临期标黄；两张趋势图重新排版，达标率和指标数分开显示，页面和导出一致。",
+    "侧边栏收起时，左上角按钮与工具标题对齐；画中画切到浏览器后，按钮不再和标题重叠。",
+    "数据导入页切换表时，表名那一行会完整显示，不再被顶部指标条遮住。",
+    "在工具页点左上角“新建对话”没有反应的问题已修复，会直接回到新对话。",
+    "点差评时可以选择原因；需求管理页新增 AI 回答评价统计，可按时间、原因和模型查看。",
+    "动态屏保更新：可选星河、深空日出、数字雨三个场景，长时间闲置后调暗为时钟。"
   ],
   "en": [
-    "Commands and code blocks in chat now have a copy button in the top-right corner that copies the exact text and stays in place while long lines scroll; it also works in shared conversations, the floating assistant, and file previews.",
-    "When a desktop agent's answer has several parts, the copy button no longer repeats on every part: it appears on hover for the middle parts, and the full toolbar stays at the end.",
-    "Fixed many tool files in the knowledge graph showing \"file not found\": files outside the search index are now read directly, and images, audio, and similar files explain why there is no text."
+    "Data import: every clickable button now has a clear border. With many sheets, the tab strip shows arrows and fades at the edges, and a new \"All sheets\" panel lets you search, see sheets grouped by risk monitoring and standalone, and check row and urgent counts.",
+    "The scrolling metrics at the top of the data import page now sit in separate cells. Click a metric or sub-metric to jump to its source sheet; \"Collapse\" now also closes every open sub-metric.",
+    "The data capture page now shares the clean style of the data import page: one primary button per area, consistent icons, text sizes and dialogs, in both dark and light themes. Categories and scripts in the repository sidebar are now separate cards.",
+    "The built-in topic analysis scripts on the data capture page can now be double-clicked to view their code, and copied with the UIV and F12 buttons to run on their own and download the JSON.",
+    "Loading cards now keep the logo still with a soft single-colour glow breathing around it, instead of swaying.",
+    "The report dashboard, reminders, classic monthly report and AI report now share one clean style: one colour for primary buttons, consistent icons and dialogs, and colour used mainly to show whether a target is met. Dashboard toolbar buttons now follow the selected language.",
+    "In the classic monthly report, expiring and overdue tickets are now a compact table by network and type, with overdue in red and due soon in amber. Both trend charts are redrawn, with rates and metric counts shown separately, on the page and in exports.",
+    "With the sidebar collapsed, the top-left buttons line up with the tool title, and no longer cover the browser title in picture-in-picture.",
+    "Switching sheets on the import page now keeps the row of sheet names fully visible below the metrics bar.",
+    "Fixed: New chat at the top left did nothing on some tool pages. It now opens a new chat directly.",
+    "You can now pick a reason when rating an answer down, and the requirements page has new AI answer feedback statistics by period, reason and model.",
+    "Screen saver update: choose from Galaxy, Orbital sunrise and Digital rain; after a longer idle period it dims to a clock."
   ]
 }

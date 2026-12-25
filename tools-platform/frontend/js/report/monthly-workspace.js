@@ -468,7 +468,7 @@
                         row.getCell(1).font = { color:{ argb:'FF8F3D20' }, bold:true };
                     }
                 });
-                part.querySelectorAll('table').forEach(table => {
+                part.querySelectorAll('table:not(.monthly-ticket-table)').forEach(table => {
                     ws.addRow([]);
                     table.querySelectorAll('tr').forEach(row => ws.addRow([...row.querySelectorAll('th,td')].map(excelDisplayValue)));
                 });
@@ -477,7 +477,7 @@
                     ws.addRow([]);
                     ws.addRow([chart.alt || `Chart ${chartIndex + 1}`]);
                     const imageId = workbook.addImage({ base64:chart.src, extension:'jpeg' });
-                    ws.addImage(imageId, { tl:{ col:0, row:ws.rowCount }, ext:{ width:900, height:300 } });
+                    ws.addImage(imageId, { tl:{ col:0, row:ws.rowCount }, ext:{ width:760, height:320 } });
                     for (let row = 0; row < 18; row++) ws.addRow([]);
                 });
                 ws.columns.forEach(col => { col.width = 25; });

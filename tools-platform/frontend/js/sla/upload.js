@@ -60,14 +60,20 @@ const plainSectionTitle = title => String(title || '').replace(/^\p{Extended_Pic
 function buildSectionTabs(sections, summaryTitle) {
     if (!Array.isArray(sections) || !sections.length) return '';
     ensureLazyWorkspaceStyles();
+    const titles = sections.map(section => plainSectionTitle(section.title)), names = window.SLASheetTabs?.shortNames(titles) || titles;
     const buttons = sections.map((section, index) => {
-        const count = Array.isArray(section.data) ? section.data.length : 0, title = escapeHTML(plainSectionTitle(section.title));
-        return `<button type="button" role="tab" aria-selected="${index === 0}" class="sla-section-tab ${index === 0 ? 'active' : ''}" data-sec-id="${escapeHTML(section.secId)}" onclick="SLAUpload.activateSectionTab('${escapeHTML(section.secId)}')" title="${title}"><span class="tab-name">${title}</span><span class="tab-count">${count.toLocaleString()}</span><span class="tab-urgent" hidden></span></button>`;
+        const count = Array.isArray(section.data) ? section.data.length : 0, title = escapeHTML(titles[index]);
+        return `<button type="button" role="tab" aria-selected="${index === 0}" class="sla-section-tab ${index === 0 ? 'active' : ''}" data-sec-id="${escapeHTML(section.secId)}" onclick="SLAUpload.activateSectionTab('${escapeHTML(section.secId)}')" title="${title}"><span class="tab-name">${escapeHTML(names[index])}</span><span class="tab-count">${count.toLocaleString()}</span><span class="tab-urgent" hidden></span></button>`;
     }).join('');
     return `<div class="sla-section-tabs-shell">
         <h3 class="sla-section-tabs-title">${escapeHTML(plainSectionTitle(summaryTitle || SLAT('sla.upload.cachedTitle')))}</h3>
         <p id="sla-import-summary" class="sla-import-summary" role="status"></p>
-        <div class="sla-section-tabs" role="tablist">${buttons}</div>
+        <div class="sla-tabs-row">
+            <button type="button" class="sla-tabs-step" data-step="-1" aria-label="${SLAT('sla.tabs.left')}" hidden></button>
+            <div class="sla-section-tabs" role="tablist">${buttons}</div>
+            <button type="button" class="sla-tabs-step" data-step="1" aria-label="${SLAT('sla.tabs.right')}" hidden></button>
+            ${sections.length > 1 ? `<button type="button" class="sla-all-sheets" aria-haspopup="dialog" aria-expanded="false">${SLAT('sla.tabs.all', { count: sections.length })}</button>` : ''}
+        </div>
     </div>`;
 }
 
@@ -118,6 +124,7 @@ function renderImportSummary() {
     const link = (key, filter, text, tone = '') => totals[key] ? `<button type="button" class="${tone}" data-sec-id="${escapeHTML(target[key].secId)}" data-filter="${filter}">${escapeHTML(SLAT(text, { count: totals[key].toLocaleString() }))}</button>` : '';
     const parts = [link('fresh', 'new', 'sla.summary.fresh', 'danger') || (compared && totals.danger ? `<span>${SLAT('sla.summary.noFresh')}</span>` : ''), link('today', 'today', 'sla.summary.today', 'warn'), link('danger', 'danger', 'sla.summary.urgent')].filter(Boolean);
     host.innerHTML = parts.length ? parts.join('<i aria-hidden="true"></i>') : monitoredSections().length ? `<span>${SLAT('sla.summary.calm')}</span>` : '';
+    window.SLASheetTabs?.sync();
     host.onclick = event => {
         const button = event.target.closest('button');
         if (!button) return;
@@ -368,6 +375,7 @@ function showSection(sectionId, initial) {
         tab.classList.toggle('active', tab.dataset.secId === sectionId);
         tab.setAttribute('aria-selected', tab.dataset.secId === sectionId);
     });
+    window.SLASheetTabs?.sync();
     const state = window.AppState && window.AppState[sectionId];
     if (state && state.tableRenderSuspended) {
         state.tableRenderSuspended = false;
@@ -375,8 +383,9 @@ function showSection(sectionId, initial) {
         if (container) delete container.dataset.lazyPlaceholder;
         if (typeof updateView === 'function') updateView(sectionId);
     }
-    // 首次打开停在标签区：导入时间、更新提示和表格同屏可见；之后切换标签才定位到表格
-    const nav = initial ? document.getElementById('summary-nav-area') : null;
+    // 首次打开停在标签区：导入时间、更新提示和表格同屏可见；之后切换标签定位到表名那一行，
+    // 表名和表格一起露出来（只对准表格的话，表名会被顶部指标条遮住半截）
+    const nav = initial ? document.getElementById('summary-nav-area') : document.querySelector('#summary-nav-area .sla-tabs-row');
     const section = nav?.scrollIntoView ? nav : document.getElementById(`section-${sectionId}`);
     if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }

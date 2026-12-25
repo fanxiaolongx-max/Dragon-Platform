@@ -1,0 +1,19 @@
+/* 旧月报：只统一顶部入口与操作区。报告正文会导出成 PDF、图片和邮件，版式保持原样。 */
+body.monthly-page { background: var(--canvas); }
+.monthly-top-links { display: flex; flex-wrap: wrap; gap: 10px; margin: calc(var(--navbar-h, 60px) + 14px) 20px 0; }
+.monthly-page .monthly-top-link { display: inline-flex; align-items: center; height: 36px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--btn-line); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; }
+.monthly-page .monthly-top-link:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.monthly-page .report-header > .source-info-wrapper .data-source-badge { padding: 0; border: 0; background: none; color: var(--ink-2); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.monthly-page .report-header .data-source-note { color: var(--ink-3); font-size: 12px; }
+.monthly-page .report-header .data-source-panel { gap: 4px 16px; }
+.monthly-page .report-header .data-source-select, .monthly-page #date-filter-container input[type="date"] { height: 34px; box-sizing: border-box; padding: 0 10px !important; border: 1px solid var(--btn-line) !important; border-radius: 7px !important; background: var(--surface); color: var(--ink); font-size: 13px; }
+.monthly-page #date-filter-container .filter-btn { height: 34px; padding: 0 13px; border: 1px solid var(--btn-line); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 13px; }
+.monthly-page #date-filter-container .filter-btn:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.monthly-page #date-filter-container .filter-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.monthly-page #custom-filter-btn { height: 34px; padding: 0 16px !important; border-radius: 7px !important; background: var(--accent) !important; font-size: 13px; font-weight: 600; }
+.monthly-page #custom-filter-btn:hover { background: var(--accent-hover) !important; }
+.monthly-page .monthly-workspace-actions { box-sizing: border-box; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.monthly-page .monthly-actions-label { border-color: var(--line); color: var(--ink-3); font-weight: 600; }
+.monthly-page .monthly-actions-buttons :is(button, #monthlyColorLabel) { height: 34px; border-color: var(--btn-line); color: var(--ink); font-weight: 500; font-size: 13px; }
+.monthly-page .monthly-actions-buttons :is(button, #monthlyColorLabel):hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.monthly-page :is(button, select, input, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

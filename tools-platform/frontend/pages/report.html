@@ -847,9 +847,11 @@
     </style>
     <link rel="stylesheet" href="/css/startup-screen.css">
     <link rel="stylesheet" href="/css/report-layout.css">
+    <link rel="stylesheet" href="/css/clean-ui.css">
+    <link rel="stylesheet" href="/css/report-clean.css">
 </head>
 
-<body class="report-page">
+<body class="report-page clean-ui">
     <script src="/js/shared/startup-screen.js" data-startup-page="report"></script>
     <div class="page-container">
         <div class="report-header">
@@ -858,7 +860,7 @@
                     <div class="report-top-bar">
                         <div class="report-title-group">
                             <h2 class="report-title">
-                                <span id="reportPageTitle">📈 报表看板</span>
+                                <span id="reportPageTitle">报表看板</span>
                                 <span id="reportFrontendVersion" class="report-version-badge">v加载中</span>
                             </h2>
                         </div>
@@ -889,32 +891,32 @@
 
                     <div class="report-toolbar-actions">
                         <button type="button" class="btn-report-action btn-report-primary" onclick="saveDashboardToDB()" title="保存数据到数据库">
-                            <span class="btn-icon">💾</span>
+                            <span class="btn-icon"><i class="ui-ico" data-i="save"></i></span>
                             <span class="btn-text">入库</span>
                         </button>
                         <button type="button" class="btn-report-action btn-report-export" onclick="exportYuxiangExcel()" title="一键导出赛马考核Excel表">
-                            <span class="btn-icon">🐴</span>
+                            <span class="btn-icon"><i class="ui-ico" data-i="export"></i></span>
                             <span class="btn-text">一键导出“于祥”的赛马表</span>
                         </button>
                         <div class="report-action-separator"></div>
                         <button type="button" class="btn-report-action btn-report-ghost" onclick="openTemplateMappingModal()" title="配置Excel模板映射">
-                            <span class="btn-icon">⚙️</span>
+                            <span class="btn-icon"><i class="ui-ico" data-i="map"></i></span>
                             <span class="btn-text">模板映射</span>
                         </button>
                         <button type="button" class="btn-report-action btn-report-ghost" onclick="openGroupModal()" title="配置指标分组与顺序">
-                            <span class="btn-icon">📂</span>
+                            <span class="btn-icon"><i class="ui-ico" data-i="folder"></i></span>
                             <span class="btn-text">指标分组配置</span>
                         </button>
                         <button type="button" class="btn-report-action btn-report-ghost" onclick="openWeightModal()" title="配置指标考核权重">
-                            <span class="btn-icon">⚖️</span>
+                            <span class="btn-icon"><i class="ui-ico" data-i="scale"></i></span>
                             <span class="btn-text">权重配置</span>
                         </button>
                         <button type="button" class="btn-report-action btn-report-ghost" onclick="openAddMetricModal()" title="手动新增自定义指标">
-                            <span class="btn-icon">➕</span>
+                            <span class="btn-icon"><i class="ui-ico" data-i="plus"></i></span>
                             <span class="btn-text">手动增加指标</span>
                         </button>
                         <button type="button" class="btn-report-action btn-report-ghost" onclick="openI18nModal()" title="配置中英文双语字典">
-                            <span class="btn-icon">🌐</span>
+                            <span class="btn-icon"><i class="ui-ico" data-i="globe"></i></span>
                             <span class="btn-text">中英翻译配置</span>
                         </button>
                     </div>
@@ -938,8 +940,7 @@
             style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:999; align-items:center; justify-content:center;">
             <div
                 style="background:#fff; border-radius:12px; width:500px; max-width:90%; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,0.2);">
-                <h3 style="margin-top:0; border-bottom:1px solid #eee; padding-bottom:12px; margin-bottom:16px;">⚖️
-                    配置指标权重</h3>
+                <h3 style="margin-top:0; border-bottom:1px solid #eee; padding-bottom:12px; margin-bottom:16px;">配置指标权重</h3>
                 <div id="weight-modal-list"
                     style="max-height:60vh; overflow-y:auto; margin-bottom:16px; display:flex; flex-direction:column; gap:10px;">
                     <!-- populated by js -->
@@ -960,7 +961,7 @@
                 style="background:#fff; border-radius:12px; width:600px; max-width:90%; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,0.2);">
                 <h3
                     style="margin-top:0; border-bottom:1px solid #eee; padding-bottom:12px; margin-bottom:16px; color:#2e7d32;">
-                    ➕ 手动增加指标</h3>
+                    手动增加指标</h3>
                 <div style="max-height:60vh; overflow-y:auto; margin-bottom:16px; padding-right:10px;"
                     id="add-metric-form">
                     <!-- populated by js -->
@@ -981,7 +982,7 @@
                 style="background:#fff; border-radius:12px; width:720px; max-width:95vw; max-height:90vh; display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,0.25);">
                 <div
                     style="padding:20px 24px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">
-                    <h3 style="margin:0; color:#283593;">📂 指标分组配置</h3>
+                    <h3 style="margin:0; color:#283593;">指标分组配置</h3>
                     <span style="font-size:12px; color:#888;">拖拽调整分组及指标顺序，点击指标标签分配到分组</span>
                 </div>
                 <div style="flex:1; overflow-y:auto; padding:20px 24px; display:flex; gap:20px;">
@@ -1015,7 +1016,7 @@
                 style="background:#fff; border-radius:12px; width:700px; max-width:95vw; display:flex; flex-direction:column; box-shadow:0 10px 40px rgba(0,0,0,0.25);">
                 <div
                     style="padding:20px 24px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">
-                    <h3 style="margin:0; color:#e65100;">🌐 中英文翻译字典配置</h3>
+                    <h3 style="margin:0; color:#e65100;">中英文翻译字典配置</h3>
                     <span style="font-size:12px; color:#888;">可覆盖或新增中文对应的英文翻译（对所有用户生效）</span>
                 </div>
                 <div style="padding:20px 24px; display:flex; gap:10px; border-bottom:1px solid #f0f0f0;">
@@ -1028,7 +1029,7 @@
                         / 修改</button>
                 </div>
                 <div style="padding:12px 24px 0 24px;">
-                    <input type="text" id="i18n-search" placeholder="🔍 搜索指标 (搜索中文或英文)..." oninput="renderI18nList()"
+                    <input type="text" id="i18n-search" placeholder="搜索指标 (搜索中文或英文)..." oninput="renderI18nList()"
                         style="width:100%; padding:8px 12px; border:1px solid #e0e0e0; border-radius:6px; font-size:13px; background:#fafafa; outline:none;">
                 </div>
                 <div style="flex:1; max-height:50vh; overflow-y:auto; padding:0 24px;">
@@ -1064,7 +1065,7 @@
 
         <div id="report-content" class="dashboard-grid">
             <div class="empty-state">
-                <h3>⏳ 正在加载快照数据...</h3>
+                <h3>正在加载快照数据...</h3>
             </div>
         </div>
     </div>
@@ -1140,7 +1141,7 @@
         style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999;">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="template-mapping-title"
             style="background:#fff; width:90%; max-width:1000px; margin:50px auto; padding:20px; border-radius:8px; max-height:80vh; display:flex; flex-direction:column;">
-            <h2 id="template-mapping-title">⚙️ 配置 Excel 模板映射</h2>
+            <h2 id="template-mapping-title">配置 Excel 模板映射</h2>
             <p>将系统指标与 Excel 模板的具体行建立映射关系，以应对模板的动态变化。C 列文本会保存至 Excel 中。</p>
             <div style="flex:1; overflow-y:auto; margin:15px 0;">
                 <table class="matrix-table" style="width:100%;">
@@ -1167,8 +1168,7 @@
             <div style="text-align:right;">
                 <button class="btn btn-secondary"
                     onclick="document.getElementById('template-mapping-modal').style.display='none'">取消</button>
-                <button class="btn btn-info" onclick="autoFillSequentialMapping()" style="margin-right:10px;">✨
-                    一键按顺序自动预填</button>
+                <button class="btn btn-info" onclick="autoFillSequentialMapping()" style="margin-right:10px;">一键按顺序自动预填</button>
                 <button class="btn btn-primary" onclick="saveTemplateMapping()">保存并修改模板</button>
             </div>
         </div>
@@ -1181,7 +1181,7 @@
             style="background:#fff; width:95%; max-width:1400px; margin:40px auto; padding:20px; border-radius:8px; height:calc(100vh - 80px); display:flex; flex-direction:column; box-shadow: 0 10px 40px rgba(0,0,0,0.25);">
             <div
                 style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eee; padding-bottom:10px;">
-                <h2 id="yuxiang-preview-title" style="margin:0; color:#ad1457;">🐴 于祥赛马表 - 导出前数据预览与编辑</h2>
+                <h2 id="yuxiang-preview-title" style="margin:0; color:#ad1457;">于祥赛马表 - 导出前数据预览与编辑</h2>
                 <span style="color:#666; font-size:13px;">这里展示的是真实 Excel 的完整形态。直接点击虚线框的单元格进行修改，修改后点击右下角确认导出。</span>
             </div>
             <div style="flex:1; overflow:auto; margin:15px 0; background:#f5f6fa; border:1px solid #ddd;">
@@ -1199,7 +1199,7 @@
                 <button class="btn btn-secondary"
                     onclick="document.getElementById('yuxiang-preview-modal').style.display='none'">取消</button>
                 <button class="btn btn-primary" id="btn-confirm-yuxiang-export" onclick="confirmYuxiangExport()"
-                    style="background:#ad1457; border-color:#ad1457; margin-left:10px;">✅ 确认并导出 Excel</button>
+                    style="background:#ad1457; border-color:#ad1457; margin-left:10px;">确认并导出 Excel</button>
             </div>
         </div>
     </div>

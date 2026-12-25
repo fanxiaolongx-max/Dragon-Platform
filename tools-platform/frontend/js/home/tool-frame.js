@@ -488,7 +488,7 @@
         // 打开技能中心、切换对话或点侧栏其他入口时先确认再离开，点击取消则保持在当前工具页面
         window.addEventListener('home:hub', event => { if (event.detail?.open) close({ restore: false }); });
         window.addEventListener('home:mode', () => close({ restore: false }));
-        document.getElementById('homeSidebar')?.addEventListener('click', event => {
+        const leaveOnClick = event => {
             if (!window.HomeToolFrame.isOpen() || event.target.closest('.v2-userbar, .v2-side-tools, [aria-haspopup], #friendLinksManageBtn')) return;
             const trigger = event.target.closest('button, [role="button"], [data-conversation-id], a[href]');
             if (!trigger) return;
@@ -503,7 +503,10 @@
                 return;
             }
             if (!event.target.closest('a[href]')) close({ restore: false });
-        }, true);
+        };
+        document.getElementById('homeSidebar')?.addEventListener('click', leaveOnClick, true);
+        // 侧栏收起后左上角的“新建对话”在侧栏之外。首页本来就在对话模式时不会发 home:mode，这里必须自己关掉工具页，否则新对话被盖在下面
+        document.addEventListener('click', event => { if (event.target.closest?.('[data-v2-float="newChat"]')) leaveOnClick(event); }, true);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
     else init();

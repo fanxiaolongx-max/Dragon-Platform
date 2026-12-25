@@ -193,30 +193,20 @@
 
         .section-card {
             background: #fff;
-            border-radius: 8px;
-            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
-            padding: 24px;
-            margin-bottom: 24px;
-            border-top: 4px solid #00285e;
+            border: 1px solid #dbe4ec;
+            border-radius: 12px;
+            padding: 20px 24px;
+            margin-bottom: 16px;
         }
 
         .section-title {
-            font-size: 18px;
-            font-weight: bold;
-            color: #333;
-            margin-bottom: 20px;
+            font-size: 17px;
+            font-weight: 650;
+            color: #16324a;
+            margin-bottom: 14px;
             display: flex;
             align-items: center;
             gap: 8px;
-        }
-
-        .section-title::before {
-            content: "";
-            display: inline-block;
-            width: 4px;
-            height: 18px;
-            background: #e31837;
-            /* Red accent */
         }
 
         .summary-text {
@@ -231,42 +221,23 @@
             color: #e31837;
         }
 
-        .monthly-ticket-alert { margin-top: 15px; padding: 12px 16px; background: #fff7e8; border-left: 4px solid #e65100; border-radius: 4px; container: monthly-alert / inline-size; }
-        .monthly-ticket-alert h4 { margin: 0 0 4px; color: #9a3412; font-size: 14px; }
-        .monthly-ticket-intro { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:6px; margin:0 0 8px; }
-        .monthly-ticket-alert p { margin: 0; color: #9a3412; font-size: 13px; }
-        .monthly-ticket-days-legend { color: #a56a43; font-size: 11px; font-weight: 400; }
-        .monthly-ticket-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
-        .monthly-ticket-network-group { min-width: 0; padding: 5px 15px 10px; border-left: 1px solid rgba(154, 52, 18, 0.18); }
-        .monthly-ticket-network-group:nth-child(4n + 1) { border-left: 0; padding-left: 0; }
-        .monthly-ticket-network-group:nth-child(n + 5) { border-top: 1px solid rgba(154, 52, 18, 0.14); padding-top: 13px; }
-        .monthly-ticket-network { margin: 0 0 5px; color: #7c2d12; font-size: 13px; font-weight: 800; }
-        .monthly-ticket-type { margin: 3px 0 0 16px; color: #9a3412; font-size: 13px; font-weight: 700; }
-        .monthly-ticket-lines { margin: 2px 0 0; padding: 0 0 0 32px; list-style: none; color: #7c2d12; font-size: 13px; line-height: 1.65; }
-        .monthly-ticket-lines li { width: fit-content; max-width: 100%; margin: 2px 0; padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
-        .monthly-ticket-lines li.is-imminent { background: rgba(234, 88, 12, 0.055); color: #8f3d20; font-weight: 600; }
-        @container monthly-alert (max-width: 950px) {
-            .monthly-ticket-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-            .monthly-ticket-network-group:nth-child(n) { border-left: 1px solid rgba(154, 52, 18, 0.18); padding-left: 15px; border-top: 0; padding-top: 5px; }
-            .monthly-ticket-network-group:nth-child(3n + 1) { border-left: 0; padding-left: 0; }
-            .monthly-ticket-network-group:nth-child(n + 4) { border-top: 1px solid rgba(154, 52, 18, 0.14); padding-top: 13px; }
-        }
-        @container monthly-alert (max-width: 680px) {
-            .monthly-ticket-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-            .monthly-ticket-network-group:nth-child(n) { border-left: 1px solid rgba(154, 52, 18, 0.18); padding-left: 15px; border-top: 0; padding-top: 5px; }
-            .monthly-ticket-network-group:nth-child(2n + 1) { border-left: 0; padding-left: 0; }
-            .monthly-ticket-network-group:nth-child(n + 3) { border-top: 1px solid rgba(154, 52, 18, 0.14); padding-top: 13px; }
-        }
-        @container monthly-alert (max-width: 440px) {
-            .monthly-ticket-grid { grid-template-columns: minmax(0, 1fr); }
-            .monthly-ticket-network-group:nth-child(n) { border-left: 0; padding-left: 0; border-top: 1px solid rgba(154, 52, 18, 0.14); padding-top: 11px; }
-            .monthly-ticket-network-group:first-child { border-top: 0; padding-top: 5px; }
-        }
-        [data-theme="dark"] .monthly-ticket-alert { background: #38291e; border-color: #fb923c; }
-        [data-theme="dark"] .monthly-ticket-alert h4, [data-theme="dark"] .monthly-ticket-alert p, [data-theme="dark"] .monthly-ticket-network, [data-theme="dark"] .monthly-ticket-type, [data-theme="dark"] .monthly-ticket-lines { color: #fed7aa; }
-        [data-theme="dark"] .monthly-ticket-days-legend { color: #fdba74; }
-        [data-theme="dark"] .monthly-ticket-network-group { border-color: rgba(254, 215, 170, 0.2); }
-        [data-theme="dark"] .monthly-ticket-lines li.is-imminent { background: rgba(251, 146, 60, 0.09); color: #ffcca5; }
+        .monthly-ticket-alert, .monthly-metric-alert { margin-top: 14px; padding: 14px 16px; border: 1px solid #dbe4ec; border-radius: 10px; background: #fff; }
+        .monthly-ticket-alert h4, .monthly-metric-alert h4 { margin: 0; color: #16324a; font-size: 14px; font-weight: 650; }
+        .monthly-metric-alert ul { margin: 8px 0 0; padding: 0; list-style: none; color: #4a6072; font-size: 13px; line-height: 1.75; }
+        .monthly-metric-alert li strong { color: #c62f2f; }
+        .monthly-ticket-intro { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; margin: 2px 0 10px; }
+        .monthly-ticket-alert p, .monthly-ticket-days-legend { margin: 0; color: #5f7484; font-size: 12px; font-weight: 400; }
+        .monthly-ticket-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.5; }
+        .monthly-ticket-table td { padding: 5px 12px 5px 0; border-top: 1px solid #e8eef3; vertical-align: top; text-align: left; }
+        .monthly-ticket-table .monthly-ticket-network { width: 120px; padding-top: 8px; color: #16324a; font-weight: 650; }
+        .monthly-ticket-network span { margin-left: 4px; color: #5f7484; font-size: 12px; font-weight: 400; }
+        .monthly-ticket-table .monthly-ticket-type { width: 72px; padding-top: 8px; color: #5f7484; font-size: 12px; white-space: nowrap; }
+        .monthly-ticket-table .monthly-ticket-items { padding-right: 0; }
+        .monthly-ticket-lines { margin: 0; padding: 0; list-style: none; }
+        .monthly-ticket-lines li { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 8px; border-radius: 5px; background: #f2f5f8; color: #2b475d; font-size: 12px; font-variant-numeric: tabular-nums; }
+        .monthly-ticket-lines li.is-imminent { background: #fdf5e6; color: #8a5200; font-weight: 600; }
+        .monthly-ticket-lines li.is-overdue { background: #fdf0f0; color: #c62f2f; }
+        @media (max-width: 640px) { .monthly-ticket-table .monthly-ticket-network { width: 64px; } .monthly-ticket-table .monthly-ticket-type { width: 52px; white-space: normal; } }
         .monthly-selection-toolbar { position:fixed; z-index:1100; display:flex; align-items:center; gap:4px; padding:5px; border:1px solid #d6e0ed; border-radius:9px; background:#fff; box-shadow:0 8px 24px #0f172a24; }
         .monthly-selection-toolbar[hidden] { display:none; }
         .monthly-selection-toolbar button { display:grid; place-items:center; width:29px; height:29px; padding:0; border:0; border-radius:5px; background:transparent; color:#17345b; cursor:pointer; font-size:15px; }
@@ -322,7 +293,8 @@
         #monthlyConfigClose:focus-visible, .monthly-config-footer button:focus-visible { outline:2px solid #4f83cc; outline-offset:2px; }
         .monthly-export-sheet { width:1100px; background:#fff; color:#333; padding:28px; box-sizing:border-box; }
         .monthly-export-sheet .monthly-export-part { margin-bottom:34px; }
-        .monthly-export-sheet .chart-container img { width:100%; height:auto; }
+        .monthly-export-sheet .chart-container { height:auto; overflow:hidden; }
+        .monthly-export-sheet .chart-container img { display:block; width:100%; height:auto; }
         @media (max-width:1050px) { .monthly-actions-buttons { grid-template-columns:repeat(4,minmax(0,1fr)); } }
         @media (max-width:800px) { .monthly-actions-row { grid-template-columns:1fr; gap:6px; } .monthly-actions-label { border-right:0; text-align:left; padding:0 2px; } .monthly-actions-buttons { grid-template-columns:repeat(3,minmax(0,1fr)); } }
         @media (max-width:500px) { .monthly-actions-buttons { grid-template-columns:repeat(2,minmax(0,1fr)); } .monthly-export-sheet { width:100%; } }
@@ -381,17 +353,18 @@
 
         .charts-row {
             display: flex;
-            gap: 20px;
+            gap: 14px;
             flex-wrap: wrap;
         }
 
         .chart-container {
             flex: 1;
-            min-width: 500px;
-            height: 380px;
-            background: #fafafa;
-            border-radius: 4px;
-            border: 1px solid #eee;
+            min-width: min(460px, 100%);
+            height: 320px;
+            box-sizing: border-box;
+            background: #fff;
+            border-radius: 10px;
+            border: 1px solid #dbe4ec;
         }
 
         .snapshot-grid {
@@ -409,18 +382,18 @@
 
         .ranking-table th,
         .matrix-table th {
-            background: #f4f6f8;
-            padding: 8px 6px;
+            background: #f6f8fa;
+            padding: 8px 10px;
             text-align: left;
-            border: 1px solid #ddd;
+            border: 1px solid #dbe4ec;
             font-weight: 600;
-            color: #333;
+            color: #4a6072;
         }
 
         .ranking-table td,
         .matrix-table td {
-            padding: 8px 6px;
-            border: 1px solid #ddd;
+            padding: 8px 10px;
+            border: 1px solid #dbe4ec;
             text-align: left;
         }
 
@@ -472,12 +445,14 @@
             border-color: #00285e;
         }
     </style>
+    <link rel="stylesheet" href="/css/clean-ui.css">
+    <link rel="stylesheet" href="/css/monthly-clean.css">
 </head>
 
-<body>
-    <div style="display:flex;gap:10px;margin:calc(var(--navbar-h,60px) + 10px) 20px 0;flex-wrap:wrap;">
-        <a href="/monthly" id="independentMonthlyDesignerLink" style="flex:1;min-width:280px;padding:10px 16px;border:1px solid #9eb3c7;border-radius:6px;color:#173c60;background:#edf3f9;text-decoration:none;"><span data-designer-zh>AI 月报 · 自定义模块与数据库引用 →</span><span data-designer-en hidden>AI report · Custom layout & database references →</span></a>
-        <a href="/duty-roster" target="_blank" style="display:inline-flex;align-items:center;padding:10px 16px;border:1px solid #8b5cf6;border-radius:6px;color:#5b21b6;background:#f5f3ff;text-decoration:none;font-weight:600;"><span data-duty-zh>🌙 夜间运维值班表编辑 →</span><span data-duty-en hidden>🌙 Duty roster editor →</span></a>
+<body class="monthly-page clean-ui">
+    <div class="monthly-top-links">
+        <a href="/monthly" id="independentMonthlyDesignerLink" class="monthly-top-link"><span data-designer-zh>AI 月报 · 自定义模块与数据库引用 →</span><span data-designer-en hidden>AI report · Custom layout & database references →</span></a>
+        <a href="/duty-roster" target="_blank" class="monthly-top-link"><span data-duty-zh>夜间运维值班表编辑 →</span><span data-duty-en hidden>Duty roster editor →</span></a>
     </div>
 
     <div class="page-container">

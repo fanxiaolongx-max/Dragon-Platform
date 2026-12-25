@@ -1,11 +1,11 @@
-// 小龙守夜控制器（Electron 主进程）：检测闲置，在每块显示器上铺开守夜窗口。桌面端与 PM2 子进程共用。
+// 动态屏保控制器（Electron 主进程）：检测闲置，在每块显示器上铺开屏保窗口。桌面端与 PM2 子进程共用。
 'use strict';
 const electron = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { normalizeSettings, phaseFor, macDisplayBlocker, windowsDisplayBlocker } = require('./rules');
-const { themes } = require('./art');
+const { themes, scenes } = require('./art');
 const { lockAddress, acquire, notify } = require('./lock');
 
 const WINDOWS_STATE_SCRIPT = `Add-Type -Namespace N -Name S -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);'; $s = 0; [void][N.S]::SHQueryUserNotificationState([ref]$s); $s`;
@@ -60,7 +60,7 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
         } else if (config.enabled && Date.now() >= pausedUntil) {
             next = phaseFor(idle, config);
             if (next !== 'off') {
-                // Windows 会把守夜窗口本身算作全屏应用，所以出场后不再检查
+                // Windows 会把屏保窗口本身算作全屏应用，所以出场后不再检查
                 if (process.platform !== 'win32' || phase === 'off') refreshBlocker(config.ignoredApps);
                 if (phase === 'off' && (blockerPending || Date.now() - blockerAt > 15000)) next = 'off';   // 等检查结果再出场
                 else if (blocker && (process.platform !== 'win32' || phase === 'off')) next = 'off';
@@ -71,7 +71,7 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
         const previous = phase;
         phase = next;
         if (next === 'off') leave();
-        else if (previous === 'off') open(shownIdle);
+        else if (previous === 'off') open(shownIdle, config);
         else send(shownIdle);
     }
 
@@ -89,14 +89,14 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
         clearTimeout(closeTimer);
         closeTimer = setTimeout(closeWindows, 600);
     }
-    function open(idle) {
+    function open(idle, config) {
         closeWindows();
         const mac = process.platform === 'darwin';
         windows = screen.getAllDisplays().map((display, index) => {
             const win = new BrowserWindow({
                 ...display.bounds, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, roundedCorners: false,
                 resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false, skipTaskbar: true, enableLargerThanScreen: true,
-                title: 'Dragon Nightwatch',
+                title: getLanguage() === 'en-US' ? 'Animated Screen Saver' : '动态屏保',
                 webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: false }
             });
             win.setIgnoreMouseEvents(true);   // 从不拦截点击
@@ -109,7 +109,7 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
                 win.showInactive();
                 win.setBounds(display.bounds);   // Windows 多屏缩放不同，显示后再校准一次
             });
-            win.loadFile(path.join(__dirname, 'nightwatch.html'), { query: { index: String(index), lang: getLanguage() === 'en-US' ? 'en' : 'zh', grow: fast ? '5' : '45', theme: settings().theme } })
+            win.loadFile(path.join(__dirname, 'nightwatch.html'), { query: { index: String(index), lang: getLanguage() === 'en-US' ? 'en' : 'zh', scene: config.scene, theme: config.theme } })
                 .catch(error => log(`画面加载失败：${error.message}`));
             return win;
         });
@@ -130,7 +130,7 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
         if (acquired) {
             server = acquired;
             timer = setInterval(tick, 200);
-            log(`已就绪：${screen.getAllDisplays().length} 块屏幕，闲置 ${Math.round(settings().patrolMinutes * 60)} 秒开始守夜`);
+            log(`已就绪：${screen.getAllDisplays().length} 块屏幕，闲置 ${Math.round(settings().patrolMinutes * 60)} 秒开始屏保`);
             onChange();
         } else retry = setTimeout(claim, 30000);
     }
@@ -158,13 +158,14 @@ function createNightwatch({ getLanguage = () => 'zh-CN', directory = null, fast 
         const t = (zh, en) => getLanguage() === 'en-US' ? en : zh, config = settings(), paused = Date.now() < pausedUntil;
         const choices = (key, list) => list.map(value => ({ label: t(`${value} 分钟`, `${value} min`), type: 'radio', checked: config[key] === value, click: () => update({ [key]: value }) }));
         return [
-            { label: t('自动守夜（闲置时护屏）', 'Protect screens when idle'), type: 'checkbox', checked: config.enabled, click: item => update({ enabled: item.checked }) },
-            { label: t('现在就守夜', 'Start now'), click: () => { if (server) manualSince = Date.now(); else notify(address, 'now'); } },
+            { label: t('闲置时自动启动', 'Start when idle'), type: 'checkbox', checked: config.enabled, click: item => update({ enabled: item.checked }) },
+            { label: t('立即启动屏保', 'Start now'), click: () => { if (server) manualSince = Date.now(); else notify(address, 'now'); } },
             { label: paused ? t('结束暂停', 'Resume') : t('暂停 1 小时', 'Pause for 1 hour'), enabled: Boolean(server), click: () => { pausedUntil = paused ? 0 : Date.now() + 3600000; onChange(); } },
             { type: 'separator' },
-            { label: t('闲置多久出来', 'Appear after'), submenu: choices('patrolMinutes', [1, 3, 5, 10, 15, 30]) },
-            { label: t('再过多久全黑', 'Go dark after another'), submenu: choices('deepExtraMinutes', [1, 5, 10, 20, 30]) },
-            { label: t('配色', 'Color'), submenu: Object.entries(themes).map(([key, theme]) => ({ label: t(theme.zh, theme.en), type: 'radio', checked: config.theme === key, click: () => update({ theme: key }) })) }
+            { label: t('启动等待时间', 'Start after'), submenu: choices('patrolMinutes', [1, 3, 5, 10, 15, 30]) },
+            { label: t('屏保启动后调暗', 'Dim after'), submenu: choices('deepExtraMinutes', [1, 5, 10, 20, 30]) },
+            { label: t('屏保场景', 'Scene'), submenu: Object.entries(scenes).map(([key, scene]) => ({ label: t(scene.zh, scene.en), type: 'radio', checked: config.scene === key, click: () => update({ scene: key }) })) },
+            { label: t('屏保配色', 'Palette'), submenu: Object.entries(themes).map(([key, theme]) => ({ label: t(theme.zh, theme.en), type: 'radio', checked: config.theme === key, click: () => update({ theme: key }) })) }
         ];
     }
     return { start, stop, menu, active: () => Boolean(server) };

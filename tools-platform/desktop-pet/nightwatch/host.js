@@ -1,4 +1,4 @@
-// 由主服务（Node）带起守夜子进程。不单独占用 PM2 条目；任何失败都只记日志，不影响主服务。
+// 由主服务（Node）带起屏保子进程。不单独占用 PM2 条目；任何失败都只记日志，不影响主服务。
 'use strict';
 const { spawn } = require('child_process');
 const path = require('path');
@@ -9,7 +9,7 @@ function startNightwatchHost({ env = process.env, platform = process.platform, l
     let binary;
     try { binary = require('electron'); } catch (_) { binary = null; }
     if (typeof binary !== 'string') {
-        log('未安装 Electron，跳过闲置守夜。需要时在 tools-platform 目录运行 npm install（不要加 --omit=dev）');
+        log('未安装 Electron，跳过闲置屏保。需要时在 tools-platform 目录运行 npm install（不要加 --omit=dev）');
         return null;
     }
     const childEnv = { ...env };

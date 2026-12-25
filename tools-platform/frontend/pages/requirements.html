@@ -31,6 +31,8 @@
             </div>
         </header>
 
+        <section class="req-fb-entry" id="reqFbEntry" aria-label="AI 回答满意度多维统计入口"></section>
+
         <section class="req-stats-top" id="reqStatsTop" aria-label="需求概览统计"></section>
         <div class="req-stats-rail-row">
             <aside class="req-stats-rail req-stats-left" id="reqStatsLeft" aria-label="需求流程统计"></aside>
@@ -225,6 +227,23 @@
         </div>
     </div>
 
+    <!-- AI 回答满意度多维聚合统计弹窗 -->
+    <div class="modal-overlay req-fb-overlay" id="reqFbModal" style="display: none;" hidden>
+        <div class="modal-content req-fb-modal" role="dialog" aria-modal="true" aria-labelledby="reqFbModalTitle">
+            <div class="modal-header req-fb-modal-head">
+                <div class="req-fb-modal-title-wrap">
+                    <h2 id="reqFbModalTitle">AI 回答满意度 · 多维聚合统计</h2>
+                    <span class="req-fb-scope-tag" id="reqFbModalScope">全员聚合</span>
+                </div>
+                <div class="req-fb-modal-actions">
+                    <div class="req-fb-controls" id="reqFbModalControls"></div>
+                    <button type="button" class="close-btn" data-fb-close aria-label="关闭">&times;</button>
+                </div>
+            </div>
+            <div class="modal-body req-fb-modal-body" id="reqFbModalBody"></div>
+        </div>
+    </div>
+
     <script src="/js/shared/api.js"></script>
     <script src="/js/shared/toast.js"></script>
     <script src="/js/shared/platform-logo-upload.js"></script>
@@ -238,5 +257,6 @@
     <script src="/js/shared/app-dialog.js"></script>
     <script src="/js/shared/requirements-client.js"></script>
     <script src="/js/requirements.js"></script>
+    <script src="/js/shared/requirements-feedback-analytics.js"></script>
 </body>
 </html>

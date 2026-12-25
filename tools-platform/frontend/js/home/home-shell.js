@@ -304,6 +304,7 @@
             }
             window.HomeWelinkThreads?.setSource?.('mine');
             window.DragonClaw?.newChat?.();
+            window.DragonBrowserSidebar?.showPage?.();
             $('dcInput')?.focus();
             renderModes();
             queueGroups();

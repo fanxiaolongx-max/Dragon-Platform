@@ -1,0 +1,163 @@
+/* ============================================================
+   报表看板：与数据导入、数据抓取页同一套视觉（在 report-layout.css 之后加载）
+   规则：每块一个实底主按钮，其余白底细边框；颜色只用来表达达标 / 未达标；正文不小于 12px。
+   ============================================================ */
+html:not([data-theme="dark"]) .report-page {
+    --rep-bg: var(--canvas); --rep-surface: var(--surface); --rep-surface-alt: var(--raised); --rep-surface-hover: #eef4f9;
+    --rep-line: var(--line); --rep-line-subtle: #e8eef3; --rep-line-darker: var(--btn-line);
+    --rep-text-primary: var(--ink); --rep-text-secondary: #2b475d; --rep-text-muted: var(--ink-3); --rep-text-light: #8496a4;
+    --rep-primary: var(--accent); --rep-primary-hover: var(--accent-hover); --rep-primary-subtle: var(--accent-soft); --rep-primary-border: #a9c6de;
+    --rep-pass: var(--ok); --rep-pass-bg: var(--ok-soft); --rep-fail: var(--danger); --rep-fail-bg: var(--danger-soft);
+    --rep-score-head-bg: var(--accent-soft); --rep-score-head-color: var(--accent); --rep-score-head-border: transparent;
+    --rep-shadow-card: none; --rep-radius-md: 12px; --rep-radius-sm: 7px;
+}
+html:not([data-theme="dark"]) body.report-page { background: var(--canvas); color: var(--ink); }
+.report-page .page-container { padding-top: calc(var(--navbar-h, 52px) + 18px); }
+.report-header { gap: 16px; margin-bottom: 16px; }
+.report-header-card { padding: 16px 20px; gap: 14px; }
+.report-page .report-top-bar { padding: 0; border: 0; }
+.report-title { font-size: 20px; letter-spacing: 0; }
+.report-version-badge { padding: 0; border: 0; background: none; font-size: 12px; font-weight: 400; }
+
+/* 按钮与筛选 */
+.btn-report-action { height: 34px; gap: 7px; padding: 0 13px !important; font-size: 13px !important; transition: background-color .15s, border-color .15s, color .15s; }
+.report-toolbar-actions { gap: 8px; }
+.report-page .btn-report-primary { background: var(--rep-primary) !important; border-color: var(--rep-primary) !important; box-shadow: none !important; }
+.report-page .btn-report-primary:hover { background: var(--rep-primary-hover) !important; border-color: var(--rep-primary-hover) !important; box-shadow: none !important; }
+.report-page :is(.btn-report-export, .btn-report-ghost) { background: var(--rep-surface) !important; border: 1px solid var(--rep-line-darker) !important; color: var(--rep-text-primary) !important; }
+.report-page :is(.btn-report-export, .btn-report-ghost):hover { background: var(--rep-primary-subtle) !important; border-color: var(--rep-primary) !important; color: var(--rep-primary) !important; }
+.report-page :is(button, select, input, a):focus-visible { outline: 2px solid var(--rep-primary); outline-offset: 2px; }
+.report-control-field .control-label, .score-calc-label, .report-snapshot-filter-setting { font-size: 13px !important; color: var(--rep-text-secondary) !important; }
+.report-select, .report-snapshot-filter-setting, .report-score-control { height: 34px !important; font-size: 13px; border-color: var(--rep-line-darker) !important; background: var(--rep-surface) !important; min-height: 0; }
+.report-snapshot-filter-setting input, #custom-std-score-input { height: 24px; font-size: 13px !important; border-color: var(--rep-line-darker); }
+
+/* 三个提示块：底色一致，只用图标和标签的颜色区分 */
+.report-page .report-sub-bar { gap: 12px; padding-top: 14px; border-top: 1px solid var(--rep-line-subtle); }
+.ranking-insights { gap: 12px; }
+.report-page :is(.report-deficiency-summary, .ranking-count-insight, #ranking-count-insight, #expiring-warning-insight, #expiring-warning-insight.is-clean) {
+    --tone: var(--rep-primary); --tone-soft: var(--rep-primary-subtle);
+    align-items: flex-start; gap: 10px; padding: 10px 14px; border: 1px solid var(--rep-line) !important; border-radius: 9px; background: var(--rep-surface-alt) !important; color: var(--rep-text-secondary) !important; box-shadow: none; font-size: 12px;
+}
+body.report-page.clean-ui :is(.report-deficiency-summary.is-warning, #expiring-warning-insight) { --tone: var(--warn); --tone-soft: var(--warn-soft); }
+body.report-page.clean-ui :is(.report-deficiency-summary.is-success, #expiring-warning-insight.is-clean) { --tone: var(--ok); --tone-soft: var(--ok-soft); }
+.report-page .ranking-count-insight:hover { transform: none; border-color: var(--rep-primary) !important; background: var(--rep-surface) !important; box-shadow: none; }
+.report-page :is(.insight-card-icon, .deficiency-icon) { margin-top: 1px; color: var(--tone); line-height: 1.4; }
+.report-page :is(.insight-card-badge, #ranking-count-insight .insight-card-badge, #expiring-warning-insight .insight-card-badge, .report-deficiency-summary .deficiency-badge) { padding: 0; border: 0; background: none !important; color: var(--rep-text-primary) !important; font-size: 13px; font-weight: 650; }
+.report-page :is(.insight-card-content, .deficiency-content) { gap: 4px; }
+.report-page :is(.insight-card-header, .deficiency-header) { flex-wrap: wrap; gap: 2px 10px; }
+.report-page .insight-seq-tag { margin: 0; font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--rep-text-primary); opacity: 1; }
+.report-page :is(.insight-pill, #ranking-count-insight .insight-pill, #expiring-warning-insight .insight-pill) { padding: 0; border: 0; background: none !important; font-size: 12px; color: var(--rep-text-muted) !important; }
+.report-page .insight-pill strong { font-weight: 400; }
+.report-page .insight-delta { padding: 1px 7px; border: 0; font-size: 12px; font-weight: 600; background: var(--rep-line-subtle); color: var(--rep-text-muted); }
+.report-page .insight-delta.is-danger { background: var(--rep-fail-bg); color: var(--rep-fail); }
+.report-page .insight-delta:is(.is-success, .is-up) { background: var(--rep-pass-bg); color: var(--rep-pass); }
+.report-page :is(.insight-card-summary, .deficiency-summary-row, .def-shortfalls-text) { font-size: 12px; line-height: 1.55; color: var(--rep-text-muted); opacity: 1; }
+.report-page :is(.deficiency-lead, .def-pass-tag) { font-size: 12px; color: var(--rep-text-secondary); }
+.report-page .def-pass-tag { color: var(--ok); }
+.report-page .def-shortfalls-text { margin: 0; padding: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* 排行 */
+.ranking-col-category { width: 112px; }
+.ranking-col-system { width: 126px; }
+.report-page .ranking-card { padding: 16px 18px; gap: 12px; }
+.report-page .ranking-card .card-title { font-size: 15px; font-weight: 650; letter-spacing: 0; }
+.report-page .ranking-table th { font-size: 12px; font-weight: 500; padding: 8px 4px; }
+.report-page .ranking-table td { font-size: 13px; padding: 8px 4px !important; }
+.report-page :is(.cat-name, .btn-cell-std, .btn-sys-score) { font-size: 13px; }
+.ranking-score-formula, .btn-adj-score { font-size: 12px; }
+.report-page .rank-number { width: 22px; height: 22px; font-size: 12px; }
+.report-page .rank-top { background: var(--rep-primary-subtle); color: var(--rep-primary); }
+.report-page .rank-pos-1 .rank-top { background: var(--rep-primary); color: #fff; }
+.report-page .ranking-table .score-badge { border: 0; background: none; box-shadow: none; padding: 0 !important; font-size: 15px !important; font-weight: 700; color: var(--rep-text-primary); }
+.report-page .ranking-table .score-badge.success { background: none; color: var(--rep-pass); }
+.report-page .ranking-table .score-badge.danger { background: none; color: var(--rep-fail); }
+
+/* 区块标题 */
+.report-page .report-section { padding: 0 18px 18px; }
+.report-page :is(.report-section, .report-others-section, .report-adjust-section) > .card-title { min-height: 56px; margin: 0; padding: 12px 0; border: 0; background: none; color: var(--rep-text-primary); font-size: 16px; font-weight: 650; }
+.report-page .report-adjust-section .card-title > span { color: var(--rep-text-primary) !important; font-weight: 650; }
+.report-page .report-section-tag { border: 0; background: var(--rep-line-subtle); color: var(--rep-text-muted); font-size: 12px; font-weight: 500; }
+.report-page .report-section-actions { gap: 8px; }
+.report-page .report-autosave-hint { margin-right: 4px; color: var(--rep-text-muted); font-size: 12px; font-weight: 400; }
+.report-page :is(.btn-matrix-fullscreen, .report-section-actions > button) { height: 32px; padding: 0 12px !important; gap: 6px !important; border: 1px solid var(--rep-line-darker) !important; border-radius: 7px !important; background: var(--rep-surface) !important; color: var(--rep-text-primary) !important; font-size: 13px !important; font-weight: 500 !important; }
+.report-page :is(.btn-matrix-fullscreen, .report-section-actions > button):hover { border-color: var(--rep-primary) !important; background: var(--rep-primary-subtle) !important; color: var(--rep-primary) !important; }
+.report-page .report-section-note, .report-rules-body { font-size: 12px; }
+
+/* 矩阵表 */
+.report-page .report-section .matrix-table { font-size: 13px; }
+.report-page .report-section .matrix-table th { font-size: 12px; font-weight: 600; }
+.report-page .report-section .matrix-table th.th-global-target { background: var(--rep-surface-alt) !important; color: var(--rep-text-primary) !important; border-top: 0; border-right: 1px solid var(--rep-line-darker) !important; }
+.report-page .report-section .matrix-table th.th-score { border-top: 0; }
+.report-page .report-adjust-section .matrix-table th { background: var(--rep-surface-alt) !important; }
+.report-page .report-section .matrix-table th.th-score:first-of-type, .report-page .matrix-score-cell:first-of-type { border-left: 1px solid var(--rep-line-darker) !important; }
+.report-page .matrix-filter-row th { border-bottom-width: 1px !important; }
+.ms-btn, .ms-all-label, .ms-options-container label { font-size: 12px; }
+.matrix-data-row td { font-size: 13px; }
+.report-page .report-section .matrix-group-cell, .report-page .report-others-section .matrix-group-cell { border-left: 0 !important; border-right: 1px solid var(--rep-line) !important; background: var(--rep-surface-alt) !important; color: var(--rep-text-primary); font-size: 13px; font-weight: 600; }
+.report-page :is(.matrix-group-weight-cell, .matrix-global-cell) { border-right: 1px solid var(--rep-line-darker) !important; }
+.report-page .group-weight-pill { padding: 0; background: none; color: var(--rep-text-secondary); font-size: 13px; }
+.report-page .metric-trend-link { font-size: 13px; font-weight: 500; border: 0; }
+.report-page .metric-trend-link:hover { background: none; }
+.report-page .metric-trend-link.manual, .report-page .metric-trend-link.manual:hover { color: var(--rep-text-primary); }
+.report-page .metric-trend-link.manual:hover { color: var(--rep-primary); }
+.report-page .matrix-weight-cell, .report-page .matrix-target-cell { font-weight: 500; }
+.report-page .matrix-target-cell { color: var(--rep-text-secondary) !important; }
+.report-page .val-good { font-weight: 500; }
+.report-page .report-section .val-warn { border: 0 !important; background: var(--rep-fail-bg) !important; color: var(--rep-fail) !important; font-weight: 600 !important; }
+.report-page .metric-row-actions { gap: 2px; opacity: .55; color: var(--rep-text-muted); }
+.report-page .metric-action-btn { padding: 4px; border-radius: 6px; }
+.report-page .metric-action-btn:hover { transform: none; background: var(--rep-primary-subtle); color: var(--rep-primary); }
+.report-page .metric-action-btn.delete-btn:hover { background: var(--rep-fail-bg); color: var(--rep-fail); }
+.report-page .metric-trend { width: auto; height: auto; border: 0; background: none; font-size: 10px; }
+.report-page .metric-trend.up { color: var(--rep-pass); }
+.report-page .metric-trend.down { color: var(--warn); }
+.report-page .matrix-score-cell { font-weight: 600; }
+.report-page .score-val { font-size: 14px; font-weight: 650; }
+.report-page .score-passing .score-val { color: var(--rep-text-primary); }
+.report-page .score-failing .score-val { color: var(--rep-fail); }
+.report-page :is(.score-bonus, .score-ratio-badge) { margin: 0; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 400; color: var(--rep-text-muted); }
+.report-page .score-bonus { color: var(--rep-pass); }
+.report-page .matrix-summary-row td { border-top-width: 1px !important; font-size: 13px; }
+.report-page .summary-val-cell .sum-num { font-size: 14px; font-weight: 700; }
+.report-page .manual-adjust-detail-btn { border: 1px solid var(--rep-line) !important; background: var(--rep-surface) !important; color: var(--rep-text-muted) !important; }
+.report-page .manual-adjust-detail-btn:hover { border-color: var(--rep-primary) !important; color: var(--rep-primary) !important; }
+.report-page .report-adjust-section td > button:hover { color: var(--rep-primary); }
+.report-page .report-rules .card-title { color: var(--rep-text-primary) !important; font-size: 15px !important; font-weight: 650 !important; border: 0 !important; padding: 0 !important; }
+
+/* 弹窗：标题、按钮统一；主按钮同色 */
+.clean-ui :is(#weight-modal, #add-metric-modal, #group-modal, #i18n-modal, #details-modal, #add-adjust-modal, #manual-adjust-sort-modal, #manual-adjust-detail-modal) > div,
+.clean-ui :is(#template-mapping-modal, #yuxiang-preview-modal) .modal-content,
+.report-page .metric-trend-dialog { border: 1px solid var(--line); border-radius: 14px !important; box-shadow: 0 24px 70px rgba(22, 50, 74, .22) !important; }
+.clean-ui :is(#weight-modal, #add-metric-modal, #group-modal, #i18n-modal, #details-modal, #add-adjust-modal, #manual-adjust-sort-modal, #manual-adjust-detail-modal) h3,
+.clean-ui :is(#template-mapping-modal, #yuxiang-preview-modal) h2 { color: var(--ink) !important; font-size: 17px; font-weight: 650; }
+.clean-ui #template-mapping-modal h2 + p { margin: 4px 0 0; color: var(--ink-3); font-size: 13px; }
+.report-page :is([onclick="closeWeightModal()"], [onclick="closeAddMetricModal()"], [onclick="closeGroupModal()"], [onclick="closeI18nModal()"], .modal .btn-secondary, .modal .btn-info, [onclick="closeManualAdjustDetailModal()"]:last-of-type, [onclick="addManualAdjustRecord()"]) { border: 1px solid var(--btn-line) !important; border-radius: 7px !important; background: var(--surface) !important; color: var(--ink) !important; font-size: 13px !important; font-weight: 500 !important; box-shadow: none !important; }
+.report-page :is([onclick="saveWeights()"], [onclick="saveManualMetric()"], [onclick="saveGroups()"], [onclick="saveI18nMap()"], [onclick="addI18nEntry()"], [onclick="saveNewAdjustItem()"], [onclick="saveManualAdjustSort()"], [onclick="saveManualAdjustDetail()"], .modal .btn-primary) { border: 1px solid var(--accent) !important; border-radius: 7px !important; background: var(--accent) !important; color: #fff !important; font-size: 13px !important; font-weight: 600 !important; box-shadow: none !important; }
+.report-page :is([onclick="saveWeights()"], [onclick="saveManualMetric()"], [onclick="saveGroups()"], [onclick="saveI18nMap()"], [onclick="addI18nEntry()"], [onclick="saveNewAdjustItem()"], [onclick="saveManualAdjustSort()"], [onclick="saveManualAdjustDetail()"], .modal .btn-primary):hover { background: var(--accent-hover) !important; }
+.report-page .modal :is(input[type="text"], input:not([type]), select) { min-height: 32px; border: 1px solid var(--btn-line); border-radius: 6px; padding: 4px 8px; }
+
+/* 指标分组弹窗 */
+.report-page .group-item { border: 1px solid var(--line) !important; border-radius: 10px; background: var(--raised) !important; box-shadow: none; }
+.report-page .group-metric-tag { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.report-page .unassigned-pool { border-color: var(--btn-line); background: var(--raised); }
+.report-page .btn-add-group { border-color: var(--btn-line); background: var(--surface); color: var(--accent); }
+
+/* 趋势弹窗 */
+.report-page .metric-trend-head { background: var(--surface) !important; color: var(--ink); border-bottom: 1px solid var(--line); }
+.report-page .metric-trend-head h3 { font-size: 17px; color: var(--ink); }
+.report-page .metric-trend-head p { color: var(--ink-3); }
+.report-page .metric-trend-close { border-radius: 8px; background: none; color: var(--ink-3); }
+.report-page .metric-trend-close:hover { background: var(--accent-soft); color: var(--accent); }
+.report-page .metric-trend-body { background: var(--canvas); }
+.report-page .metric-trend-kpi .value { font-weight: 700; color: var(--ink); }
+.report-page .metric-trend-body .data-source-note { font-size: 12px; color: var(--ink-3); }
+.report-page .metric-month-cell { color: var(--accent); }
+
+/* 深色主题：原样式里写死的浅底补上 */
+[data-theme="dark"] .report-page { --warn: #f0b867; --ok: #7fd0a4; --rep-pass: #7fd0a4; --rep-pass-bg: #1f3d34; --rep-fail: #f49a9a; --rep-fail-bg: #43282f; }
+[data-theme="dark"] .report-page .metric-trend-dialog { color: #16324a; }
+.report-page .deficiency-summary-row { flex-wrap: wrap; gap: 2px 12px; white-space: normal; overflow: visible; }
+.report-page .def-pills-wrap { flex-wrap: wrap; gap: 0 14px; overflow: visible; }
+.report-page .def-cat-pill { padding: 0; border: 0 !important; background: none !important; font-size: 12px; color: var(--rep-text-secondary); }
+.report-page :is(.def-cat-name, .def-score) { color: inherit !important; font-size: 12px; font-weight: 500; }
+.report-page .def-gap { color: var(--rep-fail) !important; font-size: 12px; }

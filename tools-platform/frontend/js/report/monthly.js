@@ -84,17 +84,17 @@ const i18n = {
         group_details_title: '各客户群/代表处/区域详细达标情况如下：',
         group_failing: '共有 <span class="summary-highlight">{count}</span> 项未达标，主要包含：{list}。',
         group_passed: '各项指标 <span style="color:green; font-weight:bold;">全部达标</span>。',
-        expiring_warning: '⚠️ 临期/超期单据提醒 ({count}项)',
+        expiring_warning: '临期/超期单据提醒 ({count}项)',
         expiring_intro: '以下单据需要及时处理：',
         expiring_days_legend: '（单号后数字：正数=剩余天数，0=今日到期，负数=超期天数）',
         ticket_unmapped: '未映射',
-        special_metric_warning: '🚩 所有人注意 特殊指标提醒 ({count}项)',
+        special_metric_warning: '所有人注意 特殊指标提醒 ({count}项)',
         special_metric_format: '<strong>[{metric}]</strong> 全局值: {global} | 目标: {target} | 差距: {gap}',
         unknown_id: '未知单号',
         unknown_network: '未知网络',
         unknown_ticket_type: '其他单据',
         unknown_status: '状态未知',
-        ticket_format: '↳ {id} · {status}',
+        ticket_format: '{id} · {status}',
 
         chart1_title: '整体达标率与指标数趋势',
         chart1_overall_rate: '整体达标率',
@@ -203,17 +203,17 @@ const i18n = {
         group_details_title: 'Detailed compliance by group:',
         group_failing: '<span class="summary-highlight">{count}</span> non-compliant items, including: {list}.',
         group_passed: 'All metrics <span style="color:green; font-weight:bold;">Compliant</span>.',
-        expiring_warning: '⚠️ Expiring/Overdue Alert ({count})',
+        expiring_warning: 'Expiring/Overdue Alert ({count})',
         expiring_intro: 'The following tickets require immediate action:',
         expiring_days_legend: '(Number after ID: positive = days left, 0 = due today, negative = days overdue)',
         ticket_unmapped: 'unmapped',
-        special_metric_warning: '🚩 @ALL Special Alert ({count})',
+        special_metric_warning: 'ALL Special Alert ({count})',
         special_metric_format: '<strong>[{metric}]</strong> Global: {global} | Target: {target} | Gap: {gap}',
         unknown_id: 'Unknown ID',
         unknown_network: 'Unknown Network',
         unknown_ticket_type: 'Other tickets',
         unknown_status: 'Unknown status',
-        ticket_format: '↳ {id} · {status}',
+        ticket_format: '{id} · {status}',
 
         chart1_title: 'Overall Compliance Rate & Metrics Trend',
         chart1_overall_rate: 'Compliance Rate',
@@ -920,28 +920,31 @@ function renderMonthlyExpiringTickets(tickets, categoryNames = []) {
     let html = `<div class="monthly-ticket-alert">
         <h4>${t('expiring_warning', { count: tickets.length })}</h4>
         <div class="monthly-ticket-intro"><p>${t('expiring_intro')}</p><small class="monthly-ticket-days-legend">${t('expiring_days_legend')}</small></div>
-        <div class="monthly-ticket-grid">`;
+        <table class="monthly-ticket-table"><tbody>`;
+    // 网络｜类型｜单号三列：单号横向排开更紧凑，用表格是为了让邮件和 PDF 也保持同样的排版。
+    // h4 / p / li 的数量和顺序不能变：手工改过的文案按它们的序号保存。
     [...grouped.keys()].sort((a, b) => a.localeCompare(b)).forEach(network => {
-        html += `<section class="monthly-ticket-network-group"><div class="monthly-ticket-network">${escapeHTML(network)}</div>`;
         const byType = grouped.get(network);
-        [...byType.keys()].sort((a, b) => a.localeCompare(b)).forEach(ticketType => {
-            html += `<div class="monthly-ticket-type">[${escapeHTML(ticketType)}]</div><ul class="monthly-ticket-lines">`;
+        const total = [...byType.values()].reduce((sum, list) => sum + list.length, 0);
+        [...byType.keys()].sort((a, b) => a.localeCompare(b)).forEach((ticketType, index) => {
+            html += '<tr>';
+            if (!index) html += `<td class="monthly-ticket-network" rowspan="${byType.size}">${escapeHTML(network.replace(/^\[(.+)\]$/, '$1'))} <span>${total}</span></td>`;
+            html += `<td class="monthly-ticket-type">${escapeHTML(ticketType)}</td><td class="monthly-ticket-items"><ul class="monthly-ticket-lines">`;
             byType.get(ticketType).forEach(ticket => {
                 const data = ticket.data || {};
                 const id = data.sr_num || data.sr_id || data.task_id || data.risk_id || data.ticket_id || data['单号'] || data['问题风险编号'] || data['问题编号'] || t('unknown_id');
                 const days = ticket._slaDays;
                 const warningDays = window.MonthlyWorkspace ? window.MonthlyWorkspace.getWarningDays() : 10;
                 const imminent = typeof days === 'number' && Number.isInteger(days) && days <= warningDays;
-                html += `<li${imminent ? ' class="is-imminent"' : ''}>${t('ticket_format', {
+                html += `<li${imminent ? ` class="is-imminent${days < 0 ? ' is-overdue' : ''}"` : ''}>${t('ticket_format', {
                     id: escapeHTML(String(id)),
                     status: escapeHTML(formatMonthlySlaStatus(ticket))
-                })}</li>`;
+                }).replace(/^↳\s*/, '')}</li>`;
             });
-            html += '</ul>';
+            html += '</ul></td></tr>';
         });
-        html += '</section>';
     });
-    return html + '</div></div>';
+    return html + '</tbody></table></div>';
 }
 
 function generateSummary(trends, latest, globalConfig) {
@@ -1080,9 +1083,9 @@ function generateSummary(trends, latest, globalConfig) {
     const specialMetricAlerts = rawSnap.specialMetricAlerts || [];
     if (specialMetricAlerts.length > 0) {
         summaryHtml += `
-        <div style="margin-top:15px; padding:12px; background-color:#fef2f2; border-left:4px solid #dc2626; border-radius:4px;">
-            <h4 style="margin:0 0 8px 0; color:#b91c1c; font-size:14px;">${t('special_metric_warning', { count: specialMetricAlerts.length })}</h4>
-            <ul style="padding-left:20px; margin:0; line-height:1.6; color:#991b1b; font-size:13px;">
+        <div class="monthly-metric-alert">
+            <h4>${t('special_metric_warning', { count: specialMetricAlerts.length })}</h4>
+            <ul>
         `;
         specialMetricAlerts.forEach(item => {
             summaryHtml += `<li>${t('special_metric_format', {
@@ -1099,6 +1102,17 @@ function generateSummary(trends, latest, globalConfig) {
 
     document.getElementById('summary-content').innerHTML = summaryHtml;
 }
+
+// 两张趋势图共用的外观。关闭动画：导出图片时会立刻取图，动画未播完会缺线。
+const CHART_COLORS = ['#1f6fb5', '#c2640c', '#2f8f6b', '#7a55b8', '#b8396b', '#8a7a1f'];
+const CHART_LABEL = { color: '#5f7484', fontSize: 12 };
+const CHART_TOOLTIP = { trigger: 'axis', backgroundColor: '#fff', borderColor: '#dbe4ec', textStyle: { color: '#16324a', fontSize: 12 }, axisPointer: { type: 'line', lineStyle: { color: '#c3d0db' } } };
+const CHART_LEGEND = { top: 40, left: 16, right: 16, itemWidth: 14, itemHeight: 8, itemGap: 18, icon: 'roundRect', textStyle: { color: '#4a6072', fontSize: 12 } };
+const CHART_VALUE_AXIS = { type: 'value', axisLabel: CHART_LABEL, splitLine: { lineStyle: { color: '#e8eef3' } } };
+const chartBase = title => ({ animation: false, title: { text: title, left: 16, top: 12, textStyle: { fontSize: 14, fontWeight: 600, color: '#16324a' } } });
+const chartDates = dates => ({ type: 'category', data: dates, axisTick: { show: false }, axisLine: { lineStyle: { color: '#c3d0db' } }, axisLabel: { ...CHART_LABEL, hideOverlap: true, formatter: value => String(value).replace(/^\d{4}-/, '') } });
+const chartLine = (name, color, data) => ({ name, type: 'line', data, showSymbol: data.length < 2, symbolSize: 8, itemStyle: { color }, lineStyle: { width: 2, color }, connectNulls: true, labelLayout: { moveOverlap: 'shiftY' } });
+const chartEndLabel = formatter => ({ show: true, formatter, color: '#16324a', fontSize: 12, fontWeight: 600, distance: 6 });
 
 function drawCharts(trends) {
     const dates = trends.map(t => t.date);
@@ -1198,83 +1212,27 @@ function drawCharts(trends) {
     const totalMetrics = trends.map(t => t.metrics_total || 0);
     const passedMetrics = trends.map(t => (t.metrics_total || 0) - (t.metrics_failing || 0));
 
+    const unit = t('chart_unit_item'), rateNames = [t('chart1_true_rate'), t('chart1_overall_rate')];
+    // 上面看达标率，下面看指标数：两种量纲各用自己的刻度，不再叠在一张双轴图里
     chartOverall.setOption({
-        title: { text: t('chart1_title'), left: 'center', textStyle: { fontSize: 15, fontWeight: 'normal' } },
+        ...chartBase(t('chart1_title')),
         tooltip: {
-            trigger: 'axis', formatter: function (params) {
-                let relVal = params[0].name;
-                for (let i = 0, l = params.length; i < l; i++) {
-                    let unit = (params[i].seriesName === t('chart1_overall_rate') || params[i].seriesName === t('chart1_true_rate')) ? '%' : t('chart_unit_item');
-                    relVal += '<br/>' + params[i].marker + params[i].seriesName + ': ' + params[i].value + unit;
-                }
-                return relVal;
-            }
+            ...CHART_TOOLTIP, formatter: params => params[0].name + params.map(item =>
+                `<br/>${item.marker}${item.seriesName}: <b>${item.value}${rateNames.includes(item.seriesName) ? '%' : unit}</b>`).join('')
         },
-        legend: { data: [t('chart1_true_rate'), t('chart1_overall_rate'), t('chart1_passed_metrics'), t('chart1_total_metrics')], bottom: 0 },
-        xAxis: { type: 'category', data: dates, boundaryGap: true },
+        axisPointer: { link: [{ xAxisIndex: 'all' }] },
+        legend: { ...CHART_LEGEND, data: [...rateNames, t('chart1_passed_metrics'), t('chart1_total_metrics')] },
+        grid: [{ left: 48, right: 64, top: 74, height: '44%' }, { left: 48, right: 64, bottom: 28, height: '16%' }],
+        xAxis: [{ ...chartDates(dates), axisLabel: { show: false } }, { ...chartDates(dates), gridIndex: 1 }],
         yAxis: [
-            {
-                type: 'value',
-                min: 0,
-                max: 100,
-                name: t('chart1_y_rate'),
-                axisLabel: { formatter: '{value}%' }
-            },
-            {
-                type: 'value',
-                name: t('chart1_y_count'),
-                min: 0,
-                axisLabel: { formatter: `{value}${t('chart_unit_item').replace(' ', '')}` },
-                splitLine: { show: false }
-            }
+            { ...CHART_VALUE_AXIS, min: value => Math.max(0, Math.floor((value.min - 1) / 20) * 20), max: 100, splitNumber: 4, axisLabel: { ...CHART_LABEL, formatter: '{value}%' } },
+            { ...CHART_VALUE_AXIS, gridIndex: 1, min: 0, splitNumber: 1 }
         ],
-        grid: { left: '3%', right: '3%', bottom: '5%', containLabel: true },
         series: [
-            {
-                name: t('chart1_true_rate'),
-                data: trueOverallRates,
-                type: 'line',
-                smooth: true,
-                yAxisIndex: 0,
-                itemStyle: { color: '#e65100' }, // Orange for distinction
-                label: { show: true, position: 'top', formatter: '{c}%' },
-                labelLayout: { hideOverlap: true }
-            },
-            {
-                name: t('chart1_overall_rate'),
-                data: overallRates,
-                type: 'line',
-                smooth: true,
-                yAxisIndex: 0,
-                areaStyle: {
-                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                        { offset: 0, color: 'rgba(0, 40, 94, 0.3)' },
-                        { offset: 1, color: 'rgba(0, 40, 94, 0.05)' }
-                    ])
-                },
-                itemStyle: { color: '#00285e' },
-                label: { show: true, position: 'top', formatter: '{c}%' },
-                labelLayout: { hideOverlap: true }
-            },
-            {
-                name: t('chart1_total_metrics'),
-                data: totalMetrics,
-                type: 'line',
-                smooth: true,
-                yAxisIndex: 1,
-                itemStyle: { color: '#9e9e9e' },
-                lineStyle: { type: 'dashed' }
-            },
-            {
-                name: t('chart1_passed_metrics'),
-                data: passedMetrics,
-                type: 'line',
-                smooth: true,
-                yAxisIndex: 1,
-                itemStyle: { color: '#2e7d32' },
-                label: { show: true, position: 'bottom', formatter: `{c}${t('chart_unit_item').replace(' ', '')}` },
-                labelLayout: { hideOverlap: true }
-            }
+            { ...chartLine(t('chart1_true_rate'), '#c2640c', trueOverallRates), endLabel: chartEndLabel('{c}%') },
+            { ...chartLine(t('chart1_overall_rate'), '#1f5f96', overallRates), endLabel: chartEndLabel('{c}%') },
+            { name: t('chart1_total_metrics'), type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: totalMetrics, barMaxWidth: 14, barGap: '-100%', itemStyle: { color: '#d5dfe8', borderRadius: [3, 3, 0, 0] } },
+            { name: t('chart1_passed_metrics'), type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: passedMetrics, barMaxWidth: 14, itemStyle: { color: '#2e7d52', borderRadius: [3, 3, 0, 0] } }
         ]
     }, true); // Use true to not merge with previous options if data changed entirely
 
@@ -1287,28 +1245,23 @@ function drawCharts(trends) {
     trends.forEach(t => {
         if (t.cat_scores) Object.keys(t.cat_scores).forEach(c => allCatsSet.add(c));
     });
-    const allCats = Array.from(allCatsSet);
-
-    const seriesData = allCats.map(cat => {
-        return {
-            name: cat,
-            type: 'line',
-            smooth: true,
-            data: trends.map(t => {
-                let score = (t.cat_scores && t.cat_scores[cat]) !== undefined ? t.cat_scores[cat] : null;
-                return score !== null ? parseFloat(score).toFixed(2) : null;
-            })
-        };
-    });
+    // 按名称排序，同一个客户群始终是同一种颜色
+    const allCats = Array.from(allCatsSet).sort((a, b) => a.localeCompare(b));
 
     chartGroups.setOption({
-        title: { text: t('chart2_title'), left: 'center', textStyle: { fontSize: 15, fontWeight: 'normal' } },
-        tooltip: { trigger: 'axis' },
-        legend: { data: allCats.map(tVal), bottom: 0, type: 'scroll' },
-        xAxis: { type: 'category', data: dates, boundaryGap: true },
-        yAxis: { type: 'value', min: 'dataMin' },
-        grid: { left: '3%', right: '5%', bottom: '5%', containLabel: true },
-        series: seriesData.map(s => ({ ...s, name: tVal(s.name) }))
+        ...chartBase(t('chart2_title')),
+        tooltip: CHART_TOOLTIP,
+        legend: { ...CHART_LEGEND, type: 'scroll', data: allCats.map(tVal) },
+        grid: { left: 48, right: 100, top: 74, bottom: 28 },
+        xAxis: chartDates(dates),
+        yAxis: { ...CHART_VALUE_AXIS, scale: true, splitNumber: 5 },
+        series: allCats.map((cat, index) => ({
+            ...chartLine(tVal(cat), CHART_COLORS[index] || '#8496a4', trends.map(trend => {
+                const score = trend.cat_scores ? trend.cat_scores[cat] : undefined;
+                return score === undefined || score === null ? null : parseFloat(score).toFixed(2);
+            })),
+            endLabel: chartEndLabel('{a} {c}')
+        }))
     }, true);
 
     if (!window._monthlyChartResizeBound) {
@@ -2156,7 +2109,7 @@ function replaceStandaloneChartWithImage(clone, chartId) {
     const chart = window.echarts && window.echarts.getInstanceByDom(source);
     try {
         imageUrl = chart
-            ? chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fafafa' })
+            ? chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#ffffff' })
             : (source.querySelector('canvas') ? source.querySelector('canvas').toDataURL('image/png') : '');
     } catch (error) {
         imageUrl = '';

@@ -18,7 +18,7 @@ app.whenReady().then(async () => {
     web.use(express.json());
     web.get('/', (_req, res) => {
         const html = fs.readFileSync(path.join(root, 'frontend/index.html'), 'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '').replace('<html ', '<html data-ui="v2" data-theme="light" ');
-        res.send(html.replace('</body>', '<script>document.documentElement.classList.add("platform-home");document.body.classList.add("home-mode-chat");</script>' +
+        res.send(html.replace('</body>', '<script>document.documentElement.classList.add("platform-home");document.body.classList.add("home-mode-chat");document.body.insertAdjacentHTML("beforeend",`<div class="v2-side-float"><button class="v2-icon-btn"></button><button class="v2-icon-btn" data-v2-float="newChat"></button></div>`);</script>' +
             ['shared/sidebar-resize', 'home/workspace-panel', 'home/browser-pip', 'home/browser-sidebar', 'shared/tool-navigation', 'home/tool-frame'].map(name => `<script src="/js/${name}.js"></script>`).join('') + '</body>'));
     });
     const frame = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800"><rect width="1280" height="800" fill="#13a"/></svg>');
@@ -59,6 +59,20 @@ app.whenReady().then(async () => {
     let main = await box('.home-main'), panel = await box('.dc-browser-panel');
     assert.ok(panel.w >= 1490 && main.w < 430, 'browser fills the window, the tool is a small card: ' + JSON.stringify([main, panel]));
     await kept('entering keeps the tool page');
+    // 左上角浮动按钮：不压标题，并与当前标题栏同一中线
+    const aligned = async (title, label) => {
+        const float = await box('.v2-side-float'), text = await box(title);
+        assert.ok(float.x + float.w <= text.x, label + ': the buttons do not cover the title ' + JSON.stringify([float, text]));
+        assert.ok(Math.abs(float.y + float.h / 2 - text.y - text.h / 2) <= 1.5, label + ': same centre line ' + JSON.stringify([float, text]));
+    };
+    await aligned('.dc-browser-head strong', 'browser');
+    // Mac 桌面版按钮要跟窗口红绿灯对齐，标题栏随之下移
+    const onMac = async (title, label) => {
+        await run(`document.documentElement.classList.add('is-desktop-app','desktop-mac');void 0`);
+        await aligned(title, label);
+        await run(`document.documentElement.classList.remove('is-desktop-app','desktop-mac');void 0`);
+    };
+    await onMac('.dc-browser-head strong', 'browser on Mac');
     await shot('pip-web-browser');
     // 拖动后不触发切换，位置被记住
     const drag = (dx, dy) => run(`(() => { const c = document.querySelector('.dc-pip-card'), r = c.getBoundingClientRect(), at = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: x, clientY: y })); c.setPointerCapture = () => {}; const x = r.x + 60, y = r.y + 60; at('pointerdown', x, y); at('pointermove', x + ${dx} / 2, y + ${dy} / 2); at('pointermove', x + ${dx}, y + ${dy}); at('pointerup', x + ${dx}, y + ${dy}); })()`);
@@ -71,6 +85,8 @@ app.whenReady().then(async () => {
     await until(async () => await docked() && await run(`document.querySelector('.dc-browser-panel').classList.contains('is-pip')`), 'swap to the tool');
     main = await box('.home-main'); panel = await box('.dc-browser-panel');
     assert.ok(main.w >= 1490 && panel.w < 430);
+    await aligned('.v2-tool-frame-title', 'tool');
+    await onMac('.v2-tool-frame-title', 'tool on Mac');
     await shot('pip-web-tool');
     // 改为并排并记住，再切回画中画
     await run(`document.querySelector('.dc-pip-card [data-pip=split]').click()`);
@@ -82,7 +98,8 @@ app.whenReady().then(async () => {
     await until(async () => !(await run(`document.body.classList.contains('dc-pip')`)), 'closing the browser restores the tool');
     assert.ok((await box('.home-main')).w > 1000);
     // 对话默认与浏览器并排；手动切到画中画后，对话缩成小窗，点击可换回
-    await run('HomeToolFrame.close();void 0');
+    // 首页一直是对话模式时，点左上角“新建对话”也要离开工具页
+    await run(`document.querySelector('[data-v2-float=newChat]').click()`);
     await until(() => run(`!document.body.classList.contains('v2-tool-open')`), 'back to the conversation');
     await run('DragonBrowserSidebar.open()'); await wait(300);
     assert.equal(await run(`document.body.classList.contains('dc-pip')`), false, 'conversations stay side by side by default');
@@ -90,7 +107,7 @@ app.whenReady().then(async () => {
     await until(docked, 'conversation as the small card');
     assert.equal(await run(`document.querySelector('.dc-pip-card [data-pip=close]').hidden`), true, 'a conversation cannot be closed from the card');
     await shot('pip-web-chat-small');
-    await drag(0, 0);
+    await run('DragonBrowserSidebar.showPage()');
     await until(async () => await docked() && await run(`document.querySelector('.dc-browser-panel').classList.contains('is-pip')`), 'conversation full size');
     await shot('pip-web-chat-full');
     await run(`document.querySelector('.dc-pip-card [data-pip=close]').click()`);

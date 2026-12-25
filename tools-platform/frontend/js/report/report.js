@@ -197,7 +197,7 @@ function renderRankingCountInsight() {
         const recent = Array.isArray(data.recent) ? data.recent : [];
         if (!recent.length) {
             el.innerHTML = `
-                <div class="insight-card-icon">📊</div>
+                <div class="insight-card-icon"><i class="ui-ico" data-i="chart"></i></div>
                 <div class="insight-card-content">
                     <div class="insight-card-header">
                         <span class="insight-card-badge is-blue">指标规模</span>
@@ -243,7 +243,7 @@ function renderRankingCountInsight() {
         }
 
         el.innerHTML = `
-            <div class="insight-card-icon">📊</div>
+            <div class="insight-card-icon"><i class="ui-ico" data-i="chart"></i></div>
             <div class="insight-card-content">
                 <div class="insight-card-header">
                     <span class="insight-card-badge is-blue">指标规模</span>
@@ -259,7 +259,7 @@ function renderRankingCountInsight() {
         `;
     }).catch(err => {
         el.classList.remove('loading');
-        el.innerHTML = `<span class="insight-card-icon">⚠️</span><span class="insight-card-summary">${escapeHTML(err.message || String(err))}</span>`;
+        el.innerHTML = `<span class="insight-card-icon"><i class="ui-ico" data-i="warn"></i></span><span class="insight-card-summary">${escapeHTML(err.message || String(err))}</span>`;
         el.title = err.message || String(err);
     });
 }
@@ -273,7 +273,7 @@ function renderExpiringWarningInsight() {
         const recent = Array.isArray(data.recent) ? data.recent : [];
         if (!recent.length) {
             el.innerHTML = `
-                <div class="insight-card-icon">🔔</div>
+                <div class="insight-card-icon"><i class="ui-ico" data-i="bell"></i></div>
                 <div class="insight-card-content">
                     <div class="insight-card-header">
                         <span class="insight-card-badge is-amber">临期预警</span>
@@ -300,31 +300,31 @@ function renderExpiringWarningInsight() {
         el.classList.remove('loading');
         el.title = `${title}\n${rt('report.trend.warningTitleHint') || '点击查看临期预警历史趋势折线图'}`;
 
-        let icon = '🔔';
+        let icon = 'bell';
         let badgeClass = 'is-amber';
         let deltaHtml = '';
         let summaryHtml = '';
 
         if (latest.total_warning_count === 0) {
-            icon = '✅';
+            icon = 'check';
             badgeClass = 'is-success';
             el.classList.add('is-clean');
             deltaHtml = `<span class="insight-delta is-success">预警清零</span>`;
             summaryHtml = `<span class="insight-summary-lead">业务流转健康</span>：当前各项单据推进正常无临期风险`;
         } else if (totalDelta > 0) {
-            icon = '⚠️';
+            icon = 'warn';
             badgeClass = 'is-warning';
             el.classList.remove('is-clean');
             deltaHtml = `<span class="insight-delta is-danger">变化 +${totalDelta} / +${ticketDelta}</span>`;
             summaryHtml = `<span class="insight-summary-lead">预警量反弹 +${totalDelta}项</span>：需紧盯临期单据催办督办，防范超期滞留`;
         } else if (totalDelta < 0) {
-            icon = '📉';
+            icon = 'down';
             badgeClass = 'is-info';
             el.classList.remove('is-clean');
             deltaHtml = `<span class="insight-delta is-success">变化 ${totalDelta} / ${ticketDelta}</span>`;
             summaryHtml = `<span class="insight-summary-lead">预警量环比压降 ${Math.abs(totalDelta)}项</span>：超期风险有效收敛，推进态势良好`;
         } else {
-            icon = '🔔';
+            icon = 'bell';
             badgeClass = 'is-amber';
             el.classList.remove('is-clean');
             deltaHtml = `<span class="insight-delta is-stable">变化 0 / 0</span>`;
@@ -332,7 +332,7 @@ function renderExpiringWarningInsight() {
         }
 
         el.innerHTML = `
-            <div class="insight-card-icon">${icon}</div>
+            <div class="insight-card-icon"><i class="ui-ico" data-i="${icon}"></i></div>
             <div class="insight-card-content">
                 <div class="insight-card-header">
                     <span class="insight-card-badge ${badgeClass}">临期预警</span>
@@ -348,7 +348,7 @@ function renderExpiringWarningInsight() {
         `;
     }).catch(err => {
         el.classList.remove('loading');
-        el.innerHTML = `<span class="insight-card-icon">⚠️</span><span class="insight-card-summary">${escapeHTML(err.message || String(err))}</span>`;
+        el.innerHTML = `<span class="insight-card-icon"><i class="ui-ico" data-i="warn"></i></span><span class="insight-card-summary">${escapeHTML(err.message || String(err))}</span>`;
         el.title = err.message || String(err);
     });
 }
@@ -2477,7 +2477,7 @@ function renderReport(snap) {
                 <span>${rt('report.card.matrixTitle')}</span>
                 <div class="card-title-actions">
                     <button type="button" class="btn-matrix-fullscreen" id="fs-btn-matrix-card" onclick="toggleMatrixFullscreen('matrix-card')" title="${rt('report.action.fullscreenTitle') || '全屏查看指标矩阵'}">
-                        <span class="fs-icon">⛶</span>
+                        <span class="fs-icon"><i class="ui-ico" data-i="expand"></i></span>
                         <span class="fs-text">${rt('report.action.fullscreen') || '全屏查看'}</span>
                     </button>
                 </div>
@@ -2553,11 +2553,11 @@ function renderReport(snap) {
                 const sourceText = m.autoFillSource && m.autoFillSource.label ? ` · ${rt('report.auto.source')}: ${getTranslatedLabel(m.autoFillSource.label)}` : '';
                 const autoTextFull = isAuto ? `${rt('report.auto.on')}${sourceText}` : rt('report.auto.off');
                 const autoTitle = isAuto && sourceText ? rt('report.auto.sourceTitle', { label: getTranslatedLabel(m.autoFillSource.label) }) : autoTextFull;
-                autoFillBtn = `<span class="metric-action-btn auto-btn" style="opacity:${isAuto ? '1' : '0.4'};" title="${escapeHTML(autoTitle)}" onclick='toggleAutoFill(${JSON.stringify(m.label)})'>🔄</span>`;
+                autoFillBtn = `<span class="metric-action-btn auto-btn" style="opacity:${isAuto ? '1' : '0.4'};" title="${escapeHTML(autoTitle)}" onclick='toggleAutoFill(${JSON.stringify(m.label)})'><i class="ui-ico" data-i="refresh"></i></span>`;
             }
             const manualActionButtons = m.isManual ? `
-                <span class="metric-action-btn edit-btn" title="${rt('report.common.edit')}" onclick='editManualMetric(${JSON.stringify(m.label)})'>✏️</span>
-                <span class="metric-action-btn delete-btn" title="${rt('report.common.delete')}" onclick='deleteManualMetric(${JSON.stringify(m.label)})'>🗑️</span>
+                <span class="metric-action-btn edit-btn" title="${rt('report.common.edit')}" onclick='editManualMetric(${JSON.stringify(m.label)})'><i class="ui-ico" data-i="pencil"></i></span>
+                <span class="metric-action-btn delete-btn" title="${rt('report.common.delete')}" onclick='deleteManualMetric(${JSON.stringify(m.label)})'><i class="ui-ico" data-i="trash"></i></span>
                 ${autoFillBtn}
             ` : '';
             const proportionalEnabled = isProportionalScoringEnabled(targetData);
@@ -2565,7 +2565,7 @@ function renderReport(snap) {
                 <span class="metric-action-btn prop-btn" style="opacity:${proportionalEnabled ? '1' : '0.4'};"
                     onclick="toggleProportionalScoring('${escapeHTML(m.label)}')"
                     title="${proportionalEnabled ? rt('report.proportional.titleOn') : rt('report.proportional.titleOff')}">
-                    ⚖️
+                    <i class="ui-ico" data-i="scale"></i>
                 </span>
             ` : '';
 
@@ -2706,7 +2706,7 @@ function renderReport(snap) {
                 <div class="report-section-actions">
                     <span class="report-autosave-hint">${rt('report.hint.autoSaved')}</span>
                     <button onclick="openManualAdjustSortModal()" style="padding:4px 10px; font-size:12px; background:#fff8e1; border:1px solid #ffe082; border-radius:4px; cursor:pointer; color:#e65100; display:flex; align-items:center; gap:4px; font-weight:normal;" title="${rt('report.action.sortAdjustTitle')}">
-                        ↕️ ${rt('report.action.sortAdjust')}
+                        <i class="ui-ico" data-i="sort"></i> ${rt('report.action.sortAdjust')}
                     </button>
                     <button onclick="openAddAdjustModal()" style="padding:4px 10px; font-size:12px; background:#e8f5e9; border:1px solid #c8e6c9; border-radius:4px; cursor:pointer; color:#2e7d32; display:flex; align-items:center; gap:4px; font-weight:normal;" title="${rt('report.action.addAdjustTitle')}">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -2754,7 +2754,7 @@ function renderReport(snap) {
             <td style="text-align:left;">
                 <div style="display:flex; flex-direction:row; align-items:center; flex-wrap:wrap; gap:8px;">
                     ${renderMetricTrendLink(item.name, 'manual')}
-                    <span style="cursor:pointer; font-size:14px; opacity:${isAuto ? '1' : '0.4'}; transition: opacity 0.2s; padding:2px;" title="${escapeHTML(autoTitle)}" onclick="toggleManualAdjustAutoFill(${idx})" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='${isAuto ? '1' : '0.4'}'">🔄</span>
+                    <span style="cursor:pointer; font-size:14px; opacity:${isAuto ? '1' : '0.4'}; transition: opacity 0.2s; padding:2px;" title="${escapeHTML(autoTitle)}" onclick="toggleManualAdjustAutoFill(${idx})" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='${isAuto ? '1' : '0.4'}'"><i class="ui-ico" data-i="refresh"></i></span>
                 </div>
             </td>
             <td style="color:#666;">${escapeHTML(formatManualAdjustDesc(item))}</td>
@@ -2770,7 +2770,7 @@ function renderReport(snap) {
             adjustHtml += `<td>
                 <div class="adjust-entry-control">
                     <input type="number" class="manual-adjust-input" data-cat="${escapeHTML(cat)}" data-idx="${idx}" value="${val}" min="0" step="1" onchange="calculateManualAdjustments(); saveManualAdjustData(true);" style="width:58px; text-align:center; border:1px solid #ddd; padding:4px; border-radius:4px; box-sizing:border-box;">
-                    <button type="button" class="manual-adjust-detail-btn" data-cat="${escapeHTML(cat)}" data-idx="${idx}" onclick="openManualAdjustDetailModal(this.dataset.cat, Number(this.dataset.idx))" title="${escapeHTML(rt('report.adjust.detailButtonTitle'))}" aria-label="${escapeHTML(rt('report.adjust.detailButtonTitle'))}" style="position:relative; min-width:30px; height:28px; padding:2px 6px; border:1px solid ${hasDetail ? '#fb923c' : '#d8dee7'}; border-radius:6px; background:${hasDetail ? '#fff7ed' : '#fff'}; color:${hasDetail ? '#c2410c' : '#64748b'}; cursor:pointer; line-height:1;">📝${attachmentCount ? `<span style="position:absolute; right:-5px; top:-6px; min-width:15px; height:15px; padding:0 3px; border-radius:8px; background:#ea580c; color:#fff; font-size:9px; line-height:15px; box-sizing:border-box;">${attachmentCount}</span>` : ''}</button>
+                    <button type="button" class="manual-adjust-detail-btn" data-cat="${escapeHTML(cat)}" data-idx="${idx}" onclick="openManualAdjustDetailModal(this.dataset.cat, Number(this.dataset.idx))" title="${escapeHTML(rt('report.adjust.detailButtonTitle'))}" aria-label="${escapeHTML(rt('report.adjust.detailButtonTitle'))}" style="position:relative; min-width:30px; height:28px; padding:2px 6px; border:1px solid ${hasDetail ? '#fb923c' : '#d8dee7'}; border-radius:6px; background:${hasDetail ? '#fff7ed' : '#fff'}; color:${hasDetail ? '#c2410c' : '#64748b'}; cursor:pointer; line-height:1;"><i class="ui-ico" data-i="note"></i>${attachmentCount ? `<span style="position:absolute; right:-5px; top:-6px; min-width:15px; height:15px; padding:0 3px; border-radius:8px; background:#ea580c; color:#fff; font-size:9px; line-height:15px; box-sizing:border-box;">${attachmentCount}</span>` : ''}</button>
                 </div>
             </td>`;
         });
@@ -2782,8 +2782,8 @@ function renderReport(snap) {
 
         adjustHtml += `
             <td style="text-align:center;">
-                <button onclick="openAddAdjustModal(${idx})" style="background:none; border:none; cursor:pointer; font-size:16px; opacity:0.6; padding:4px;" title="${rt('report.common.edit')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'">✏️</button>
-                <button onclick="deleteAdjustItem(${idx})" style="background:none; border:none; cursor:pointer; font-size:16px; opacity:0.6; padding:4px;" title="${rt('report.common.delete')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'">🗑️</button>
+                <button onclick="openAddAdjustModal(${idx})" style="background:none; border:none; cursor:pointer; font-size:16px; opacity:0.6; padding:4px;" title="${rt('report.common.edit')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'"><i class="ui-ico" data-i="pencil"></i></button>
+                <button onclick="deleteAdjustItem(${idx})" style="background:none; border:none; cursor:pointer; font-size:16px; opacity:0.6; padding:4px;" title="${rt('report.common.delete')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'"><i class="ui-ico" data-i="trash"></i></button>
             </td>
         </tr>`;
     });
@@ -2834,7 +2834,7 @@ function renderReport(snap) {
                 <span>${rt('report.card.othersTitle')} <span class="report-section-tag">${rt('report.card.othersTag')}</span></span>
                 <div class="card-title-actions">
                     <button type="button" class="btn-matrix-fullscreen" id="fs-btn-others-matrix-card" onclick="toggleMatrixFullscreen('others-matrix-card')" title="${rt('report.action.fullscreenTitle') || '全屏查看额外监控指标'}">
-                        <span class="fs-icon">⛶</span>
+                        <span class="fs-icon"><i class="ui-ico" data-i="expand"></i></span>
                         <span class="fs-text">${rt('report.action.fullscreen') || '全屏查看'}</span>
                     </button>
                 </div>
@@ -3243,7 +3243,7 @@ window.updateMatrixSummary = function () {
         emptyRow.style.display = '';
         emptyRow.innerHTML = `
             <td colspan="${headerCells.length}">
-                <div style="font-size: 26px; line-height: 1; margin-bottom: 8px;">🔍</div>
+                <div style="font-size: 26px; line-height: 1; margin-bottom: 8px; display:none;"></div>
                 <div style="font-weight: 600; font-size: 13px; color: var(--rep-text-secondary); margin-bottom: 4px;">未匹配到符合筛选条件的指标</div>
                 <div style="font-size: 11px; color: var(--rep-text-muted);">已取消全选或无匹配项，请在上方列头下拉框中重新勾选或点击“（全选）”</div>
             </td>
@@ -3279,7 +3279,7 @@ window.toggleMatrixFullscreen = function (sectionId = "matrix-card") {
         document.body.classList.remove("has-matrix-fullscreen");
         if (btn) {
             btn.classList.remove("is-active");
-            btn.innerHTML = `<span class="fs-icon">⛶</span><span class="fs-text">${rt("report.action.fullscreen") || "全屏查看"}</span>`;
+            btn.innerHTML = `<span class="fs-icon"><i class="ui-ico" data-i="expand"></i></span><span class="fs-text">${rt("report.action.fullscreen") || "全屏查看"}</span>`;
             btn.title = rt("report.action.fullscreenTitle") || "全屏查看指标矩阵";
         }
         if (document.fullscreenElement && document.exitFullscreen) {
@@ -3291,7 +3291,7 @@ window.toggleMatrixFullscreen = function (sectionId = "matrix-card") {
             const otherBtn = document.getElementById("fs-btn-" + sec.id);
             if (otherBtn) {
                 otherBtn.classList.remove("is-active");
-                otherBtn.innerHTML = `<span class="fs-icon">⛶</span><span class="fs-text">${rt("report.action.fullscreen") || "全屏查看"}</span>`;
+                otherBtn.innerHTML = `<span class="fs-icon"><i class="ui-ico" data-i="expand"></i></span><span class="fs-text">${rt("report.action.fullscreen") || "全屏查看"}</span>`;
             }
         });
 
@@ -3374,7 +3374,7 @@ if (!window._matrixFsListenersAttached) {
                 const btn = document.getElementById("fs-btn-" + sec.id);
                 if (btn) {
                     btn.classList.remove("is-active");
-                    btn.innerHTML = `<span class="fs-icon">⛶</span><span class="fs-text">${rt("report.action.fullscreen") || "全屏查看"}</span>`;
+                    btn.innerHTML = `<span class="fs-icon"><i class="ui-ico" data-i="expand"></i></span><span class="fs-text">${rt("report.action.fullscreen") || "全屏查看"}</span>`;
                 }
             });
             document.body.classList.remove("has-matrix-fullscreen");
@@ -3470,7 +3470,7 @@ window.renderDeficiencySummary = function (catData, orderedMetrics) {
             : "";
 
         html = `
-            <div class="deficiency-icon">⚠️</div>
+            <div class="deficiency-icon"><i class="ui-ico" data-i="warn"></i></div>
             <div class="deficiency-content">
                 <div class="deficiency-header">
                     <span class="deficiency-badge">短板透视</span>
@@ -3486,7 +3486,7 @@ window.renderDeficiencySummary = function (catData, orderedMetrics) {
     } else {
         summaryContainer.className = "report-deficiency-summary is-success";
         html = `
-            <div class="deficiency-icon">✅</div>
+            <div class="deficiency-icon"><i class="ui-ico" data-i="check"></i></div>
             <div class="deficiency-content">
                 <div class="deficiency-header">
                     <span class="deficiency-badge">考核全达标</span>
@@ -3746,7 +3746,7 @@ function ensureManualAdjustDetailModal() {
                 <div style="font-size:11px; color:#94a3b8; margin-top:8px;">${rt('report.adjust.evidenceHint')}</div>
                 <div style="margin-top:16px; padding-top:13px; border-top:1px solid #e5e7eb;">
                     <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:7px;">
-                        <strong style="font-size:12px; color:#475569;">🕘 ${rt('report.adjust.changeLogTitle')}</strong>
+                        <strong style="font-size:12px; color:#475569;">${rt('report.adjust.changeLogTitle')}</strong>
                         <span style="font-size:10px; color:#94a3b8;">${rt('report.adjust.changeLogHint')}</span>
                     </div>
                     <div id="manual-adjust-change-log"></div>
@@ -3897,7 +3897,7 @@ function renderManualAdjustRecords() {
         <td style="padding:7px 5px;"><input data-field="recorder" type="text" maxlength="80" value="${escapeHTML(record.recorder)}" placeholder="${escapeHTML(rt('report.adjust.recorderPlaceholder'))}" style="width:100%; height:42px; padding:7px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box; font:inherit;"></td>
         <td style="padding:7px 5px;"><textarea data-field="reason" rows="1" maxlength="2000" placeholder="${escapeHTML(rt('report.adjust.reasonPlaceholder'))}" style="display:block; width:100%; height:42px; min-height:42px; resize:vertical; overflow:auto; padding:10px 7px 7px; border:1px solid #cbd5e1; border-radius:6px; box-sizing:border-box; font:inherit; line-height:1.35;">${escapeHTML(record.reason)}</textarea></td>
         <td style="padding:9px 8px;">${renderManualAdjustRecordFiles(record, index)}</td>
-        <td style="padding:9px 5px; text-align:center;"><button type="button" onclick="removeManualAdjustRecord(${index})" ${manualAdjustDetailDraft.records.length <= 1 ? 'disabled' : ''} title="${escapeHTML(rt('report.adjust.deleteOccurrence'))}" style="border:0; background:transparent; cursor:pointer; opacity:${manualAdjustDetailDraft.records.length <= 1 ? '.25' : '.65'}; font-size:16px;">🗑️</button></td>
+        <td style="padding:9px 5px; text-align:center;"><button type="button" onclick="removeManualAdjustRecord(${index})" ${manualAdjustDetailDraft.records.length <= 1 ? 'disabled' : ''} title="${escapeHTML(rt('report.adjust.deleteOccurrence'))}" style="border:0; background:transparent; cursor:pointer; opacity:${manualAdjustDetailDraft.records.length <= 1 ? '.25' : '.65'}; font-size:16px;"><i class="ui-ico" data-i="trash"></i></button></td>
     </tr>`).join('');
 }
 
@@ -3991,9 +3991,9 @@ function renderRanking() {
     sortedCats.forEach((cat, index) => {
         const d = catData[cat];
         let medal = `<span class="rank-number">${index + 1}</span>`;
-        if (index === 0) medal = '<span class="rank-medal" title="第1名">🥇</span>';
-        if (index === 1) medal = '<span class="rank-medal" title="第2名">🥈</span>';
-        if (index === 2) medal = '<span class="rank-medal" title="第3名">🥉</span>';
+        if (index === 0) medal = '<span class="rank-number rank-top" title="第1名">1</span>';
+        if (index === 1) medal = '<span class="rank-number rank-top" title="第2名">2</span>';
+        if (index === 2) medal = '<span class="rank-number rank-top" title="第3名">3</span>';
 
         let scoreClass = 'score-badge';
         const ratio = d.validWeightSum > 0 ? (d.baseScore / standardTotalScore) : 0;
@@ -4208,7 +4208,7 @@ window.showAdjScoreDetails = function (cat) {
                     const attachments = Array.isArray(record.attachments) ? record.attachments : [];
                     const attachmentHtml = attachments.length ? `<div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:5px;">${attachments.map(attachment => isManualAdjustImage(attachment)
                         ? `<a href="${escapeHTML(attachment.url)}" target="_blank" rel="noopener" title="${escapeHTML(attachment.name)}"><img src="${escapeHTML(attachment.url)}" alt="${escapeHTML(attachment.name)}" style="width:38px; height:38px; object-fit:cover; border:1px solid #e2e8f0; border-radius:5px;"></a>`
-                        : `<a href="${escapeHTML(attachment.url)}" target="_blank" rel="noopener" style="font-size:10px; color:#2563eb; text-decoration:none; padding:3px 6px; border:1px solid #bfdbfe; border-radius:5px;">📎 ${escapeHTML(attachment.name)}</a>`).join('')}</div>` : '';
+                        : `<a href="${escapeHTML(attachment.url)}" target="_blank" rel="noopener" style="font-size:10px; color:#2563eb; text-decoration:none; padding:3px 6px; border:1px solid #bfdbfe; border-radius:5px;">${escapeHTML(attachment.name)}</a>`).join('')}</div>` : '';
                     const meta = [record.occurredAt ? record.occurredAt.replace('T', ' ') : '', record.recorder].filter(Boolean).join(' · ');
                     return `<div style="padding:7px 9px; border:1px solid #e2e8f0; border-radius:6px; background:#f8fafc; font-size:11px;">
                         <div style="display:flex; gap:8px;"><strong style="color:#c2410c;">#${recordIndex + 1}</strong><span style="color:#94a3b8;">${escapeHTML(meta)}</span></div>
@@ -4664,7 +4664,7 @@ window.openAddMetricModal = function () {
             <div style="flex:1;">
                 <label style="display:flex; align-items:center; justify-content:space-between; font-size:12px; color:#666; margin-bottom:4px;">
                     <span>${rt('report.metric.target', { month: targetMonth })}</span>
-                    <button type="button" onclick="toggleManualCategoryTargets()" title="${rt('report.metric.categoryTargetsTitle')}" style="border:0; background:transparent; cursor:pointer; padding:0 2px; font-size:15px; line-height:1;">⚙️</button>
+                    <button type="button" onclick="toggleManualCategoryTargets()" title="${rt('report.metric.categoryTargetsTitle')}" style="border:0; background:transparent; cursor:pointer; padding:0 2px; font-size:15px; line-height:1;"><i class="ui-ico" data-i="gear"></i></button>
                 </label>
                 <input type="number" id="manual-metric-target" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px; box-sizing:border-box;" placeholder="${rt('report.metric.targetPlaceholder')}">
             </div>
@@ -4687,7 +4687,7 @@ window.openAddMetricModal = function () {
             <div style="flex:1;">
                 <label style="display:flex; align-items:center; gap:4px; white-space:nowrap; font-size:12px; color:#0277bd; margin-bottom:4px; font-weight:bold;">
                     <span style="white-space:nowrap;">${rt('report.metric.exceed')}</span>
-                    <button type="button" id="manual-overachievement-toggle" aria-pressed="false" onclick="toggleManualOverachievementScoring()" title="${rt('report.metric.overachievementTitle')}" style="flex:0 0 auto; border:1px solid #ffcc80; background:#fff; border-radius:5px; cursor:pointer; padding:0 4px; font-size:14px; line-height:18px; opacity:.45;">🎁</button>
+                    <button type="button" id="manual-overachievement-toggle" aria-pressed="false" onclick="toggleManualOverachievementScoring()" title="${rt('report.metric.overachievementTitle')}" style="flex:0 0 auto; border:1px solid #ffcc80; background:#fff; border-radius:5px; cursor:pointer; padding:0 4px; font-size:14px; line-height:18px; opacity:.45;"><i class="ui-ico" data-i="gift"></i></button>
                     <input type="checkbox" id="manual-overachievement-scoring" hidden>
                 </label>
                 <input type="number" id="manual-metric-exceed-by" step="0.1" min="0" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px; box-sizing:border-box;" placeholder="1">
@@ -5125,7 +5125,7 @@ function renderGroupModal() {
     container.innerHTML = _editGroups.map((g, gi) => {
         const isFocused = gi === _focusedGroupIdx;
         const focusStyle = isFocused
-            ? 'border:2px solid #3949ab; box-shadow:0 0 0 3px rgba(57,73,171,0.15);'
+            ? 'border:2px solid #1f5f96; box-shadow:0 0 0 3px rgba(57,73,171,0.15);'
             : 'border:1px solid #e1e8ed;';
         return `
         <div class="group-item" data-gi="${gi}" style="${focusStyle} cursor:pointer;"
@@ -5139,7 +5139,7 @@ function renderGroupModal() {
                     onclick="event.stopPropagation()"
                     oninput="_editGroups[${gi}].name = this.value"
                     onblur="updatePoolHint()">
-                <span class="focus-badge" style="font-size:11px; background:#3949ab; color:#fff; border-radius:10px; padding:1px 7px; margin-left:4px; display:${isFocused ? 'inline' : 'none'};">${getReportLang() === 'en-US' ? 'Focused' : '聚焦'}</span>
+                <span class="focus-badge" style="font-size:11px; background:#1f5f96; color:#fff; border-radius:10px; padding:1px 7px; margin-left:4px; display:${isFocused ? 'inline' : 'none'};">${getReportLang() === 'en-US' ? 'Focused' : '聚焦'}</span>
                 <span onclick="event.stopPropagation(); removeGroup(${gi})" style="cursor:pointer; color:#e53935; font-size:18px; padding:0 4px;" title="${rt('report.group.delete')}">✕</span>
             </div>
             <div class="group-metrics-list">
@@ -5212,7 +5212,7 @@ window.setFocusedGroup = function (gi) {
     // Update borders
     document.querySelectorAll('#group-list-container .group-item').forEach((el, idx) => {
         const focused = idx === gi;
-        el.style.border = focused ? '2px solid #3949ab' : '1px solid #e1e8ed';
+        el.style.border = focused ? '2px solid #1f5f96' : '1px solid #e1e8ed';
         el.style.boxShadow = focused ? '0 0 0 3px rgba(57,73,171,0.15)' : '';
         const badge = el.querySelector('.focus-badge');
         if (badge) badge.style.display = focused ? 'inline' : 'none';
@@ -5321,8 +5321,8 @@ window.renderI18nList = function () {
                     <td style="padding:8px; font-size:13px; color:#333; font-weight:600;">${escapeHTML(zh)}</td>
                 <td style="padding:8px; font-size:13px; color:#0277bd;">${escapeHTML(en)}</td>
                 <td style="padding:8px; text-align:center; white-space:nowrap;">
-                    <button onclick="editI18nEntry('${escapeHTML(zh.replace(/'/g, "\\'"))}')" style="background:none; border:none; cursor:pointer; font-size:14px; opacity:0.6; padding:4px;" title="${rt('report.i18n.editTitle')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'">✏️</button>
-                    <button onclick="deleteI18nEntry('${escapeHTML(zh.replace(/'/g, "\\'"))}')" style="background:none; border:none; cursor:pointer; font-size:14px; opacity:0.6; padding:4px;" title="${rt('report.i18n.deleteTitle')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'">🗑️</button>
+                    <button onclick="editI18nEntry('${escapeHTML(zh.replace(/'/g, "\\'"))}')" style="background:none; border:none; cursor:pointer; font-size:14px; opacity:0.6; padding:4px;" title="${rt('report.i18n.editTitle')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'"><i class="ui-ico" data-i="pencil"></i></button>
+                    <button onclick="deleteI18nEntry('${escapeHTML(zh.replace(/'/g, "\\'"))}')" style="background:none; border:none; cursor:pointer; font-size:14px; opacity:0.6; padding:4px;" title="${rt('report.i18n.deleteTitle')}" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.6'"><i class="ui-ico" data-i="trash"></i></button>
                 </td>
             </tr>
         `;

@@ -70,7 +70,7 @@
     const imageLibrary=AiReportImageLibrary.create({API,t,find,render,aiStep,actions:record=>withUndo(record,IMAGE_ACTIONS())});
     const chat=AiReportChat.create({root:chatRoot,t,lang:()=>state.lang,find,send:(cellId,text)=>converse(cellId,text),retry:(cellId,index)=>retryMessage(cellId,index),makePrompt:cellId=>makePrompt(cellId),tryPrompt:cellId=>tryPrompt(cellId),revert:cellId=>revertPrompt(cellId),savePrompt:(cellId,text)=>savePromptEdit(cellId,text),close:()=>select(null),setView:(cellId,change)=>applyView(cellId,change),setScale:(cellId,value)=>setCellScale(cellId,value),extract:cellId=>extractParams(cellId),pickImage:(cellId,url,index)=>pickImage(cellId,url,index),imagePage:imageLibrary.page,removeImage:imageLibrary.remove,imageDeletion:imageLibrary.decide});
     // Marking: click a spot in a cell, say what should change; template cells adjust their settings directly.
-    const marker=window.AiReportMarker?.create({root:reportRoot,t,onMark:(cellId,mark)=>markCell(cellId,mark),onChange:on=>{const button=$('[data-air=mark]');if(button){button.classList.toggle('is-active',on);button.textContent=on?t('完成标记','Done marking'):t('📍 标记','📍 Mark');}}});
+    const marker=window.AiReportMarker?.create({root:reportRoot,t,onMark:(cellId,mark)=>markCell(cellId,mark),onChange:on=>{const button=$('[data-air=mark]');if(button){button.classList.toggle('is-active',on);button.textContent=on?t('完成标记','Done marking'):t('标记','Mark');}}});
     focusEditor=AiReportFocus.create({root:reportRoot,pane:$('#airReportPane'),chat:chatRoot,select,t});
 
     function staleCells(){return M.cells(state.doc).filter(cell=>AiReportRunner.needsNarrative(cell,state.doc.reportMonth));}

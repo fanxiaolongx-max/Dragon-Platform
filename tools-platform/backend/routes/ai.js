@@ -2598,12 +2598,35 @@ router.post('/sessions/:sessionId/messages/:messageId/feedback', checkAuth, asyn
             sessionId: req.params.sessionId,
             messageId: req.params.messageId,
             owner: req.user.username,
-            rating: req.body?.rating || ''
+            rating: req.body?.rating || '',
+            reason: req.body?.reason || ''
         });
         if (!result) return res.status(404).json({ code: 'MESSAGE_NOT_FOUND', error: '消息不存在' });
         res.json({ ok: true, ...result });
     } catch (err) {
         res.status(err.statusCode || 500).json({ code: err.code || 'FEEDBACK_FAILED', error: err.statusCode ? err.message : '保存反馈失败: ' + err.message });
+    }
+});
+
+router.get('/feedback/analytics', checkAuth, async (req, res) => {
+    try {
+        const isAdmin = req.user?.role === 'admin' || isSuperAdmin(req.user);
+        const requestedScope = String(req.query.scope || '').toLowerCase();
+        const ownerScope = (!isAdmin || requestedScope === 'mine') ? req.user.username : null;
+        const days = req.query.days !== undefined ? Number(req.query.days) : 30;
+        const data = await aiChatRepo.getFeedbackAnalytics({
+            days: Number.isFinite(days) ? days : 30,
+            rating: req.query.rating || 'all',
+            reason: req.query.reason || '',
+            model: req.query.model || '',
+            query: req.query.query || '',
+            limit: req.query.limit || 60,
+            owner: ownerScope
+        });
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.json({ ...data, canViewAll: isAdmin });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ code: err.code || 'FEEDBACK_ANALYTICS_FAILED', error: err.statusCode ? err.message : '加载评价统计失败: ' + err.message });
     }
 });
 

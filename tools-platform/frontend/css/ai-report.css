@@ -5,7 +5,7 @@ body.ai-report-page{margin:0;background:var(--air-page);color:var(--air-ink);fon
 .air-booting .air-layout{visibility:hidden}
 
 /* Toolbar: month, report, status, then the few actions. */
-.air-toolbar{position:sticky;top:var(--navbar-h,52px);z-index:35;margin-top:var(--navbar-h,52px);height:var(--air-toolbar-h);box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 18px;background:#102b47;color:#e6eef7;box-shadow:0 2px 8px #102b4718}
+.air-toolbar{position:sticky;top:var(--navbar-h,52px);z-index:35;margin-top:var(--navbar-h,52px);height:var(--air-toolbar-h);box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 18px;background:#16324a;color:#e6eef7;box-shadow:0 2px 8px #102b4718}
 .air-brand{font-size:14px;letter-spacing:.3px;margin-right:6px;white-space:nowrap}
 .air-month{display:flex;align-items:center;gap:6px;font-size:12px;color:#b9cadb}
 /* 月份输入与编辑器表单统一亮色，包括原生月份选择器。 */
@@ -16,7 +16,7 @@ body.ai-report-page{margin:0;background:var(--air-page);color:var(--air-ink);fon
 .air-menu>summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);opacity:.7}
 .air-toolbar>button:hover,.air-menu>summary:hover{background:#1b4268}
 .air-toolbar [hidden]{display:none!important}
-.air-toolbar .air-primary{background:#3378b7;border-color:#3378b7;color:#fff;font-weight:600}
+.air-toolbar .air-primary{background:#2670ab;border-color:#2670ab;color:#fff;font-weight:600}
 .air-toolbar .air-primary:disabled{opacity:.55;cursor:default}
 .air-toolbar #airNarratives{border-color:#c79a3c;color:#f5d48c}
 .air-report-menu>summary{max-width:340px}

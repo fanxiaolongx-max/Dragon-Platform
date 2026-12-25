@@ -34,7 +34,7 @@
             askHow: '「{name}」（{href}）应该怎么上手使用？请给出具体操作步骤和注意事项。',
             promptLogic: '解释「{name}」的代码逻辑', promptMetrics: '本月哪些指标还没达标？',
             promptMail: '帮我写一封礼貌的催办提醒邮件', promptCode: '用 Python 写一个 Excel 去重脚本',
-            stopped: '已停止生成', copy: '复制', copied: '已复制', fork: '从此分支新对话', forking: '正在创建分支对话…', forked: '已从此处分支出新对话', forkFailed: '创建分支对话失败', voteUp: '赞同这条回答', voteDown: '踩一下这条回答', votedUp: '已赞同', votedDown: '已记录你的反馈', justNow: '刚刚', minAgo: '{n}分钟前', hourAgo: '{n}小时前', dayAgo: '{n}天前', monthAgo: '{n}个月前', yearAgo: '{n}年前', sidebarNow: '刚刚', feedback: '问题反馈', feedbackCollecting: '正在收集本对话的研发日志…', feedbackNoLog: '研发日志没有收集到（{error}），描述问题后仍可提交', feedbackUnavailable: '意见反馈组件还没加载好，请刷新页面后重试', feedbackPlaceholder: '描述你遇到的问题，例如哪里答错了、期望是什么（本对话的研发日志已自动附上）', retry: '重新发送', skillPickDir: '选择工作目录', usageText: '输入 {input} · 输出 {output} tokens', speedTitle: '生成速度（每秒 token）：最低 {min} / 平均 {avg} / 最高 {max}，共 {rounds} 轮模型调用，首字 {ttft} 秒', speedEstimated: '（部分轮次的 token 数为估算）', speedRounds: '{n} 轮', usageTitle: '本次回复消耗：输入 {input} tokens，输出 {output} tokens', historyMore: '加载更早的消息', historyLoading: '正在加载更早的消息…', historyFailed: '加载失败，点击重试', unavailable: '智能体组件尚未加载，请稍后重试或刷新页面。',
+            stopped: '已停止生成', copy: '复制', copied: '已复制', fork: '从此分支新对话', forking: '正在创建分支对话…', forked: '已从此处分支出新对话', forkFailed: '创建分支对话失败', voteUp: '赞同这条回答', voteDown: '踩一下这条回答', votedUp: '已赞同', votedDown: '已记录你的反馈', voteReasonPrompt: '哪方面不满意？', voteReasonSaved: '已记录原因', voteReasonReport: '附日志提交问题', voteReasonClose: '收起', reasonOffTopic: '答非所问', reasonInaccurate: '数据/事实不准', reasonToolFailed: '执行/工具失败', reasonIncomplete: '回答不完整', reasonSlowFormat: '太慢/格式乱', justNow: '刚刚', minAgo: '{n}分钟前', hourAgo: '{n}小时前', dayAgo: '{n}天前', monthAgo: '{n}个月前', yearAgo: '{n}年前', sidebarNow: '刚刚', feedback: '问题反馈', feedbackCollecting: '正在收集本对话的研发日志…', feedbackNoLog: '研发日志没有收集到（{error}），描述问题后仍可提交', feedbackUnavailable: '意见反馈组件还没加载好，请刷新页面后重试', feedbackPlaceholder: '描述你遇到的问题，例如哪里答错了、期望是什么（本对话的研发日志已自动附上）', retry: '重新发送', skillPickDir: '选择工作目录', usageText: '输入 {input} · 输出 {output} tokens', speedTitle: '生成速度（每秒 token）：最低 {min} / 平均 {avg} / 最高 {max}，共 {rounds} 轮模型调用，首字 {ttft} 秒', speedEstimated: '（部分轮次的 token 数为估算）', speedRounds: '{n} 轮', usageTitle: '本次回复消耗：输入 {input} tokens，输出 {output} tokens', historyMore: '加载更早的消息', historyLoading: '正在加载更早的消息…', historyFailed: '加载失败，点击重试', unavailable: '智能体组件尚未加载，请稍后重试或刷新页面。',
             modelLabel: '选择模型', modelMenuTitle: '模型', modelMenuHint: '切换后从下一条消息开始生效',
             modelDefault: '默认模型', modelNextMessage: '已切换到 {name}，从下一条消息开始生效',
             modelSwitched: '已切换到 {name}', modelCurrent: '当前模型：{name}',
@@ -108,7 +108,7 @@
             askHow: 'How do I get started with “{name}” ({href})? Give concrete steps and caveats.',
             promptLogic: 'Explain the code behind “{name}”', promptMetrics: 'Which metrics missed target this month?',
             promptMail: 'Draft a polite follow-up reminder email', promptCode: 'Write a Python script to dedupe an Excel file',
-            stopped: 'Generation stopped', copy: 'Copy', copied: 'Copied', fork: 'Branch from here', forking: 'Creating branch…', forked: 'Branched into a new conversation', forkFailed: 'Could not branch conversation', voteUp: 'Good response', voteDown: 'Bad response', votedUp: 'Marked helpful', votedDown: 'Feedback noted', justNow: 'just now', minAgo: '{n}m ago', hourAgo: '{n}h ago', dayAgo: '{n}d ago', monthAgo: '{n}mo ago', yearAgo: '{n}y ago', sidebarNow: 'now', feedback: 'Report a problem', feedbackCollecting: 'Collecting this chat\'s developer log…', feedbackNoLog: 'Could not collect the developer log ({error}); you can still describe the problem and submit', feedbackUnavailable: 'Feedback is still loading. Refresh the page and try again', feedbackPlaceholder: 'Describe the problem, e.g. what was wrong and what you expected (this chat\'s developer log is attached)', retry: 'Send again', skillPickDir: 'Choose a folder', usageText: 'In {input} · Out {output} tokens', speedTitle: 'Generation speed (tokens/s): min {min} / avg {avg} / max {max} over {rounds} model calls; first token {ttft}s', speedEstimated: ' (some token counts are estimated)', speedRounds: '{n} calls', usageTitle: 'This reply used {input} input tokens and {output} output tokens', historyMore: 'Load earlier messages', historyLoading: 'Loading earlier messages…', historyFailed: 'Could not load. Click to retry', unavailable: 'The agent is still loading. Please retry in a moment or refresh the page.',
+            stopped: 'Generation stopped', copy: 'Copy', copied: 'Copied', fork: 'Branch from here', forking: 'Creating branch…', forked: 'Branched into a new conversation', forkFailed: 'Could not branch conversation', voteUp: 'Good response', voteDown: 'Bad response', votedUp: 'Marked helpful', votedDown: 'Feedback noted', voteReasonPrompt: 'What went wrong?', voteReasonSaved: 'Reason saved', voteReasonReport: 'Report with log', voteReasonClose: 'Dismiss', reasonOffTopic: 'Off-topic', reasonInaccurate: 'Inaccurate data', reasonToolFailed: 'Tool / run failed', reasonIncomplete: 'Incomplete', reasonSlowFormat: 'Slow / messy', justNow: 'just now', minAgo: '{n}m ago', hourAgo: '{n}h ago', dayAgo: '{n}d ago', monthAgo: '{n}mo ago', yearAgo: '{n}y ago', sidebarNow: 'now', feedback: 'Report a problem', feedbackCollecting: 'Collecting this chat\'s developer log…', feedbackNoLog: 'Could not collect the developer log ({error}); you can still describe the problem and submit', feedbackUnavailable: 'Feedback is still loading. Refresh the page and try again', feedbackPlaceholder: 'Describe the problem, e.g. what was wrong and what you expected (this chat\'s developer log is attached)', retry: 'Send again', skillPickDir: 'Choose a folder', usageText: 'In {input} · Out {output} tokens', speedTitle: 'Generation speed (tokens/s): min {min} / avg {avg} / max {max} over {rounds} model calls; first token {ttft}s', speedEstimated: ' (some token counts are estimated)', speedRounds: '{n} calls', usageTitle: 'This reply used {input} input tokens and {output} output tokens', historyMore: 'Load earlier messages', historyLoading: 'Loading earlier messages…', historyFailed: 'Could not load. Click to retry', unavailable: 'The agent is still loading. Please retry in a moment or refresh the page.',
             modelLabel: 'Choose model', modelMenuTitle: 'Model', modelMenuHint: 'Changes apply from your next message',
             modelDefault: 'Default model', modelNextMessage: 'Switched to {name}. Applies from your next message.',
             modelSwitched: 'Switched to {name}', modelCurrent: 'Current model: {name}',
@@ -446,7 +446,7 @@
     }
 
     // 回复下方的「问题反馈」：自动收集本对话研发日志 → 打开意见反馈弹窗并带上日志 → 用户描述问题后提交到需求广场
-    async function reportProblem(button) {
+    async function reportProblem(button, extra = {}) {
         if (!window.ToolsDialogs?.feedback) { showToast(tx('feedbackUnavailable')); return; }
         if (state.controller) { showToast(tx('exportLogBusy')); return; }
         if (button.disabled) return;
@@ -454,9 +454,13 @@
         showToast(tx('feedbackCollecting'));
         let log = null, failure = '';
         try { log = await collectChatLog(); } catch (error) { failure = error?.message || String(error); } finally { button.disabled = false; }
-        const reply = String(button.closest('.dc-msg-tools')?.querySelector('[data-dc-copy]')?.dataset.dcCopy || '').replace(/\s+/g, ' ').trim();
+        const message = button.closest('.dc-msg');
+        const reply = String(message?.querySelector('.dc-msg-tools [data-dc-copy]')?.dataset.dcCopy || '').replace(/\s+/g, ' ').trim();
+        const reasonCode = extra?.reasonCode || message?.dataset?.feedbackReason || '';
+        const reasonLabel = extra?.reasonLabel || (reasonCode ? feedbackReasonLabel(reasonCode) : '');
         const en = typeof lang === 'function' ? lang() === 'en-US' : false;
         const lines = [en ? '— Sent from a DragonClaw chat' : '—— 来自 DragonClaw 对话的问题反馈'];
+        if (reasonLabel) lines.push(`${en ? 'Issue type' : '问题类型'}：${reasonLabel}`);
         if (log?.sessionId || state.sessionId) lines.push(`${en ? 'Session' : '会话'}：${log?.sessionId || state.sessionId}`);
         if (reply) lines.push(`${en ? 'Reply' : '反馈的回复'}：${reply.slice(0, 120)}${reply.length > 120 ? '…' : ''}`);
         if (log) lines.push(en ? 'Developer log attached' : '已附本对话研发日志');
@@ -1289,15 +1293,32 @@
     };
     const retryPayloads = new WeakMap();
     const LOCAL_VOTE_KEY = 'dragon_claw_msg_votes_v1';
-
+    const FEEDBACK_REASONS = [
+        { code: 'off_topic', key: 'reasonOffTopic' },
+        { code: 'inaccurate', key: 'reasonInaccurate' },
+        { code: 'tool_failed', key: 'reasonToolFailed' },
+        { code: 'incomplete', key: 'reasonIncomplete' },
+        { code: 'slow_format', key: 'reasonSlowFormat' }
+    ];
+    function feedbackReasonLabel(code) {
+        const hit = FEEDBACK_REASONS.find(r => r.code === code);
+        return hit ? tx(hit.key) : String(code || '');
+    }
     function readLocalVotes() {
         try { return JSON.parse(localStorage.getItem(LOCAL_VOTE_KEY) || '{}') || {}; } catch { return {}; }
     }
-    function writeLocalVote(key, rating) {
+    function readLocalVoteEntry(key) {
+        const raw = readLocalVotes()[key];
+        if (!raw) return { rating: '', reason: '' };
+        if (typeof raw === 'string') return { rating: raw, reason: '' };
+        return { rating: raw.rating || '', reason: raw.reason || '' };
+    }
+    function writeLocalVote(key, rating, reason = '') {
         if (!key) return;
         try {
             const map = readLocalVotes();
-            if (rating) map[key] = rating; else delete map[key];
+            if (rating) map[key] = rating === 'down' && reason ? { rating, reason } : rating;
+            else delete map[key];
             const keys = Object.keys(map);
             if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete map[k];
             localStorage.setItem(LOCAL_VOTE_KEY, JSON.stringify(map));
@@ -1464,7 +1485,7 @@
         });
     }
 
-    function addMessageTools(message, text, { modelName = '', usage = null, rounds = null, createdAt = null, feedback = '', allowFork = true } = {}) {
+    function addMessageTools(message, text, { modelName = '', usage = null, rounds = null, createdAt = null, feedback = '', feedbackReason = '', allowFork = true } = {}) {
         if (!external.active) workspace()?.performance?.(message, rounds || []);
         const bar = document.createElement('div');
         bar.className = 'dc-msg-tools';
@@ -1503,7 +1524,11 @@
         const msgMs = resolveMessageMs(message, createdAt);
         const relTime = formatRelativeMsgTime(msgMs);
         const fullTime = formatFullDateTime(msgMs);
-        const savedVote = feedback || readLocalVotes()[voteCacheKey(message, text)] || '';
+        const localVote = readLocalVoteEntry(voteCacheKey(message, text));
+        const savedVote = feedback || localVote.rating || '';
+        const savedReason = savedVote === 'down' ? (feedbackReason || localVote.reason || '') : '';
+        if (savedReason) message.dataset.feedbackReason = savedReason;
+        else delete message.dataset.feedbackReason;
         const upActive = savedVote === 'up' ? ' is-active' : '';
         const downActive = savedVote === 'down' ? ' is-active' : '';
         bar.innerHTML = `${iconButton('copy', tx('copy'), 'data-dc-copy')}${allowFork ? iconButton('fork', tx('fork'), 'data-dc-fork') : ''}<button type="button" class="dc-msg-tool dc-msg-icon${upActive}" data-dc-vote="up" aria-pressed="${savedVote === 'up'}" title="${escapeHtml(tx('voteUp'))}" aria-label="${escapeHtml(tx('voteUp'))}">${ICONS.thumbUp}</button><button type="button" class="dc-msg-tool dc-msg-icon${downActive}" data-dc-vote="down" aria-pressed="${savedVote === 'down'}" title="${escapeHtml(tx('voteDown'))}" aria-label="${escapeHtml(tx('voteDown'))}">${ICONS.thumbDown}</button>${relTime ? `<span class="dc-msg-time" data-dc-rel-time="${msgMs}" title="${escapeHtml(fullTime)}">${escapeHtml(relTime)}</span>` : ''}${iconButton('feedback', tx('feedback'), 'data-dc-feedback')}
@@ -1601,6 +1626,50 @@
         }
     }
 
+    function removeFeedbackGuide(message) {
+        message?.querySelector('.dc-fb-guide')?.remove();
+    }
+
+    function renderFeedbackGuide(message, selectedReason = '') {
+        const main = message?.querySelector('.dc-msg-main');
+        const bar = message?.querySelector('.dc-msg-tools');
+        if (!main || !bar) return;
+        let guide = main.querySelector('.dc-fb-guide');
+        if (!guide) {
+            guide = document.createElement('div');
+            guide.className = 'dc-fb-guide';
+            guide.setAttribute('role', 'region');
+            guide.setAttribute('aria-label', tx('voteReasonPrompt'));
+            bar.insertAdjacentElement('afterend', guide);
+        }
+        const chips = FEEDBACK_REASONS.map(item => {
+            const active = selectedReason === item.code ? ' is-selected' : '';
+            return `<button type="button" class="dc-fb-chip${active}" data-dc-fb-reason="${item.code}" aria-pressed="${selectedReason === item.code}">${escapeHtml(tx(item.key))}</button>`;
+        }).join('');
+        guide.innerHTML = `
+            <span class="dc-fb-label">${escapeHtml(selectedReason ? tx('voteReasonSaved') : tx('voteReasonPrompt'))}</span>
+            <div class="dc-fb-chips">${chips}</div>
+            <button type="button" class="dc-fb-report" data-dc-fb-report>${ICONS.feedback}<span>${escapeHtml(tx('voteReasonReport'))}</span></button>
+            <button type="button" class="dc-fb-close" data-dc-fb-close title="${escapeHtml(tx('voteReasonClose'))}" aria-label="${escapeHtml(tx('voteReasonClose'))}">×</button>
+        `;
+    }
+
+    function persistMessageFeedback(message, bar, rating, reason = '') {
+        const copyTextValue = bar?.querySelector('[data-dc-copy]')?.dataset.dcCopy || '';
+        const cleanReason = rating === 'down' ? String(reason || '') : '';
+        if (cleanReason) message.dataset.feedbackReason = cleanReason;
+        else delete message.dataset.feedbackReason;
+        writeLocalVote(voteCacheKey(message, copyTextValue), rating, cleanReason);
+        if (!external.active && state.sessionId && message.dataset.msgId) {
+            fetch(`/api/ai/sessions/${encodeURIComponent(state.sessionId)}/messages/${encodeURIComponent(message.dataset.msgId)}/feedback`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', ...authHeaders() },
+                body: JSON.stringify({ rating, reason: cleanReason })
+            }).catch(() => {});
+        }
+    }
+
     async function toggleMessageVote(button) {
         const message = button?.closest?.('.dc-msg');
         const bar = button?.closest?.('.dc-msg-tools');
@@ -1612,17 +1681,25 @@
             btn.classList.toggle('is-active', active);
             btn.setAttribute('aria-pressed', String(active));
         }
-        const copyTextValue = bar.querySelector('[data-dc-copy]')?.dataset.dcCopy || '';
-        writeLocalVote(voteCacheKey(message, copyTextValue), next);
-        if (!external.active && state.sessionId && message.dataset.msgId) {
-            fetch(`/api/ai/sessions/${encodeURIComponent(state.sessionId)}/messages/${encodeURIComponent(message.dataset.msgId)}/feedback`, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', ...authHeaders() },
-                body: JSON.stringify({ rating: next })
-            }).catch(() => {});
+        const keepReason = next === 'down' ? (message.dataset.feedbackReason || '') : '';
+        persistMessageFeedback(message, bar, next, keepReason);
+        if (next === 'down') {
+            renderFeedbackGuide(message, keepReason);
+        } else {
+            removeFeedbackGuide(message);
         }
         if (next) showToast(tx(next === 'up' ? 'votedUp' : 'votedDown'));
+    }
+
+    function selectFeedbackReason(button) {
+        const message = button?.closest?.('.dc-msg');
+        const bar = message?.querySelector('.dc-msg-tools');
+        if (!message || !bar) return;
+        const code = String(button.dataset.dcFbReason || '').trim();
+        const nextReason = message.dataset.feedbackReason === code ? '' : code;
+        persistMessageFeedback(message, bar, 'down', nextReason);
+        renderFeedbackGuide(message, nextReason);
+        if (nextReason) showToast(`${tx('voteReasonSaved')}：${feedbackReasonLabel(nextReason)}`);
     }
 
     async function copyText(text) {
@@ -3182,7 +3259,7 @@
             const skillIds = (Array.isArray(events) ? events : []).find(event => event?.type === 'skills')?.skills;
             if (skillIds?.length) window.DragonClawSkills?.badge?.(message, skillIds);
             const rounds = (Array.isArray(events) ? events : []).filter(event => event?.type === 'model_round' && event.round).map(event => event.round);
-            addMessageTools(message, text, { modelName: item.model_name || '', usage: { inputTokens: item.input_tokens, outputTokens: item.output_tokens }, rounds, createdAt: item.created_at, feedback: item.feedback || '' });
+            addMessageTools(message, text, { modelName: item.model_name || '', usage: { inputTokens: item.input_tokens, outputTokens: item.output_tokens }, rounds, createdAt: item.created_at, feedback: item.feedback || '', feedbackReason: item.feedback_reason || '' });
             if (!provider && !external.active) window.DragonHtmlSwarm?.decorateMessageHtmlBlocks?.(message, text);
             window.DragonClawSkills?.offerSave?.(message, text);
         } else {
@@ -5201,6 +5278,16 @@
             }
             const feedbackButton = target.closest('[data-dc-feedback]');
             if (feedbackButton) return reportProblem(feedbackButton);
+            const fbReasonBtn = target.closest('[data-dc-fb-reason]');
+            if (fbReasonBtn) return selectFeedbackReason(fbReasonBtn);
+            const fbReportBtn = target.closest('[data-dc-fb-report]');
+            if (fbReportBtn) {
+                const msg = fbReportBtn.closest('.dc-msg');
+                const code = msg?.dataset?.feedbackReason || '';
+                return reportProblem(fbReportBtn, { reasonCode: code, reasonLabel: code ? feedbackReasonLabel(code) : '' });
+            }
+            const fbCloseBtn = target.closest('[data-dc-fb-close]');
+            if (fbCloseBtn) return removeFeedbackGuide(fbCloseBtn.closest('.dc-msg'));
             const forkButton = target.closest('[data-dc-fork]');
             if (forkButton) return forkFromMessage(forkButton);
             const voteButton = target.closest('[data-dc-vote]');

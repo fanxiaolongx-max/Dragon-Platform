@@ -161,3 +161,20 @@ test('extras are staged by the session and routed into topic snapshots by the lo
     await request(app).post(`${base}/status?token=${TOKEN}`).send({ status: 'completed' }).expect(200);
     assert.equal(fs.existsSync(path.join(process.env.TOOLS_DATA_DIR, 'tmp/uiv-auto-import', SESSION, 'extras')), false, 'staged payloads are removed once imported');
 });
+
+test('a built-in task can be viewed and run on its own: both forms download the JSON without an import session', async () => {
+    const runtime = `function (root) { return { destroy() {}, captureSnapshot: async () => (${JSON.stringify(netcareSnapshot('standalone'))}) }; }`;
+    const context = { window: {} };
+    context.window.UIVNetCareAnalysis = { getRuntimeSource: () => runtime };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../frontend/js/uivf12/capture-extras.js'), 'utf8'), context);
+    const api = context.window.UIVCaptureExtras, script = captureExtras.listBuiltinCaptureScripts()[0];
+    const built = api.buildStandaloneCode(script);
+    for (const [form, wrap] of [['code', source => `(function(){${source}})()`], ['consoleCode', source => source]]) {
+        const uploads = [], downloads = [], page = sitePage(uploads, downloads);
+        const result = await vm.runInContext(wrap(built[form]), page.context);
+        assert.equal(uploads.length, 0);
+        assert.match(downloads[0], /^NetCare专题全量数据_.*\.json$/);
+        if (form === 'code') assert.match(result, /^topic-captured:.*仅本地下载$/);
+    }
+    assert.equal(api.buildStandaloneCode({ name: 'user script' }), null);
+});

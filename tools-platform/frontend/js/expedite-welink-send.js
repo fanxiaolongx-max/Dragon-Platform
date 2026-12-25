@@ -6,10 +6,10 @@
     const STATUS_URL = '/api/channels/welink-cli/expedite-status';
     const SEND_URL = '/api/channels/welink-cli/expedite-send';
     const CHANNELS = [
-        { key: 'single', toggle: 'toggle-im-single', label: '专属单聊', icon: '💬' },
-        { key: 'group', toggle: 'toggle-im-group', label: '群聊', icon: '👥' },
-        { key: 'email', toggle: 'toggle-email', label: '邮件抄送', icon: '✉️' },
-        { key: 'meet', toggle: 'toggle-meet', label: '日程邀请', icon: '📅' }
+        { key: 'single', toggle: 'toggle-im-single', label: '专属单聊', icon: '<i class="ui-ico" data-i="chat"></i>' },
+        { key: 'group', toggle: 'toggle-im-group', label: '群聊', icon: '<i class="ui-ico" data-i="users"></i>' },
+        { key: 'email', toggle: 'toggle-email', label: '邮件抄送', icon: '<i class="ui-ico" data-i="mail"></i>' },
+        { key: 'meet', toggle: 'toggle-meet', label: '日程邀请', icon: '<i class="ui-ico" data-i="calendar"></i>' }
     ];
     const state = { status: null, running: false, controller: null, built: null };
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -157,7 +157,7 @@
         <div class="modal-content welink-send-dialog" role="dialog" aria-modal="true" aria-labelledby="welink-send-title">
             <div class="ws-head">
                 <div class="ws-title-row">
-                    <h3 id="welink-send-title"><span>📨</span> WeLink 一键发送</h3>
+                    <h3 id="welink-send-title"><i class="ui-ico" data-i="send"></i> WeLink 一键发送</h3>
                     <span class="ws-badge" id="welink-send-who"></span>
                 </div>
                 <button type="button" class="close-btn" data-ws-close aria-label="关闭">&times;</button>
@@ -165,13 +165,13 @@
             <div class="ws-body">
                 <p class="ws-desc">用本机已登录的 WeLink 直接发送，效果与「复制自动化脚本」在 PowerShell 里执行一致；不用复制粘贴脚本，也不用自己安装 welink-cli。</p>
                 <div class="ws-section">
-                    <div class="ws-label">📡 发送通道与接收人</div>
+                    <div class="ws-label">发送通道与接收人</div>
                     <div class="ws-channels" id="welink-send-channels"></div>
                     <label class="ws-media"><input type="checkbox" id="welink-send-media"> 附带报表图片 / Excel 附件（不勾选时以下载链接附在正文末尾）</label>
                 </div>
                 <div class="ws-section">
                     <div class="ws-preview-head">
-                        <label class="ws-label" for="welink-send-preview">👁️ 发送内容预览</label>
+                        <label class="ws-label" for="welink-send-preview">发送内容预览</label>
                         <select id="welink-send-preview-target"></select>
                     </div>
                     <textarea id="welink-send-preview" readonly></textarea>
@@ -185,7 +185,7 @@
                 <span class="ws-note" id="welink-send-note">准备就绪</span>
                 <div class="ws-actions">
                     <button type="button" class="btn-secondary" data-ws-close id="welink-send-cancel">取消</button>
-                    <button type="button" class="btn-primary ws-submit" id="welink-send-submit">🚀 确认立即发送</button>
+                    <button type="button" class="btn-primary ws-submit" id="welink-send-submit">确认立即发送</button>
                 </div>
             </div>
         </div>`;
@@ -316,7 +316,7 @@
         const note = $('welink-send-note');
         state.running = true;
         submit.disabled = true;
-        submit.textContent = '⏳ 正在发送…';
+        submit.textContent = '正在发送…';
         $('welink-send-channels').querySelectorAll('input').forEach(input => { input.disabled = true; });
         $('welink-send-media').disabled = true;
         $('welink-send-progress').hidden = false;
@@ -368,7 +368,7 @@
             if (buffer.trim()) handle(JSON.parse(buffer.trim()));
             if (!summary) throw new Error('发送中断，请查看已完成的条目');
             $('welink-send-bar').style.width = '100%';
-            note.textContent = summary.failed ? `完成：成功 ${summary.sent} 条，失败 ${summary.failed} 条` : `✅ 全部 ${summary.sent} 条已发送`;
+            note.textContent = summary.failed ? `完成：成功 ${summary.sent} 条，失败 ${summary.failed} 条` : `全部 ${summary.sent} 条已发送`;
             toast(note.textContent, summary.failed ? 'error' : 'success');
         } catch (error) {
             const message = error.name === 'AbortError' ? '已停止发送' : `发送失败：${error.message}`;
@@ -380,13 +380,13 @@
             $('welink-send-cancel').textContent = '关闭';
             if (summary || done) {
                 // 已经跑完一轮：不在这里直接重发，避免成功的人收到重复消息；要补发请关闭后重新打开、只保留需要的通道
-                submit.textContent = !summary ? '已停止' : summary.failed ? '已完成（有失败）' : '✅ 已发送';
+                submit.textContent = !summary ? '已停止' : summary.failed ? '已完成（有失败）' : '已发送';
                 submit.disabled = true;
             } else {
                 const keep = note.textContent;
                 render();
                 note.textContent = keep;
-                submit.textContent = '🚀 重试发送';
+                submit.textContent = '重试发送';
                 $('welink-send-media').disabled = false;
             }
         }

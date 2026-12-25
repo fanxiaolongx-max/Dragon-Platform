@@ -301,6 +301,7 @@ function renderTopStickyBar() {
     }
 
     let html = '';
+    const jumpTitle = escapeHTML(SLAT('sla.sticky.jump'));
     keys.forEach(k => {
         const m = window.GlobalMetrics[k];
         const { isWarn, gap } = getMetricWarningState(m, window.GlobalTargets[k], cm);
@@ -314,8 +315,8 @@ function renderTopStickyBar() {
             const displayStyle = isSubOpen ? 'display:block;' : 'display:none;';
             const openClass = isSubOpen ? 'open' : '';
             subHtml = `<div class="sub-metrics-list ${openClass}" style="${displayStyle} margin-top:4px; padding-top:4px; border-top:1px dashed rgba(255,255,255,0.2); font-size:12px;">`;
-            const subItems = m.subMetrics.map(sm => {
-                return `<span style="display:inline-block; margin-right:8px; white-space:nowrap; cursor:help;" title="${escapeHTML(m.label)} (${escapeHTML(sm.category)})">${escapeHTML(sm.category)}: <strong style="color:#e9b560">${escapeHTML(String(sm.value))}</strong></span>`;
+            const subItems = m.subMetrics.map((sm, index) => {
+                return `<span class="metric-sub-jump" role="button" tabindex="0" data-sub-index="${index}" title="${escapeHTML(m.label)} (${escapeHTML(sm.category)}) · ${jumpTitle}">${escapeHTML(sm.category)}: <strong style="color:#e9b560">${escapeHTML(String(sm.value))}</strong></span>`;
             });
             subHtml += subItems.join(' | ') + `</div>`;
         }
@@ -327,8 +328,8 @@ function renderTopStickyBar() {
         const itemSubClass = isSubOpen ? 'sub-open' : '';
         html += `<div class="info-group ${itemSubClass}"><div class="info-item ${highlightClass} ${itemSubClass}" data-metric-key="${escapeHTML(k)}" style="flex-direction:column; align-items:flex-start;">
             <div style="display:flex; align-items:center; width:100%;">
-                <span class="info-label">${escapeHTML(m.label)}:</span>
-                <span class="info-value ${colorClass}">${escapeHTML(String(m.value))}</span>${gapHtml}${expandBtn}
+                <span class="metric-jump" role="button" tabindex="0" title="${jumpTitle}"><span class="info-label">${escapeHTML(m.label)}:</span>
+                <span class="info-value ${colorClass}">${escapeHTML(String(m.value))}</span>${gapHtml}</span>${expandBtn}
             </div>
             ${subHtml}
         </div></div>`;
@@ -726,6 +727,34 @@ window.saveTargets = async function() {
     renderTopStickyBar();
 };
 
+// ── 点指标跳到对应的表 ────────────────────────────────────
+
+/** 指标取数的那张表。跨表指标按“自己的表优先，其余依次”找第一张有匹配行的 */
+function locateMetricSection(metricKey, subIndex) {
+    for (const [secId, state] of Object.entries(AppState)) {
+        const rule = metricKey.startsWith(`${secId}_`) && (state.customMetrics || []).find(item => `${secId}_${item.id}` === metricKey);
+        if (!rule) continue;
+        const sub = subIndex === undefined ? null : rule.subMetrics?.[subIndex];
+        const source = sub || rule, home = sub?.sourceSecId && AppState[sub.sourceSecId] ? sub.sourceSecId : secId;
+        if ((source.scope || rule.scope) !== 'all' || typeof metricRuleRowMatches !== 'function') return home;
+        const others = Object.keys(AppState).filter(id => id !== home && !AppState[id].archiveSupplementary);
+        const hasMatch = id => (AppState[id].globalData || []).some(row => (!source.colZ || row[source.colZ] !== undefined) && metricRuleRowMatches(row, source, true));
+        return [home, ...others].find(hasMatch) || home;
+    }
+    return null;
+}
+
+function jumpToMetricSection(target) {
+    const item = target.closest('.info-item'), sub = target.closest('.metric-sub-jump');
+    const secId = item && locateMetricSection(item.dataset.metricKey, sub ? Number(sub.dataset.subIndex) : undefined);
+    const section = secId && document.getElementById(`section-${secId}`);
+    if (!section) return showToast(SLAT('sla.sticky.jumpMissing'), 'warning');
+    window.SLAUpload.activateSectionTab(secId);
+    section.classList.remove('metric-target');
+    void section.offsetWidth;
+    section.classList.add('metric-target');
+}
+
 // ── 顶部栏滚动动画 ────────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -740,9 +769,28 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => {
         stickyExpanded = !stickyExpanded;
         if (stickyExpanded) { bar.classList.add('expanded'); btn.innerHTML = SLAT('sla.sticky.collapse'); content.scrollLeft = 0; }
-        else { bar.classList.remove('expanded'); btn.innerHTML = SLAT('sla.sticky.expand'); }
+        else {
+            bar.classList.remove('expanded');
+            btn.innerHTML = SLAT('sla.sticky.expand');
+            // 整体收起时，展开着的子指标一起收起
+            window.expandedSubMetrics.clear();
+            renderTopStickyBar();
+        }
         syncStickyBarSubExpandedState();
     });
+    content.addEventListener('click', event => {
+        if (event.target.closest('.metric-sub-toggle-btn') || !event.target.closest('.info-group')) return;
+        jumpToMetricSection(event.target.closest('.metric-sub-jump') || event.target.closest('.info-group').querySelector('.metric-jump'));
+    });
+    content.addEventListener('keydown', event => {
+        if ((event.key !== 'Enter' && event.key !== ' ') || !event.target.matches('.metric-jump, .metric-sub-jump')) return;
+        event.preventDefault();
+        jumpToMetricSection(event.target);
+    });
+    // 数据舱展开后会变高：页面内容和跳转落点都按实际高度让开，不被它盖住
+    const syncBarHeight = () => document.body.style.setProperty('--sla-bar-h', `${bar.offsetHeight}px`);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(syncBarHeight).observe(bar);
+    syncBarHeight();
     // 每帧读 scrollWidth/clientWidth 会强制重排：只在内容或尺寸变化时量一次。
     // 没有可滚动的内容、页面不可见时停掉动画循环，有变化再启动。
     // 每次滚动都会让整页重新合成一帧，所以按 30 帧/秒走（速度不变），每帧开销减半。

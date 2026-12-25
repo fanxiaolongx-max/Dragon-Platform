@@ -73,5 +73,15 @@
         return KINDS[script.captureExtra.kind].buildTask(script) || '';
     }
 
-    window.UIVCaptureExtras = { isCaptureScript, buildTaskCode };
+    /** 单独运行用的完整代码：和批量执行是同一份任务体，只是没有自动导入会话，抓完直接下载 JSON */
+    function buildStandaloneCode(script) {
+        const body = buildTaskCode(script);
+        if (!body) return null;
+        return {
+            code: `return (async function() {${body}\n})();`,
+            consoleCode: `(async function() {${body}\n})().then(function (result) { console.log('[UIVF12] ' + result); });`
+        };
+    }
+
+    window.UIVCaptureExtras = { isCaptureScript, buildTaskCode, buildStandaloneCode };
 })();
