@@ -1,12 +1,12 @@
 {
   "zh": [
-    "硬件设备设置新增「添加智能眼镜 / AI Passport」一次性配对码与二维码（10 分钟有效、用后即失效），支持删除已停用设备，并在左侧列表用眼镜图标区分智能眼镜发起的对话。",
-    "优化语音设备回答策略：回复更简短自然，不再夹带内部实现细节。",
-    "修复新对话不会自动刷到左侧列表的问题：设备语音（含 1 秒内快速答完的对话）、其他标签页或后台产生的新对话与标题/排序变化都会自动同步到左侧，切回页面时立即刷新，无需手动刷新网页。"
+    "屏保在随机角落用小字显示时间、日期和 Dragon Claw 版本，连接三方 Agent 后还会显示剩余额度；默认场景改为数字雨，启动 3 小时后才调暗，可在菜单中关闭角落信息。",
+    "内置浏览器接管更流畅：画面改为实时推送，可直接拖动滑块，鼠标样式与悬停效果同步显示，并修复滚动时画面突然放大的问题。",
+    "未选工作空间的对话现在遵守所选的「完全访问」模式；「本次会话不再询问」按对话保存，服务重启后仍然有效，危险操作仍会确认。"
   ],
   "en": [
-    "Device settings now support adding AI Passport and smart glasses with a 10-minute one-time pairing code and QR code, deleting disabled devices, and marking glasses chats with a glasses icon.",
-    "Voice device replies are now shorter, clearer, and free of internal implementation details.",
-    "Fixed sidebar conversation auto-refresh: new chats from voice devices (including fast replies finished within a second), other tabs, or background tasks now appear and reorder automatically without manually reloading the page."
+    "The screen saver now shows the time, date, and Dragon Claw version in a random corner, plus remaining quotas for connected agents. It defaults to Digital Rain and dims after 3 hours; corner info can be turned off in the menu.",
+    "Taking over the built-in browser is smoother: live pushed frames, direct slider dragging, and synced cursor and hover states. Pages no longer suddenly zoom in while scrolling.",
+    "Chats without a workspace folder now follow the selected Full access mode, and \"Always allow this session\" is saved per conversation across restarts. Dangerous operations still ask for confirmation."
   ]
 }
