@@ -52,6 +52,11 @@ async function ensureReady() {
             if (!columns.some(column => column.name === 'alert_seen_id')) {
                 await run('ALTER TABLE device_keys ADD COLUMN alert_seen_id INTEGER NOT NULL DEFAULT 0');
             }
+            // 设备类型：'glasses' = 智能眼镜，空 = 手持语音设备；决定对话标题前的图标。加这一列之前创建的按名字认一次。
+            if (!columns.some(column => column.name === 'kind')) {
+                await run("ALTER TABLE device_keys ADD COLUMN kind TEXT NOT NULL DEFAULT ''");
+                await run("UPDATE device_keys SET kind = 'glasses' WHERE name LIKE '%眼镜%' OR name LIKE '%RayNeo%' OR name LIKE '%雷鸟%'");
+            }
         })().catch(error => {
             initPromise = null;
             throw error;
@@ -73,6 +78,7 @@ function publicKey(row) {
     return {
         id: row.id,
         name: row.name,
+        kind: row.kind || '',
         hint: row.key_hint,
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at || null,
@@ -81,24 +87,24 @@ function publicKey(row) {
     };
 }
 
-/** 为账号创建钥匙；返回 { key（明文，只此一次）, device }。 */
-async function createKey({ username, name }) {
+/** 为账号创建钥匙；返回 { key（明文，只此一次）, device }。key 由配对算出时传入（device-pairing.js），否则随机生成。 */
+async function createKey({ username, name, kind = '', key = KEY_PREFIX + crypto.randomBytes(24).toString('base64url') }) {
     await ensureReady();
     const user = await usersRepo.getUser(String(username || ''));
     if (!user) throw serviceError('DEVICE_KEY_USER', '账号不存在', 404);
     const active = await get('SELECT COUNT(*) AS count FROM device_keys WHERE username = ? AND revoked_at IS NULL', [user.username]);
     if (active.count >= MAX_KEYS_PER_USER) throw serviceError('DEVICE_KEY_LIMIT', `每个账号最多 ${MAX_KEYS_PER_USER} 把有效的设备钥匙`, 409);
-    const key = KEY_PREFIX + crypto.randomBytes(24).toString('base64url');
     const row = {
         id: crypto.randomUUID(),
         username: user.username,
         name: cleanName(name),
+        kind: kind === 'glasses' ? 'glasses' : '',
         key_hash: hashKey(key),
         key_hint: `${key.slice(0, 8)}…${key.slice(-4)}`,
         created_at: Date.now()
     };
-    await run('INSERT INTO device_keys (id, username, name, key_hash, key_hint, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-        [row.id, row.username, row.name, row.key_hash, row.key_hint, row.created_at]);
+    await run('INSERT INTO device_keys (id, username, name, kind, key_hash, key_hint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [row.id, row.username, row.name, row.kind, row.key_hash, row.key_hint, row.created_at]);
     return { key, device: publicKey(row) };
 }
 

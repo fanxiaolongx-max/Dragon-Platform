@@ -307,16 +307,16 @@ async function displayTitle(sessionId, owner) {
     return withOriginIcon(row.origin, row.auto_title || conversationTitle(row.first_question || ''));
 }
 
-const DEVICE_ICON = '📟';
+const ORIGIN_ICONS = { device: '📟', glasses: '👓' };
 
-/** 设备发起的对话：标题前加设备图标，方便在侧栏辨认（只加在显示上，不写进 auto_title，AI 重新起名也不会丢）。 */
+/** 设备发起的对话：标题前加设备图标（手持设备 📟，智能眼镜 👓），方便在侧栏辨认（只加在显示上，不写进 auto_title，AI 重新起名也不会丢）。 */
 function withOriginIcon(origin, title) {
     const text = String(title || '');
-    if (origin !== 'device' || text.startsWith(DEVICE_ICON)) return text;
-    return `${DEVICE_ICON} ${text}`;
+    const icon = ORIGIN_ICONS[origin];
+    return !icon || text.startsWith(icon) ? text : `${icon} ${text}`;
 }
 
-/** 标记对话来源（目前只有 'device'）。只标记自己的对话。 */
+/** 标记对话来源（'device' 手持语音设备，'glasses' 智能眼镜）。只标记自己的对话。 */
 async function markOrigin(sessionId, owner, origin) {
     await ensureReady();
     if (!sessionId || !owner) return;

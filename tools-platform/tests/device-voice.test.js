@@ -370,6 +370,86 @@ test('logged-in users manage only their own device keys', async () => {
     assert.equal((await call('DELETE', `/api/device-keys/${device.id}`, 'bob')).status, 200);
 });
 
+test('one-time pairing code gives both sides the same key without sending it', async () => {
+    const pair = require('../backend/models/device-pairing');
+    const keys = require('../backend/models/device-keys-repository');
+    let time = Date.now();
+    const pairing = pair.createPairing({ keys, publicUrl: async () => 'https://claw.example.com', now: () => time, addresses: () => ['192.168.1.20'] });
+    const app = express();
+    app.use(express.json());
+    app.use('/api/device', createVoiceRouter({ pairing }));
+    app.use((req, res, next) => { const name = req.headers['x-user']; if (name) req.user = { username: name }; next(); });
+    app.use('/api/device-keys', createKeysRouter({ pairing }));
+    const base = await listen(app);
+    const call = (method, url, user, body) => fetch(base + url, { method, headers: { 'Content-Type': 'application/json', ...(user ? { 'x-user': user } : {}) }, body: body && JSON.stringify(body) });
+    const redeem = (secret, nonce, mac = pair.requestMac(secret, nonce)) => fetch(`${base}/api/device/pair?id=${pair.pairId(secret)}&nonce=${nonce}&mac=${mac}`);
+
+    assert.equal((await call('POST', '/api/device-keys/pairing')).status, 401);
+    const started = await call('POST', '/api/device-keys/pairing', 'bob', { name: '卧室' });
+    assert.equal(started.status, 201);
+    const { code } = await started.json();
+    const [tag, secret, lan, publicHost, end] = code.split(';');
+    assert.deepEqual([tag, lan, publicHost, end], ['dcp1', `192.168.1.20:${new URL(base).port}`, 'claw.example.com', '']);
+    assert.equal((await (await call('GET', '/api/device-keys/pairing', 'bob')).json()).state, 'waiting');
+    assert.equal((await (await call('GET', '/api/device-keys/pairing', 'alice')).json()).state, 'none');
+
+    const nonce = 'a1'.repeat(16);
+    assert.equal((await redeem(secret, nonce, '0'.repeat(64))).status, 404, 'wrong proof');
+    // 同一个随机数同时问两次（设备没收到回答时会重试）：回答相同，只创建一把钥匙
+    const [first, again] = await Promise.all([redeem(secret, nonce), redeem(secret, nonce)]);
+    assert.equal(first.status, 200);
+    const text = await first.text();
+    assert.equal(await again.text(), text);
+    const [proof, serverNonce, publicUrl] = text.split('\n');
+    assert.equal(proof, pair.replyMac(secret, nonce, serverNonce, publicUrl));
+    const key = pair.deriveKey(secret, nonce, serverNonce);
+    assert.match(key, /^dck_[\w-]{32}$/);
+    assert.ok(!text.includes(key));
+    assert.equal((await keys.authenticate(key)).device.name, '卧室');
+    const done = await (await call('GET', '/api/device-keys/pairing', 'bob')).json();
+    assert.deepEqual([done.state, done.device.name], ['done', '卧室']);
+    assert.ok(!JSON.stringify(done).includes(secret));
+    assert.equal((await redeem(secret, 'b2'.repeat(16))).status, 404, 'second device is refused');
+    await call('DELETE', `/api/device-keys/${done.device.id}`, 'bob');
+
+    // 眼镜的对话标题用另一个图标，类型在配对时定下
+    const glassesSecret = (await (await call('POST', '/api/device-keys/pairing', 'bob', { name: '眼镜', kind: 'glasses' })).json()).code.split(';')[1];
+    const glassesNonce = 'c3'.repeat(16);
+    const [, glassesServerNonce] = (await (await redeem(glassesSecret, glassesNonce)).text()).split('\n');
+    const glasses = (await keys.authenticate(pair.deriveKey(glassesSecret, glassesNonce, glassesServerNonce))).device;
+    assert.equal(glasses.kind, 'glasses');
+    await call('DELETE', `/api/device-keys/${glasses.id}`, 'bob');
+
+    // 过期、取消、换新码后旧码都不能用
+    const secretOf = async () => (await (await call('POST', '/api/device-keys/pairing', 'bob', {})).json()).code.split(';')[1];
+    const old = await secretOf();
+    const fresh = await secretOf();
+    assert.equal((await redeem(old, nonce)).status, 404);
+    time += pair.TTL_MS;
+    assert.equal((await redeem(fresh, nonce)).status, 404);
+    assert.equal((await (await call('GET', '/api/device-keys/pairing', 'bob')).json()).state, 'expired');
+    const cancelled = await secretOf();
+    assert.equal((await (await call('DELETE', '/api/device-keys/pairing', 'bob')).json()).cancelled, true);
+    assert.equal((await redeem(cancelled, nonce)).status, 404);
+
+    // 通过域名打开网页时自动带上那个域名；只有管理员会把它记成公网地址
+    const savedUrls = [];
+    const outside = pair.createPairing({ keys, publicUrl: async () => '', savePublicUrl: async url => savedUrls.push(url), addresses: () => ['192.168.1.20'] });
+    const codeFor = async (origin, admin) => (await outside.start({ username: 'bob', name: '', port: 3030, origin, admin })).code.split(';').slice(2).join(';');
+    assert.equal(await codeFor('https://Home.example.com', false), '192.168.1.20:3030;home.example.com;');
+    assert.deepEqual(savedUrls, []);
+    await codeFor('https://home.example.com', true);
+    assert.deepEqual(savedUrls, ['https://home.example.com']);
+    for (const origin of ['http://192.168.1.20:3030', 'https://192.168.1.20', 'https://mac.local', 'http://home.example.com', undefined]) {
+        assert.equal(await codeFor(origin, true), '192.168.1.20:3030;;');
+    }
+
+    const v4 = (address, internal = false) => [{ family: 'IPv4', address, internal }];
+    assert.deepEqual(pair.lanAddresses('::ffff:10.0.0.5', { lo0: v4('127.0.0.1', true), utun3: v4('10.8.0.2'), en0: v4('192.168.1.20'), en7: v4('10.0.0.5'), en9: v4('8.8.8.8') }), ['10.0.0.5', '192.168.1.20']);
+    // 设备端 tests/test_pair_logic.c 用同一组数据核对算法
+    assert.equal(pair.pairId('AAAAAAAAAAAAAAAAAAAAAA').length, 16);
+});
+
 test('voice turn streams Fish Audio PCM as even-sized frames without the fallback', async () => {
     let fallbackCalls = 0;
     const seen = [];
@@ -450,6 +530,8 @@ test('spoken text drops the tool-usage footer but the screen keeps it; device ch
     const chats = require('../backend/models/ai-chat-repository');
     assert.equal(chats.withOriginIcon('device', '自我介绍'), '📟 自我介绍');
     assert.equal(chats.withOriginIcon('device', '📟 自我介绍'), '📟 自我介绍');
+    assert.equal(chats.withOriginIcon('glasses', '自我介绍'), '👓 自我介绍');
+    assert.equal(chats.withOriginIcon('glasses', '👓 自我介绍'), '👓 自我介绍');
     assert.equal(chats.withOriginIcon('', '自我介绍'), '自我介绍');
 });
 
@@ -543,6 +625,12 @@ test('a device turn is registered as a live run the web page can follow and stop
             assert.equal(run.question, '在吗');
             assert.deepEqual(live.deviceRuns('alice'), [{ runId: run.id, sessionId: 'chat-live', done: false }]);
             assert.deepEqual(live.deviceRuns('bob'), [], 'other accounts cannot see it');
+        });
+        runWithTenant('team-a', () => {
+            const run = live.findBySession('chat-live', { owner: 'alice' });
+            run.origin = 'glasses';
+            assert.equal(live.deviceRuns('alice').length, 1, 'glasses turns are followed too');
+            run.origin = 'device';
         });
         runWithTenant('team-b', () => assert.deepEqual(live.deviceRuns('alice'), [], 'other tenants cannot see it'));
         release();

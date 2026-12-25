@@ -273,7 +273,7 @@ function runningSessions(owner) {
 function deviceRuns(owner) {
     const tenant = tenantKey();
     return [...runs.values()]
-        .filter(run => run.origin === 'device' && run.sessionId && run.tenant === tenant && run.owner === String(owner || ''))
+        .filter(run => ['device', 'glasses'].includes(run.origin) && run.sessionId && run.tenant === tenant && run.owner === String(owner || ''))
         .map(run => ({ runId: run.id, sessionId: run.sessionId, done: run.done }));
 }
 

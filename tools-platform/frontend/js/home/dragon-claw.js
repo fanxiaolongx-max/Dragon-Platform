@@ -3922,14 +3922,14 @@
         if (result === 'gone' && state.sessionId === sessionId && !state.controller) openSession({ id: sessionId });
     }
 
-    // 打开着硬件设备（📟）的对话时，设备上每问一轮，这里自动补出问题并接上流式回答。
+    // 打开着硬件设备（📟、👓）的对话时，设备上每问一轮，这里自动补出问题并接上流式回答。
     // 返回设备正在回答的会话号，供侧栏更新转圈与新对话。
     async function pollDeviceLive() {
         const sessionId = state.sessionId;
         // 正在这个对话里收回复：内容就是最新的，不算「很久没核对」
         if (state.controller && deviceLive.sessionId === sessionId) deviceLive.syncedAt = Date.now();
         if (!sessionId || deviceLive.inflight || external.active || state.controller || state.restoring || document.visibilityState !== 'visible') return [];
-        if (chatList.items.find(row => row.id === sessionId)?.origin !== 'device') return [];
+        if (!['device', 'glasses'].includes(chatList.items.find(row => row.id === sessionId)?.origin)) return [];
         deviceLive.inflight = true;
         const current = () => state.sessionId === sessionId && !state.controller && !state.restoring && !external.active;
         try {

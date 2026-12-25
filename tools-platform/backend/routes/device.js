@@ -71,7 +71,7 @@ function readPcmBody(req, limit, tooLong = `录音超过 ${voice.MAX_INPUT_SECON
 }
 
 /** 以钥匙所属账号的身份走首页同一条对话链路；返回 { sessionId, reply }。 */
-async function chatTurn({ user, text, sessionId, signal, onDelta }) {
+async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device' }) {
     const aiRouter = require('./ai');
     const chatLiveRuns = require('../models/chat-live-runs');
     let streamed = '';
@@ -98,7 +98,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta }) {
         body: {
             messages: [{ role: 'user', content: text }],
             context: voice.VOICE_CONTEXT,
-            pageTitle: 'AI Passport 语音',
+            pageTitle: origin === 'glasses' ? '智能眼镜语音' : 'AI Passport 语音',
             pagePath: '/',
             sessionId: sessionId || undefined,
             persist: true,
@@ -106,7 +106,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta }) {
             agent: 'dragon-claw-home',
             uiLanguage: 'zh-CN'
         }
-    }, aiRouter.handleChatRequest, { origin: 'device', onEvent, signal });
+    }, aiRouter.handleChatRequest, { origin, onEvent, signal });
     if (run.jsonResult?.status >= 400) failure = String(run.jsonResult.body?.error || `AI 回答失败（HTTP ${run.jsonResult.status}）`);
     if (failure) throw Object.assign(new Error(failure), { code: 'DEVICE_CHAT_FAILED' });
     if (signal.aborted && !finalPayload) throw Object.assign(new Error('回答超时'), { code: 'DEVICE_CHAT_TIMEOUT' });
@@ -189,8 +189,20 @@ function voicesText(voiceId, voices = require('../models/voice-creator-agent').O
     }).join('');
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts') } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing') } = {}) {
     const router = express.Router();
+    // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
+    router.get('/pair', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const text = await pairing.redeem({ id: req.query.id, nonce: req.query.nonce, mac: req.query.mac });
+            if (!text) return res.status(404).type('text/plain').send('');
+            res.type('text/plain').send(text);
+        } catch (error) {
+            console.error('[device] pairing failed:', error.message);
+            res.status(error.statusCode || 500).type('text/plain').send('');
+        }
+    });
     // 设备找服务器：不带钥匙，用挑战应答互相确认（models/device-hello.js）。
     router.get('/hello', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -432,10 +444,11 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     shownAt = now;
                     send('R', text);
                 };
+                const origin = device.kind === 'glasses' ? 'glasses' : 'device';
                 let answer;
                 try {
                     answer = await chat({
-                        user, text: transcript, sessionId, signal: controller.signal,
+                        user, text: transcript, sessionId, origin, signal: controller.signal,
                         onDelta: delta => { speaker.push(delta); showStreamed(); }
                     });
                 } catch (error) {
@@ -448,7 +461,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 }
                 if (answer.sessionId) await keys.setChatSession(device.id, answer.sessionId).catch(() => {});
                 if (answer.sessionId) {
-                    await require('../models/ai-chat-repository').markOrigin(answer.sessionId, user.username, 'device')
+                    await require('../models/ai-chat-repository').markOrigin(answer.sessionId, user.username, origin)
                         .catch(error => console.warn('[device] mark origin failed:', error.message));
                 }
                 const shown = voice.plainText(answer.reply) || '（没有回答）';
@@ -489,7 +502,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
     return router;
 }
 
-function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-alerts') } = {}) {
+function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing') } = {}) {
     const router = express.Router();
     router.use((req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -506,6 +519,17 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
             res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_KEY_FAILED', error: error.statusCode ? error.message : '创建设备钥匙失败' });
         }
     });
+    // 配对新设备：生成一次性配对码、查询是否配好、取消。配对码只返回给本人这一次。
+    router.post('/pairing', async (req, res) => {
+        try {
+            res.status(201).json(await pairing.start({ username: req.user.username, name: req.body?.name, kind: req.body?.kind, address: req.socket.localAddress, port: req.socket.localPort, origin: req.headers.origin, admin: req.user.isSuper === true }));
+        } catch (error) {
+            if (!error.statusCode) console.error('[device] pairing start failed:', error.message);
+            res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_PAIR_FAILED', error: error.statusCode ? error.message : '生成配对码失败' });
+        }
+    });
+    router.get('/pairing', (req, res) => res.json(pairing.status(req.user.username)));
+    router.delete('/pairing', (req, res) => res.json({ cancelled: pairing.cancel(req.user.username) }));
     // 停用 / 恢复：设备丢了先停用，正在进行的一轮马上断开。
     router.post('/:id/disabled', async (req, res) => {
         const disabled = req.body?.disabled === true;

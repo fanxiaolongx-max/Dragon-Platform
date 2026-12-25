@@ -17,6 +17,14 @@ node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢
 
 登录用户也可以通过 API 管理本人的钥匙：`GET /api/device-keys`、`POST /api/device-keys`（`{name}`，返回 `{key, device}`）、`DELETE /api/device-keys/:id`。列表永远不返回明文钥匙。
 
+**配对新设备**：网页「设置 › 硬件设备 › 添加设备」生成一次性配对码（二维码，或复制后粘贴到设备的配网网页），10 分钟内有效、只能用一次，只在内存里，服务重启即作废。
+
+- `POST /api/device-keys/pairing`（`{name, kind}`，眼镜的 `kind` 为 `glasses`，存进 `device_keys.kind`）返回 `{code, expiresAt}`；`GET` 查询 `{state: waiting|done|expired|none}`；`DELETE` 取消。同一账号新生成的会顶掉旧的。
+- 配对码：`dcp1;<口令 S>;<局域网 IP:端口>[,<第二个>];<公网域名或空>;`。用 https 域名打开网页时自动带上那个域名，否则用已设置的公网地址；还没设置过公网地址而操作的是超级管理员时顺便保存。设备先试局域网，再试公网。二维码是 `http://192.168.4.1/#pair=<配对码>`，手机连着设备热点时打开就是填好的配网页。
+- 「添加智能眼镜」用同一套协议和接口，只是二维码里直接是配对码本身，由眼镜应用（雷鸟 App 里的 Dragon Claw，仓库 dragonclaw-glasses）的「配置 › 扫码添加」扫描，或粘贴配对码。眼镜应用只走公网 HTTPS 地址，不用局域网地址。
+- 设备联网后请求 `GET /api/device/pair?id=<HMAC(S, "dragon-pair-v1|id") 前 16 位>&nonce=<32 位十六进制 N>&mac=<HMAC(S, "dragon-pair-v1|request|N")>`，回答三行：`P`、服务器随机数 `M`、公网地址 `U`，其中 `P = HMAC(S, "dragon-pair-v1|reply|N|M|U")`。设备核对 `P` 后算出钥匙 `dck_` + base64url(`HMAC(S, "dragon-pair-v1|key|N|M")` 前 24 字节)。HMAC 都是 SHA-256、十六进制小写，密钥是口令的文本。口令和钥匙都不经过网络。
+- 口令不对、过期、已被别的设备用过一律 404。没收到回答时用同一个 `N` 重试，得到同样的回答。
+
 **设备丢了**：网页「设置 › 硬件设备」点「停用这台设备」（`POST /api/device-keys/:id/disabled`，`{disabled}`），钥匙立刻失效、正在进行的一轮马上断开；找回来再恢复，设备不用重新配置。
 
 ## POST /api/device/voice-turn
@@ -44,7 +52,7 @@ node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢
 
 **边想边念**：回答流式到达时按句切分（`device-voice.takeSentences`，第一句可在逗号处提前切），逐句交给 Fish Audio 合成，最多同时 2 句在合成，严格按顺序下发 `A` 帧（`models/device-speaker.js`）；`R` 帧随流式文本节流更新（后一次是前一次的延长），回答结束再发一次完整文本。某一句合成失败只跳过这一句；一句都没合成出来时才整段回退到平台默认合成。注意：当前模型（gemini-3.1-flash-lite）短回答往往一次整块到达，提速主要体现在长回答上。
 
-**辨认与朗读**：设备发起的对话在 `ai_chat_sessions.origin` 记为 `device`，首页侧栏标题前显示 📟（只加在显示上，AI 重新起名不会丢）；回答末尾的「（本轮调用工具 N 次：…）」统计保留在屏幕和网页上，朗读时去掉。
+**辨认与朗读**：设备发起的对话在 `ai_chat_sessions.origin` 记为 `device`（智能眼镜为 `glasses`），首页侧栏标题前显示 📟（眼镜 👓）（只加在显示上，AI 重新起名不会丢）；回答末尾的「（本轮调用工具 N 次：…）」统计保留在屏幕和网页上，朗读时去掉。
 
 **权限**：设备没有审批界面，设备发起的每一轮都以**完全访问**执行，包括读取密钥、改系统设置、删除工作目录之外的内容等危险类别，全部不弹审批卡（`agent-run-manager.applyDeviceAccess`，只读账号仍只读）。工作目录与网页首页未选目录时相同：账号的隐藏临时目录（系统临时目录下 `dragon-claw-scratch/<账号哈希>`，跨对话保留）。同一对话之后在网页里继续时恢复原来的权限模式，照常审批。`deviceClient` 标记只由 `routes/device.js` 在服务端内部设置，不能经请求体伪造；但拿到设备钥匙就等于拿到该账号在这台主机上的完全访问权，钥匙丢失时立即 `node scripts/device-key.js revoke`。
 
@@ -127,6 +135,6 @@ node --test tests/device-voice.test.js
 
 ## 网页实时同步
 
-设备的每一轮都登记在 `models/chat-live-runs.js`（`startDetached`，`origin: 'device'`，不占网页的并行名额）。网页打开着 📟 设备对话时，每 2 秒读一次 `GET /api/ai/device-runs`（只读内存、只含本账号），发现新的一轮就用 `GET /api/ai/sessions/:id/live` 接上：自动补出提问并流式显示回答，点停止也会中止设备这一轮。页面隐藏或断网超过约一分钟时，回来后按历史记录补齐。
+设备的每一轮都登记在 `models/chat-live-runs.js`（`startDetached`，`origin` 为 `device` 或 `glasses`，不占网页的并行名额）。网页打开着 📟 设备对话时，每 2 秒读一次 `GET /api/ai/device-runs`（只读内存、只含本账号），发现新的一轮就用 `GET /api/ai/sessions/:id/live` 接上：自动补出提问并流式显示回答，点停止也会中止设备这一轮。页面隐藏或断网超过约一分钟时，回来后按历史记录补齐。
 
 页面测试：`node_modules/.bin/electron tests/device-live-browser.cjs`。

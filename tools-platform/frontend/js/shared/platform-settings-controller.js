@@ -300,7 +300,7 @@ const NAV_TAB_PREFETCH_SCRIPTS = {
     channels: ['/js/shared/channel-settings.js', '/js/shared/channels.js'],
     agentTools: ['/js/shared/agent-tools-settings.js'],
     vault: ['/js/shared/vault-settings.js'],
-    devices: ['/js/shared/device-settings.js'],
+    devices: ['/js/shared/device-settings.js', '/js/shared/qr-code.js'],
     promotions: ['/js/shared/promotion-settings.js'],
     desktopAgents: ['/js/shared/desktop-agent-settings.js']
 };
