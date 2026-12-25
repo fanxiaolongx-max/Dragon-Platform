@@ -1024,8 +1024,9 @@ async function startServer() {
         }, 5000);
     });
 
-    // 托管 Python 应用的 WebSocket；其他路径没有 upgrade 处理方，直接关闭连接
+    // Dragon 浏览器实时画面、托管 Python 应用的 WebSocket；其他路径没有 upgrade 处理方，直接关闭连接
     server.on('upgrade', (req, socket, head) => {
+        if (require('./models/agent-browser-live').handleUpgrade(req, socket, head)) return;
         if (!hostedAppsProxy.handleUpgrade(req, socket, head)) socket.destroy();
     });
     server.on('error', (err) => {

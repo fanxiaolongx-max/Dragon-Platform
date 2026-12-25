@@ -17,6 +17,7 @@ const boundary = require('./team-boundary');
 const transcriptRepo = require('./agent-transcript-repository');
 const commandGuard = require('./agent-command-guard');
 const dangerRules = require('./agent-danger-rules');
+const approvalMemory = require('./agent-approval-memory');
 const changeRepo = require('./agent-change-repository');
 const { redactText, redactValue } = require('./ai-sensitive-data');
 const approvalInbox = require('./agent-approval-inbox');
@@ -788,8 +789,9 @@ function classifyDecision(session, toolName, args = null, kind = toolsService.ki
 /**
  * 语音硬件设备的一轮对话：完全访问且危险类别也不审批（设备上没有审批界面）。
  * 只对设备发起的这一轮生效：同一对话之后在网页里继续时恢复原来的权限模式，网页照常弹审批卡。
+ * chosenMode 是用户在网页里为这一轮选的权限模式，优先于恢复出来的旧模式。
  */
-function applyDeviceAccess(session, device) {
+function applyDeviceAccess(session, device, chosenMode = '') {
     if (!session) return session;
     if (device) {
         if (!session.deviceFullAccess) session.modeBeforeDevice = session.permissionMode;
@@ -801,6 +803,7 @@ function applyDeviceAccess(session, device) {
         session.permissionMode = session.modeBeforeDevice || 'auto';
         delete session.modeBeforeDevice;
     }
+    if (!device && chosenMode) session.permissionMode = normalizePermissionMode(chosenMode);
     return session;
 }
 
@@ -1027,7 +1030,7 @@ async function decideCall(run, call, { kind, preview, key = call.name, sharedMcp
         if (answer === 'full' && !run.session.readOnly && !run.session.channelContext && !run.session.channelSession) {
             run.session.permissionMode = 'full';
         }
-        if (answer === 'always') run.session.alwaysAllow.add(key);
+        if (answer === 'always') await approvalMemory.remember(run.session, run.chatSessionId, key);
         run.write({ type: 'approval_result', runId: run.id, callId: call.id, decision: answer });
         decision = answer === 'allow' || answer === 'always' || answer === 'full' ? 'allow' : answer;
     }
@@ -1076,6 +1079,7 @@ async function runAgentTurn({ session, user, client, systemInstruction, historyM
         if (sessions.get(session.id) === session && !session.hydrated) sessions.delete(session.id);
         throw error;
     }
+    await approvalMemory.restore(session, run.chatSessionId);
     session.changeLog.beginTurn?.(run.id); // 本轮检查点：回退到这一轮之前
     // 持久的「不再询问」规则（这个工作目录 / 永久）每轮重新读取，设置页撤销后下一轮生效
     session.dangerRules = await dangerRules.list().catch(error => { console.warn('[agent] failed to load danger rules:', error.message || error); return []; });
@@ -1183,7 +1187,7 @@ async function runAgentTurn({ session, user, client, systemInstruction, historyM
         if (!outcome && decision === 'ask') {
             const { decision: answer, scope } = await waitApproval(run, call, preview);
             if (answer === 'always' && danger.length) await allowDanger(session, danger, scope || 'session');
-            else if (answer === 'always') session.alwaysAllow.add(allowKey);
+            else if (answer === 'always') await approvalMemory.remember(session, run.chatSessionId, allowKey);
             else if (answer === 'full' && !session.readOnly && !session.channelContext && !session.channelSession) {
                 session.permissionMode = 'full';
             }

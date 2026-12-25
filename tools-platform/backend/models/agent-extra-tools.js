@@ -108,13 +108,17 @@ async function toolsets({ owner, user, readOnly, channel = null, root = '', chat
  * 不选目录的对话：返回 { definitions(), prompt, handles(name), execute(call, { start }), end() }；没有可用工具组时返回 null。
  * 审批：读取类直接执行，其余弹审批卡（「总是允许」在本对话内有效）。
  */
-async function forChat({ owner, user, chatSessionId, readOnly, write, signal, sensitiveValues = [], channel = null, onWorkspaceSkillRequired = null }) {
+async function forChat({ owner, user, chatSessionId, readOnly, write, signal, sensitiveValues = [], channel = null, permissionMode = '', onWorkspaceSkillRequired = null }) {
     const sets = await toolsets({ owner, user, readOnly, channel, chatSessionId, sensitiveValues });
     if (!sets.length) return null;
     const manager = require('./agent-run-manager');
     const session = manager.chatSession(owner, chatSessionId);
     session.readOnly = Boolean(readOnly);
     session.unattended = Boolean(channel); // 频道里没人能点审批卡
+    if (!channel) {
+        session.permissionMode = permissionMode === 'full' ? 'full' : 'ask'; // 用户选了「完全访问」就不逐项询问
+        await require('./agent-approval-memory').restore(session, chatSessionId);
+    }
     let pendingUpgrade = null;
     const registry = await require('./agent-tool-registry').create({
         session,

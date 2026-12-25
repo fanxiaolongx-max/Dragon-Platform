@@ -216,6 +216,10 @@ app.whenReady().then(async()=>{
     await waitFor("tacPolls.length>0 && !document.querySelector('.dc-composer.is-generating') && document.querySelector('.dc-thread').textContent.includes('已确认升级 DragonTAC')");
     await evaluate(()=>{tacJobs=[{id:'tac_0123456789abcdef',sessionId:chatId,status:'done',result:'DragonTAC 浏览器分析结果已回传'}];return tacPolls.at(-1)();});
     await waitFor("document.querySelector('.dc-thread').textContent.includes('DragonTAC 浏览器分析结果已回传')");
+    // 没选工作目录：所选权限模式单独随请求带上；/plan 出计划那一轮仍要审批
+    await evaluate(()=>{calls.length=0;Object.assign(DragonClawWorkspace,{getWorkspacePayload:()=>null,getPermissionMode:()=>'full'});typeText('打开百度');press('Enter');});
+    await waitFor("calls.length===1 && !document.querySelector('.dc-composer').classList.contains('is-generating')");
+    assert.deepEqual(await evaluate(()=>[calls[0].permissionMode,calls[0].workspace]),['full',undefined]);
     process.stdout.write('PASS: slash menu, /plan, /btw, /schedule create/error/list/cancel, push-to picker, DragonTAC asynchronous result.\n');
     win.destroy();server.close();app.exit(0);
 }).catch(error=>{console.error(error);if(win&&!win.isDestroyed())win.destroy();server?.close();app.exit(1)});

@@ -6,7 +6,7 @@ const owners=browser._internal.owners;
 let server,base;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 test.before(async()=>{
- server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');if(req.url==='/narrow')return res.end('<main style="max-width:440px;margin:auto"><h1>Lunch menu</h1>'+Array.from({length:20},(_,i)=>'<p>Menu '+i+' — delicious restaurant dishes and fresh ingredients, including soup, salads and sandwiches.</p>').join('')+'</main>');res.end(`<title>${req.url.startsWith('/second')?'Second':'Shared browser'}</title><form action="/second"><input id="query" name="q"><button id="submit">Search</button></form><input type="password" id="private" placeholder="Password"><input id="api-key" placeholder="API Key"><a id="popup" href="/second" target="_blank">Popup</a><div style="height:1800px">Long page</div>`);});
+ server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html; charset=utf-8');if(req.url==='/results')return res.end('<div style="position:absolute;left:150px;width:560px">'+Array.from({length:90},(_,i)=>'<p>Result '+i+' with a long readable description of the page that was found</p>').join('')+'</div><div style="position:absolute;left:850px;width:300px">'+Array.from({length:12},(_,i)=>'<p>Related search '+i+' and more words</p>').join('')+'</div>');if(req.url==='/narrow')return res.end('<main style="max-width:440px;margin:auto"><h1>Lunch menu</h1>'+Array.from({length:20},(_,i)=>'<p>Menu '+i+' — delicious restaurant dishes and fresh ingredients, including soup, salads and sandwiches.</p>').join('')+'</main>');res.end(`<title>${req.url.startsWith('/second')?'Second':'Shared browser'}</title><form action="/second"><input id="query" name="q"><button id="submit">Search</button></form><input type="password" id="private" placeholder="Password"><input id="api-key" placeholder="API Key"><a id="popup" href="/second" target="_blank">Popup</a><div style="height:1800px">Long page</div>`);});
  server.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));base=`http://127.0.0.1:${server.address().port}`;
 });
 test.after(async()=>{
@@ -109,7 +109,17 @@ test('manual uploads and HTML5/file dragging reach the actual shared Chrome page
  await pointer('down',a);await pointer('move',b);
  assert.ok(Number(await page.evaluate(`document.getElementById('range').value`))>80,'pointer moves update the page before release');
  await assert.rejects(browser.control(owner,{action:'pointer',phase:'move',pointerId:'wrong',token:session.token,...b}),e=>e.code==='BROWSER_VIEW_STALE');
- await pointer('up',b);
+ await browser.control(owner,{action:'activity',token:session.token});
+ await pointer('move',a);
+ assert.ok(Number(await page.evaluate(`document.getElementById('range').value`))<20,'activity signals during a drag do not end it');
+ assert.equal(browser.dragging(owner),true);
+ await page.evaluate(`window.trail=[];document.addEventListener('mousemove',e=>{if(e.buttons===1)trail.push(e.clientX)});void 0`);
+ const steps=[.2,.35,.5,.65,.8].map(k=>({x:a.x+(b.x-a.x)*k,y:a.y}));
+ await assert.rejects(pointer('move',{...b,moves:[{x:2,y:0}]}),e=>e.code==='BROWSER_CONTROL_INVALID');
+ await pointer('up',{...b,moves:steps});
+ const trail=await page.evaluate('window.trail');
+ assert.ok(trail.length>=5&&trail.every((x,i)=>!i||x>=trail[i-1]),'the path between two requests is replayed in order: '+trail);
+ assert.ok(Number(await page.evaluate(`document.getElementById('range').value`))>80);
  const start=await point('source'),end=await point('target');
  const pv=await frame();
  const livePointer=(phase,p)=>browser.control(owner,{action:'pointer',phase,pointerId:'html5-live-drag',token:session.token,frameId:pv.frameId,...p});
@@ -171,4 +181,15 @@ test('successive keystrokes reuse a keyboard frame without screenshot round trip
  // A same-URL document reload must not accept old queued text.
  await page.navigate(base);await assert.rejects(browser.control(owner,{action:'type',token:session.token,frameId:view.frameId,text:'must not be inserted'}),error=>error.code==='BROWSER_VIEW_STALE');
  assert.equal(await page.evaluate('document.getElementById("query").value'),'');await browser.control(owner,{action:'release',token:session.token});
+});
+
+test('scrolling a wide page never narrows the viewport the user is looking at', {skip:!browser.findChrome()},async()=>{
+ const owner='default::layout-scroll',session=await browser.control(owner,{action:'open',url:base+'/results'});
+ let view=await browser.view(owner);const width=view.viewport.width,page=owners.get(owner).tabs.get(view.tabId);
+ assert.ok(width>1000,'two columns are a wide page');
+ for(const since of [page.layoutSince,1]){
+  await page.evaluate('scrollTo(0,1600)');page.layoutSince=since;page.layoutMeasuredAt=0;
+  view=await browser.view(owner);assert.equal(view.viewport.width,width,'only the narrow column is on screen now');assert.equal(view.layout.preferredWidth,null);
+ }
+ await browser.control(owner,{action:'release',token:session.token});
 });

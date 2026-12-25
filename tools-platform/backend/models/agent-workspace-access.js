@@ -42,4 +42,4 @@ function middleware(req, res, next) {
     return res.status(403).json({ code: 'AGENT_WORKSPACE_FORBIDDEN', reason: verdict.reason, error: '工作区功能仅对本机或管理员开放' });
 }
 
-module.exports = { evaluate, isAgentWorkspaceAllowed, isLoopbackRequest, middleware };
+module.exports = { evaluate, originMatches, isAgentWorkspaceAllowed, isLoopbackRequest, middleware };

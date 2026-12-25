@@ -137,6 +137,20 @@ app.whenReady().then(async()=>{
  host.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:dragPoint.x+80,y:dragPoint.y+20});
  await until(()=>remoteCalls.some(call=>call.action==='pointer'&&call.phase==='up'));
  await until(()=>evaluate('!document.querySelector(".dc-browser-operator button").disabled'));
+ // 控制权已交还时，第一下拖动也要直接生效：先接管，再按下、移动、松开，轨迹不丢。
+ await wait(5400);await until(()=>!remoteManual);await until(()=>evaluate('document.querySelector(".dc-browser-control").hidden'));
+ const firstDrag=remoteCalls.length;
+ host.webContents.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...dragPoint});
+ for(let i=1;i<=10;i++){host.webContents.sendInputEvent({type:'mouseMove',x:dragPoint.x+i*8,y:dragPoint.y,modifiers:['leftButtonDown']});await wait(80);}
+ await wait(2300);
+ host.webContents.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,x:dragPoint.x+80,y:dragPoint.y});
+ await until(()=>remoteCalls.slice(firstDrag).some(call=>call.phase==='up'));await wait(300);
+ const dragCalls=remoteCalls.slice(firstDrag),dragOrder=dragCalls.map(call=>call.phase||call.action);
+ assert.deepEqual([dragOrder[0],dragOrder[1]],['takeover','down'],'the first drag takes control by itself: '+dragOrder);
+ assert.ok(!dragOrder.includes('activity')&&!dragOrder.includes('click')&&!dragOrder.includes('cancel'),'a drag is one uninterrupted gesture: '+dragOrder);
+ const dragPath=dragCalls.filter(call=>['move','up'].includes(call.phase)).flatMap(call=>[...(call.moves||[]),call]).map(call=>call.x);
+ assert.ok(dragPath.length>=10&&dragPath.every((x,i)=>!i||x>=dragPath[i-1]),'every point on the path is delivered in order');
+ await until(()=>evaluate('!document.querySelector(".dc-browser-operator button").disabled'));
  await evaluate(`(()=>{const input=document.querySelector('[data-local-files]'),dt=new DataTransfer();dt.items.add(new File(['phone file fixture'],'phone.txt',{type:'text/plain'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  await until(()=>uploadedFiles.length===1);assert.equal(uploadedFiles[0].buffer.toString(),'phone file fixture');
  await until(()=>evaluate('!document.querySelector(".dc-browser-operator button").disabled'));

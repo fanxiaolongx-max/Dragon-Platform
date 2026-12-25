@@ -565,7 +565,9 @@ async function deleteSession(sessionId, { owner } = {}) {
             BEGIN DELETE FROM conversation_list_preferences WHERE source='mine' AND item_id=OLD.id AND owner=OLD.owner; END`);
     }
     try {
-        return (await run('DELETE FROM ai_chat_sessions WHERE id=? AND owner=?', [sessionId, owner])).changes > 0;
+        const removed = (await run('DELETE FROM ai_chat_sessions WHERE id=? AND owner=?', [sessionId, owner])).changes > 0;
+        if (removed) await require('./agent-approval-memory').forget(`${require('./tenant-context').getTenantId()}::${owner}`, sessionId).catch(() => {});
+        return removed;
     } catch (error) {
         if (error.message.includes('AI_CHAT_BUSY')) throw Object.assign(new Error('讨论正在进行，请先停止或等待结束再删除'), { code: 'AI_CHAT_BUSY', statusCode: 409 });
         throw error;

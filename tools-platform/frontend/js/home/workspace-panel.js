@@ -2595,6 +2595,8 @@
             if (isSharedLocked()) restoreState();
         },
         hasWorkspace: () => Boolean(state.root || isSharedLocked()),
+        // 没选目录时也要把所选权限模式告诉后端，界面显示的和实际执行的才一致
+        getPermissionMode: () => state.enabled && !isReadOnly() ? state.permissionMode : '',
         getWorkspacePayload() {
             if (isSharedLocked()) {
                 return { agentSessionId: state.agentSessionId || 'shws', sharedWorkspaceId: state.sharedWorkspace.shareId, permissionMode: state.permissionMode };

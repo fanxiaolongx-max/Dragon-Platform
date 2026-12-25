@@ -6,7 +6,7 @@
     const esc=value=>String(value||'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     let panel,surface,toggle,address,tabsNode,hint,image,status,statusBadge,statusTextNode,agentStatusNode,controlBox,textInput,operatorBanner,aiPresence,aiPointer,zoomHud,zoomHudTimer=null,lastZoomPercent=100;
     let menu='',menuSignature='',closedTabs=[],draggedTab=null,lastTheme='',pendingTab=null,tabSequence=0,tabScrollTimer=null,lastVisibleTab='';
-    let intentUntil=0,lastActivity=0,activitySent=0,idleRelease=false;
+    let intentUntil=0,lastActivity=0,controlAt=0,activitySent=0,idleRelease=false;
     let open=false,connected=false,docked=false,raf=0,readingVisible=false,previousMenu=null;
     const ZOOM_LEVELS=[.5,.67,.75,.8,.9,1,1.1,1.25,1.5,1.75,2,2.5,3];
     let vaultNotice={at:0,until:0,text:''};
@@ -141,7 +141,10 @@
         statusBadge.title=msg;
     }
     function showError(message){errorUntil=Date.now()+6000;status.textContent=message;}
+    // 窄网页放在很宽的面板里时居中显示，最多放大到 1.5 倍，不硬拉满。
+    function capImage(){const width=zoomed||!image.naturalWidth?'':`${Math.round(image.naturalWidth*1.5)}px`;if(image.style.maxWidth!==width)image.style.maxWidth=width;}
     function fit(){
+        capImage();
         if(!open||!autoFit||pip?.front)return;
         const left=Math.max(0,document.querySelector('.home-main')?.getBoundingClientRect().left||0),available=innerWidth-left;
         const preferred=Number(state.layout?.preferredWidth);
@@ -391,6 +394,7 @@
     async function refresh(quiet=false){
         if(bridge||!open)return;
         if(quiet&&refreshing)return;
+        if(live?.ready)return liveView(live);
         const epoch=++viewEpoch;controller?.abort();const request=new AbortController();controller=request;refreshing=true;
         const timeout=setTimeout(()=>request.abort(),20000);
         const hasVisibleFrame=Boolean(displayedFrame&&!image.hidden);
@@ -416,12 +420,28 @@
         if(data.available&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(data.image||'')){
             image.onload=()=>{if(image.src!==data.image)return;displayedFrame=data;pageWidth=data.viewport?.width?Math.round(data.viewport.width*(data.zoom||1)):image.naturalWidth;fit();};image.src=data.image;image.alt=data.title||L('网页画面','Browser view');image.hidden=false;
             if(Date.now()>errorUntil)status.textContent='';
+        }else if(data.available&&data.live){
+            // 画面另行推送；这里只续上当前画面的编号，让静止的网页也一直可以操作。
+            const shown=displayedFrame;
+            if(shown&&shown.tabId===data.tabId&&shown.documentId===data.documentId&&shown.viewport?.width===data.viewport.width&&shown.viewport?.height===data.viewport.height)displayedFrame={...shown,frameId:data.frameId,url:data.url};
+            if(displayedFrame&&data.url!=='about:blank')image.hidden=false;
+            fit();if(Date.now()>errorUntil)status.textContent='';
         }else{displayedFrame=null;image.hidden=true;status.textContent=L('输入网址开始浏览，或让 AI 打开一个网站。','Enter a URL to browse, or ask AI to open a site.');}
         render();
     }
     async function startStream(){
         if(bridge||streaming||!open||suspended.size||document.hidden||!state.available)return;
         const request=new AbortController();streamController=request;streaming=true;
+        if(window.WebSocket&&Date.now()>=liveRetryAt){
+            const lasted=await runLive(request).catch(()=>0);
+            if(streamController!==request)return;
+            if(request.signal.aborted||lasted){
+                streamController=null;streaming=false;
+                if(!request.signal.aborted){if(lasted<3000)liveRetryAt=Date.now()+60000;setTimeout(startStream,100);}
+                return;
+            }
+            liveRetryAt=Date.now()+60000;
+        }
         let reader;
         try{
             const response=await fetch('/api/agent-workspace/browser/stream',{headers:headers(),credentials:'same-origin',cache:'no-store',signal:request.signal});
@@ -463,15 +483,23 @@
         finally{button.disabled=false;}
     }
     async function api(action,details={},keepalive=false){
-        const sentToken=manualToken;
+        const sentToken=manualToken,link=!keepalive&&live?.ready?live:null;
+        let result;
+        if(link){
+            try{result=await liveCall(link,action,{token:sentToken,...details});}
+            catch(error){if(['BROWSER_CONTROL_REQUIRED','BROWSER_NO_TAB'].includes(error.code)&&manualToken===sentToken)remember('');throw error;}
+        }else{
         const response=await fetch('/api/agent-workspace/browser/control',{method:'POST',credentials:'same-origin',cache:'no-store',keepalive,headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify({action,token:sentToken,...details})});
-        const result=await response.json();
+        result=await response.json();
         if(!response.ok){if(['BROWSER_CONTROL_REQUIRED','BROWSER_NO_TAB'].includes(result.code)&&manualToken===sentToken)remember('');throw Object.assign(Error(result.error||`HTTP ${response.status}`),{code:result.code});}
+        }
         if(result.token)remember(result.token);
-        if(action!=='heartbeat'&&action!=='release'){lastActivity=Date.now();if(state.operator)state.operator.expiresAt=lastActivity+5000;}
+        if(action!=='heartbeat'&&action!=='release'){lastActivity=controlAt=Date.now();if(state.operator)state.operator.expiresAt=lastActivity+5000;}
         if(action==='release'&&manualToken===sentToken)remember('');
         return result;
     }
+    // 控制权约 5 秒后自动交还，这边可能晚一点才知道：快到期时重新确认，免得正好那一下点击丢掉。
+    async function ensureControl(){if(!manualToken||Date.now()-controlAt>3500)await api('takeover');}
     async function command(action,details={}){
         if(['open','new-tab','select-tab','close-tab','release'].includes(action))clearKeyboard();
         if(busy)return;busy=true;render();
@@ -522,18 +550,132 @@
     }
     function input(action,details={}){if(['type','key'].includes(action)){enqueueKey(action,details);return;}if(manualToken&&displayedFrame)return command(action,{frameId:displayedFrame.frameId,...details});}
 
+    // 把拖动送到远端网页：没接管时先接管；请求往返期间经过的点攒成一批按顺序送，不丢轨迹。
+    // 实时通道保证先发先到，可以不等回复连着发几批；普通请求一次只发一批。
+    const POINTER_BATCH=8;
+    function thin(points){return points.length<=POINTER_BATCH?points:Array.from({length:POINTER_BATCH},(_,i)=>points[Math.round(i*(points.length-1)/(POINTER_BATCH-1))]);}
     function remotePointer(g,phase,point){
-        g.pending={phase,point};
+        if(phase==='down'){
+            g.down=point;g.moves=[];g.last=point;
+            // 按住不动对准时也算在操作，否则几秒后会被当成松手。
+            g.hold=setInterval(()=>{if(!g.sending&&!g.ended)remotePointer(g,'move',g.last);},2000);
+        }else if(phase==='move'){g.moves.push(point);g.last=point;}
+        else{clearInterval(g.hold);g.finish={phase,point};if(phase==='cancel')g.moves=[];}
         if(g.sending)return;
         g.sending=true;
         (async()=>{
+            const waiting=new Set();let failure=null;
+            const send=(phase,details={})=>{
+                const job=api('pointer',{phase,pointerId:g.remoteId,frameId:g.frameId,...details}).catch(error=>{failure||=error;}).finally(()=>waiting.delete(job));
+                waiting.add(job);return job;
+            };
+            const drain=async size=>{while(waiting.size>size&&!failure)await Promise.race(waiting);if(failure)throw failure;};
             try{
-                while(g.pending){
-                    const next=g.pending;g.pending=null;
-                    await api('pointer',{phase:next.phase,pointerId:g.remoteId,frameId:g.frameId,...next.point});
+                while(!g.failed&&(g.down||g.moves.length||g.finish)){
+                    if(g.down){
+                        await ensureControl();
+                        const down=g.down;g.down=null;send('down',down);await drain(live?.ready?2:0);continue;
+                    }
+                    const moves=thin(g.moves);g.moves=[];
+                    if(g.finish){const {phase,point}=g.finish;g.finish=null;send(phase,phase==='up'?{...point,moves}:{});await drain(0);break;}
+                    send('move',{...moves.at(-1),moves:moves.slice(0,-1)});
+                    if(live?.ready)await new Promise(resolve=>setTimeout(resolve,16));
+                    await drain(live?.ready?3:0);
                 }
-            }catch(error){g.pending=null;showError(error.message);await api('pointer',{phase:'cancel'}).catch(()=>{});}
-            finally{g.sending=false;if(g.ended){busy=false;render();refresh(true);}}
+                await drain(0);
+            }catch(error){g.failed=true;clearInterval(g.hold);showError(error.message);await api('pointer',{phase:'cancel'}).catch(()=>{});}
+            finally{
+                g.sending=false;
+                if(!g.failed&&(g.moves.length||g.finish)){const {finish,last}=g;if(finish){g.finish=null;remotePointer(g,finish.phase,finish.point);}else{g.moves.pop();remotePointer(g,'move',last);}}
+                else if(g.ended){busy=false;render();refresh(true);}
+            }
+        })();
+    }
+
+    // ── 实时通道：画面推送、输入、光标共用一条 WebSocket；连不上时自动用回旧的画面流和普通请求 ──
+    let live=null,liveRetryAt=0,hoverTimer=null,hoverPoint=null,hoverAt=0,scrollJob=null,scrollSending=false;
+    async function runLive(request){
+        const response=await fetch('/api/agent-workspace/browser/live-ticket',{method:'POST',headers:headers(),credentials:'same-origin',cache:'no-store',signal:request.signal});
+        if(!response.ok)return 0;
+        const {ticket}=await response.json();if(!ticket||request.signal.aborted)return 0;
+        const ws=new WebSocket(location.origin.replace(/^http/,'ws')+'/api/agent-workspace/browser/live');ws.binaryType='arraybuffer';
+        const link={ws,ready:false,seq:0,calls:new Map(),views:[],since:0,frame:null,loading:false,url:''};
+        link.send=value=>{if(ws.readyState===1)ws.send(JSON.stringify(value));};
+        const abort=()=>ws.close();request.signal.addEventListener('abort',abort,{once:true});
+        return new Promise(resolve=>{
+            const timer=setTimeout(()=>{if(!link.ready)ws.close();},6000);
+            ws.onopen=()=>link.send({t:'auth',ticket});
+            ws.onmessage=event=>{
+                if(typeof event.data!=='string'){link.send({t:'a'});if(live===link)liveFrame(link,event.data);return;}
+                const message=JSON.parse(event.data);
+                if(message.t==='ready'){clearTimeout(timer);link.ready=true;link.since=Date.now();live=link;panel.classList.add('is-live');}
+                else if(message.t==='view'){if(live===link)applyView({...message,live:true});link.views.splice(0).forEach(done=>done());}
+                else if(message.t==='r'){const call=link.calls.get(message.id);link.calls.delete(message.id);if(!call)return;message.ok?call.resolve(message.result):call.reject(Object.assign(Error(message.error),{code:message.code}));}
+                else if(message.t==='cursor')setRemoteCursor(message);
+            };
+            ws.onclose=()=>{
+                clearTimeout(timer);request.signal.removeEventListener('abort',abort);
+                if(live===link){live=null;panel.classList.remove('is-live');setRemoteCursor(null);}
+                for(const call of link.calls.values())call.reject(Error(L('连接中断，请核对画面后再继续。','Connection lost. Check the page before continuing.')));
+                link.calls.clear();link.views.splice(0).forEach(done=>done());
+                resolve(link.ready?Date.now()-link.since:0);
+            };
+        });
+    }
+    function liveCall(link,action,details){
+        return new Promise((resolve,reject)=>{const id=++link.seq;link.calls.set(id,{resolve,reject});link.send({t:'c',id,action,...details});});
+    }
+    function liveView(link){
+        return new Promise(resolve=>{const done=()=>{clearTimeout(timer);resolve();},timer=setTimeout(done,1500);link.views.push(done);link.send({t:'v'});});
+    }
+    // 上一帧还没显示完时只留最新一帧。
+    function liveFrame(link,buffer){
+        const size=new DataView(buffer).getUint32(0),header=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size)));
+        link.frame={header,blob:new Blob([new Uint8Array(buffer,4+size)],{type:'image/jpeg'})};
+        if(!link.loading)showLiveFrame(link);
+    }
+    function showLiveFrame(link){
+        const next=link.frame;link.frame=null;if(!next||live!==link||!open){link.loading=false;return;}
+        link.loading=true;const url=URL.createObjectURL(next.blob),old=link.url;link.url=url;
+        const done=ok=>{
+            if(old)URL.revokeObjectURL(old);
+            if(ok&&image.src===url){
+                const before=displayedFrame?.viewport?.width;displayedFrame=next.header;
+                if(before!==next.header.viewport.width){pageWidth=Math.round(next.header.viewport.width*(state.zoom||1));fit();}
+                if(image.hidden&&!surface.classList.contains('is-empty'))image.hidden=false;
+            }
+            showLiveFrame(link);
+        };
+        image.onload=()=>done(true);image.onerror=()=>done(false);image.src=url;
+    }
+    // 远端网页在鼠标位置的光标和悬停提示，用到本机画面上。
+    function setRemoteCursor(value){
+        const cursor=value?.cursor||'',title=value?.title||'';
+        if(image.style.cursor!==cursor)image.style.cursor=cursor;
+        if(image.title!==title)image.title=title;
+    }
+    function hoverRemote(point){
+        if(!live?.ready||state.operator?.active)return;
+        hoverPoint=point;if(hoverTimer)return;
+        hoverTimer=setTimeout(()=>{
+            hoverTimer=null;hoverAt=Date.now();const next=hoverPoint;hoverPoint=null;
+            if(next&&live?.ready&&!gesture&&displayedFrame)live.send({t:'h',...next,frameId:displayedFrame.frameId,token:manualToken});
+        },Math.max(0,40-(Date.now()-hoverAt)));
+    }
+    function scrollRemote(event,point){
+        const unit=event.deltaMode===1?16:event.deltaMode===2?(displayedFrame?.viewport?.height||900):1;
+        scrollJob={...point,deltaX:(scrollJob?.deltaX||0)+event.deltaX*unit,deltaY:(scrollJob?.deltaY||0)+event.deltaY*unit};
+        if(scrollSending)return;scrollSending=true;
+        (async()=>{
+            const limit=value=>Math.max(-3000,Math.min(3000,Math.round(value)));
+            try{
+                while(scrollJob&&displayedFrame&&!gesture){
+                    const job=scrollJob;scrollJob=null;
+                    await ensureControl();
+                    await api('scroll',{frameId:displayedFrame.frameId,x:job.x,y:job.y,deltaX:limit(job.deltaX),deltaY:limit(job.deltaY)});
+                }
+            }catch(error){if(error.code!=='BROWSER_VIEW_STALE')showError(error.message);}
+            finally{scrollSending=false;scrollJob=null;}
         })();
     }
     function normalizeUrl(raw){const value=raw.trim();if(!value)throw Error();if(!/^[a-z][a-z\d+.-]*:/i.test(value)&&(/\s/.test(value)||!/[.:/]/.test(value)))return 'https://www.google.com/search?q='+encodeURIComponent(value);const prefix=/^(localhost|127\.0\.0\.1)(:|\/|$)/.test(value)?'http://':'https://';const url=new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(value)?value:prefix+value);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)throw Error();return url.href;}
@@ -654,7 +796,7 @@
         }
         if(name==='screenshot'){
             if(bridge){bridge.action('screenshot');return;}
-            if(image.hidden)return;const a=document.createElement('a');a.href=image.src;a.download=image.src.startsWith('data:image/jpeg')?'Dragon-page.jpg':'Dragon-page.png';a.click();return;
+            if(image.hidden)return;const a=document.createElement('a');a.href=image.src;a.download=image.src.startsWith('data:image/png')?'Dragon-page.png':'Dragon-page.jpg';a.click();return;
         }
         if(name==='reopen-tab'&&!bridge){const tab=closedTabs.pop();if(tab)command('new-tab').then(()=>command('open',{url:tab.url}));return;}
         // 网页端缩放让远端页面真正按比例重排（同 Chrome 缩放），而不是只缩小截图留白边。
@@ -687,7 +829,7 @@
         if(name==='send-text'){const text=textInput.value;textInput.value='';return input('type',{text,replace:controlBox.querySelector('[data-replace]').checked});}
         if(name==='remote-up'||name==='remote-down')return input('scroll',{x:.5,y:.5,deltaY:(name==='remote-up'?-1:1)*Math.min(3000,Math.round((displayedFrame?.viewport?.height||900)*.7))});
         if(['remote-tab','remote-enter','remote-backspace'].includes(name))return input('key',{key:{'remote-tab':'Tab','remote-enter':'Enter','remote-backspace':'Backspace'}[name]});
-        if(name==='remote-zoom'){zoomed=!zoomed;viewScale=zoomed?Math.max(image.naturalWidth/surface.clientWidth,1.5):1;image.style.width=`${viewScale*100}%`;render();}
+        if(name==='remote-zoom'){zoomed=!zoomed;viewScale=zoomed?Math.max(image.naturalWidth/surface.clientWidth,1.5):1;image.style.width=`${viewScale*100}%`;capImage();render();}
     }
     function init(){
         toggle=document.getElementById('dcBrowserToggle');const workspace=document.getElementById('dcWorkspacePanel');if(!toggle||!workspace)return;
@@ -755,15 +897,19 @@
         let suppressClick=0,wheelTimer=null,wheelDelta=0;
         const relative=event=>{const r=image.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(event.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(event.clientY-r.top)/r.height))};};
         image.addEventListener('pointerdown',event=>{
-            if(event.button!==0||intent(event)||!manualToken||busy||zoomed)return;
-            gesture={id:event.pointerId,startX:event.clientX,startY:event.clientY,points:[relative(event)],touch:event.pointerType==='touch'&&!panel.querySelector('[data-drag-mode]').checked};
+            if(event.button!==0)return;
+            const touch=event.pointerType==='touch'&&!panel.querySelector('[data-drag-mode]').checked;
+            // 没有接管也没有 AI 在操作时，按下就直接开始拖，接管在后台完成。
+            if(manualToken||touch||state.operator?.active||!state.available){if(intent(event)||!manualToken)return;}
+            if(busy||zoomed||!displayedFrame)return;
+            gesture={id:event.pointerId,startX:event.clientX,startY:event.clientY,points:[relative(event)],touch};
             image.setPointerCapture(event.pointerId);
             if(!gesture.touch){
                 Object.assign(gesture,{remote:true,remoteId:crypto.randomUUID(),frameId:displayedFrame.frameId});busy=true;render();
                 remotePointer(gesture,'down',gesture.points[0]);
             }
         });
-        image.addEventListener('pointermove',event=>{if(manualToken&&event.isTrusted)activity();if(gesture?.id===event.pointerId){gesture.points.push(relative(event));if(gesture.remote)remotePointer(gesture,'move',relative(event));if(gesture.points.length>100)gesture.points=gesture.points.filter((_,i)=>i%2===0);}});
+        image.addEventListener('pointermove',event=>{if(manualToken&&event.isTrusted&&!gesture?.remote)activity();if(!gesture&&event.pointerType!=='touch')hoverRemote(relative(event));if(gesture?.id===event.pointerId){gesture.points.push(relative(event));if(gesture.remote)remotePointer(gesture,'move',relative(event));if(gesture.points.length>100)gesture.points=gesture.points.filter((_,i)=>i%2===0);}});
         image.addEventListener('pointerup',event=>{
             if(gesture?.id!==event.pointerId)return;const g=gesture;gesture=null;
             if(g.remote){g.ended=true;suppressClick=Date.now()+500;remotePointer(g,'up',relative(event));return;}
@@ -779,12 +925,13 @@
             else if(event.key.length===1){event.preventDefault();input('type',{text:event.key});}
         });
         image.addEventListener('paste',event=>{const text=event.clipboardData?.getData('text/plain');if(text&&manualToken){event.preventDefault();input('type',{text});}});
+        image.addEventListener('pointerleave',()=>{clearTimeout(hoverTimer);hoverTimer=null;hoverPoint=null;if(live?.ready&&!gesture&&!state.operator?.active)live.send({t:'h',out:true,token:manualToken});setRemoteCursor(null);});
         image.addEventListener('pointercancel',cancelGesture);
         image.addEventListener('lostpointercapture',cancelGesture);
-        image.addEventListener('click',event=>{if(!manualToken&&!state.operator?.active&&!busy&&state.available){const point=relative(event);command('takeover').then(()=>input('click',point));return;}if(intent(event))return;if(!manualToken||busy||Date.now()<suppressClick)return;input('click',relative(event));});
+        image.addEventListener('click',event=>{if(Date.now()<suppressClick)return;if(!manualToken&&!state.operator?.active&&!busy&&state.available){const point=relative(event);command('takeover').then(()=>input('click',point));return;}if(intent(event))return;if(!manualToken||busy||Date.now()<suppressClick)return;input('click',relative(event));});
         image.addEventListener('dragover',event=>{if(manualToken&&event.dataTransfer?.types.includes('Files')){event.preventDefault();event.dataTransfer.dropEffect='copy';}});
         image.addEventListener('drop',event=>{event.preventDefault();if(manualToken&&event.dataTransfer?.files.length)uploadFiles(event.dataTransfer.files,relative(event));});
-        image.addEventListener('wheel',event=>{if(!manualToken&&!state.operator?.active&&!busy&&state.available&&!event.ctrlKey&&!zoomed){event.preventDefault();const deltaY=Math.max(-3000,Math.min(3000,Math.round(event.deltaY)));command('takeover').then(()=>input('scroll',{x:.5,y:.5,deltaY}));return;}if(intent(event))return;if(!manualToken||event.ctrlKey||zoomed)return;event.preventDefault();wheelDelta+=event.deltaY;clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>{const deltaY=Math.max(-3000,Math.min(3000,Math.round(wheelDelta)));wheelDelta=0;if(!busy)input('scroll',{x:.5,y:.5,deltaY});},120);},{passive:false});
+        image.addEventListener('wheel',event=>{if(live?.ready&&!event.ctrlKey&&!zoomed&&!busy&&state.available&&!state.operator?.active&&(manualToken||!state.manual?.active)){event.preventDefault();scrollRemote(event,relative(event));return;}if(!manualToken&&!state.operator?.active&&!busy&&state.available&&!event.ctrlKey&&!zoomed){event.preventDefault();const deltaY=Math.max(-3000,Math.min(3000,Math.round(event.deltaY)));command('takeover').then(()=>input('scroll',{x:.5,y:.5,deltaY}));return;}if(intent(event))return;if(!manualToken||event.ctrlKey||zoomed)return;event.preventDefault();wheelDelta+=event.deltaY;clearTimeout(wheelTimer);wheelTimer=setTimeout(()=>{const deltaY=Math.max(-3000,Math.min(3000,Math.round(wheelDelta)));wheelDelta=0;if(!busy)input('scroll',{x:.5,y:.5,deltaY});},120);},{passive:false});
         for(const[name,key]of[['home:hub','hub'],['home:tool-frame','tool']])window.addEventListener(name,event=>{
             if(key==='tool'){
                 toolAllowsBrowser=Boolean(event.detail?.open&&event.detail?.browserAllowed);

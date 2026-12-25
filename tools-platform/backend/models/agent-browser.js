@@ -13,6 +13,7 @@ const { spawn } = require('child_process');
 const {AsyncLocalStorage}=require('async_hooks');
 const commandContext=new AsyncLocalStorage(),activeCommands=new Map(),takeoverPending=new Set();
 const AUTO_HANDOFF_MS=5000;
+const POINTER_MOVES=12;   // 一次请求最多带的拖动轨迹点
 function interrupted(){return browserError('BROWSER_INTERRUPTED','用户已停止浏览器操作并接管。不要重试刚才的动作；交还后先读取页面再继续。');}
 function commandSignal(){return commandContext.getStore()?.signal;}
 function cancellable(promise,signal=commandSignal()){
@@ -25,6 +26,7 @@ const WebSocket = require('ws');
 const pageLayoutScript=require('./browser-page-layout').script;
 const { createDownloads } = require('./agent-browser-downloads');
 const browserVault = require('./agent-browser-vault');
+const { cursorAt } = require('./agent-browser-cursor');
 
 const SECRET_HEADER_RE = /^(cookie|authorization|proxy-authorization|x-csrf-token|x-xsrf-token|x-api-key|x-auth-token)$/i;
 const ZOOM_LEVELS = [.5,.67,.75,.8,.9,1,1.1,1.25,1.5,1.75,2,2.5,3];
@@ -80,7 +82,9 @@ const SNAPSHOT_SCRIPT = function snapshot(maxChars) {
     return { text: out.join('\n'), truncated: size >= maxChars, refs: ref };
 };
 
-function createPage({ id, send:transport, close, label = '', notify, setZoom, vault = false }) {
+function createPage({ id, send:transport, close, label = '', notify, setZoom, vault = false, frameSend }) {
+    const frameWatchers = new Set();
+    let lastFrame = null;
     const send=(method,params)=>{if(commandSignal()?.aborted)return Promise.reject(interrupted());return cancellable(transport(method,params));};
     const network = new Map();
     const consoleLog = [];
@@ -105,6 +109,14 @@ function createPage({ id, send:transport, close, label = '', notify, setZoom, va
         cdp: (method, params = {}) => transport(method, params),
         setManualControl(active) { if(manualRecordingOff&&!active){chooser=null;manualPrepared=false;send('Page.setInterceptFileChooserDialog',{enabled:false}).catch(()=>{});}manualRecordingOff = active; network.clear(); consoleLog.length = 0; },
         onEvent(method, params = {}) {
+            if (method === 'Page.screencastFrame') {
+                // 立刻确认，否则 Chrome 会丢掉后面的帧，可能停在旧画面。
+                transport('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
+                if (!frameWatchers.size) return;
+                lastFrame = { jpeg: Buffer.from(params.data, 'base64'), viewport: { width: Math.round(params.metadata.deviceWidth), height: Math.round(params.metadata.deviceHeight) }, documentId: page.documentId };
+                frameWatchers.forEach(watcher => watcher(lastFrame));
+                return;
+            }
             vaultHook?.onEvent?.(method, params);
             if (method === 'Runtime.bindingCalled') { vaultHook?.onBinding(params); return; }
             if (method === 'Page.fileChooserOpened') chooser = {...params, id:crypto.randomUUID()};
@@ -240,7 +252,9 @@ function createPage({ id, send:transport, close, label = '', notify, setZoom, va
                 Object.assign(pointer,point||{});
                 if(phase==='move'){
                     await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:pointer.x,y:pointer.y,button:'left',buttons:1});
-                    await new Promise(resolve=>setTimeout(resolve,16));
+                    // 开头几步等一下，看网页是否开始了 HTML5 拖放；之后只有拖放需要等。
+                    pointer&&(pointer.steps=(pointer.steps||0)+1);
+                    if(dragData||(pointer?.steps||0)<=6)await new Promise(resolve=>setTimeout(resolve,16));
                     if(pointer&&dragData){
                         if(!pointer.entered){await send('Input.dispatchDragEvent',{type:'dragEnter',x:pointer.x,y:pointer.y,data:dragData});pointer.entered=true;}
                         await send('Input.dispatchDragEvent',{type:'dragOver',x:pointer.x,y:pointer.y,data:dragData});
@@ -265,7 +279,7 @@ function createPage({ id, send:transport, close, label = '', notify, setZoom, va
                 const data={items:[],files:args.files,dragOperationsMask:1};
                 for(const type of ['dragEnter','dragOver','drop'])await send('Input.dispatchDragEvent',{type,x:args.x,y:args.y,data});
             } else if (action === 'scroll') {
-                await send('Input.dispatchMouseEvent', {type:'mouseWheel',x:args.x,y:args.y,deltaX:0,deltaY:args.deltaY});
+                await send('Input.dispatchMouseEvent', {type:'mouseWheel',x:args.x,y:args.y,deltaX:args.deltaX||0,deltaY:args.deltaY});
             } else if (action === 'type') {
                 if (args.replace) await page.evaluate(`(()=>{const el=document.activeElement;if(el&&('value' in el)){el.value='';el.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
                 await send('Input.insertText', {text:args.text});
@@ -273,7 +287,8 @@ function createPage({ id, send:transport, close, label = '', notify, setZoom, va
                 const codes={Enter:13,Tab:9,Backspace:8,Delete:46,Escape:27,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,Home:36,End:35};
                 for(const type of ['keyDown','keyUp']) await send('Input.dispatchKeyEvent',{type,key:args.key,code:args.key,windowsVirtualKeyCode:codes[args.key],text:type==='keyDown'&&args.key==='Enter'?'\r':undefined});
             }
-            if(!['type','key'].includes(action))await new Promise(resolve=>setTimeout(resolve,180));
+            // 实时画面自己会跟上，不用等页面反应。
+            if(!args.live&&!['type','key'].includes(action))await new Promise(resolve=>setTimeout(resolve,180));
         },
         async setReadingWidth(width) {
             page.readingWidth=width||null;
@@ -304,6 +319,17 @@ function createPage({ id, send:transport, close, label = '', notify, setZoom, va
                 params.captureBeyondViewport = true;
             }
             return Buffer.from((await send('Page.captureScreenshot', params)).data, 'base64');
+        },
+        // 画面有变化就回调；所有人都不看时停止推送。返回取消函数。
+        watchFrames(watcher) {
+            frameWatchers.add(watcher);
+            if (frameWatchers.size === 1) { lastFrame = null; transport('Page.startScreencast', { format: 'jpeg', quality: 65, maxWidth: 2000, maxHeight: 2000, everyNthFrame: 1 }).catch(() => {}); }
+            else if (lastFrame?.documentId === page.documentId) watcher(lastFrame);
+            return () => { if (frameWatchers.delete(watcher) && !frameWatchers.size) { lastFrame = null; transport('Page.stopScreencast').catch(() => {}); } };
+        },
+        async hover(point, move = true) {
+            if (move) await transport('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y });
+            return cursorAt((method, params, frameId) => !frameId ? transport(method, params) : frameSend ? frameSend(frameId, method, params) : Promise.reject(new Error('no frame session')), point.x, point.y);
         },
         networkList: () => [...network.values()],
         consoleList: () => consoleLog.slice(),
@@ -441,10 +467,17 @@ function createServerBrowser(owner) {
         socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
 
+    // 跨站内嵌框架在单独的进程里，要另开会话才能问到里面的光标。
+    const frameSessions = new Map();
+    async function frameSend(frameId, method, params) {
+        if (!frameSessions.has(frameId)) frameSessions.set(frameId, send('Target.attachToTarget', { targetId: frameId, flatten: true }).then(result => result.sessionId));
+        try { return await send(method, params, await frameSessions.get(frameId)); }
+        catch (error) { frameSessions.delete(frameId); throw error; }
+    }
     async function attachTarget(targetId, manual=false) {
         if(byTarget.has(targetId))return byTarget.get(targetId);
         const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
-        const page=createPage({id:targetId.slice(0,8).toLowerCase(),send:(method,params)=>send(method,params,sessionId),close:()=>send('Target.closeTarget',{targetId}).catch(()=>{}),vault:true});
+        const page=createPage({id:targetId.slice(0,8).toLowerCase(),send:(method,params)=>send(method,params,sessionId),frameSend,close:()=>send('Target.closeTarget',{targetId}).catch(()=>{}),vault:true});
         page.targetId=targetId;page.setManualControl(manual);pages.set(sessionId,page);byTarget.set(targetId,page);await page.init();return page;
     }
     function popup(info) {
@@ -521,7 +554,7 @@ function createServerBrowser(owner) {
                 pages.get(message.sessionId)?.onEvent(message.method, message.params);
             }
         });
-        socket.on('close', () => { calls.forEach(call => call.reject(browserError('BROWSER_CLOSED', '浏览器已关闭'))); calls.clear(); pages.clear(); byTarget.clear(); socket = null; });
+        socket.on('close', () => { calls.forEach(call => call.reject(browserError('BROWSER_CLOSED', '浏览器已关闭'))); calls.clear(); pages.clear(); byTarget.clear(); frameSessions.clear(); socket = null; });
         child.once('exit', () => {
             store.dispose();
             if (downloads === store) { downloads = null; child = null; socket?.terminate(); }
@@ -771,7 +804,7 @@ async function execute(ctx,name,args={}){
         const abort=()=>controller.abort();ctx.signal?.addEventListener('abort',abort,{once:true});if(ctx.signal?.aborted)controller.abort();
         try{return maskVaultSecrets(ctx.owner,await commandContext.run({owner:ctx.owner,signal:controller.signal},()=>cancellable(executeUnlocked(ctx,name,args))));}
         catch(error){return {content:`错误（${error.code||'BROWSER_FAILED'}）：${error.message}`,summary:'浏览器操作已停止',isError:true};}
-        finally{ctx.signal?.removeEventListener('abort',abort);if(activeCommands.get(ctx.owner)===controller)activeCommands.delete(ctx.owner);publishOperator(ctx.owner);}
+        finally{ctx.signal?.removeEventListener('abort',abort);if(activeCommands.get(ctx.owner)===controller)activeCommands.delete(ctx.owner);const used=owners.get(ctx.owner);if(used)used.aiAt=Date.now();publishOperator(ctx.owner);}
     });
 }
 
@@ -1055,7 +1088,7 @@ function definitions() {
 }
 
 // 一个账号一套浏览器标签：人工与 AI 共用，画面读取本身不启动浏览器。
-async function viewUnlocked(owner, live = false) {
+async function viewUnlocked(owner, live = false, { image = true } = {}) {
     const state=owners.get(owner);
     if(!state)return {available:false,tabs:[],manual:{active:false}};
     const pages=liveTabs(state),manual=manualSession(state);
@@ -1069,10 +1102,15 @@ async function viewUnlocked(owner, live = false) {
     if(!page)return result;
     if(state.browser.kind==='server'&&page.readingUrl!==page.url){
         if(page.readingWidth)await page.setReadingWidth?.(null);
-        page.readingWidth=null;page.layoutMeasuredAt=0;page.readingUrl=page.url;
+        page.readingWidth=null;page.layoutMeasuredAt=0;page.layoutSince=0;page.layout=null;page.readingUrl=page.url;
     }
-    if(!activeCommands.has(owner)&&!state.pointer&&(!page.layoutMeasuredAt||Date.now()-page.layoutMeasuredAt>2000)){
-        page.layout=await page.evaluate?.(pageLayoutScript).catch(()=>null);page.layoutMeasuredAt=Date.now();
+    // 宽窄只在网页刚显示的几秒内判断；之后滚动、加载更多会让版面看起来变窄，不能再改正在看的画面。
+    const settling=state.browser.kind!=='server'||!page.layoutSince||Date.now()-page.layoutSince<4000;
+    if(settling&&!activeCommands.has(owner)&&!state.pointer&&(!page.layoutMeasuredAt||Date.now()-page.layoutMeasuredAt>2000)){
+        const top=await page.evaluate?.('scrollY<innerHeight*.2').catch(()=>true);
+        if(top===false&&state.browser.kind==='server')page.layoutSince||=1;
+        else page.layout=await page.evaluate?.(pageLayoutScript).catch(()=>null);
+        page.layoutMeasuredAt=Date.now();if(page.layout?.contentWidth||page.layout?.mobile)page.layoutSince||=Date.now();
         if(state.browser.kind==='server'&&!page.readingWidth&&page.layout?.preferredWidth){
             await page.setReadingWidth?.(page.layout.preferredWidth);
         }
@@ -1080,15 +1118,40 @@ async function viewUnlocked(owner, live = false) {
     const viewport=await page.evaluate?.('({width:innerWidth,height:innerHeight})')||{width:1280,height:900};
     const layout=page.readingWidth?{...page.layout,preferredWidth:page.readingWidth}:page.layout;
     const documentId=page.documentId,capturedUrl=page.url;
-    const png=await page.screenshot(false,live);
-    if(png.length>8*1024*1024)throw browserError('BROWSER_VIEW_TOO_LARGE','页面画面过大，请缩小浏览器视口后重试');
-    const frameId=crypto.randomUUID();state.frames||=new Map();
-    state.frames.set(frameId,{tabId:page.id,url:capturedUrl,documentId,viewport,at:Date.now()});
-    while(state.frames.size>80)state.frames.delete(state.frames.keys().next().value);
-    return {...result,tabId:page.id,title:page.title,url:page.url,upload:page.pendingUpload?.()||null,image:`data:image/${live?'jpeg':'png'};base64,${png.toString('base64')}`,
+    const png=image?await page.screenshot(false,live):null;
+    if(png?.length>8*1024*1024)throw browserError('BROWSER_VIEW_TOO_LARGE','页面画面过大，请缩小浏览器视口后重试');
+    const frameId=rememberFrame(state,{tabId:page.id,url:capturedUrl,documentId,viewport});
+    return {...result,tabId:page.id,title:page.title,url:page.url,upload:page.pendingUpload?.()||null,...(png?{image:`data:image/${live?'jpeg':'png'};base64,${png.toString('base64')}`}:{}),
         capturedAt:new Date().toISOString(),documentId,frameId,viewport,zoom:page.zoom||1,layout:layout||null,...await page.historyState?.()};
 }
-function view(owner,live=false){return commandContext.exit(()=>activeCommands.has(owner)?viewUnlocked(owner,live):serialized(owner,()=>viewUnlocked(owner,live)));}
+function view(owner,live=false,options){return commandContext.exit(()=>activeCommands.has(owner)?viewUnlocked(owner,live,options):serialized(owner,()=>viewUnlocked(owner,live,options)));}
+// 坐标输入要指明是对着哪一帧画面点的，页面变了就作废。
+function rememberFrame(state,frame){
+    const id=crypto.randomUUID();state.frames||=new Map();state.frames.set(id,{...frame,at:Date.now()});
+    while(state.frames.size>200)state.frames.delete(state.frames.keys().next().value);
+    return id;
+}
+function activeTab(owner){const state=owners.get(owner);return state?liveTabs(state).get(state.active)||null:null;}
+function registerFrame(owner,page,viewport){
+    const state=owners.get(owner);if(!state||state.tabs.get(state.active)!==page)return null;
+    const frame={tabId:page.id,url:page.url,documentId:page.documentId,viewport};
+    return {...frame,frameId:rememberFrame(state,frame)};
+}
+// 鼠标经过网页（没有按下）：让网页显示悬停效果，并返回该位置的光标。
+// 不占用控制权；AI 正在操作（或刚操作完，可能还要接着做）、别的窗口接管、正在拖动时不移动网页里的鼠标。
+async function hoverPage(owner,args){
+    const state=owners.get(owner),page=activeTab(owner);
+    if(!page?.hover||activeCommands.has(owner)||takeoverPending.has(owner))return null;
+    const manual=manualSession(state);
+    if(manual?manual.token!==args.token:Date.now()-(state.aiAt||0)<3000)return null;
+    if(args.out){if(!state.pointer)await page.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:-1,y:-1});return {cursor:'default',title:''};}
+    const frame=args.look?state.pointer?.frame||[...state.frames?.values()||[]].at(-1):state.frames?.get(args.frameId);
+    if(!frame||frame.tabId!==page.id||frame.documentId!==page.documentId)return null;
+    if(!Number.isFinite(args.x)||!Number.isFinite(args.y)||args.x<0||args.x>1||args.y<0||args.y>1)return null;
+    const point={x:Math.min(frame.viewport.width-1,Math.round(args.x*frame.viewport.width)),y:Math.min(frame.viewport.height-1,Math.round(args.y*frame.viewport.height))};
+    return page.hover(point,!args.look&&!state.pointer);
+}
+function hover(owner,args={}){return commandContext.exit(()=>hoverPage(owner,args));}
 function controlRequest(owner,args={}){
     const interruptedAI=args.action==='takeover'&&activeCommands.has(owner);
     let stopping=Promise.resolve();
@@ -1131,7 +1194,7 @@ function controlRequest(owner,args={}){
         if(action==='takeover'){manual.autoIdleMs=AUTO_HANDOFF_MS;if(interruptedAI)manual.handoff=true;}
         if(action!=='heartbeat')manual.touched=Date.now();armHandoff(owner,state);stateFor(owner); // 有效人工操作延长已有浏览器的闲置期限。
         for(const item of pages.values()){item.setManualControl?.(true);if(state.browser.kind!=='desktop')await item.prepareManual?.();}
-        if(state.pointer&&!['pointer','heartbeat'].includes(action)){for(const item of pages.values())await item.pointerInput?.('cancel');state.pointer=null;}
+        if(state.pointer&&!['pointer','heartbeat','activity'].includes(action)){for(const item of pages.values())await item.pointerInput?.('cancel');state.pointer=null;}
         const reply=()=>({mode:'manual',...(acquiring?{token:manual.token}:{}),tabId:manual.tabId});
         if(['heartbeat','activity','acquire','takeover'].includes(action))return reply();
         if(action==='new-tab'||(action==='open'&&!page)){
@@ -1165,21 +1228,25 @@ function controlRequest(owner,args={}){
         }
         const continuing=action==='pointer'&&args.phase!=='down';
         const frame=continuing?state.pointer?.frame:state.frames?.get(args.frameId);
-        if(!frame||frame.tabId!==page.id||frame.url!==page.url||frame.documentId!==page.documentId||(!continuing&&Date.now()-frame.at>15000)||(!['type','key'].includes(action)&&!continuing&&frame.keyboardOnly))throw browserError('BROWSER_VIEW_STALE','画面已变化或过期，请刷新后再操作');
+        if(!frame||frame.tabId!==page.id||frame.url!==page.url||frame.documentId!==page.documentId||(!continuing&&Date.now()-frame.at>15000)||(!['type','key','scroll'].includes(action)&&!continuing&&frame.keyboardOnly))throw browserError('BROWSER_VIEW_STALE','画面已变化或过期，请刷新后再操作');
         const currentViewport=await page.evaluate?.('({width:innerWidth,height:innerHeight})');
         if(currentViewport&&(currentViewport.width!==frame.viewport.width||currentViewport.height!==frame.viewport.height))throw browserError('BROWSER_VIEW_STALE','页面尺寸已变化，请刷新后再操作');
         if(action==='pointer'){
             if(!['down','move','up'].includes(args.phase)||typeof args.pointerId!=='string'||!args.pointerId||args.pointerId.length>80)throw browserError('BROWSER_CONTROL_INVALID','无效的拖拽动作');
             if(continuing&&(state.pointer?.id!==args.pointerId||Date.now()-state.pointer.touched>10000))throw browserError('BROWSER_VIEW_STALE','拖拽已结束，请重新拖动');
             if(!Number.isFinite(args.x)||!Number.isFinite(args.y)||args.x<0||args.x>1||args.y<0||args.y>1)throw browserError('BROWSER_CONTROL_INVALID','无效的拖拽位置');
-            const point={x:Math.min(frame.viewport.width-1,Math.round(args.x*frame.viewport.width)),y:Math.min(frame.viewport.height-1,Math.round(args.y*frame.viewport.height))};
+            // moves：上一次请求之后手指经过的点，按顺序走完，滑块才会跟着动而不是瞬移。
+            const moves=continuing&&args.moves!==undefined?args.moves:[];
+            if(!Array.isArray(moves)||moves.length>POINTER_MOVES||moves.some(p=>!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.x>1||p.y<0||p.y>1))throw browserError('BROWSER_CONTROL_INVALID','无效的拖拽轨迹');
+            const toPage=p=>({x:Math.min(frame.viewport.width-1,Math.round(p.x*frame.viewport.width)),y:Math.min(frame.viewport.height-1,Math.round(p.y*frame.viewport.height))});
+            const point=toPage(args);
             if(args.phase==='down')state.pointer={id:args.pointerId,frame,touched:Date.now()};
             else state.pointer.touched=Date.now();
-            try{if(args.phase==='up')await page.pointerInput('move',point);await page.pointerInput(args.phase,point);}catch(error){await page.pointerInput('cancel').catch(()=>{});state.pointer=null;throw error;}
-            if(args.phase==='up'){state.pointer=null;for(const frame of state.frames.values())if(frame.tabId===page.id)frame.keyboardOnly=true;}
+            try{for(const p of moves)await page.pointerInput('move',toPage(p));if(args.phase==='up')await page.pointerInput('move',point);await page.pointerInput(args.phase,point);}catch(error){await page.pointerInput('cancel').catch(()=>{});state.pointer=null;throw error;}
+            if(args.phase==='up'){state.pointer=null;state.pointerEndedAt=Date.now();for(const frame of state.frames.values())if(frame.tabId===page.id)frame.keyboardOnly=true;}
             return reply();
         }
-        const input={};
+        const input={live:args.live===true};
         const point=value=>{
             if(!value||!Number.isFinite(value.x)||!Number.isFinite(value.y)||value.x<0||value.x>1||value.y<0||value.y>1)throw browserError('BROWSER_CONTROL_INVALID','无效的拖拽位置');
             return {x:Math.min(frame.viewport.width-1,Math.round(value.x*frame.viewport.width)),y:Math.min(frame.viewport.height-1,Math.round(value.y*frame.viewport.height))};
@@ -1204,6 +1271,7 @@ function controlRequest(owner,args={}){
         }
         if(action==='scroll'){
             if(!Number.isFinite(args.deltaY)||Math.abs(args.deltaY)>3000)throw browserError('BROWSER_CONTROL_INVALID','无效的滚动距离');input.deltaY=args.deltaY;
+            if(Number.isFinite(args.deltaX)&&Math.abs(args.deltaX)<=3000)input.deltaX=args.deltaX;
         }
         if(action==='type'){
             if(typeof args.text!=='string'||args.text.length>10000)throw browserError('BROWSER_CONTROL_INVALID','输入内容过长');input.text=args.text;input.replace=args.replace===true;
@@ -1219,9 +1287,11 @@ function controlRequest(owner,args={}){
     }).finally(()=>{if(args.action==='takeover')takeoverPending.delete(owner);});
 }
 
+// 正在拖动或刚松手：画面要跟得紧一些。
+function dragging(owner){const state=owners.get(owner);return Boolean(state&&(state.pointer||Date.now()-(state.pointerEndedAt||0)<1000));}
 function control(owner,args={}){return commandContext.exit(()=>controlRequest(owner,args));}
 function openDownload(owner, id) {
     return owners.get(owner)?.browser.openDownload?.(id);
 }
 
-module.exports = { LIMITS, DEFINITIONS, definitions, kindOf: name => KIND.get(name) || null, execute, preview, view, control, openDownload, alwaysKey, available, findChrome, configureDesktopBrowser, webUrl, shutdownAll, _internal: { owners, SNAPSHOT_SCRIPT } };
+module.exports = { LIMITS, DEFINITIONS, definitions, kindOf: name => KIND.get(name) || null, execute, preview, view, control, dragging, hover, activeTab, registerFrame, openDownload, alwaysKey, available, findChrome, configureDesktopBrowser, webUrl, shutdownAll, _internal: { owners, SNAPSHOT_SCRIPT } };

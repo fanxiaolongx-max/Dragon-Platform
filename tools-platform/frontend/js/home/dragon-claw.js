@@ -2703,6 +2703,7 @@
         const model = currentModel();
         const basePayload = workspace()?.getWorkspacePayload?.() || null;
         const workspacePayload = basePayload && options.workspaceMode ? { ...basePayload, permissionMode: options.workspaceMode } : basePayload;
+        const chatMode = workspacePayload ? '' : options.workspaceMode || workspace()?.getPermissionMode?.() || '';
         const keptSkills = window.DragonClawSkills?.activeIds?.() || [];
         const isNormalChat = !external.active && !homeConnector;
         if (isNormalChat && window.DragonHtmlSwarm?.isHtmlGenerationPrompt?.(content)) {
@@ -2730,6 +2731,7 @@
                 ...(model ? { modelId: model.id } : {}),
                 // 工作区（本地目录）模式：后端走工具调用循环，事件由面板渲染
                 ...(workspacePayload ? { workspace: workspacePayload } : {}),
+                ...(chatMode ? { permissionMode: chatMode } : {}),
                 background: true,
                 clientRunId: runId
             }, handlers);

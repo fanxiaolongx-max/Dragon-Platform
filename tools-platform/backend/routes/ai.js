@@ -1006,7 +1006,11 @@ async function handleChatRequest(req, res) {
         }
         // 语音硬件设备的请求由 routes/device.js 在服务端内部构造（deviceClient 不来自请求体，外部无法伪造）：
         // 这一轮完全访问、危险操作不审批；网页里继续同一对话时恢复原权限模式。
-        agentRunManager.applyDeviceAccess(agentSession, req.deviceClient === true);
+        // 没选工作目录时网页单独带上所选权限模式：「完全访问」照样生效，其余按「帮我批准」（写入只落在临时目录）。
+        const chatMode = homeAgent && !channelTurn && !workspace?.root && !agentSession?.sharedWorkspace && !isMobileClient && req.deviceClient !== true && ['ask', 'auto', 'full'].includes(req.body.permissionMode)
+            && agentWorkspaceAccess.isAgentWorkspaceAllowed(req) ? (req.body.permissionMode === 'full' ? 'full' : 'auto') : '';
+        const ownWorkspaceMode = workspace?.root && !agentSession?.sharedWorkspace && !channelTurn ? workspace.permissionMode : '';
+        agentRunManager.applyDeviceAccess(agentSession, req.deviceClient === true, chatMode || ownWorkspaceMode || '');
         let agentMode = Boolean(agentSession);
 
         const channelSkillOwner = homeAgent && !fullWeLink ? await channelCanSaveSkills(channelTurn) : false;
@@ -1160,7 +1164,7 @@ async function handleChatRequest(req, res) {
                 write: writeStreamEvent,
                 signal: providerAbortController?.signal,
                 skills: pendingWorkspaceChoice.skills,
-                permissionMode: workspace?.permissionMode || 'auto',
+                permissionMode: workspace?.permissionMode || chatMode || 'auto',
                 ttlHours: agentRunManager.TEMP_WORKSPACE_TTL_HOURS
             });
             if (!choice?.session) {
@@ -1568,6 +1572,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
                 owner: agentRunManager.ownerKey(req.user, getTenantId()),
                 user: req.user,
                 chatSessionId: savedSessionId || '',
+                permissionMode: chatMode || ownWorkspaceMode || '',
                 readOnly: req.user?.role !== 'admin',
                 write: event => writeStreamEvent(event),
                 signal: providerAbortController?.signal,
@@ -1580,7 +1585,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
                         write: writeStreamEvent,
                         signal: providerAbortController?.signal,
                         skills: [skillId],
-                        permissionMode: workspace?.permissionMode || 'auto',
+                        permissionMode: workspace?.permissionMode || chatMode || 'auto',
                         callId: `workspace_choice:${Date.now().toString(36)}`,
                         ttlHours: agentRunManager.TEMP_WORKSPACE_TTL_HOURS
                     })

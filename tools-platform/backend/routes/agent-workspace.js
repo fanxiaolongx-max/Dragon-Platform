@@ -118,6 +118,14 @@ router.get('/browser/downloads/:id', async (req, res) => {
     }
 });
 
+// 实时通道（WebSocket）的一次性票据，30 秒内有效；连接本身见 models/agent-browser-live.js。
+router.post('/browser/live-ticket', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!runManager.isAdminUser(req.user)) return res.status(403).json({ code: 'ADMIN_REQUIRED', error: '浏览器控制仅管理员可用' });
+    const tenantId = getTenantId();
+    res.json({ ticket: require('../models/agent-browser-live').issueTicket(runManager.ownerKey(req.user, tenantId), tenantId) });
+});
+
 // 使用已有鉴权链的连续画面通道；不暴露 CDP 端口，不在 URL 中放 Token。
 const browserStreams = new Map();
 router.get('/browser/stream', async (req,res)=>{
@@ -132,7 +140,8 @@ router.get('/browser/stream', async (req,res)=>{
     const until=Date.now()+45000;
     try{
         while(!closed&&Date.now()<until){
-            const data=await require('../models/agent-browser').view(owner,true);
+            const browser=require('../models/agent-browser');
+            const data=await browser.view(owner,true);
             if(closed)break;
             if(!res.write(JSON.stringify(data)+'\n')){
                 await new Promise(resolve=>{
@@ -142,7 +151,8 @@ router.get('/browser/stream', async (req,res)=>{
                 });
             }
             if(!data.available)break;
-            await new Promise(resolve=>setTimeout(resolve,250));
+            // 平时每帧间隔 250ms；拖动时缩到 80ms，让滑块跟手。
+            for(let waited=0;waited<(browser.dragging(owner)?80:250)&&!closed;waited+=40)await new Promise(resolve=>setTimeout(resolve,40));
         }
     }catch(_error){if(!closed)res.write(JSON.stringify({error:'画面连接中断，请刷新重连'})+'\n');}
     finally{const count=(browserStreams.get(owner)||1)-1;count?browserStreams.set(owner,count):browserStreams.delete(owner);res.end();}
