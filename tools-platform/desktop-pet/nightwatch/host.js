@@ -4,7 +4,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { shouldHost } = require('./rules');
 
-function startNightwatchHost({ env = process.env, platform = process.platform, log = message => console.log(`[nightwatch] ${message}`) } = {}) {
+function startNightwatchHost({ env = process.env, platform = process.platform, log = message => console.log(`[nightwatch] ${message}`), readQuota = require('./quota').readBoundQuota } = {}) {
     if (!shouldHost(env, platform, process.versions.electron)) return null;
     let binary;
     try { binary = require('electron'); } catch (_) { binary = null; }
@@ -20,6 +20,13 @@ function startNightwatchHost({ env = process.env, platform = process.platform, l
         child = spawn(binary, [path.join(__dirname, 'runner.js')], { env: childEnv, stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
         child.stderr.on('data', data => {
             for (const line of String(data).split('\n')) if (line.startsWith('[nightwatch]')) log(line.slice(13));
+        });
+        const asker = child;
+        asker.on('message', async message => {
+            if (message?.type !== 'quota') return;
+            let rows = [];
+            try { rows = await readQuota(); } catch (error) { log(`额度读取失败：${error.message}`); }
+            if (asker.connected) asker.send({ type: 'quota', rows }, () => {});
         });
         child.once('error', error => log(`启动失败：${error.message}`));
         child.once('close', code => {

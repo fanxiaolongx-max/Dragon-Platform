@@ -3,7 +3,7 @@
 
 const { themes, scenes } = require('./art');
 const DEFAULTS = Object.freeze({
-    enabled: true, patrolMinutes: 5, deepExtraMinutes: 10, theme: 'ice', scene: 'galaxy',
+    enabled: true, cornerInfo: true, patrolMinutes: 5, deepExtraMinutes: 180, theme: 'ice', scene: 'rain',
     // 长期占着“保持屏幕常亮”的开发工具；不忽略就永远等不到屏保
     ignoredApps: ['powerd', 'caffeinate', 'Antigravity', 'Claude', 'ChatGPT', 'Codex', 'Cursor', 'Code', 'Electron']
 });
@@ -13,6 +13,7 @@ function normalizeSettings(raw) {
     const minutes = (value, fallback) => Number.isFinite(value) && value >= 0.5 && value <= 720 ? value : fallback;
     return {
         enabled: typeof s.enabled === 'boolean' ? s.enabled : DEFAULTS.enabled,
+        cornerInfo: typeof s.cornerInfo === 'boolean' ? s.cornerInfo : DEFAULTS.cornerInfo,
         patrolMinutes: minutes(s.patrolMinutes, DEFAULTS.patrolMinutes),
         deepExtraMinutes: minutes(s.deepExtraMinutes, DEFAULTS.deepExtraMinutes),
         scene: Object.keys(scenes).includes(s.scene) ? s.scene : DEFAULTS.scene,

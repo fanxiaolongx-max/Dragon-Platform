@@ -24,8 +24,18 @@ function refreshTray() {
     }
     tray.setContextMenu(Menu.buildFromTemplate(nightwatch.menu()));
 }
+// 额度由主服务读取（与网页额度栏同一份），这里只收百分比
+function readQuota() {
+    return new Promise((resolve, reject) => {
+        if (!process.connected) return resolve([]);
+        const done = message => { if (message?.type !== 'quota') return; clearTimeout(timer); process.off('message', done); resolve(message.rows); };
+        const timer = setTimeout(() => { process.off('message', done); reject(new Error('主服务没有回应')); }, 45000);
+        process.on('message', done);
+        process.send({ type: 'quota' });
+    });
+}
 app.whenReady().then(() => {
-    nightwatch = createNightwatch({ getLanguage: language, fast: process.env.NIGHTWATCH_DEMO === '1', directory: process.env.NIGHTWATCH_DIR || null, log, onChange: refreshTray });
+    nightwatch = createNightwatch({ getLanguage: language, readQuota, fast: process.env.NIGHTWATCH_DEMO === '1', directory: process.env.NIGHTWATCH_DIR || null, log, onChange: refreshTray });
     nightwatch.start();
     setInterval(refreshTray, 60000);
 });

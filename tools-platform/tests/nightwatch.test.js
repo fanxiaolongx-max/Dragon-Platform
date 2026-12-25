@@ -13,7 +13,7 @@ test('nightwatch is on by default and tolerates broken settings', () => {
     assert.equal(normalizeSettings({ enabled: false }).enabled, false);
     assert.equal(normalizeSettings({ patrolMinutes: 'x', deepExtraMinutes: -1 }).patrolMinutes, DEFAULTS.patrolMinutes);
     const s = normalizeSettings({});
-    assert.deepEqual([299, 300, 899, 900].map(v => phaseFor(v, s)), ['off', 'patrol', 'patrol', 'deep']);
+    assert.deepEqual([299, 300, 11099, 11100].map(v => phaseFor(v, s)), ['off', 'patrol', 'patrol', 'deep']);
 });
 
 test('video and meetings keep nightwatch away, resident developer tools do not', () => {
@@ -55,19 +55,59 @@ test('desktop app and PM2 service never show at the same time', async () => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('legacy palettes are preserved and unknown scenes use the default galaxy', () => {
+test('legacy palettes are preserved and unknown scenes use the default rain', () => {
     assert.deepEqual(Object.keys(Art.scenes), ['galaxy', 'orbit', 'rain']);
     for (const theme of ['ice', 'moon', 'violet', 'amber']) {
         const config = normalizeSettings({ theme });
         assert.equal(config.theme, theme);
-        assert.equal(config.scene, 'galaxy');
+        assert.equal(config.scene, 'rain');
     }
     for (const scene of Object.keys(Art.scenes)) {
         assert.equal(normalizeSettings({ scene }).scene, scene);
         assert.ok(Art.scenes[scene].zh && Art.scenes[scene].en);
     }
-    assert.equal(normalizeSettings({ scene: 'constructor' }).scene, 'galaxy');
+    assert.equal(normalizeSettings({ scene: 'constructor' }).scene, 'rain');
     assert.equal(normalizeSettings({ theme: 'nope' }).theme, 'ice');
+});
+
+test('corner text shows time, date, version and only agents with quota data', () => {
+    const { content } = require('../desktop-pet/nightwatch/corner');
+    const now = new Date(2026, 11, 25, 9, 5), agents = [{ name: 'Codex', five: 99, week: 27 }, { name: 'Claude', five: -1, week: 0 }, { name: 'Gemini', five: -1, week: -1 }];
+    const zh = content({ now, version: '1.2.3', agents });
+    assert.deepEqual([zh.time, zh.date, zh.product], ['09:05', '12月25日 周五', 'Dragon Claw v1.2.3']);
+    assert.deepEqual(zh.agents.map(row => [row.name, ...row.cells.map(cell => cell && cell.value)]), [['Codex', 99, 27], ['Claude', null, 0]]);
+    assert.equal(content({ now, lang: 'en' }).date, 'Fri, Dec 25');
+    assert.deepEqual(content({ now, agents: null }).agents, []);
+    assert.equal(normalizeSettings({}).cornerInfo, true);
+    assert.equal(normalizeSettings({ cornerInfo: false }).cornerInfo, false);
+});
+
+test('corner block stays on screen, fades and always moves to a different corner', () => {
+    const { Corner, content, STAY } = require('../desktop-pet/nightwatch/corner');
+    for (const [width, height] of [[1920, 1080], [1080, 1920], [1280, 720]]) {
+        const boxes = [], alphas = [], corner = new Corner({ width, height });
+        const ctx = { save() {}, restore() {}, beginPath() {}, fill() { alphas.push(this.globalAlpha); }, fillText() {}, measureText: text => ({ width: text.length*9 }), roundRect: (...box) => boxes.push(box) };
+        corner.draw(ctx, 5, 1);
+        assert.equal(boxes.length, 0, 'nothing without data');
+        corner.info = content({ now: new Date(), version: '1.0.0', agents: Array.from({ length: 4 }, () => ({ name: 'AG Claude', five: 50, week: 100 })) });
+        const seen = new Set();
+        for (let i = 0; i < 80; i++) {
+            const before = corner.corner;
+            corner.move();
+            assert.notEqual(corner.corner, before);
+            seen.add(corner.corner);
+            corner.draw(ctx, STAY/2, 1);
+            assert.equal(alphas.at(-1), 0.72);
+            const [x, y, w, h] = boxes.at(-1);
+            assert.ok(x > 0 && y > 0 && x+w < width && y+h < height);
+            assert.equal(corner.corner % 2 === 1, x+w/2 > width/2);
+            assert.equal(corner.corner > 1, y+h/2 > height/2);
+        }
+        assert.equal(seen.size, 4);
+        const drawn = boxes.length;
+        corner.draw(ctx, 0.1, 0);
+        assert.equal(boxes.length, drawn, 'hidden when dimmed');
+    }
 });
 
 test('all scenes animate, reuse textures, and suspend animation while dimmed', () => {

@@ -156,7 +156,7 @@
             this.scale = scale;
             this.ctx = ctx;
             this.theme = Object.hasOwn(themes, theme) ? themes[theme] : themes.ice;
-            this.scene = Object.hasOwn(scenes, scene) ? scene : 'galaxy';
+            this.scene = Object.hasOwn(scenes, scene) ? scene : 'rain';
             this.time = 0;
             this.deep = false;
             this.dark = 0;

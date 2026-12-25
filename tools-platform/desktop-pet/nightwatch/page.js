@@ -11,6 +11,10 @@
         index: Number(params.get('index')) || 0, scene: params.get('scene'), theme: params.get('theme'),
         createCanvas: (w, h) => Object.assign(document.createElement('canvas'), { width: Math.ceil(w), height: Math.ceil(h) })
     });
+    const ctx = canvas.getContext('2d');
+    const corner = new NightwatchCorner.Corner({ width, height });
+    let info = null;
+    window.nightwatchInfo = value => { info = value; };
     // 与刷新同步，按时间而非绘制耗时安排下一帧，避免逐帧累积延迟。
     const interval = 1000 / 30;
     let last = performance.now(), next = last, timer, animation;
@@ -19,7 +23,11 @@
             animation = requestAnimationFrame(frame);
             return;
         }
-        stage.draw(Math.min(1, (now-last)/1000), new Date().toTimeString().slice(0,5));
+        const elapsed = Math.min(1, (now-last)/1000);
+        stage.draw(elapsed, new Date().toTimeString().slice(0,5));
+        // 调暗后只留原来的低亮度时钟
+        corner.info = info && NightwatchCorner.content({ ...info, now: new Date(), lang: params.get('lang') });
+        if (stage.dark < 1) corner.draw(ctx, elapsed, 1 - stage.dark);
         last = now;
         if (stage.dark === 1) {
             timer = setTimeout(frame, 1000);

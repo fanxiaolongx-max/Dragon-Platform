@@ -2561,6 +2561,8 @@ function startNightwatch() {
     try {
         nightwatch = require('./desktop-pet/nightwatch/manager').createNightwatch({
             getLanguage: () => require('./backend/models/desktop-language').getLanguage(),
+            readQuota: () => backendMode === 'inprocess' ? require('./desktop-pet/nightwatch/quota').readBoundQuota()
+                : backendSupervisor.call('nightwatch.quota', [], { timeoutMs: 45000 }),
             log: message => console.log(`[Nightwatch] ${message}`),
             onChange: () => refreshTrayMenu()
         });
