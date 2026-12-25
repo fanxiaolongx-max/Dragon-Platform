@@ -137,17 +137,20 @@
     function render() {
         if (!view.content?.isConnected) return;
         const active = view.devices.filter(item => !item.revoked);
+        const off = view.busy ? 'disabled' : '';
         const rows = active.map(item => `<div class="nds-row" data-id="${esc(item.id)}"><div>
                 <div class="nds-name">${item.kind === 'glasses' ? '👓' : '📟'} ${esc(item.name)}${item.disabled ? ` <span class="nds-off">${L('已停用', 'Disabled')}</span>` : ''}</div>
                 <p class="nds-meta">${L('最近使用', 'Last used')}：${esc(when(item.lastUsedAt))}</p></div>
-                <div class="nds-actions">${item.disabled ? `<button type="button" class="nds-btn is-danger" data-device="delete" ${view.busy ? 'disabled' : ''}>${view.deleting === item.id ? L('确定删除？不能恢复', 'Delete for good?') : L('删除', 'Delete')}</button>` : ''}
-                <button type="button" class="nds-btn ${item.disabled ? '' : 'is-danger'}" data-device="toggle" ${view.busy ? 'disabled' : ''}>${item.disabled ? L('恢复使用', 'Enable') : L('停用这台设备', 'Disable device')}</button></div></div>`).join('');
+                <div class="nds-actions">${view.deleting === item.id ? `<span class="nds-meta">${L('删除后不能恢复，要再用得重新配对', 'This cannot be undone; pair again to reuse')}</span>
+                <button type="button" class="nds-btn" data-device="keep" ${off}>${L('取消', 'Cancel')}</button><button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('确定删除', 'Delete')}</button>`
+                : `${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
+                <button type="button" class="nds-btn" data-device="toggle" ${off}>${item.disabled ? L('恢复使用', 'Enable') : L('停用', 'Disable')}</button>
+                <button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('删除', 'Delete')}</button>`}</div></div>`).join('');
         view.content.innerHTML = `<div class="nds">
             ${view.notice ? `<div class="nds-notice ${view.notice.ok ? '' : 'is-error'}" role="status">${esc(view.notice.text)}</div>` : ''}
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
             ${pairingCard()}
-            <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed.')}</p>
-            ${active.some(item => !item.disabled) ? `<div><button type="button" class="nds-btn" data-device="test" ${view.busy ? 'disabled' : ''}>${L('发一条测试提醒', 'Send a test alert')}</button></div>` : ''}
+            <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。不再用的可以删除。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed. Delete the ones you no longer use.')}</p>
         </div>`;
     }
 
@@ -172,9 +175,10 @@
             await api('DELETE', '/pairing').catch(() => {});
             return;
         }
-        if (action === 'test') return act(() => api('POST', '/test-alert'), L('已发出，设备在一分钟内会响。', 'Sent. The device will chime within a minute.'));
         const item = view.devices.find(device => device.id === event.target.closest('[data-id]')?.dataset.id);
         if (!item) return;
+        if (action === 'keep') { view.deleting = ''; return render(); }
+        if (action === 'test') return act(() => api('POST', `/${encodeURIComponent(item.id)}/test-alert`), L(`已发给「${item.name}」，开着并联网的话一分钟内会响。`, `Sent to "${item.name}". It will chime within a minute if it is on and online.`));
         if (action === 'delete') {
             if (view.deleting !== item.id) { view.deleting = item.id; return render(); }
             view.deleting = '';

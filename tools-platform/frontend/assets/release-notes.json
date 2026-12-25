@@ -1,10 +1,10 @@
 {
   "zh": [
-    "网页与桌面端任意对话消息新增快速朗读按钮：基于 Fish Audio 流式合成，支持多语种回复与提问一键朗读、长文分句抢先出声、本地缓存瞬时复播，右键按钮可随时切换 12 款官方音色。",
-    "朗读权限与「语音生成」技能保持一致：未开放该技能的普通非管理员账号会自动隐藏朗读按钮并在接口侧拦截。"
+    "语音设备（智能眼镜、AI Passport）回复自动精简：去掉结尾客套话，超过 80 字的回答会自动压成一两句口语并保留关键数字，只影响设备端显示与播报，对话记录保留完整原文；明确要求详细说明时不做精简。",
+    "设备管理页支持按单台设备发送「测试提醒」并支持直接「删除」（带行内二次确认，无需先停用）。"
   ],
   "en": [
-    "Every message in web and desktop chats now supports fast Fish Audio read-aloud: one click to play or stop any reply or prompt across languages, sentence-by-sentence prefetching for long answers, instant cached replay, and right-click to switch among 12 official voices.",
-    "Read-aloud follows Voice Creator access: non-admin accounts without the voice-creator skill have the button hidden automatically and blocked at the API."
+    "Voice devices (smart glasses and AI Passport) now automatically shorten overly long replies over 80 characters into one or two spoken sentences while keeping key numbers and leaving the full reply intact in chat history; asking for details skips shortening.",
+    "Device settings now let you send a targeted Test alert to an individual device and Delete any device directly with inline confirmation."
   ]
 }

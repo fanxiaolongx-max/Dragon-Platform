@@ -255,6 +255,7 @@ module.exports = {
     MAX_INPUT_SECONDS,
     MIN_INPUT_BYTES,
     MAX_SPOKEN_CHARS,
+    TOOL_FOOTER_RE,
     VOICE_CONTEXT,
     frame,
     parseFrames,

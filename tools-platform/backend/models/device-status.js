@@ -126,7 +126,7 @@ function format({ now, agents, meters, build = '', alert = null }) {
 }
 
 /** 本机占用只给管理员账号的设备；额度沿用桌面 Agent 的本人绑定校验。 */
-async function statusText(user, { readQuota = name => require('./desktop-agents/quota').read(name), readHost = hostMeters, readFirmware = require('./device-firmware').current, alerts = require('./device-alerts'), seen = 0, quotaWaitMs } = {}) {
+async function statusText(user, { readQuota = name => require('./desktop-agents/quota').read(name), readHost = hostMeters, readFirmware = require('./device-firmware').current, alerts = require('./device-alerts'), seen = 0, deviceId = '', quotaWaitMs } = {}) {
     const [quota, meters, firmware] = await Promise.all([
         quotaFor(user.username, readQuota, quotaWaitMs),
         user.role === 'admin' ? readHost().catch(() => []) : [],
@@ -135,7 +135,7 @@ async function statusText(user, { readQuota = name => require('./desktop-agents/
     const now = new Date();
     const agents = agentRows(quota, now);
     await alerts.quiet(() => alerts.checkStatus(user.username, { agents, meters }));
-    const alert = await alerts.next({ username: user.username, seen }).catch(() => null);
+    const alert = await alerts.next({ username: user.username, deviceId, seen }).catch(() => null);
     return format({ now, agents, meters, build: firmware?.build, alert });
 }
 

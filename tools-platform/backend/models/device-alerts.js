@@ -25,6 +25,10 @@ const ensureReady = () => ready ||= (async () => {
         body TEXT NOT NULL,
         created_at INTEGER NOT NULL
     )`);
+    // 只给某一台设备的提醒；空字符串表示这个账号的所有设备
+    if (!(await all('PRAGMA table_info(device_alerts)')).some(column => column.name === 'device_id')) {
+        await run("ALTER TABLE device_alerts ADD COLUMN device_id TEXT NOT NULL DEFAULT ''");
+    }
     await run('CREATE INDEX IF NOT EXISTS idx_device_alerts_username ON device_alerts(username, id)');
 })().catch(error => { ready = null; throw error; });
 
@@ -39,30 +43,30 @@ function clip(text, bytes) {
     return out;
 }
 
-/** 记一条提醒；repeatMs 内有过同一个 dedupe 就跳过。返回新提醒的 id，跳过返回 0。 */
-async function add({ username, title, body = '', dedupe = '', repeatMs = 0, now = Date.now() }) {
+/** 记一条提醒，deviceId 为空时发给账号的所有设备；repeatMs 内有过同一个 dedupe 就跳过。返回新提醒的 id，跳过返回 0。 */
+async function add({ username, deviceId = '', title, body = '', dedupe = '', repeatMs = 0, now = Date.now() }) {
     await ensureReady();
-    const device = await get('SELECT id FROM device_keys WHERE username = ? AND revoked_at IS NULL AND disabled_at IS NULL LIMIT 1', [String(username || '')]);
+    const device = await get(`SELECT id FROM device_keys WHERE username = ? AND (? = '' OR id = ?) AND revoked_at IS NULL AND disabled_at IS NULL LIMIT 1`, [String(username || ''), deviceId, deviceId]);
     const head = clip(title, TITLE_BYTES);
     if (!device || !head) return 0;
     if (dedupe && repeatMs && await get('SELECT id FROM device_alerts WHERE username = ? AND dedupe = ? AND created_at > ? LIMIT 1', [username, dedupe, now - repeatMs])) return 0;
     await run('DELETE FROM device_alerts WHERE created_at < ?', [now - 7 * KEEP_MS]);
-    const result = await run('INSERT INTO device_alerts (username, dedupe, title, body, created_at) VALUES (?, ?, ?, ?, ?)',
-        [username, dedupe, head, voice.plainText(String(body || '')).slice(0, BODY_MAX), now]);
+    const result = await run('INSERT INTO device_alerts (username, device_id, dedupe, title, body, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [username, deviceId, dedupe, head, voice.plainText(String(body || '')).slice(0, BODY_MAX), now]);
     return result.lastID;
 }
 
 /** 这台设备下一条没看过的（旧的在前）；没有返回 null。 */
-async function next({ username, seen = 0, now = Date.now() }) {
+async function next({ username, deviceId = '', seen = 0, now = Date.now() }) {
     await ensureReady();
-    const rows = await all('SELECT id, title FROM device_alerts WHERE username = ? AND id > ? AND created_at > ? ORDER BY id DESC LIMIT ?',
-        [username, Number(seen) || 0, now - KEEP_MS, MAX_WAITING]);
+    const rows = await all(`SELECT id, title FROM device_alerts WHERE username = ? AND device_id IN ('', ?) AND id > ? AND created_at > ? ORDER BY id DESC LIMIT ?`,
+        [username, deviceId, Number(seen) || 0, now - KEEP_MS, MAX_WAITING]);
     return rows.length ? { ...rows.at(-1), waiting: rows.length } : null;
 }
 
-async function find({ username, id }) {
+async function find({ username, deviceId = '', id }) {
     await ensureReady();
-    return await get('SELECT id, title, body FROM device_alerts WHERE username = ? AND id = ?', [username, Number(id) || 0]) || null;
+    return await get(`SELECT id, title, body FROM device_alerts WHERE username = ? AND device_id IN ('', ?) AND id = ?`, [username, deviceId, Number(id) || 0]) || null;
 }
 
 /** 设备读待机信息时顺便检查：磁盘将满每天最多一次，额度将尽每 5 小时（每周额度每天）最多一次。 */

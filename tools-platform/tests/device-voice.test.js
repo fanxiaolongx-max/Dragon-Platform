@@ -535,6 +535,65 @@ test('spoken text drops the tool-usage footer but the screen keeps it; device ch
     assert.equal(chats.withOriginIcon('', '自我介绍'), '自我介绍');
 });
 
+test('long device replies are shortened, short or detailed ones are left alone', async () => {
+    const { shortenReply, dropSmallTalk, wantsDetail } = require('../backend/models/device-reply-shortener');
+    const footer = '\n\n（本轮调用工具 1 次：`run_command`）';
+    const long = '电脑当前的内存使用情况如下：\n- 物理内存总量：约 15.35 GB，已使用约 15 GB。\n- 内存压力：剩余可用内存约 357 MB，系统正在通过内存压缩来优化资源分配。\n- 运行状态：CPU 比较空闲，各服务运行正常，没有明显的卡顿。';
+    let calls = 0;
+    const answering = text => async () => ({ generateText: async () => { calls++; return { text } } });
+    const run = (reply, getClient, extra = {}) => shortenReply({ question: '电脑内存怎么样？', reply, getClient, ...extra });
+
+    assert.equal(await run(long + footer, answering('{"text":"内存快用满了，只剩约 357 MB，但运行正常。"}')), '内存快用满了，只剩约 357 MB，但运行正常。' + footer);
+    assert.equal(calls, 1);
+    // 不可信或失败：用原文
+    assert.equal(await run(long, answering('{"text":"内存只剩 999 MB。"}')), long, 'invented numbers are rejected');
+    assert.equal(await run(long, answering('not json')), long);
+    assert.equal(await run(long, answering('{"text":""}')), long);
+    assert.equal(await run(long, async () => null), long);
+    assert.equal(await run(long, async () => { throw new Error('down'); }), long);
+    const hanging = async () => ({ generateText: ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))) });
+    const keepAlive = setTimeout(() => {}, 5000);
+    assert.equal(await run(long, hanging, { timeoutMs: 20 }), long, 'a slow model never blocks the answer');
+    clearTimeout(keepAlive);
+
+    // 短回答、要详细内容：不请求模型
+    calls = 0;
+    const unused = answering('{"text":"x"}');
+    assert.equal(await run('一加二等于三。' + footer, unused), '一加二等于三。' + footer);
+    assert.equal(await run(long, unused, { question: '详细说说内存' }), long);
+    assert.equal(calls, 0);
+    assert.equal(wantsDetail('给我讲个故事'), true);
+    assert.equal(wantsDetail('不用太详细'), false);
+    assert.equal(wantsDetail('今天天气怎么样'), false);
+
+    assert.equal(dropSmallTalk('是的，我会阿拉伯语。请问有什么我可以帮您的吗？'), '是的，我会阿拉伯语。');
+    assert.equal(dropSmallTalk('你好，请问有什么可以帮你的？'), '你好，请问有什么可以帮你的？');
+    assert.equal(dropSmallTalk('你指的是哪方面的 Niko？'), '你指的是哪方面的 Niko？');
+    assert.equal(dropSmallTalk('要删除这个文件吗？'), '要删除这个文件吗？');
+});
+
+test('voice turn shows and speaks only the shortened reply, unless details were asked for', async () => {
+    let question = '电脑怎么样';
+    const seen = [];
+    const speech = { recognize: async () => ({ text: question }) };
+    const chat = async ({ onDelta }) => { onDelta('原来的长回答第一句。'); onDelta('第二句。'); return { sessionId: 's', reply: '原来的长回答第一句。第二句。' }; };
+    const keysStub = { authenticate: async () => ({ device: { id: 'dev-short', chatSessionId: '' }, user: { username: 'bob', role: 'user', tenantId: 'team-b' } }), setChatSession: async () => {} };
+    const streamTts = async ({ text, onPcm }) => { seen.push(text); onPcm(Buffer.alloc(200, 1)); return 200; };
+    const app = express();
+    app.use('/api/device', createVoiceRouter({ speech, chat, keys: keysStub, streamTts, shorten: async options => { assert.equal(options.question, question); return '短回答。'; } }));
+    const base = await listen(app);
+    const ask = async () => {
+        const response = await fetch(`${base}/api/device/voice-turn`, { method: 'POST', headers: { Authorization: 'Bearer dck_any', 'Content-Type': 'audio/L16' }, body: tone(1) });
+        return voice.parseFrames(Buffer.from(await response.arrayBuffer())).frames.filter(item => item.type === 'R').map(item => item.payload.toString());
+    };
+    assert.deepEqual(await ask(), ['短回答。']);
+    assert.deepEqual(seen, ['短回答。']);
+    seen.length = 0;
+    question = '详细说说电脑怎么样';
+    assert.equal((await ask()).at(-1), '原来的长回答第一句。第二句。');
+    assert.equal(seen.join(''), '原来的长回答第一句。第二句。');
+});
+
 test('sentences are cut from streamed text as soon as they are complete', () => {
     assert.deepEqual(voice.takeSentences('好。我来查一下。结果是 3.5 万', { first: false }),
         { sentences: ['好。我来查一下。'], rest: '结果是 3.5 万' });
@@ -834,6 +893,19 @@ test('alerts wait for the device, are read aloud once and only reach accounts wi
     assert.equal((await fetch(`${manageBase}/test-alert`, { method: 'POST', headers: { 'x-user': 'alert-user' } })).status, 409);
     assert.equal(await toggle(false), 200);
     assert.equal((await fetch(`${base}/status`, { headers })).status, 200);
+
+    // 测试提醒可以只发给其中一台，另一台看不到也读不了。
+    const other = await keys.createKey({ username: 'alert-user' });
+    const test = async (id, user = 'alert-user') => fetch(`${manageBase}/${id}/test-alert`, { method: 'POST', headers: { 'x-user': user } });
+    assert.equal((await test(device.id, 'someone')).status, 409);
+    const { id: only } = await (await test(other.device.id)).json();
+    const waiting = deviceId => alerts.next({ username: 'alert-user', deviceId, seen: only - 1 });
+    assert.equal((await waiting(other.device.id)).id, only);
+    assert.equal(await waiting(device.id), null);
+    assert.equal((await read(only)).status, 404);
+    // 不用先停用也能直接删除
+    assert.equal((await fetch(`${manageBase}/${other.device.id}`, { method: 'DELETE', headers: { 'x-user': 'alert-user' } })).status, 200);
+    assert.equal((await keys.listKeys('alert-user')).find(item => item.id === other.device.id).revoked, true);
 });
 
 test('a quick command is sent as text, and a muted turn makes no sound', async () => {

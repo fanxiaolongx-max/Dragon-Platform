@@ -25,7 +25,7 @@ node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢
 - 设备联网后请求 `GET /api/device/pair?id=<HMAC(S, "dragon-pair-v1|id") 前 16 位>&nonce=<32 位十六进制 N>&mac=<HMAC(S, "dragon-pair-v1|request|N")>`，回答三行：`P`、服务器随机数 `M`、公网地址 `U`，其中 `P = HMAC(S, "dragon-pair-v1|reply|N|M|U")`。设备核对 `P` 后算出钥匙 `dck_` + base64url(`HMAC(S, "dragon-pair-v1|key|N|M")` 前 24 字节)。HMAC 都是 SHA-256、十六进制小写，密钥是口令的文本。口令和钥匙都不经过网络。
 - 口令不对、过期、已被别的设备用过一律 404。没收到回答时用同一个 `N` 重试，得到同样的回答。
 
-**设备丢了**：网页「设置 › 硬件设备」点「停用这台设备」（`POST /api/device-keys/:id/disabled`，`{disabled}`），钥匙立刻失效、正在进行的一轮马上断开；找回来再恢复，设备不用重新配置。
+**设备丢了**：网页「设置 › 硬件设备」点「停用」（`POST /api/device-keys/:id/disabled`，`{disabled}`），钥匙立刻失效、正在进行的一轮马上断开；找回来再恢复，设备不用重新配置。
 
 ## POST /api/device/voice-turn
 
@@ -49,6 +49,8 @@ node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢
 | `D` | 结束，JSON：`{ok, sessionId, spoken}` |
 
 识别使用平台已配置的语音识别（与对话框语音输入相同的选择与降级）；对话以钥匙所属账号身份走首页 Dragon Claw 链路，附加"简短口语化、不要 Markdown"的语音设备提示，记录进该账号首页的对话列表（页面路径 `/`，与网页首页对话一起显示，可在网页上继续）；合成优先使用「语音生成」技能（voice-creator）同一套 Fish Audio 接口：同一个保险箱密钥 `FISH_AUDIO_API_KEY`、默认音色语彤，直接请求 16 kHz 单声道 PCM 并边收边下发 `A` 帧，设备约 1 秒后开始出声；需要账号有该技能的使用权限。Fish Audio 没有密钥、无权限或出错时，回退到平台的自然语音合成（WAV 在服务端转成 16 kHz 单声道）。两者都失败或格式不是 PCM WAV（例如 MP3）时只发 `E` 并跳过音频，文字照常显示。音频不落盘，日志只记录失败原因。
+
+**自动精简**：回答去掉工具统计后超过 80 字时，再请求一次平台当前模型压成一两句（`models/device-reply-shortener.js`，最多等 8 秒），结尾的客套话直接删掉；只影响 `R` 帧和朗读，对话记录和网页上仍是原文。模型不可用、超时、结果没变短或出现原文没有的数字时用原文；含疑似密钥的回答不再发给模型。问题里明确要“详细、完整、讲故事”等长内容时不精简。为了不念到一半换成短的，需要精简判断的回答等写完才显示和朗读，下面的“边想边念”只用于不精简的长回答。
 
 **边想边念**：回答流式到达时按句切分（`device-voice.takeSentences`，第一句可在逗号处提前切），逐句交给 Fish Audio 合成，最多同时 2 句在合成，严格按顺序下发 `A` 帧（`models/device-speaker.js`）；`R` 帧随流式文本节流更新（后一次是前一次的延长），回答结束再发一次完整文本。某一句合成失败只跳过这一句；一句都没合成出来时才整段回退到平台默认合成。注意：当前模型（gemini-3.1-flash-lite）短回答往往一次整块到达，提速主要体现在长回答上。
 
@@ -98,7 +100,9 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 - `POST /api/device/alert?id=<编号>`（正文为空，可加 `&mute=1`）：返回 `T` 标题、`R` 正文、`A` 声音（ADPCM）和 `D`，并记为看过。
 - `GET /api/device/status?seen=<编号>`：设备上直接关掉的，报告看到哪一条，之后只给更新的。
 
-试一条：设置页的「发一条测试提醒」，或 `node scripts/device-key.js alert <账号> <文字>`。
+提醒默认发给账号的所有设备；`device_alerts.device_id` 有值时只给那一台。
+
+试一条：设置页每台设备上的「测试提醒」（`POST /api/device-keys/:id/test-alert`，只发给这一台），或 `node scripts/device-key.js alert <账号> <文字>`。
 
 ## GET /api/device/voices 与 POST /api/device/voice（音色）
 

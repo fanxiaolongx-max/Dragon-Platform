@@ -7,6 +7,7 @@ const voice = require('../models/device-voice');
 const adpcm = require('../models/device-adpcm');
 const keysRepo = require('../models/device-keys-repository');
 const { createSpeaker } = require('../models/device-speaker');
+const { shortenReply, wantsDetail } = require('../models/device-reply-shortener');
 
 const TURN_TIMEOUT_MS = 150 * 1000;
 const FISH_TTS_URL = 'https://api.fish.audio/v1/tts';
@@ -189,7 +190,7 @@ function voicesText(voiceId, voices = require('../models/voice-creator-agent').O
     }).join('');
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing') } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing'), shorten = shortenReply } = {}) {
     const router = express.Router();
     // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
     router.get('/pair', async (req, res) => {
@@ -227,7 +228,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 seen = Number(req.query.seen);
                 await keys.setAlertSeen(identity.device.id, seen);
             }
-            res.type('text/plain').send(await runWithTenant(identity.user.tenantId, () => status(identity.user, { seen })));
+            res.type('text/plain').send(await runWithTenant(identity.user.tenantId, () => status(identity.user, { seen, deviceId: identity.device.id })));
         } catch (error) {
             console.error('[device] status failed:', error.message);
             res.status(500).json({ code: 'DEVICE_STATUS_ERROR', error: '读取信息失败' });
@@ -320,7 +321,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             const identity = await keys.authenticate(bearer(req));
             if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
             const { device, user } = identity;
-            const alert = await alerts.find({ username: user.username, id: req.query.id });
+            const alert = await alerts.find({ username: user.username, deviceId: device.id, id: req.query.id });
             if (!alert) return res.status(404).json({ code: 'DEVICE_ALERT_UNKNOWN', error: '没有这条提醒' });
             release = await claimDevice(device.id, controller);
             if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
@@ -421,7 +422,9 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 send('T', transcript);
                 send('S', 'thinking');
                 const sessionId = pickChatSession(device, { forceNew: req.headers['x-device-new-session'] === '1' });
-                // 边想边念：回答流式到达时逐句合成下发，第一句出声不用等整段回答写完。
+                // 用户要详细内容时边想边念：逐句合成下发，第一句出声不用等整段写完。
+                // 其余回答可能要精简，先等写完再显示和朗读，免得念了一半又换成短的。
+                const streaming = wantsDetail(transcript);
                 const speech$ = new AbortController();
                 const stopSpeech = () => speech$.abort();
                 controller.signal.addEventListener('abort', stopSpeech, { once: true });
@@ -449,7 +452,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 try {
                     answer = await chat({
                         user, text: transcript, sessionId, origin, signal: controller.signal,
-                        onDelta: delta => { speaker.push(delta); showStreamed(); }
+                        onDelta: delta => { if (!streaming) return; speaker.push(delta); showStreamed(); }
                     });
                 } catch (error) {
                     stopSpeech();
@@ -464,12 +467,13 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     await require('../models/ai-chat-repository').markOrigin(answer.sessionId, user.username, origin)
                         .catch(error => console.warn('[device] mark origin failed:', error.message));
                 }
-                const shown = voice.plainText(answer.reply) || '（没有回答）';
+                const reply = streaming ? answer.reply : await shorten({ question: transcript, reply: answer.reply, signal: controller.signal });
+                const shown = voice.plainText(reply) || '（没有回答）';
                 if (shown !== shownText) send('R', shown);
                 if (controller.signal.aborted) speech$.abort();
-                const result = await speaker.finish(answer.reply);
+                const result = await speaker.finish(reply);
                 let spoken = result.audioBytes > 0;
-                const text = voice.spokenText(answer.reply);
+                const text = voice.spokenText(reply);
                 // 回退：平台默认语音合成（整段 WAV，转成 16 kHz 后分帧）。
                 if (!spoken && !muted && text && !controller.signal.aborted && !res.destroyed) {
                     send('S', 'speaking');
@@ -537,8 +541,9 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
         if (changed && disabled) activeDevices.get(req.params.id)?.controller.abort();
         res.status(changed ? 200 : 404).json({ disabled, changed });
     });
-    router.post('/test-alert', async (req, res) => {
-        const id = await alerts.add({ username: req.user.username, title: '这是一条测试提醒', body: '主动提醒工作正常。以后定时任务和长时间的对话完成时，我都会这样告诉你。' });
+    // /test-alert 发给所有设备，/:id/test-alert 只发给这一台
+    router.post(['/test-alert', '/:id/test-alert'], async (req, res) => {
+        const id = await alerts.add({ username: req.user.username, deviceId: req.params.id || '', title: '这是一条测试提醒', body: '主动提醒工作正常。以后定时任务和长时间的对话完成时，我都会这样告诉你。' });
         res.status(id ? 201 : 409).json(id ? { id } : { code: 'DEVICE_NONE', error: '没有可用的设备' });
     });
     router.delete('/:id', async (req, res) => {
