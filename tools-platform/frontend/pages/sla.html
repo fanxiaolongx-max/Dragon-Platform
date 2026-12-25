@@ -11,58 +11,7 @@
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="/css/shared.css">
     <link rel="stylesheet" href="/css/sla.css">
-    <style>
-        .sla-source-wrapper {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-bottom: 14px;
-        }
-        .sla-source-panel {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            align-items: center;
-        }
-        .sla-source-controls {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            align-items: center;
-        }
-        .sla-source-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 10px;
-            border-radius: 999px;
-            font-size: 11px;
-            font-weight: 700;
-            letter-spacing: 0.2px;
-            background: rgba(59,130,246,0.14);
-            border: 1px solid rgba(59,130,246,0.3);
-            color: #93c5fd;
-        }
-        .sla-source-note {
-            font-size: 11px;
-            color: #94a3b8;
-            line-height: 1.4;
-        }
-        .sla-source-select {
-            height: 32px;
-            border-radius: 8px;
-            border: 1px solid rgba(59,130,246,0.28);
-            background: rgba(15,23,42,0.65);
-            color: #e2e8f0;
-            font-size: 12px;
-            padding: 0 10px;
-            outline: none;
-        }
-        .sla-source-select option {
-            color: #0f172a;
-        }
-    </style>
+    <link rel="stylesheet" href="/css/sla-rule-center.css">
     <link rel="stylesheet" href="/css/startup-screen.css">
 </head>
 <body class="sla-page">
@@ -103,13 +52,13 @@
 
     <!-- 底部固定容器 -->
     <div id="global-sticky-bar">
-        <div class="sticky-bar-title">⚡ 核心数据舱：</div>
+        <div class="sticky-bar-title">核心数据舱：</div>
         <div id="sticky-bar-content">
-            <span style="color:#888;">(当前未配置指标，请在下方独立表格中点击"🎯 指标"添加)</span>
+            <span style="color:#5f7484;">(当前未配置指标，请在下方独立表格中点击"指标"添加)</span>
         </div>
         <div class="sticky-actions">
-            <button id="btn-target-config" class="top-btn btn-target" style="display:none;" onclick="openTargetModal()">🎯 预警配置</button>
-            <button id="btn-expand-metrics" class="top-btn btn-expand" style="display:none;">🔽 展开多行</button>
+            <button id="btn-target-config" class="top-btn btn-target" style="display:none;" onclick="openTargetModal()">预警配置</button>
+            <button id="btn-expand-metrics" class="top-btn btn-expand" style="display:none;">展开多行</button>
         </div>
     </div>
 
@@ -117,7 +66,7 @@
     <div id="target-modal" class="modal-overlay">
         <div class="modal-content">
             <div class="modal-header">
-                <h3>🎯 配置分月目标与预警方向</h3>
+                <h3>配置分月目标与预警方向</h3>
                 <div class="target-modal-header-actions">
                     <button id="target-view-toggle" class="target-view-toggle" onclick="toggleTargetViewMode()">切换表格模式</button>
                     <button class="modal-close" onclick="closeTargetModal()">✖</button>
@@ -134,7 +83,7 @@
     <div id="metric-rules-modal" class="modal-overlay">
         <div class="modal-content metric-rules-modal-content">
             <div class="modal-header metric-rules-modal-header">
-                <h3>📚 全量指标规则总览</h3>
+                <h3>全量指标规则总览</h3>
                 <button class="modal-close" onclick="closeMetricRulesModal()">✖</button>
             </div>
             <div class="modal-body metric-rules-modal-body">
@@ -153,7 +102,7 @@
         <div class="modal-content metric-rule-copy-modal-content">
             <div class="modal-header metric-rule-edit-header">
                 <div>
-                    <h3>📋 复制指标规则</h3>
+                    <h3>复制指标规则</h3>
                     <p id="metric-rule-copy-subtitle">批量复制后逐行修改字段并保存</p>
                 </div>
                 <button class="modal-close" onclick="closeMetricRuleCopyModal()">✖</button>
@@ -166,7 +115,7 @@
                         <span>复制数量</span>
                         <input id="metric-rule-copy-count" type="number" min="1" max="50" value="1" onchange="renderMetricRuleCopyRows()" oninput="renderMetricRuleCopyRows()">
                     </label>
-                    <button id="metric-rule-fast-apply-btn" class="metric-rule-mapping-btn" onclick="directApplyMetricRuleMapping()">⚡ 快速映射填写</button>
+                    <button id="metric-rule-fast-apply-btn" class="metric-rule-mapping-btn" onclick="directApplyMetricRuleMapping()">快速映射填写</button>
                     <button id="metric-rule-fast-template-btn" class="metric-rule-mapping-btn secondary" onclick="openMetricRuleMappingModal()">快速映射模板</button>
                     <div class="metric-rule-copy-hint">每一行都会创建一条新规则，保存前可以横向修改名称、模式、字段和挂载关系。</div>
                 </div>
@@ -203,7 +152,7 @@
         <div class="modal-content metric-rule-copy-conditions-modal-content">
             <div class="modal-header metric-rule-edit-header">
                 <div>
-                    <h3>⚙️ 高级多重过滤</h3>
+                    <h3>高级多重过滤</h3>
                     <p id="metric-rule-copy-conditions-subtitle">配置当前复制规则的附加列条件</p>
                 </div>
                 <button class="modal-close" onclick="closeMetricRuleCopyConditionsEditor()">✖</button>
@@ -226,7 +175,7 @@
         <div class="modal-content metric-rule-edit-modal-content">
             <div class="modal-header metric-rule-edit-header">
                 <div>
-                    <h3>✏️ 编辑指标规则</h3>
+                    <h3>编辑指标规则</h3>
                     <p id="metric-rule-edit-subtitle">修改模式、条件、展示统计和挂载关系</p>
                 </div>
                 <button class="modal-close" onclick="closeMetricRuleEditor()">✖</button>
@@ -251,7 +200,7 @@
                         <span>数据范围</span>
                         <select id="metric-rule-edit-scope">
                             <option value="current">仅当前独立表（默认）</option>
-                            <option value="all">🌐 跨所有独立表联合提取</option>
+                            <option value="all">跨所有独立表联合提取</option>
                         </select>
                     </label>
                     <label class="metric-rule-edit-field metric-rule-edit-sub-only">
@@ -317,13 +266,13 @@
     <div id="category-modal" class="modal-overlay">
         <div class="modal-content" style="width: 400px; min-width: 300px;">
             <div class="modal-header">
-                <h3 style="margin: 0; color: #1976d2;">🏷️ 指标维度分类管理（客户群/代表处/地区部）</h3>
+                <h3>指标维度分类管理（客户群/代表处/地区部）</h3>
                 <button class="modal-close" onclick="closeCategoryModal()">✖</button>
             </div>
             <div class="modal-body" style="padding: 20px;">
                 <div style="display:flex; gap: 10px; margin-bottom: 15px;">
-                    <input type="text" id="new-category-input" placeholder="输入新分类名称..." style="flex:1; padding: 6px; border: 1px solid #ccc; border-radius: 4px;">
-                    <button class="action-btn" onclick="addCategory()" style="background: #2e7d32; color: white; border: none;">➕ 添加</button>
+                    <input type="text" id="new-category-input" placeholder="输入新分类名称..." style="flex:1; padding: 6px; border: 1px solid #dbe4ec; border-radius: 4px;">
+                    <button class="action-btn" onclick="addCategory()" style="background: #fff; color: #1f5f96; border: 1px solid #b4c3cf;">添加</button>
                 </div>
                 <div id="category-list" style="display:flex; flex-wrap: wrap; gap: 8px;"></div>
             </div>
@@ -337,7 +286,7 @@
     <div id="history-modal" class="modal-overlay">
         <div class="modal-content history-modal-content">
             <div class="modal-header" style="flex-shrink: 0; padding-bottom: 10px;">
-                <h3 style="margin: 0; color: #1976d2;">📈 历史导入预警快照</h3>
+                <h3>历史导入预警快照</h3>
                 <button class="modal-close" onclick="closeHistoryModal()">✖</button>
             </div>
             <div class="modal-body" id="history-modal-list">
@@ -357,114 +306,65 @@
     <div class="sla-content">
         <!-- 页头区域 -->
         <div class="header-container">
-            <h2>
-                <span>📊 全局数据合控大中台 <span style="font-size:12px;color:#ff9800;font-weight:normal;border:1px solid #ff9800;padding:2px 6px;border-radius:12px;margin-left:10px;">旗舰定制版</span> <span id="slaFrontendVersion" style="font-size:14px;color:#94a3b8;font-weight:normal;margin-left:8px;border:none;background:none;padding:0;">v加载中</span></span>
-            </h2>
-            <div class="system-actions">
-                <button class="sys-btn" style="background:#0277bd; color: white;" onclick="openCategoryModal()">🏷️ 全局分类</button>
-                <button class="sys-btn" style="background:#8e24aa; color: white;" onclick="openHistoryModal()">📈 历史看板</button>
-                <button class="sys-btn" style="background:#6a1b9a; color: white;" onclick="openMetricRulesModal()">📚 全量规则</button>
-                <button class="sys-btn" onclick="SLAConfig.exportConfig()" title="备份所有的列宽、显示状态、顶部指标和预警目标">💾 导出全量配置</button>
-                <label class="sys-btn" title="导入配置文件，一键恢复设置">
-                    📂 导入配置
-                    <input type="file" accept=".json" onchange="SLAConfig.importConfig(event)">
-                </label>
-            </div>
-            <div class="source-info-wrapper" style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
-                <div class="sla-source-controls">
-                    <span class="sla-source-note">SLA读源模式:</span>
-                    <select id="slaSourceMode" class="sla-source-select">
-                        <option value="auto">自动模式</option>
-                        <option value="sqlite">强制 SQLite</option>
-                    </select>
-                </div>
-                <div class="sla-source-controls">
-                    <span class="sla-source-note">目标月份:</span>
-                    <select id="slaTargetMonthSelect" class="sla-source-select"></select>
-                </div>
-                <div id="slaSourcePanel" class="sla-source-panel">
-                    <span class="sla-source-badge">目标来源: -</span>
-                    <span class="sla-source-badge">偏好来源: -</span>
-                    <span class="sla-source-badge">分类来源: -</span>
-                    <span class="sla-source-badge">分组来源: -</span>
-                    <span class="sla-source-badge">快照来源: -</span>
-                    <span class="sla-source-note">迁移期要求页面直接显示真实读源，便于验证。</span>
-                </div>
-            </div>
-
-            <div class="rule-box">
-                <div class="rule-col">
-                    <strong style="color:#1976d2;">🔧【整改】</strong>
-                    <ul>
-                        <li><b>文件：</b>PBI_自动抓取-整改详单_整改_Latest 前缀</li>
-                        <li><b>状态：</b>task_status</li>
-                        <li><b>Checking：</b>task_create_time +30天；剩余 ≤10天红，&lt;30天黄</li>
-                        <li><b>Rectification Implementation：</b>rectify_plan_end_time；剩余 ≤10天红，&lt;82天黄</li>
-                    </ul>
-                </div>
-                <div class="rule-col rule-col-border">
-                    <strong style="color:#7b1fa2;">⚠️【常规风险】</strong>
-                    <ul>
-                        <li><b>文件：</b>PBI_自动抓取-风险详单_Latest 前缀</li>
-                        <li><b>状态：</b>风险状态 → risk_status（首个非空）</li>
-                        <li><b>Risk Confirming：</b>创单时间/create_time +30天；剩余 ≤10天红，&lt;30天紫</li>
-                        <li><b>Open / Suspended / Complete Reviewing：</b>ticket_close_due_date；剩余 ≤10天红，&lt;30天紫</li>
-                    </ul>
-                </div>
-                <div class="rule-col rule-col-border">
-                    <strong style="color:#00796b;">🛠️【专项风险】</strong>
-                    <ul>
-                        <li><b>文件：</b>PBI_自动抓取-CPT风险详表_Latest 前缀</li>
-                        <li><b>状态：</b>状态-Status → task_status_en → task_status → task_status_cn（首个非空）</li>
-                        <li><b>待确认/草稿/Confirm：</b>创建日期 +30天；剩余 ≤10天红，&lt;30天青</li>
-                        <li><b>处理中/评审中：</b>要求完成日期；剩余 ≤10天红，&lt;30天青</li>
-                    </ul>
-                </div>
-                <div class="rule-col rule-col-border">
-                    <strong style="color:#d9480f;">📞【SR详单】</strong>
-                    <ul>
-                        <li><b>文件：</b>PBI_自动抓取-详单-SR_Latest 前缀</li>
-                        <li><b>状态：</b>sr_status_name</li>
-                        <li><b>到期：</b>sus_exp_close_date 优先，否则 exp_close_date</li>
-                        <li><b>忽略：</b>Pending / Suspend / Hold / 挂起</li>
-                        <li><b>超期/等级：</b>overdue；hw_sev_name / urgency（Critical 阈值）</li>
-                    </ul>
-                </div>
-                <div class="rule-col rule-col-border">
-                    <strong style="color:#c2410c;">🧯【漏洞预警】</strong>
-                    <ul>
-                        <li><b>文件：</b>PBI_自动抓取-详单漏洞_漏洞预警_Latest 前缀</li>
-                        <li><b>状态：</b>task_status</li>
-                        <li><b>范围：</b>Checking / Communication Dept / Communication Customer</li>
-                        <li><b>时限：</b>create_time 或 task_create_time +30天；剩余 ≤10天红，&lt;30天黄</li>
-                    </ul>
+            <div class="header-top">
+                <h2><span>全局数据合控大中台 <span class="edition">旗舰定制版</span> <span id="slaFrontendVersion">v加载中</span></span></h2>
+                <div class="system-actions">
+                    <button type="button" class="sys-btn icon-rules" data-sla-text="sla.action.ruleCenter" onclick="SLARuleCenter.open('', this)">规则中心</button>
+                    <button type="button" class="sys-btn icon-tag" onclick="openCategoryModal()">全局分类</button>
+                    <button type="button" class="sys-btn icon-trend" onclick="openHistoryModal()">历史看板</button>
+                    <button type="button" class="sys-btn icon-list" onclick="openMetricRulesModal()">全量规则</button>
+                    <button type="button" class="sys-btn icon-export" onclick="SLAConfig.exportConfig()" title="备份所有的列宽、显示状态、顶部指标和预警目标">导出全量配置</button>
+                    <label class="sys-btn icon-import" title="导入配置文件，一键恢复设置">
+                        导入配置
+                        <input type="file" accept=".json" onchange="SLAConfig.importConfig(event)">
+                    </label>
                 </div>
             </div>
 
             <div class="upload-actions">
-                <label class="upload-btn btn-batch-xl">
-                    📦 一键批量导入所有表 (智能分流合并)
+                <label class="upload-btn btn-batch-xl icon-upload">
+                    导入全部表格
                     <input type="file" id="batch-upload" accept=".xlsx,.xls,.csv" multiple>
                 </label>
-                <span style="color:#ccc;">|</span>
-                <label class="upload-btn btn-rect">指定导入 [整改] <input type="file" id="rect-upload" accept=".xlsx,.xls,.csv" multiple></label>
-                <label class="upload-btn btn-risk">指定导入 [常规] <input type="file" id="risk-upload" accept=".xlsx,.xls,.csv" multiple></label>
-                <label class="upload-btn btn-special">指定导入 [专项] <input type="file" id="special-upload" accept=".xlsx,.xls,.csv" multiple></label>
-                <label class="upload-btn" style="background:#d9480f; color:white;">指定导入 [SR] <input type="file" id="sr-upload" accept=".xlsx,.xls,.csv" multiple></label>
-                <label class="upload-btn" style="background:#c2410c; color:white;">指定导入 [漏洞] <input type="file" id="vuln-upload" accept=".xlsx,.xls,.csv" multiple></label>
+                <div class="upload-single">
+                    <span data-sla-text="sla.upload.onlyOne">只导入一类：</span>
+                    <label class="upload-btn">整改 <input type="file" id="rect-upload" accept=".xlsx,.xls,.csv" multiple></label>
+                    <label class="upload-btn">常规风险 <input type="file" id="risk-upload" accept=".xlsx,.xls,.csv" multiple></label>
+                    <label class="upload-btn">专项风险 <input type="file" id="special-upload" accept=".xlsx,.xls,.csv" multiple></label>
+                    <label class="upload-btn">SR <input type="file" id="sr-upload" accept=".xlsx,.xls,.csv" multiple></label>
+                    <label class="upload-btn">漏洞 <input type="file" id="vuln-upload" accept=".xlsx,.xls,.csv" multiple></label>
+                </div>
+                <div class="sla-source-controls">
+                    <label class="sla-source-note" for="slaTargetMonthSelect">目标月份:</label>
+                    <select id="slaTargetMonthSelect" class="sla-source-select"></select>
+                </div>
                 <button type="button" class="upload-cache-clear" onclick="SLAUpload.clearWorkspaceCache()">清空当前缓存</button>
                 <div id="upload-status-group" class="upload-status-group" style="display:none;">
                     <div id="sourceArchiveStatus" class="upload-status-item upload-source-archive-status" role="status"></div>
                     <div id="metricSnapshotSyncStatus" class="upload-status-item upload-metric-sync-status" role="status"></div>
                 </div>
             </div>
+
+            <div class="rule-box" id="sla-rule-overview"></div>
+
+            <details class="source-info-wrapper">
+                <summary data-sla-text="sla.source.details">数据来源</summary>
+                <div class="sla-source-controls">
+                    <label class="sla-source-note" for="slaSourceMode">SLA读源模式:</label>
+                    <select id="slaSourceMode" class="sla-source-select">
+                        <option value="auto">自动模式</option>
+                        <option value="sqlite">强制 SQLite</option>
+                    </select>
+                </div>
+                <div id="slaSourcePanel" class="sla-source-panel"></div>
+            </details>
         </div>
 
         <div id="summary-nav-area"></div>
 
         <div id="main-wrapper">
             <div class="sla-empty-workspace">
-                请点击上方 <b>"📦 一键批量导入所有表"</b> 按钮，选择文件夹中需要分析的文件...
+                请点击上方 <b>"导入全部表格"</b> 按钮，选择文件夹中需要分析的文件...
             </div>
         </div>
     </div>
@@ -490,9 +390,9 @@
     <script src="/js/sla/source-archive.js"></script>
     <script src="/js/sla/metric-snapshot-sync.js"></script>
     <script src="/js/sla/upload.js"></script>
-    <script src="/js/sla/rule-picker.js"></script>
     <script src="/js/sla/risk-rules.js"></script>
     <script src="/js/sla/other-rules.js"></script>
+    <script src="/js/sla/rule-center.js"></script>
     <script src="/js/sla/row-detail.js"></script>
     <script src="/js/sla/section.js"></script>
     <script src="/js/sla/table.js"></script>
@@ -578,6 +478,7 @@
             await load('meta',()=>initSLASourceMeta());
             if (window.refreshMetricRulePrefsCache) await load('rules',()=>window.refreshMetricRulePrefsCache());
             await load('targets',()=>SLASection.initGlobalTargets());
+            window.SLARuleCenter?.renderOverview();
             if (window.initCategories) await load('categories',()=>window.initCategories());
             if (window.SLATargetMonth && window.SLATargetMonth.init) {
                 window.SLATargetMonth.init();

@@ -61,7 +61,7 @@
 }
 
 /* 分类组 */
-.category-group { border: 1px solid #333; border-radius: 6px; margin-bottom: 10px; background: #2a2a2b; transition: var(--transition); overflow: hidden; }
+.category-group { border: 1px solid #333; border-radius: 6px; margin-bottom: 10px; background: #2a2a2b; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; overflow: hidden; }
 .category-group.drag-over { border-color: var(--accent); box-shadow: 0 0 8px rgba(76,175,80,0.4) inset; }
 .category-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 6px; cursor: pointer; user-select: none; transition: background var(--transition); }
 .category-header:hover { background: #353538; }
@@ -69,7 +69,7 @@
 .cat-arrow { font-size: 10px; transition: transform var(--transition); display: inline-block; color: #888; }
 .expanded .cat-arrow { transform: rotate(90deg); color: var(--cyber); }
 .category-actions { display: flex; gap: 5px; }
-.cat-copy-btn { background: #444; color: #fff; border: none; border-radius: 4px; font-size: 10px; padding: 3px 6px; cursor: pointer; transition: var(--transition); }
+.cat-copy-btn { background: #444; color: #fff; border: none; border-radius: 4px; font-size: 10px; padding: 3px 6px; cursor: pointer; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; }
 .cat-copy-btn:hover { background: var(--console); }
 .cat-del-btn { background: transparent; color: #888; border: none; font-size: 13px; cursor: pointer; padding: 0 3px; }
 .cat-del-btn:hover { color: var(--danger); }
@@ -77,13 +77,13 @@
 .expanded .category-content { display: flex; }
 
 /* 脚本条目 */
-.script-item { background: #3e3e42; padding: 8px; border-radius: 4px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; transition: var(--transition); border: 1px solid transparent; cursor: grab; }
+.script-item { background: #3e3e42; padding: 8px; border-radius: 4px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; border: 1px solid transparent; cursor: grab; }
 .script-item:active { cursor: grabbing; opacity: 0.8; transform: scale(0.98); border-color: var(--primary); }
 .script-item:hover { background: #4a4a4e; border-color: #555; }
 .script-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #9cdcfe; font-weight: bold; pointer-events: none; }
 .sidebar-actions { display: flex; gap: 5px; justify-content: space-between; align-items: center; pointer-events: none; }
 .sidebar-actions button { pointer-events: auto; }
-.mini-btn { background: #555; color: #fff; border: none; padding: 3px 6px; border-radius: 4px; font-size: 10px; cursor: pointer; transition: var(--transition); font-weight: bold; }
+.mini-btn { background: #555; color: #fff; border: none; padding: 3px 6px; border-radius: 4px; font-size: 10px; cursor: pointer; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; font-weight: bold; }
 .mini-btn:hover { filter: brightness(1.2); }
 .mini-btn.uiv  { background-color: var(--accent); }
 .mini-btn.con  { background-color: #d35400; }
@@ -102,7 +102,7 @@
     line-height: 1.4;
     cursor: pointer;
     outline: none;
-    transition: var(--transition);
+    transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease;
     max-width: 140px;
 }
 .save-category-select:hover {
@@ -115,9 +115,9 @@
 }
 
 /* 侧边栏底部按钮 */
-.btn-add-cat { background: transparent; border: 1px dashed #666; color: #aaa; width: 100%; padding: 8px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: var(--transition); margin-bottom: 10px; }
+.btn-add-cat { background: transparent; border: 1px dashed #666; color: #aaa; width: 100%; padding: 8px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; margin-bottom: 10px; }
 .btn-add-cat:hover { border-color: var(--cyber); color: var(--cyber); background: rgba(100,255,218,0.05); }
-.btn-batch-pkg { background: linear-gradient(135deg, #2c3e50, #34495e); border: 1px solid #555; color: #fff; padding: 10px; border-radius: 6px; font-weight: bold; font-size: 12px; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 5px; transition: var(--transition); margin-bottom: 8px; }
+.btn-batch-pkg { background: linear-gradient(135deg, #2c3e50, #34495e); border: 1px solid #555; color: #fff; padding: 10px; border-radius: 6px; font-weight: bold; font-size: 12px; cursor: pointer; width: 100%; display: flex; align-items: center; justify-content: center; gap: 5px; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; margin-bottom: 8px; }
 .btn-batch-pkg:hover { background: linear-gradient(135deg, #e67e22, #d35400); border-color: #e67e22; }
 .btn-batch-uiv { background: linear-gradient(135deg, #134e4a, #0f766e); border-color: #14b8a6; }
 .btn-batch-uiv:hover { background: linear-gradient(135deg, #0f766e, #0d9488); border-color: #5eead4; }
@@ -199,9 +199,9 @@
     .uiv-topic-simulator-overlay { padding: 6px; }
     .uiv-topic-simulator-dialog { height: calc(100vh - 12px); }
 }
-.btn-batch-speed { width: 58px; flex: 0 0 58px; border: 1px solid rgba(103,232,249,0.55); border-radius: 6px; background: rgba(8,47,73,0.72); color: #bae6fd; font-size: 12px; font-weight: 800; cursor: pointer; transition: var(--transition); }
+.btn-batch-speed { width: 58px; flex: 0 0 58px; border: 1px solid rgba(103,232,249,0.55); border-radius: 6px; background: rgba(8,47,73,0.72); color: #bae6fd; font-size: 12px; font-weight: 800; cursor: pointer; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; }
 .btn-batch-speed:hover { border-color: #67e8f9; color: #fff; background: rgba(14,116,144,0.75); }
-.btn-batch-filter { width: 38px; flex: 0 0 38px; border: 1px solid rgba(196,181,253,0.55); border-radius: 6px; background: rgba(49,46,129,0.72); color: #ddd6fe; font-size: 14px; font-weight: 800; cursor: pointer; transition: var(--transition); }
+.btn-batch-filter { width: 38px; flex: 0 0 38px; border: 1px solid rgba(196,181,253,0.55); border-radius: 6px; background: rgba(49,46,129,0.72); color: #ddd6fe; font-size: 14px; font-weight: 800; cursor: pointer; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; }
 .btn-batch-filter:hover { border-color: #c4b5fd; color: #fff; background: rgba(91,33,182,0.75); }
 .uiv-batch-filter-overlay {
     position: fixed;
@@ -282,7 +282,7 @@
     cursor: pointer;
 }
 .uiv-batch-filter-footer .primary { background: linear-gradient(135deg, #2563eb, #7c3aed); border-color: #818cf8; color: #fff; }
-.btn-io { background: #2d2d2d; border: 1px solid #555; color: #d4d4d4; padding: 8px; border-radius: 6px; font-size: 11px; cursor: pointer; flex: 1; transition: var(--transition); display: flex; justify-content: center; align-items: center; gap: 4px; }
+.btn-io { background: #2d2d2d; border: 1px solid #555; color: #d4d4d4; padding: 8px; border-radius: 6px; font-size: 11px; cursor: pointer; flex: 1; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease; display: flex; justify-content: center; align-items: center; gap: 4px; }
 .btn-io:hover { background: #3d3d3d; color: #fff; border-color: #888; }
 .btn-script-analysis {
     width: 100%;
@@ -295,7 +295,7 @@
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
-    transition: var(--transition);
+    transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease;
 }
 .btn-script-analysis:hover {
     border-color: var(--cyber);
@@ -704,7 +704,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     cursor: pointer;
     padding: 2px 6px;
     border-radius: 4px;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 .response-focus-clear-btn:hover {
     color: #f87171;
@@ -752,7 +752,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     background: linear-gradient(135deg, rgba(79, 70, 229, 0.25), rgba(99, 102, 241, 0.2));
     color: #c7d2fe;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 .response-focus-choose-btn:hover {
     border-color: #818cf8;
@@ -799,7 +799,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     border: 1px solid rgba(99, 102, 241, 0.35);
     color: #a5b4fc;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 .response-sample-guide-badge:hover,
 .response-sample-guide-badge:focus-visible {
@@ -1009,7 +1009,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     font-size: 10.5px;
     padding: 3px 8px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 .guide-example-tab:hover {
     color: #f1f5f9;
@@ -1054,7 +1054,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 .guide-example-fill-btn {
     background: linear-gradient(135deg, #0ea5e9, #2563eb);
@@ -1111,7 +1111,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 .response-focus-chip:hover {
     border-color: #94a3b8;
@@ -1871,7 +1871,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     border-color: rgba(168,85,247,0.38);
     color: #d8b4fe;
     box-shadow: inset 0 0 8px rgba(168,85,247,0.12);
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 .analysis-pill.duplicate.editable:hover {
     background: rgba(168,85,247,0.24);
@@ -3454,7 +3454,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     font-size: 12px;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), filter 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 0 2px 8px rgba(79, 70, 229, 0.2);
     text-decoration: none;
     user-select: none;
@@ -3486,7 +3486,7 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(168, 85, 247, 0.08));
     border: 1px dashed rgba(168, 85, 247, 0.35);
     border-radius: 6px;
-    transition: var(--transition);
+    transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease;
 }
 .sidebar-extension-box:hover {
     background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(168, 85, 247, 0.15));
@@ -3609,7 +3609,7 @@ body.uiv-modal-open { overflow: hidden; }
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 .uiv-extension-close:hover {
     background: rgba(239, 68, 68, 0.15);
@@ -3704,7 +3704,7 @@ body.uiv-modal-open { overflow: hidden; }
     padding: 10px 18px;
     border-radius: 8px;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), filter 0.2s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 0 4px 14px rgba(79, 70, 229, 0.4);
     display: inline-flex;
     align-items: center;
@@ -3910,7 +3910,7 @@ body.uiv-modal-open { overflow: hidden; }
     font-weight: 600;
     padding: 5px 10px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -3962,7 +3962,7 @@ body.uiv-modal-open { overflow: hidden; }
     padding: 8px 14px;
     border-radius: 8px;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 .btn-ext-footer-action:hover {
     background: #313b52;

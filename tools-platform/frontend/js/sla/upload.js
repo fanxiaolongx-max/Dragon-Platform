@@ -42,15 +42,6 @@ function ensureLazyWorkspaceStyles() {
     const style = document.createElement('style');
     style.id = 'sla-lazy-workspace-style';
     style.textContent = `
-        .sla-section-tabs-shell { margin: 14px 0 16px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
-        .sla-section-tabs-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
-        .sla-section-tabs-title { margin:0; color:#166534; font-size:16px; font-weight:800; }
-        .sla-section-tabs-hint { color:#64748b; font-size:12px; white-space:nowrap; }
-        .sla-section-tabs { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-        .sla-section-tab { border:1px solid var(--tab-color, #64748b); color:var(--tab-color, #334155); background:#fff; border-radius:999px; padding:7px 11px; cursor:pointer; font-size:12px; font-weight:800; box-shadow:0 1px 2px rgba(15,23,42,.06); transition:background .16s ease, color .16s ease, transform .16s ease; }
-        .sla-section-tab:hover { transform:translateY(-1px); background:#f1f5f9; }
-        .sla-section-tab.active { background:var(--tab-color, #334155); color:#fff; box-shadow:0 6px 14px rgba(15,23,42,.16); }
-        .sla-section-tab .tab-count { opacity:.78; font-weight:700; margin-left:4px; }
         .sla-lazy-table-placeholder { margin: 14px; padding: 24px; text-align:center; color:#64748b; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px; font-size:13px; }
         .sla-cache-notice { margin: 14px 0 16px; padding: 14px 16px; border-radius: 10px; border: 1px solid #f8c471; background: linear-gradient(135deg, #fff8e7, #fffdf7); color: #7a4b00; box-shadow: 0 3px 12px rgba(146, 64, 14, 0.06); }
         .sla-cache-notice-title { font-size: 15px; font-weight: 900; margin-bottom: 6px; color: #92400e; }
@@ -59,33 +50,80 @@ function ensureLazyWorkspaceStyles() {
         .sla-cache-notice-actions button { border: 1px solid #f3c36b; background: #fff; color: #92400e; border-radius: 7px; padding: 6px 10px; font-size: 12px; font-weight: 800; cursor: pointer; }
         .sla-cache-notice-actions button:hover { background: #fff7df; }
         @media (max-width: 760px) {
-            .sla-section-tabs-head { align-items:flex-start; flex-direction:column; }
-            .sla-section-tabs-hint { white-space:normal; }
-            .sla-section-tab { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         }
     `;
     document.head.appendChild(style);
 }
 
+const plainSectionTitle = title => String(title || '').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
+
 function buildSectionTabs(sections, summaryTitle) {
     if (!Array.isArray(sections) || !sections.length) return '';
     ensureLazyWorkspaceStyles();
-    const title = escapeHTML(summaryTitle || SLAT('sla.upload.cachedTitle'));
-    const hint = sections.length > 1
-        ? `默认仅加载第 1 个表格明细，其余 ${sections.length - 1} 个点击标签后加载，减少页面卡顿。`
-        : '当前仅 1 个表格。';
     const buttons = sections.map((section, index) => {
-        const count = Array.isArray(section.data) ? section.data.length : 0;
-        const color = section.themeColor || '#555';
-        return `<button type="button" class="sla-section-tab ${index === 0 ? 'active' : ''}" data-sec-id="${escapeHTML(section.secId)}" onclick="SLAUpload.activateSectionTab('${escapeHTML(section.secId)}')" style="--tab-color:${escapeHTML(color)}" title="${escapeHTML(section.title)}">${escapeHTML(section.title)}<span class="tab-count">${count}行</span></button>`;
+        const count = Array.isArray(section.data) ? section.data.length : 0, title = escapeHTML(plainSectionTitle(section.title));
+        return `<button type="button" role="tab" aria-selected="${index === 0}" class="sla-section-tab ${index === 0 ? 'active' : ''}" data-sec-id="${escapeHTML(section.secId)}" onclick="SLAUpload.activateSectionTab('${escapeHTML(section.secId)}')" title="${title}"><span class="tab-name">${title}</span><span class="tab-count">${count.toLocaleString()}</span><span class="tab-urgent" hidden></span></button>`;
     }).join('');
     return `<div class="sla-section-tabs-shell">
-        <div class="sla-section-tabs-head">
-            <h3 class="sla-section-tabs-title">${title}</h3>
-            <span class="sla-section-tabs-hint">${escapeHTML(hint)}</span>
-        </div>
-        <div class="sla-section-tabs">${buttons}</div>
+        <h3 class="sla-section-tabs-title">${escapeHTML(plainSectionTitle(summaryTitle || SLAT('sla.upload.cachedTitle')))}</h3>
+        <p id="sla-import-summary" class="sla-import-summary" role="status"></p>
+        <div class="sla-section-tabs" role="tablist">${buttons}</div>
     </div>`;
+}
+
+// ── 导入摘要：紧急、今天到期、比上次导入新增 ─────────────────
+const SLA_URGENT_BASELINE_KEY = 'sla_urgent_baseline_v1';
+const SLA_TICKET_ID_FIELDS = { sr: ['sr_num', 'sr_id', 'task_id'], vulnerability: ['task_id', 'vuln_id', 'vulnerability_id', '漏洞编号'] };
+const monitoredSections = () => Object.entries(window.AppState || {}).filter(([, state]) => state?.mode && state.mode !== 'other' && !state.archiveSupplementary);
+const ticketIdOf = (state, row) => { for (const field of SLA_TICKET_ID_FIELDS[state.mode] || ['task_id']) if (row[field]) return String(row[field]).trim(); return ''; };
+const isUrgentRow = row => row._alertSeverity === 'danger' && row._srDisposition !== 'closed';
+
+/** 导入时记下这批紧急单号，和上一次导入的比；恢复缓存时沿用导入那一刻的比较结果。
+ * 改规则也会让紧急单变多，那不是新单子：只更新基准，不算进“新增” */
+function trackUrgentTickets(imported, rulesChanged = false) {
+    let baseline = {};
+    try { baseline = JSON.parse(localStorage.getItem(SLA_URGENT_BASELINE_KEY) || '{}') || {}; } catch (_) { baseline = {}; }
+    for (const [secId, state] of monitoredSections()) {
+        const urgent = (state.globalData || []).filter(isUrgentRow), before = baseline[secId];
+        if (imported) {
+            const ids = [...new Set(urgent.map(row => ticketIdOf(state, row)).filter(Boolean))];
+            baseline[secId] = { ids, fresh: rulesChanged ? before?.fresh || null : before ? ids.filter(id => !before.ids.includes(id)) : null };
+        }
+        const fresh = baseline[secId]?.fresh;
+        state.newUrgentRows = fresh ? new Set(urgent.filter(row => fresh.includes(ticketIdOf(state, row)))) : null;
+    }
+    if (imported) { try { localStorage.setItem(SLA_URGENT_BASELINE_KEY, JSON.stringify(baseline)); } catch (error) { logSLAUploadError('记录紧急单号', error); } }
+}
+
+function refreshImportSummary() {
+    trackUrgentTickets(true, true);
+    renderImportSummary();
+}
+
+function renderImportSummary() {
+    const host = document.getElementById('sla-import-summary');
+    if (!host || !window.SLATable) return;
+    const now = new Date(), totals = { fresh: 0, today: 0, danger: 0 }, target = {};
+    let compared = false;
+    for (const [secId, state] of monitoredSections()) {
+        const rows = state.globalData || [];
+        if (state.newUrgentRows) compared = true;
+        const counts = { fresh: state.newUrgentRows ? rows.filter(row => state.newUrgentRows.has(row) && isUrgentRow(row)).length : 0, today: rows.filter(row => window.SLATable.isDueToday(row, now)).length, danger: rows.filter(isUrgentRow).length };
+        for (const key of Object.keys(totals)) { totals[key] += counts[key]; if (counts[key] > (target[key]?.count || 0)) target[key] = { secId, count: counts[key] }; }
+        const badge = document.querySelector(`.sla-section-tab[data-sec-id="${CSS.escape(secId)}"] .tab-urgent`);
+        if (badge) { badge.hidden = !counts.danger; badge.textContent = counts.danger.toLocaleString(); badge.title = SLAT('sla.summary.urgent', { count: counts.danger }); }
+        const freshButton = document.querySelector(`#section-${CSS.escape(secId)} .filter-btn[data-filter="new"]`);
+        if (freshButton) freshButton.hidden = !counts.fresh;
+    }
+    const link = (key, filter, text, tone = '') => totals[key] ? `<button type="button" class="${tone}" data-sec-id="${escapeHTML(target[key].secId)}" data-filter="${filter}">${escapeHTML(SLAT(text, { count: totals[key].toLocaleString() }))}</button>` : '';
+    const parts = [link('fresh', 'new', 'sla.summary.fresh', 'danger') || (compared && totals.danger ? `<span>${SLAT('sla.summary.noFresh')}</span>` : ''), link('today', 'today', 'sla.summary.today', 'warn'), link('danger', 'danger', 'sla.summary.urgent')].filter(Boolean);
+    host.innerHTML = parts.length ? parts.join('<i aria-hidden="true"></i>') : monitoredSections().length ? `<span>${SLAT('sla.summary.calm')}</span>` : '';
+    host.onclick = event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        window.setSLASectionFilter?.(button.dataset.secId, button.dataset.filter);
+        activateSectionTab(button.dataset.secId);
+    };
 }
 
 function buildCachedSectionNav(sections, summaryTitle) {
@@ -311,14 +349,24 @@ function setGlobalRuleBoxCollapsed(collapsed) {
     ruleBox.hidden = Boolean(collapsed);
 }
 
+/** 切换表格：支持视图过渡的浏览器做一次短促的淡入淡出，其余直接切换 */
 function activateSectionTab(secId, { initial = false } = {}) {
     const sectionId = String(secId || '');
     if (!sectionId) return;
+    const swap = () => showSection(sectionId, initial);
+    const animate = !initial && document.startViewTransition && !document.hidden && !document.querySelector('.sla-section-tab.active')?.matches(`[data-sec-id="${CSS.escape(sectionId)}"]`) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!animate) return swap();
+    const transition = document.startViewTransition(swap);
+    transition.ready?.catch(() => {}); transition.finished?.catch(() => {});
+}
+
+function showSection(sectionId, initial) {
     document.querySelectorAll('#main-wrapper .section-card').forEach(section => {
         section.style.display = section.id === `section-${sectionId}` ? '' : 'none';
     });
     document.querySelectorAll('.sla-section-tab').forEach(tab => {
         tab.classList.toggle('active', tab.dataset.secId === sectionId);
+        tab.setAttribute('aria-selected', tab.dataset.secId === sectionId);
     });
     const state = window.AppState && window.AppState[sectionId];
     if (state && state.tableRenderSuspended) {
@@ -444,6 +492,8 @@ async function restoreCachedWorkspaceInternal() {
             summaryNav.style.display = navHtml ? 'block' : 'none';
         }
         await ready;
+        if (payload.meta?.type !== 'archive-review') trackUrgentTickets(false);
+        renderImportSummary();
         activateInitialSection(sections);
         if (payload.meta?.type === 'archive-review') renderArchiveReviewNotice(payload.meta);
         else renderRestoredNote(payload);
@@ -676,6 +726,8 @@ async function handleSpecificUploadInternal(e, forceMode) {
     const colorMap = { rectification: '#1976d2', risk: '#7b1fa2', special: '#00796b', sr: '#d9480f', vulnerability: '#c2410c' };
     const sourceFiles = getSourceNames(files);
     await initWorkspaceSections([{ secId: forceMode, mode: forceMode, title: titleMap[forceMode], data: rawData, themeColor: colorMap[forceMode], sourceFiles }], () => ({ deferTableRender: false }));
+    trackUrgentTickets(true);
+    renderImportSummary();
     setGlobalRuleBoxCollapsed(true);
     await persistWorkspaceCache([{
         secId: forceMode,
@@ -709,7 +761,7 @@ async function processBatchFilesInternal(files, meta = {}) {
     if (!files.length) {
         const mainWrapper = document.getElementById('main-wrapper');
         if (mainWrapper) {
-            mainWrapper.innerHTML = `<div style="text-align:center;color:#92400e;background:#fffbeb;padding:28px;border:1px solid #fde68a;border-radius:10px;">所选文件均不是目标月份 ${monthFilter.targetMonth} 月的数据，已忽略导入。<br><br><span style="color:#666;font-size:13px;">请切换目标月份或选择对应月份文件后重试。</span></div>`;
+            mainWrapper.innerHTML = `<div style="text-align:center;color:#7a4b00;background:#fff8ea;padding:28px;border:1px solid #e9b560;border-radius:10px;">所选文件均不是目标月份 ${monthFilter.targetMonth} 月的数据，已忽略导入。<br><br><span style="color:#4a6072;font-size:13px;">请切换目标月份或选择对应月份文件后重试。</span></div>`;
         }
         return 0;
     }
@@ -777,6 +829,8 @@ async function processBatchFilesInternal(files, meta = {}) {
     
     // 等待所有表格的数据预处理完成；只有当前标签页渲染明细表 DOM。
     await ready;
+    trackUrgentTickets(true);
+    renderImportSummary();
     activateInitialSection(cacheSections);
     if (cacheSections.length) setGlobalRuleBoxCollapsed(true);
     await persistWorkspaceCache(cacheSections, { type: meta.type || 'batch', summaryTitle: meta.summaryTitle || batchTitle, files: files.map(f => f.name), source: meta.source || '' });
@@ -833,16 +887,16 @@ async function importUivAutoSessionExtras(params, meta) {
     const rows = results.map(extra => {
         const ok = extra.status === 'imported';
         const detail = ok ? (extra.result && extra.result.message) || '' : (extra.error || extra.status || '');
-        return `<li style="margin:4px 0;">${ok ? '✅' : '⚠️'} <b>${escapeHTML(extra.label || extra.kind || '')}</b> · ${escapeHTML(extra.name || '')}${detail ? ` <span style="color:#64748b;">— ${escapeHTML(detail)}</span>` : ''}</li>`;
+        return `<li style="margin:4px 0;">${ok ? '✅' : '⚠️'} <b>${escapeHTML(extra.label || extra.kind || '')}</b> · ${escapeHTML(extra.name || '')}${detail ? ` <span style="color:#4a6072;">— ${escapeHTML(detail)}</span>` : ''}</li>`;
     }).join('');
     const targets = [...new Set(results.map(extra => extra.result && extra.result.target).filter(Boolean))];
     const links = (targets.length ? targets : ['/topic-analysis']).map(href => `<a href="${escapeHTML(href)}" target="_top" style="font-weight:800;">${en ? 'Open Topic Analysis' : '打开专题分析'} →</a>`).join(' ');
     return {
         imported: imported.length,
         failed: failed.length,
-        html: `<div style="max-width:720px;margin:24px auto;padding:20px 22px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1e3a8a;line-height:1.6;">
+        html: `<div style="max-width:720px;margin:24px auto;padding:20px 22px;border:1px solid #cfe0ee;border-radius:12px;background:#eef5fb;color:#174b78;line-height:1.6;">
             <div style="font-size:16px;font-weight:900;margin-bottom:6px;">${en ? 'Captured extras routed' : '附加抓取内容已分流导入'}</div>
-            <div style="font-size:13px;color:#334155;">${en ? 'This batch had no table data; the items below were written to their own databases.' : '本批没有表格数据；以下内容已直接写入对应数据库。'}</div>
+            <div style="font-size:13px;color:#2c4659;">${en ? 'This batch had no table data; the items below were written to their own databases.' : '本批没有表格数据；以下内容已直接写入对应数据库。'}</div>
             <ul style="margin:10px 0;padding-left:4px;list-style:none;font-size:13px;">${rows}</ul>
             ${links}
         </div>`
@@ -882,7 +936,7 @@ async function importUivAutoSessionInternal(params) {
     if (summaryNav) summaryNav.style.display = 'none';
     if (mainWrapper) mainWrapper.innerHTML = `
         <div class="loading-text">${SLAT('sla.upload.uivAutoLoading')}</div>
-        <div style="max-width:720px;margin:14px auto;padding:12px 14px;border:1px solid #f59e0b;border-radius:10px;background:#fffbeb;color:#92400e;font-size:13px;font-weight:800;line-height:1.6;text-align:center;">
+        <div style="max-width:720px;margin:14px auto;padding:12px 14px;border:1px solid #b26a00;border-radius:10px;background:#fff8ea;color:#7a4b00;font-size:13px;font-weight:800;line-height:1.6;text-align:center;">
             ${SLAT('sla.upload.uivTenantWarning')}
         </div>`;
     const sessionUrl = '/api/uiv-auto-import/' + encodeURIComponent(params.sessionId);
@@ -920,7 +974,7 @@ async function importUivAutoSessionInternal(params) {
             source: 'uivf12',
             autoImport: { sessionId: params.sessionId, token: params.token },
             historyAction: 'UIVF12 自动导入',
-            summaryTitle: `📊 UIVF12 自动导入成功 (共解析 ${sources.length} 个数据集)`
+            summaryTitle: `UIVF12 自动导入成功 (共解析 ${sources.length} 个数据集)`
         });
         if (!importedCount) {
             await reportStatus('skipped').catch(() => {});
@@ -939,7 +993,7 @@ async function importUivAutoSessionInternal(params) {
         await reportStatus('failed').catch(() => {});
         logSLAUploadError('UIVF12 自动导入', err, { sessionId: params.sessionId });
         if (mainWrapper) {
-            mainWrapper.innerHTML = `<div style="text-align:center;color:#b91c1c;background:#fff5f5;padding:28px;border:1px solid #fecaca;border-radius:10px;">UIVF12 自动导入失败：${escapeHTML(err.message || String(err))}<br><br><span style="color:#666;font-size:13px;">抓取文件仍会保留在浏览器默认下载目录，可手动点击上方批量导入。</span></div>`;
+            mainWrapper.innerHTML = `<div style="text-align:center;color:#c62f2f;background:#f6f8fa;padding:28px;border:1px solid #f6cfcf;border-radius:10px;">UIVF12 自动导入失败：${escapeHTML(err.message || String(err))}<br><br><span style="color:#4a6072;font-size:13px;">抓取文件仍会保留在浏览器默认下载目录，可手动点击上方批量导入。</span></div>`;
         }
         if (typeof showToast === 'function') showToast(`❌ UIVF12 自动导入失败：${err.message}`, 'error');
         return true;
@@ -1034,8 +1088,7 @@ async function captureAndUploadSnapshot(fileNames, meta = {}) {
     document.querySelectorAll('.dashboard-panel').forEach(panel => {
         if (panel.style.display === 'none') return;
         const section = panel.closest('.section-card');
-        const titleEl = section ? section.querySelector('.section-title') : null;
-        const secTitle = titleEl ? titleEl.innerText.replace(/\s*\(展示.*\)/, '').trim() : '未知区块';
+        const secTitle = window.AppState?.[section?.id.replace(/^section-/, '')]?.title || '未知区块';
         const metrics = [];
         panel.querySelectorAll('.metric-card, .metric-total-wrapper').forEach(card => {
             const title = card.querySelector('.metric-title')?.innerText || '';
@@ -1046,7 +1099,7 @@ async function captureAndUploadSnapshot(fileNames, meta = {}) {
                 const b = card.querySelector('b') || card.querySelector('div:nth-child(2)');
                 if (b) status = b.innerText.trim();
             }
-            if (title && value) metrics.push({ title: title.replace('🌟 ', ''), value: value.replace(/\n/g, ' ').trim(), status });
+            if (title && value) metrics.push({ title, value: value.replace(/\n/g, ' ').trim(), status });
         });
         if (metrics.length) {
             snapshot.summary.push({ section: secTitle, metrics });
@@ -1235,7 +1288,7 @@ async function checkNewerServerImport(savedAt, sourceBatchId) {
         paintImportNotes();
     } catch (error) { logSLAUploadError('检查服务器上的最新导入', error); }
 }
-window.addEventListener?.('tools:languagechange', () => { if (restoredNote || newerImport) paintImportNotes(); });
+window.addEventListener?.('tools:languagechange', () => { if (restoredNote || newerImport) paintImportNotes(); renderImportSummary(); });
 
 function archivedImportDescriptor(file, saved) {
     const known = ['rectification','risk','special','sr','vulnerability'];
@@ -1309,4 +1362,4 @@ async function loadArchivedSnapshot(snapshot, options = {}) {
     });
 }
 
-window.SLAUpload = { captureAndUploadSnapshot, handleBatchUpload, handleSpecificUpload, processBatchFiles, loadArchivedSnapshot, importUivAutoSession, readFiles, generateSchemaHash, restoreCachedWorkspace, clearWorkspaceCache, dismissWorkspaceCacheNotice, activateSectionTab, isRuntimeField, sanitizeWorkspaceRow, sanitizeWorkspaceRows, RECT_PRIORITY_COLS, RISK_PRIORITY_COLS, SPECIAL_PRIORITY_COLS, SR_PRIORITY_COLS, VULN_PRIORITY_COLS };
+window.SLAUpload = { refreshImportSummary, captureAndUploadSnapshot, handleBatchUpload, handleSpecificUpload, processBatchFiles, loadArchivedSnapshot, importUivAutoSession, readFiles, generateSchemaHash, restoreCachedWorkspace, clearWorkspaceCache, dismissWorkspaceCacheNotice, activateSectionTab, isRuntimeField, sanitizeWorkspaceRow, sanitizeWorkspaceRows, RECT_PRIORITY_COLS, RISK_PRIORITY_COLS, SPECIAL_PRIORITY_COLS, SR_PRIORITY_COLS, VULN_PRIORITY_COLS };

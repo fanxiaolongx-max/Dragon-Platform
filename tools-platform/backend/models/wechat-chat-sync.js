@@ -355,7 +355,7 @@ async function resolveMedia(stableKeys) {
         const raw = await runMediaScript(chunk.map(key => key.replace(/^wechat:/, '')));
         for (const stableKey of chunk) {
             const info = raw[stableKey.replace(/^wechat:/, '')] || { error: '没有结果' };
-            const usable = Boolean(info.view || info.file || info.voice);
+            const usable = Boolean(info.view || info.file || info.voice || info.url);
             mediaCache.set(stableKey, { info, expires: now + (usable ? 30 * 60000 : 2 * 60000) });
             result[stableKey] = info;
         }
@@ -367,12 +367,13 @@ async function resolveMedia(stableKeys) {
 // 给前端的版本：不暴露本机绝对路径，只告诉它有哪些部分可取
 function publicMedia(info) {
     if (!info) return null;
-    const kind = { 图片: 'image', 视频: 'video', 文件: 'file', 语音: 'voice' }[info.kind] || null;
+    const kind = { 图片: 'image', 视频: 'video', 文件: 'file', 语音: 'voice', 链接: 'link' }[info.kind] || null;
     return {
         kind,
         local: Boolean(info.local),
         quality: info.quality || '',
         name: info.name || '',
+        url: /^https?:\/\//i.test(info.url || '') ? info.url : '',
         size: info.size || null,
         sizeText: info.size_h || '',
         thumbOnly: info.quality === '仅缩略图',

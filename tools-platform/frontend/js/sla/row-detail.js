@@ -191,40 +191,40 @@
             <div class="modal-content sla-row-detail-content" role="dialog" aria-modal="true" aria-labelledby="sla-detail-title" onclick="event.stopPropagation()">
                 <div class="modal-header sla-row-detail-header">
                     <div class="sla-row-detail-title-wrap">
-                        <h3 id="sla-detail-title">📄 详单行详情</h3>
+                        <h3 id="sla-detail-title">详单行详情</h3>
                         <div class="sla-detail-meta-tags">
                             <span id="sla-detail-row-badge" class="sla-detail-badge-pill">第 1 行</span>
                             <span id="sla-detail-sla-status" class="sla-detail-badge-pill sla-status-pill" style="display:none;"></span>
                         </div>
                     </div>
                     <div class="sla-detail-header-actions">
-                        <button type="button" class="sla-detail-nav-btn" onclick="window.SLARowDetail.navigate(-1)" title="快捷键: ← / 上一行">⬅ 上一行</button>
-                        <button type="button" class="sla-detail-nav-btn" onclick="window.SLARowDetail.navigate(1)" title="快捷键: → / 下一行">下一行 ➡</button>
+                        <button type="button" class="sla-detail-nav-btn" onclick="window.SLARowDetail.navigate(-1)" title="快捷键: ← / 上一行">上一行</button>
+                        <button type="button" class="sla-detail-nav-btn" onclick="window.SLARowDetail.navigate(1)" title="快捷键: → / 下一行">下一行</button>
                         <button type="button" class="modal-close" onclick="window.SLARowDetail.close()" title="关闭 (Esc)">✖</button>
                     </div>
                 </div>
 
                 <div class="sla-row-detail-toolbar">
                     <div class="sla-detail-search-box">
-                        <span class="sla-search-icon">🔍</span>
+                        
                         <input type="text" id="sla-detail-search-input" class="sla-detail-search-input" placeholder="实时过滤字段名或字段内容..." oninput="window.SLARowDetail.handleSearch(this.value)">
                         <button type="button" class="sla-detail-search-clear" onclick="window.SLARowDetail.clearSearch()" title="清空搜索">✕</button>
                     </div>
                     <div class="sla-detail-toolbar-actions">
                         <button type="button" id="sla-detail-toggle-empty" class="sla-detail-tool-btn active" onclick="window.SLARowDetail.toggleEmptyFields()">
-                            👁️ 自动隐藏空字段 (<span id="sla-detail-empty-count">0</span>项)
+                            自动隐藏空字段 (<span id="sla-detail-empty-count">0</span>项)
                         </button>
                         <button type="button" class="sla-detail-tool-btn copy-all-btn" onclick="window.SLARowDetail.copyAllNonEmpty()" title="将本行所有非空字段以键值对形式复制到剪贴板">
-                            📋 复制全部非空字段
+                            复制全部非空字段
                         </button>
                         <button type="button" class="sla-detail-tool-btn sync-table-btn" onclick="window.SLARowDetail.syncFrequentToMainTable()" title="将服务端已记住的常用字段同步置顶至下方主表格列首">
-                            📌 常用列置顶主表
+                            常用列置顶主表
                         </button>
                     </div>
                 </div>
 
                 <div class="sla-detail-frequent-hint" id="sla-detail-frequent-hint">
-                    💡 <b>常用复制字段已自动置顶并在前方突出显示</b>。每次点击复制，服务器会自动累加频次并长期记住。
+                    <b>常用复制字段已自动置顶并在前方突出显示</b>。每次点击复制，服务器会自动累加频次并长期记住。
                 </div>
 
                 <div class="modal-body sla-row-detail-body" id="sla-row-detail-body">
@@ -365,7 +365,7 @@
         const titleEl = document.getElementById('sla-detail-title');
         if (titleEl) {
             const tableTitle = state.title || '数据详单';
-            titleEl.innerHTML = `<span class="sla-detail-title-icon">📋</span> ${escapeHTML(tableTitle)} · 字段详情`;
+            titleEl.innerHTML = `${escapeHTML(String(tableTitle).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''))} · 字段详情`;
         }
         const rowBadge = document.getElementById('sla-detail-row-badge');
         if (rowBadge) {
@@ -380,7 +380,7 @@
                 : stripHtml(row._slaText);
             if (cleanSla && cleanSla !== '-') {
                 slaStatusEl.style.display = 'inline-flex';
-                slaStatusEl.textContent = `🚨 ${cleanSla}`;
+                slaStatusEl.textContent = cleanSla;
                 slaStatusEl.className = 'sla-detail-badge-pill sla-status-pill ' + (row._rowClass || '');
             } else {
                 slaStatusEl.style.display = 'none';
@@ -466,7 +466,7 @@
         if (!orderedDisplayKeys.length) {
             bodyEl.innerHTML = `
                 <div class="sla-detail-empty-state">
-                    ${searchQuery ? '没有找到匹配该搜索条件的字段 🔍' : '当前行所有字段均为空'}
+                    ${searchQuery ? '没有找到匹配该搜索条件的字段' : '当前行所有字段均为空'}
                 </div>
             `;
             bodyEl.scrollTop = prevScrollTop;
@@ -498,7 +498,7 @@
             html += `
                 <div class="${rowClass}" data-field="${escapeHTML(key)}">
                     <div class="sla-detail-field-label-col" title="${escapeHTML(key)}">
-                        ${isFrequent ? `<span class="sla-detail-frequent-badge" title="服务端已记住：该字段已累计复制 ${copyCount} 次">⭐ 常用 (${copyCount}次)</span>` : ''}
+                        ${isFrequent ? `<span class="sla-detail-frequent-badge" title="服务端已记住：该字段已累计复制 ${copyCount} 次">常用 (${copyCount}次)</span>` : ''}
                         <span class="sla-detail-field-name">${escapeHTML(key)}</span>
                     </div>
                     <div class="sla-detail-field-value-col ${isEmpty ? 'empty-val' : ''}"
@@ -507,7 +507,7 @@
                     <button type="button" class="sla-detail-copy-btn" 
                         onclick="window.SLARowDetail.handleCopy('${escapeHTML(key)}', this)" 
                         title="点击一键复制该字段内容">
-                        📋
+                        ${window.SLARuleCenter?.icon('copy') || '复制'}
                     </button>
                 </div>
             `;

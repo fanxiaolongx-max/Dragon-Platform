@@ -8,10 +8,7 @@ function bindEvents(secId) {
 
     wrapper.querySelector(`#search-${secId}`).addEventListener('input', () => updateView(secId));
     wrapper.querySelectorAll('.filter-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-            wrapper.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active'); state.currentFilter = this.dataset.filter; updateView(secId);
-        });
+        btn.addEventListener('click', () => setSectionFilter(secId, btn.dataset.filter));
     });
 
     const elevateZ = (targetPicker) => {
@@ -20,6 +17,12 @@ function bindEvents(secId) {
         wrapper.querySelectorAll('.dropdown-menu').forEach(m => { if (m !== targetPicker) m.classList.remove('show'); });
         targetPicker.classList.toggle('show');
     };
+
+    // 常用视图
+    const vPicker = wrapper.querySelector(`#views-picker-${secId}`);
+    wrapper.querySelector(`#views-btn-${secId}`).addEventListener('click', e => { e.stopPropagation(); elevateZ(vPicker); if (vPicker.classList.contains('show')) renderViewsMenu(secId); });
+    vPicker.addEventListener('click', e => { e.stopPropagation(); onViewsMenuClick(secId, e); });
+    vPicker.addEventListener('submit', e => { e.preventDefault(); saveCurrentView(secId, new FormData(e.target).get('name')); });
 
     // 列设置
     const sBtn = wrapper.querySelector(`#settings-btn-${secId}`);
@@ -69,6 +72,62 @@ function bindEvents(secId) {
     updateMetricRuleSummary(secId);
 }
 
+function setSectionFilter(secId, filter) {
+    const buttons = [...document.querySelectorAll(`#section-${CSS.escape(secId)} .filter-btn`)];
+    // 保存的条件这次可能用不上（例如没有“新增紧急”），退回全部，避免停在一张空表上
+    const usable = buttons.some(button => button.dataset.filter === filter && !button.hidden) ? filter : 'all';
+    buttons.forEach(button => button.classList.toggle('active', button.dataset.filter === usable));
+    AppState[secId].currentFilter = usable;
+    document.getElementById(`table-container-${secId}`).scrollTop = 0;
+    updateView(secId);
+}
+window.setSLASectionFilter = setSectionFilter;
+
+/** 视图 = 筛选 + 搜索 + 排序 + 显示列；存在这张表自己的配置里 */
+function currentViewSettings(secId) {
+    const state = AppState[secId];
+    return { filter: state.currentFilter, search: document.getElementById(`search-${secId}`).value.trim(), sortKey: state.sortKey, sortAsc: state.sortAsc, visibleHeaders: [...state.visibleHeaders] };
+}
+function describeView(view) {
+    const label = document.querySelector(`.filter-btn[data-filter="${view.filter}"]`)?.textContent;
+    return [view.filter !== 'all' && label, view.search && `“${view.search}”`, view.sortKey && SLAT('sla.views.sortBy', { name: view.sortKey === '_SLA_' ? SLAT('sla.section.slaColumn') : view.sortKey }), SLAT('sla.views.columns', { count: view.visibleHeaders?.length || 0 })].filter(Boolean).join(' · ');
+}
+function renderViewsMenu(secId) {
+    const views = AppState[secId].savedViews || [], menu = document.getElementById(`views-picker-${secId}`);
+    const now = JSON.stringify(currentViewSettings(secId));
+    menu.innerHTML = `${views.length ? `<ul>${views.map((view, index) => {
+        const { name, ...settings } = view;
+        return `<li${JSON.stringify(settings) === now ? ' class="current"' : ''}><button type="button" data-view="${index}"><b>${escapeHTML(name)}</b><span>${escapeHTML(describeView(view))}</span></button><button type="button" class="views-remove" data-remove="${index}" aria-label="${escapeHTML(SLAT('sla.views.remove', { name }))}">${SLARuleCenter.icon('trash')}</button></li>`;
+    }).join('')}</ul>` : `<p>${SLAT('sla.views.empty')}</p>`}
+        <form><input type="text" name="name" class="picker-search" maxlength="30" required placeholder="${SLAT('sla.views.namePh')}" aria-label="${SLAT('sla.views.namePh')}"><button type="submit" class="picker-action-btn">${SLAT('sla.views.save')}</button></form>`;
+}
+function saveCurrentView(secId, rawName) {
+    const name = String(rawName || '').trim(), state = AppState[secId];
+    if (!name) return;
+    const view = { name, ...currentViewSettings(secId) }, views = state.savedViews || [], index = views.findIndex(item => item.name === name);
+    state.savedViews = index >= 0 ? views.map((item, at) => (at === index ? view : item)) : [...views, view].slice(-20);
+    SLAPrefs.savePrefs(secId);
+    renderViewsMenu(secId);
+}
+function onViewsMenuClick(secId, event) {
+    const button = event.target.closest('button'), state = AppState[secId];
+    if (button?.dataset.remove) {
+        state.savedViews = state.savedViews.filter((_, index) => index !== Number(button.dataset.remove));
+        SLAPrefs.savePrefs(secId);
+        renderViewsMenu(secId);
+    } else if (button?.dataset.view) {
+        const view = state.savedViews[Number(button.dataset.view)];
+        const headers = (view.visibleHeaders || []).filter(header => state.orderedHeaders.includes(header));
+        if (headers.length) state.visibleHeaders = headers;
+        state.sortKey = view.sortKey === '_SLA_' || state.orderedHeaders.includes(view.sortKey) ? view.sortKey : null;
+        state.sortAsc = view.sortAsc !== false;
+        document.getElementById(`search-${secId}`).value = view.search || '';
+        document.getElementById(`views-picker-${secId}`).classList.remove('show');
+        SLAPrefs.savePrefs(secId);
+        setSectionFilter(secId, view.filter);
+    }
+}
+
 function renderColPicker(secId) {
     const state = AppState[secId];
     const list = document.getElementById(`p-list-${secId}`);
@@ -97,17 +156,17 @@ function renderCopyMenu(secId) {
     candidateCols.forEach(col => {
         const item = document.createElement('div');
         item.className = 'column-item copy-list-item'; item.style.cssText = 'padding:8px 15px;cursor:pointer;'; item.dataset.colName = col.toLowerCase();
-        item.innerHTML = `<span style="color:#e65100;font-weight:bold;">⭐ ${escapeHTML(col)}</span>`;
+        item.innerHTML = `<b>${escapeHTML(col)}</b>`;
         item.addEventListener('click', () => { executeCopy(secId, col); document.getElementById(`copy-picker-${secId}`).classList.remove('show'); });
         list.appendChild(item);
     });
     if (candidateCols.length > 0 && otherCols.length > 0) {
-        const sep = document.createElement('div'); sep.className = 'copy-list-sep'; sep.style.cssText = 'height:1px;background:#ffe0b2;margin:4px 0;'; list.appendChild(sep);
+        const sep = document.createElement('div'); sep.className = 'copy-list-sep'; sep.style.cssText = 'height:1px;background:#f7dfae;margin:4px 0;'; list.appendChild(sep);
     }
     otherCols.forEach(col => {
         const item = document.createElement('div');
         item.className = 'column-item copy-list-item'; item.style.cssText = 'padding:8px 15px;cursor:pointer;'; item.dataset.colName = col.toLowerCase();
-        item.innerHTML = `<span style="color:#666;">📄 ${escapeHTML(col)}</span>`;
+        item.innerHTML = `<span>${escapeHTML(col)}</span>`;
         item.addEventListener('click', () => { executeCopy(secId, col); document.getElementById(`copy-picker-${secId}`).classList.remove('show'); });
         list.appendChild(item);
     });
@@ -735,7 +794,7 @@ function makeMetricRuleRecord(base) {
         conditionText: describeMetricCondition(rule),
         resultText: describeMetricRule(rule),
         relationText: rule.scope === 'all'
-            ? '🌐 跨所有独立表联合提取'
+            ? '跨所有独立表联合提取'
             : (base.kind === 'sub'
                 ? SLAT('sla.rules.attachTo', {
                     table: translateMetricRuleSectionTitle(getSectionDisplayTitle(base.parentSecId, base.prefKey)),
@@ -882,7 +941,7 @@ function updateMetricRuleSummary(secId) {
         : '当前表暂无主指标规则';
 
     if (crossSubCount > 0) {
-        detail += `\n\n📌 包含跨表子指标：${crossSubCount} 个`;
+        detail += `\n\n包含跨表子指标：${crossSubCount} 个`;
         crossSubRecords.forEach(r => {
             detail += `\n- [${r.category}] ${r.subMetricName} (归属: ${r.parentTitle})`;
         });
@@ -904,15 +963,15 @@ function updateAllMetricRuleSummaries() {
 
 function renderMetricRuleCard(record, options = {}) {
     const editBtn = options.allowEdit && record.kind === 'sub'
-        ? `<button onclick="openMetricRuleEditorById('${record.parentSecId}', '${record.parentRuleId}', ${record.subIndex})" style="border:none; background:none; color:#1976d2; cursor:pointer;">✎ 修改</button>`
+        ? `<button onclick="openMetricRuleEditorById('${record.parentSecId}', '${record.parentRuleId}', ${record.subIndex})" style="border:none; background:none; color:#1f5f96; cursor:pointer;">修改</button>`
         : '';
     const deleteBtn = record.kind === 'sub' && options.allowDelete
-        ? `<button onclick="deleteSubMetricRule('${record.parentSecId}', '${record.parentRuleId}', ${record.subIndex}); renderMetricList('${record.sourceSecId}'); if (document.getElementById('metric-rules-modal')?.style.display === 'flex') renderAllMetricRules();" style="border:none; background:none; color:#d32f2f; cursor:pointer;">✖ 删除</button>`
+        ? `<button onclick="deleteSubMetricRule('${record.parentSecId}', '${record.parentRuleId}', ${record.subIndex}); renderMetricList('${record.sourceSecId}'); if (document.getElementById('metric-rules-modal')?.style.display === 'flex') renderAllMetricRules();" style="border:none; background:none; color:#c62f2f; cursor:pointer;">删除</button>`
         : '';
 
-    let sourceNote = `<span style="color:#d32f2f;font-weight:bold;">(跨表挂载至: ${escapeHTML(record.parentTitle)})</span>`;
+    let sourceNote = `<span style="color:#c62f2f;font-weight:bold;">(跨表挂载至: ${escapeHTML(record.parentTitle)})</span>`;
     return `
-        <div style="font-size:11px; color:#555; background: #fafafa; padding: 6px; padding-right: 80px; margin-bottom: 4px; border-radius: 4px; position: relative;">
+        <div style="font-size:12px; color:#2c4659; background: #f6f8fa; padding: 6px; padding-right: 80px; margin-bottom: 4px; border-radius: 4px; position: relative;">
             <div style="position:absolute; right:6px; top:6px; display:flex; gap:6px;">
                 ${editBtn}
                 ${deleteBtn}
@@ -1040,7 +1099,7 @@ function renderMetricRuleEditorPreview() {
     const rule = { type, colX, valY, colZ, valK, conditions, aggregation, filterLogic, scope };
     const preview = document.getElementById('metric-rule-edit-preview');
     if (!preview) return;
-    const scopeBadge = scope === 'all' ? '<span style="color:#7b1fa2; font-weight:bold; margin-left:6px;">[🌐 跨所有独立表联合提取]</span>' : '';
+    const scopeBadge = scope === 'all' ? '<span style="color:#1f5f96; font-weight:bold; margin-left:6px;">[跨所有独立表联合提取]</span>' : '';
     preview.innerHTML = `
         <div><b>${SLAT('sla.rules.previewRule')}</b>: IF ${describeMetricCondition(rule)} ➔ ${describeMetricRule(rule)}${scopeBadge}</div>
         <div><b>${SLAT('sla.rules.previewOwner')}</b>: ${editingMetricRuleRecord?.kind === 'sub' ? `[${escapeHTML(translateMetricRuleLabel(category || SLAT('sla.rules.uncategorized')))}] ${SLAT('sla.rules.attachToMetric', { metric: escapeHTML(parentText) })}` : SLAT('sla.rules.independent')}</div>
@@ -1372,7 +1431,7 @@ function renderMetricRuleCopySelect(options, value, field, disabled = false) {
         const label = typeof item === 'string' ? item : item.label;
         return `<option value="${escapeHTML(itemValue)}" ${itemValue === value ? 'selected' : ''}>${escapeHTML(label)}</option>`;
     }).join('');
-    return `<select data-field="${field}" ${disabled ? 'disabled style="background: #f1f5f9; color: #94a3b8;"' : ''}>${optionHtml}</select>`;
+    return `<select data-field="${field}" ${disabled ? 'disabled style="background: #f6f8fa; color: #b4c3cf;"' : ''}>${optionHtml}</select>`;
 }
 
 function updateMetricRuleCopyHeaders(type) {
@@ -1455,7 +1514,7 @@ window.renderMetricRuleCopyRows = function() {
         rows.push(`
             <tr>
                 <td class="metric-rule-copy-index">${i + 1}</td>
-                <td><input data-field="label" value="${escapeHTML(row.label)}" ${record.kind === 'sub' ? 'disabled style="background: #f1f5f9; color: #94a3b8;"' : ''}></td>
+                <td><input data-field="label" value="${escapeHTML(row.label)}" ${record.kind === 'sub' ? 'disabled style="background: #f6f8fa; color: #b4c3cf;"' : ''}></td>
                 <td>${renderMetricRuleCopySelect(typeOptions, row.type, 'type', true)}</td>
                 <td>${record.kind === 'main'
                     ? `<span class="metric-rule-copy-static">-</span>`
@@ -1469,7 +1528,7 @@ window.renderMetricRuleCopyRows = function() {
                 <td class="metric-rule-copy-valk-col" style="${copyLabels.showValK ? '' : 'display:none;'}"><input data-field="valK" value="${escapeHTML(row.valK)}"></td>
                 <td>
                     <textarea data-field="conditions" hidden>${escapeHTML(conditionsJson)}</textarea>
-                    <button type="button" class="metric-rule-copy-conditions-btn ${conditionsCount ? 'has-conditions' : ''}" onclick="openMetricRuleCopyConditionsEditor(${i})">⚙️ ${conditionsCount} 条</button>
+                    <button type="button" class="metric-rule-copy-conditions-btn ${conditionsCount ? 'has-conditions' : ''}" onclick="openMetricRuleCopyConditionsEditor(${i})">${conditionsCount} 条</button>
                 </td>
                 <td><button type="button" class="metric-rule-copy-row-delete" onclick="deleteMetricRuleCopyRow(${i})">${SLAT('sla.rules.delete')}</button></td>
             </tr>
@@ -1559,7 +1618,7 @@ window.applyMetricRuleCopyConditionsEditor = function() {
     if (storage) storage.value = JSON.stringify(conditions);
     const button = row.querySelector('.metric-rule-copy-conditions-btn');
     if (button) {
-        button.textContent = `⚙️ ${conditions.length} 条`;
+        button.textContent = `${conditions.length} 条`;
         button.classList.toggle('has-conditions', conditions.length > 0);
     }
     closeMetricRuleCopyConditionsEditor();
@@ -2213,7 +2272,7 @@ function renderMetricList(secId) {
     const list = document.getElementById(`m-list-${secId}`);
     const inboundRecords = getInboundSubMetricRecords(secId);
     if (!state.customMetrics.length && !inboundRecords.length) {
-        list.innerHTML = `<div style="color:#aaa;font-size:12px;text-align:center;">${SLAT('sla.section.noRules')}</div>`;
+        list.innerHTML = `<div style="color:#b4c3cf;font-size:12px;text-align:center;">${SLAT('sla.section.noRules')}</div>`;
         return;
     }
 
@@ -2221,21 +2280,21 @@ function renderMetricList(secId) {
     state.customMetrics.forEach(r => {
         let subHtml = '';
         if (r.subMetrics && r.subMetrics.length > 0) {
-            subHtml = `<div style="margin-top:6px; padding-left: 10px; border-left: 2px solid #e1bee7;">`;
+            subHtml = `<div style="margin-top:6px; padding-left: 10px; border-left: 2px solid #cfe0ee;">`;
             r.subMetrics.forEach((sm, idx) => {
                 let sourceNote = (sm.scope === 'all')
-                    ? `<span style="color:#7b1fa2;font-weight:bold;">${SLAT('sla.section.crossNote')}</span> `
+                    ? `<span style="color:#1f5f96;font-weight:bold;">${SLAT('sla.section.crossNote')}</span> `
                     : ((sm.sourceSecId && sm.sourceSecId !== secId)
-                        ? `<span style="color:#d32f2f;font-weight:bold;">${SLAT('sla.section.crossSource', { title: escapeHTML(AppState[sm.sourceSecId]?.title || sm.sourceSecId) })}</span> `
+                        ? `<span style="color:#c62f2f;font-weight:bold;">${SLAT('sla.section.crossSource', { title: escapeHTML(AppState[sm.sourceSecId]?.title || sm.sourceSecId) })}</span> `
                         : '');
                 const smLabel = getMetricRuleDisplayLabel(sm, r);
                 let smDesc = describeMetricRule(sm);
 
                 subHtml += `
-                <div style="font-size:11px; color:#555; background: #fafafa; padding: 6px; padding-right: 80px; margin-bottom: 4px; border-radius: 4px; position: relative;">
+                <div style="font-size:12px; color:#2c4659; background: #f6f8fa; padding: 6px; padding-right: 80px; margin-bottom: 4px; border-radius: 4px; position: relative;">
                     <div style="position:absolute; right:6px; top:6px; display:flex; gap:6px;">
-                        <button onclick="openMetricRuleEditorById('${secId}', '${r.id}', ${idx})" style="border:none; background:none; color:#1976d2; cursor:pointer;">${SLAT('sla.section.ruleEdit')}</button>
-                        <button onclick="deleteSubMetricRule('${secId}', '${r.id}', ${idx})" style="border:none; background:none; color:#d32f2f; cursor:pointer;">${SLAT('sla.section.ruleDelete')}</button>
+                        <button onclick="openMetricRuleEditorById('${secId}', '${r.id}', ${idx})" style="border:none; background:none; color:#1f5f96; cursor:pointer;">${SLAT('sla.section.ruleEdit')}</button>
+                        <button onclick="deleteSubMetricRule('${secId}', '${r.id}', ${idx})" style="border:none; background:none; color:#c62f2f; cursor:pointer;">${SLAT('sla.section.ruleDelete')}</button>
                     </div>
                     <b>[${escapeHTML(sm.category || SLAT('sla.section.uncategorized'))}] ${escapeHTML(smLabel)}</b> ${sourceNote}: <br/>${smDesc}
                 </div>`;
@@ -2246,26 +2305,26 @@ function renderMetricList(secId) {
         let rDesc = '';
         rDesc = describeMetricRule(r).replace(' ➔ ', ' <br>➔ ');
         const crossBadge = r.scope === 'all'
-            ? ` <span style="background:#f3e5f5; color:#7b1fa2; font-size:11px; padding:1px 6px; border-radius:10px; font-weight:normal; margin-left:6px;">${SLAT('sla.section.crossBadge')}</span>`
+            ? ` <span style="background:#eef5fb; color:#1f5f96; font-size:12px; padding:1px 6px; border-radius:10px; font-weight:normal; margin-left:6px;">${SLAT('sla.section.crossBadge')}</span>`
             : '';
 
         html += `
-        <div class="rule-config-item" style="border-bottom: 1px dashed #eee; padding-bottom: 8px; margin-bottom: 8px;">
+        <div class="rule-config-item" style="border-bottom: 1px dashed #edf2f6; padding-bottom: 8px; margin-bottom: 8px;">
             <div style="display:flex; justify-content: space-between; align-items: center;">
-                <div style="font-weight:bold;color:#4a90e2;font-size:13px;">[${escapeHTML(getMetricRuleDisplayLabel(r))}]${crossBadge}</div>
+                <div style="font-weight:bold;color:#1f5f96;font-size:13px;">[${escapeHTML(getMetricRuleDisplayLabel(r))}]${crossBadge}</div>
                 <div>
-                    <button class="action-btn" onclick="openMetricRuleEditorById('${secId}', '${r.id}')" style="font-size:11px; padding:2px 6px; background:#e3f2fd; color:#1565c0; margin-right:6px;">${SLAT('sla.section.ruleEdit')}</button>
-                    <button class="action-btn" onclick="deleteMetricRule('${secId}', '${r.id}')" style="font-size:11px; padding:2px 6px; background:#ffebee; color:#c62828;">${SLAT('sla.section.ruleDelete')}</button>
+                    <button class="action-btn" onclick="openMetricRuleEditorById('${secId}', '${r.id}')" style="font-size:12px; padding:2px 6px; background:#eef5fb; color:#1f5f96; margin-right:6px;">${SLAT('sla.section.ruleEdit')}</button>
+                    <button class="action-btn" onclick="deleteMetricRule('${secId}', '${r.id}')" style="font-size:12px; padding:2px 6px; background:#fdf0f0; color:#c62f2f;">${SLAT('sla.section.ruleDelete')}</button>
                 </div>
             </div>
-            <div style="font-size:11px;color:#666;margin-top:4px;">${rDesc}</div>
+            <div style="font-size:12px;color:#4a6072;margin-top:4px;">${rDesc}</div>
             ${subHtml}
         </div>`;
     });
     if (inboundRecords.length) {
         html += `
-            <div style="margin-top: 10px; padding: 8px; border: 1px dashed #ccc; border-radius: 8px; background: #fafafa;">
-                <div style="margin-bottom: 7px; color: #1976d2; font-size: 12px; font-weight: bold;">${SLAT('sla.section.inboundHeader')}</div>
+            <div style="margin-top: 10px; padding: 8px; border: 1px dashed #dbe4ec; border-radius: 8px; background: #f6f8fa;">
+                <div style="margin-bottom: 7px; color: #1f5f96; font-size: 12px; font-weight: bold;">${SLAT('sla.section.inboundHeader')}</div>
                 ${inboundRecords.map(record => renderMetricRuleCard(record, { allowEdit: true, allowDelete: true })).join('')}
             </div>
         `;

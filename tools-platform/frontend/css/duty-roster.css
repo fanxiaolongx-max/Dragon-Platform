@@ -162,7 +162,7 @@ body {
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s, transform 0.2s, filter 0.2s;
     border: 1px solid transparent;
     text-decoration: none;
     white-space: nowrap;
@@ -513,7 +513,7 @@ body {
     padding: 3px 8px;
     font-size: 12px;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s, filter 0.15s;
     user-select: none;
 }
 

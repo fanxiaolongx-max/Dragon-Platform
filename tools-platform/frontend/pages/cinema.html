@@ -8,9 +8,14 @@
     <meta name="description" content="Dragon Claw 影视作品点播中心，超清流畅、免登录随时随地畅快观影。">
     <link rel="icon" href="/favicon.ico">
     <script>
-        // 与登录页、工作台共用同一主题偏好，在首次绘制前应用。
+        // 与登录页、工作台共用同一主题偏好（浅色 / 深色 / 跟随系统），在首次绘制前应用。
         try {
-            document.documentElement.dataset.theme = localStorage.getItem('tools_theme') === 'dark' ? 'dark' : 'light';
+            var _pref = localStorage.getItem('tools_theme');
+            var _mode = (_pref === 'dark' || _pref === 'system') ? _pref : 'light';
+            document.documentElement.dataset.theme = _mode === 'system'
+                ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+                : _mode;
+            document.documentElement.dataset.themeMode = _mode;
         } catch (_) {}
     </script>
     <script defer src="/js/shared/elegant-scrollbars.js"></script>
@@ -2649,6 +2654,14 @@
             return zh;
         }
 
+        const cinemaThemeMediaQuery = typeof window.matchMedia === 'function'
+            ? window.matchMedia('(prefers-color-scheme: dark)')
+            : null;
+        function resolveCinemaTheme(rawPref) {
+            if (rawPref === 'system') return cinemaThemeMediaQuery?.matches ? 'dark' : 'light';
+            return rawPref === 'dark' ? 'dark' : 'light';
+        }
+
         function setTheme(theme) {
             document.documentElement.dataset.theme = theme;
             const btn = document.getElementById('themeToggleBtn');
@@ -2663,14 +2676,31 @@
 
         function toggleTheme() {
             const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+            document.documentElement.dataset.themeMode = theme;
             setTheme(theme);
             try { localStorage.setItem('tools_theme', theme); } catch (_) {}
         }
 
         setTheme(document.documentElement.dataset.theme || 'light');
+        if (cinemaThemeMediaQuery) {
+            const syncCinemaSystemTheme = () => {
+                try {
+                    if (localStorage.getItem('tools_theme') !== 'system') return;
+                } catch (_) { return; }
+                document.documentElement.dataset.themeMode = 'system';
+                setTheme(resolveCinemaTheme('system'));
+            };
+            if (typeof cinemaThemeMediaQuery.addEventListener === 'function') cinemaThemeMediaQuery.addEventListener('change', syncCinemaSystemTheme);
+            else if (typeof cinemaThemeMediaQuery.addListener === 'function') cinemaThemeMediaQuery.addListener(syncCinemaSystemTheme);
+        }
         window.addEventListener('storage', event => {
             if (event.key === 'tools_theme' || event.key === null) {
-                setTheme(event.newValue === 'dark' ? 'dark' : 'light');
+                let rawPref = event.key === 'tools_theme' ? event.newValue : null;
+                if (event.key === null) {
+                    try { rawPref = localStorage.getItem('tools_theme'); } catch (_) {}
+                }
+                document.documentElement.dataset.themeMode = (rawPref === 'dark' || rawPref === 'system') ? rawPref : 'light';
+                setTheme(resolveCinemaTheme(rawPref));
             } else if (event.key === 'tools_lang') {
                 setTheme(document.documentElement.dataset.theme);
             }

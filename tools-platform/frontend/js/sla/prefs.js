@@ -31,6 +31,7 @@ async function loadPrefs(secId) {
         state.sortKey = saved.sortKey || null;
         state.sortAsc = saved.sortAsc !== undefined ? saved.sortAsc : true;
         state.customMetrics = saved.customMetrics || [];
+        state.savedViews = Array.isArray(saved.savedViews) ? saved.savedViews.filter(view => view?.name) : [];
         state.sourceMeta = saved._sourceMeta || null;
     }
     if (window.SLARowDetail && typeof window.SLARowDetail.applyFrequentHeaders === 'function') {
@@ -72,6 +73,8 @@ function buildPrefsPayload(secId) {
         sortKey: state.sortKey,
         sortAsc: state.sortAsc,
         customMetrics: state.customMetrics,
+        // 没存过视图就不写这个字段，已有配置的内容保持原样
+        ...(state.savedViews?.length ? { savedViews: state.savedViews } : {}),
         _sourceMeta: buildSourceMeta(secId)
     };
 }

@@ -100,193 +100,13 @@ function buildDateParseWarningHTML(secId) {
     const more = issues.length > 50 ? `<div class="date-warning-more">仅展示前 50 条，剩余 ${issues.length - 50} 条请优先检查原始表日期格式。</div>` : '';
     return `
         <div class="date-parse-warning" id="date-warning-${secId}">
-            <span class="date-warning-icon">⚠️</span>
+            
             <span><b>发现 ${issues.length} 个日期值未能解析</b>，这些单元格可能影响 SLA/超期判断。建议格式：2026/05/02 19:03 或 2026-05-02 19:03。</span>
             <span class="date-warning-example">示例：${examples}</span>
             <span class="date-warning-help">悬停查看明细</span>
             <div class="date-warning-tooltip">${detail}${more}</div>
         </div>`;
 }
-
-function getSectionRuleDetails(mode) {
-    const configuredRiskItems = window.SLARiskRules && typeof window.SLARiskRules.describeConfig === 'function'
-        ? [
-            '文件前缀：PBI_自动抓取-风险详单_Latest',
-            ...window.SLARiskRules.describeConfig()
-        ]
-        : [
-            '文件前缀：PBI_自动抓取-风险详单_Latest',
-            '检查状态字段优先级：风险状态 -> risk_status',
-            'Risk Confirming：创单时间 + 30天',
-            'Risk Open / Risk Suspended / Complete Reviewing：按 ticket_close_due_date 倒计时',
-            '告警分级：剩余 <= 10 天标红，剩余 < 30 天标紫'
-        ];
-    const rules = {
-        rectification: {
-            title: '整改详单规则',
-            tone: '#1976d2',
-            items: [
-                '文件前缀：PBI_自动抓取-整改详单_整改_Latest',
-                '检查状态字段：task_status；取值规则：只检查这一列',
-                'Checking：task_create_time + 30天，剩余 <= 10 天标红，剩余 < 30 天标黄',
-                'Rectification Implementation：按 rectify_plan_end_time 倒计时，剩余 <= 10 天标红，剩余 < 82 天标黄',
-                '关键列：task_status / task_create_time / rectify_plan_end_time'
-            ]
-        },
-        special: {
-            title: 'CPT专项风险规则',
-            tone: '#00796b',
-            items: [
-                '文件前缀：PBI_自动抓取-CPT风险详表_Latest',
-                '检查状态字段优先级：状态-Status -> task_status_en -> task_status -> task_status_cn；取值规则：按顺序取第一个非空值为准',
-                '待确认/草稿/Draft/To Be Confirmed/Confirm/Confirming：创建日期 + 30天，剩余 <= 10 天标红，剩余 < 30 天标青',
-                '处理中/评审中/Processing/Reviewing：按要求完成日期倒计时，剩余 <= 10 天标红，剩余 < 30 天标青',
-                '关键列：状态-Status / 创建日期-Create Date / 要求完成日期-Required Completion Date'
-            ]
-        },
-        risk: {
-            title: '常规风险规则',
-            tone: '#7b1fa2',
-            items: configuredRiskItems
-        },
-        sr: {
-            title: 'SR详单规则',
-            tone: '#d9480f',
-            items: [
-                '文件前缀：PBI_自动抓取-详单-SR_Latest',
-                '检查状态字段：sr_status_name；取值规则：只检查这一列；同时读取 hw_sev_name / urgency 判断 Critical 等级，读取 overdue 判断上游超期标识',
-                '在途单：以 exp_close_date 为唯一截止基准；有 sus_exp_close_date 时按挂起后期望关闭时间判断',
-                'Pending/Suspend/Hold/挂起：忽略预警，上游每天顺延期望关闭时间',
-                '已关闭单：act_close_date 晚于 exp_close_date 或上游 overdue=Y 计为历史超期；如挂起后未超期则单独标识',
-                'Critical：消耗 > 85% 或剩余 < 12小时标红；消耗 > 70% 且剩余 < 48小时标黄；其他在途单消耗 > 95% 标红，> 80% 标黄'
-            ]
-        },
-        vulnerability: {
-            title: '漏洞预警详单规则',
-            tone: '#c2410c',
-            items: [
-                '文件前缀：PBI_自动抓取-详单漏洞_漏洞预警_Latest',
-                '检查状态字段：task_status；取值规则：只检查这一列',
-                '状态范围：Checking / Communication Dept / Communication Customer',
-                '建单基准：create_time 或 task_create_time + 30天',
-                '剩余 <= 10 天标红，剩余 < 30 天标黄',
-                '关键列：task_status / create_time / task_create_time'
-            ]
-        }
-    };
-    if (mode !== 'risk' && window.SLAOtherRules && window.SLAOtherRules.SUPPORTED_MODES.includes(mode)) {
-        const prefixes = {
-            rectification: 'PBI_自动抓取-整改详单_整改_Latest',
-            special: 'PBI_自动抓取-CPT风险详表_Latest',
-            sr: 'PBI_自动抓取-详单-SR_Latest',
-            vulnerability: 'PBI_自动抓取-详单漏洞_漏洞预警_Latest'
-        };
-        rules[mode].items = [`文件前缀：${prefixes[mode]}`, ...window.SLAOtherRules.describeConfig(mode)];
-    }
-    return rules[mode] || null;
-}
-
-function buildSectionRuleHTML(mode) {
-    const rule = getSectionRuleDetails(mode);
-    if (!rule) return '';
-    const items = rule.items.map(item => `<li>${escapeHTML(item)}</li>`).join('');
-    return `<div class="section-rule-panel" style="--section-rule-color:${escapeHTML(rule.tone)}">
-        <div class="section-rule-title">${escapeHTML(rule.title)}</div>
-        <ul>${items}</ul>
-    </div>`;
-}
-
-function ensureSectionRuleModal() {
-    let modal = document.getElementById('section-rule-config-modal');
-    if (modal) return modal;
-    modal = document.createElement('div');
-    modal.id = 'section-rule-config-modal';
-    modal.className = 'modal-overlay section-rule-config-modal';
-    modal.innerHTML = `
-        <div class="modal-content section-rule-config-content" role="dialog" aria-modal="true" aria-labelledby="section-rule-config-title">
-            <div class="modal-header section-rule-config-header">
-                <div>
-                    <h3 id="section-rule-config-title">规则配置</h3>
-                    <div class="section-rule-config-subtitle" id="section-rule-config-subtitle">当前为只读配置</div>
-                </div>
-                <button class="modal-close" type="button" aria-label="关闭" onclick="closeSectionRuleModal()">✖</button>
-            </div>
-            <div class="modal-body section-rule-config-body" id="section-rule-config-body"></div>
-            <div class="modal-footer section-rule-config-footer">
-                <span id="section-rule-config-status">规则修改功能将在后续版本开放</span>
-                <div id="section-rule-config-actions"><button class="btn-save section-rule-config-close" type="button" onclick="closeSectionRuleModal()">关闭</button></div>
-            </div>
-        </div>`;
-    modal.addEventListener('click', event => {
-        if (event.target === modal) closeSectionRuleModal();
-    });
-    document.body.appendChild(modal);
-    return modal;
-}
-
-async function openSectionRuleModal(mode) {
-    const rule = getSectionRuleDetails(mode);
-    if (!rule) return;
-    const modal = ensureSectionRuleModal();
-    const title = document.getElementById('section-rule-config-title');
-    const body = document.getElementById('section-rule-config-body');
-    const subtitle = document.getElementById('section-rule-config-subtitle');
-    const status = document.getElementById('section-rule-config-status');
-    const actions = document.getElementById('section-rule-config-actions');
-    if (title) title.textContent = `⚙️ ${rule.title}`;
-    modal.style.setProperty('--section-rule-color', rule.tone);
-    const isOtherEditable = window.SLAOtherRules && window.SLAOtherRules.SUPPORTED_MODES.includes(mode);
-    modal.classList.toggle('risk-edit-mode', mode === 'risk' || isOtherEditable);
-    if (mode === 'risk' && window.SLARiskRules) {
-        if (subtitle) subtitle.textContent = '可编辑状态识别条件、截止日期算法和分级告警类型';
-        if (status) {
-            status.textContent = '正在读取已保存配置…';
-            status.classList.remove('error');
-        }
-        if (actions) actions.innerHTML = `
-            <button class="section-rule-secondary-btn" type="button" onclick="SLARiskRules.resetEditor()">恢复默认</button>
-            <button class="section-rule-secondary-btn" type="button" onclick="closeSectionRuleModal()">关闭</button>
-            <button class="btn-save section-rule-config-save" type="button" onclick="SLARiskRules.saveFromEditor()">保存并应用</button>`;
-        modal.style.display = 'flex';
-        const config = await window.SLARiskRules.loadConfig();
-        window.SLARiskRules.prepareEditor(config);
-        if (status) status.textContent = '修改后点击“保存并应用”，当前已导入数据会立即重算';
-    } else if (isOtherEditable) {
-        if (subtitle) subtitle.textContent = mode === 'sr'
-            ? '可编辑字段来源、状态条件、消耗率阈值和所有告警展示类型'
-            : '可编辑状态识别条件、截止日期算法，以及每条规则自己的告警分级';
-        if (status) {
-            status.textContent = '正在读取已保存配置…';
-            status.classList.remove('error');
-        }
-        if (actions) actions.innerHTML = `
-            <button class="section-rule-secondary-btn" type="button" onclick="SLAOtherRules.resetEditor()">恢复默认</button>
-            <button class="section-rule-secondary-btn" type="button" onclick="closeSectionRuleModal()">关闭</button>
-            <button class="btn-save section-rule-config-save" type="button" onclick="SLAOtherRules.saveFromEditor()">保存并应用</button>`;
-        modal.style.display = 'flex';
-        const config = await window.SLAOtherRules.loadConfig(mode);
-        window.SLAOtherRules.prepareEditor(mode, config);
-        if (status) status.textContent = '修改后点击“保存并应用”，当前已导入数据会立即重算';
-    } else {
-        if (subtitle) subtitle.textContent = '当前为只读配置';
-        if (status) {
-            status.textContent = '这一类规则的可编辑功能将在后续步骤开放';
-            status.classList.remove('error');
-        }
-        if (actions) actions.innerHTML = '<button class="btn-save section-rule-config-close" type="button" onclick="closeSectionRuleModal()">关闭</button>';
-        if (body) body.innerHTML = buildSectionRuleHTML(mode);
-        modal.style.display = 'flex';
-    }
-}
-
-function closeSectionRuleModal() {
-    const modal = document.getElementById('section-rule-config-modal');
-    if (modal) modal.style.display = 'none';
-}
-
-document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') closeSectionRuleModal();
-});
 
 function getSRStatus(row) {
     return getCompatibleVal(row, ['sr_status_name']).trim();
@@ -347,10 +167,10 @@ function formatSRDuration(hours) {
 async function initSection(secId, mode, title, rawData, themeColor, baseName = '', sourceFiles = [], options = {}) {
     const RECT_P = SLAUpload.RECT_PRIORITY_COLS, RISK_P = SLAUpload.RISK_PRIORITY_COLS, SPEC_P = SLAUpload.SPECIAL_PRIORITY_COLS, SR_P = SLAUpload.SR_PRIORITY_COLS, VULN_P = SLAUpload.VULN_PRIORITY_COLS;
     const riskRuleConfig = mode === 'risk' && window.SLARiskRules
-        ? await window.SLARiskRules.loadConfig()
+        ? window.SLARiskRules.normalizeConfig(await window.SLARiskRules.loadConfig())
         : null;
     const sectionRuleConfig = mode !== 'risk' && window.SLAOtherRules && window.SLAOtherRules.SUPPORTED_MODES.includes(mode)
-        ? await window.SLAOtherRules.loadConfig(mode)
+        ? window.SLAOtherRules.normalizeConfig(mode, await window.SLAOtherRules.loadConfig(mode))
         : null;
     let allHeadersSet = new Set();
     rawData.forEach(row => Object.keys(row).forEach(k => {
@@ -614,14 +434,14 @@ function* preprocessSteps(secId, rawData) {
                     if (susExpCloseDate) {
                         if (actCloseDate && actCloseDate <= susExpCloseDate) {
                             _slaDays = 999997;
-                            _slaText = `<span class="badge badge-special" style="background:#0288d1;color:white;border:none;">挂起后未超期</span> ${status || 'Closed'}`;
+                            _slaText = `<span class="badge badge-special" style="background:#1f5f96;color:white;border:none;">挂起后未超期</span> ${status || 'Closed'}`;
                             _slaCleanText = `挂起后未超期 (${status || 'Closed'})`;
                         } else {
                             const overdueHours = (actCloseDate && susExpCloseDate) ? Math.ceil((actCloseDate - susExpCloseDate) / 3600000) : 0;
                             _slaDays = -1;
                             _rowClass = 'danger-row';
                             const overdueText = overdueHours > 0 ? formatSRDuration(overdueHours) : '已触发挂起超期';
-                            _slaText = `<span class="badge" style="background:#d32f2f;color:white;border:none;">挂起后超期</span> ${overdueHours > 0 ? `已超 ${overdueText}` : overdueText}`;
+                            _slaText = `<span class="badge" style="background:#c62f2f;color:white;border:none;">挂起后超期</span> ${overdueHours > 0 ? `已超 ${overdueText}` : overdueText}`;
                             _slaCleanText = `挂起后超期 (${overdueText})`;
                         }
                     } else {
@@ -693,7 +513,7 @@ function* preprocessSteps(secId, rawData) {
                     }
                 }
             } else {
-                _slaText = '<span style="color:#ff9800">缺少SLA关键时间</span>';
+                _slaText = '<span style="color:#b26a00">缺少SLA关键时间</span>';
                 _slaCleanText = '缺少SLA关键时间';
                 _slaDays = 999996;
             }
@@ -729,6 +549,7 @@ function applyRiskRuleConfig(config) {
         if (typeof window.updateView === 'function') window.updateView(secId);
     });
     if (typeof window.evaluateAllMetrics === 'function') window.evaluateAllMetrics();
+    window.SLAUpload?.refreshImportSummary?.();
 }
 
 function applySectionRuleConfig(mode, config) {
@@ -741,6 +562,7 @@ function applySectionRuleConfig(mode, config) {
         if (typeof window.updateView === 'function') window.updateView(secId);
     });
     if (typeof window.evaluateAllMetrics === 'function') window.evaluateAllMetrics();
+    window.SLAUpload?.refreshImportSummary?.();
 }
 
 function getRuleDataContext(mode, valueFields = []) {
@@ -788,15 +610,20 @@ function buildDOM(secId, title, themeColor) {
     const sourceFileHtml = sourceFiles.length
         ? `<span class="section-source-files" title="${escapeHTML(sourceFileText)}">导入文件：${escapeHTML(sourceFileText)}</span>`
         : '';
-    const sectionRule = getSectionRuleDetails(AppState[secId].mode);
-    const ruleButtonHtml = sectionRule
-        ? `<button type="button" class="section-rule-config-btn" style="--section-rule-color:${escapeHTML(sectionRule.tone)}" onclick="openSectionRuleModal('${escapeHTML(AppState[secId].mode)}')">⚙️ 查看规则配置</button>`
+    const mode = AppState[secId].mode;
+    const center = window.SLARuleCenter;
+    const ruleButtonHtml = center?.META[mode]
+        ? `<button type="button" class="section-rule-config-btn" onclick="SLARuleCenter.open('${mode}', this)">${tt('sla.section.ruleCenter')}</button>`
         : '';
+    // 标题里的表情只用于数据（快照、缓存沿用原值），界面上换成线性图标
+    const plainTitle = String(title).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
+    const titleIcon = center?.META[mode] ? center.icon(center.META[mode].icon) : '';
     const html = `
     <div class="section-card" id="section-${secId}">
         <div class="section-header">
-            <h3 class="section-title" style="color:${themeColor}">
-                ${title} <span style="font-size:12px;color:#888;font-weight:normal;" id="row-count-badge-${secId}"></span>
+            <h3 class="section-title">
+                ${titleIcon}<span class="section-title-text">${escapeHTML(plainTitle)}</span>
+                <span class="section-row-count" id="row-count-badge-${secId}"></span>
                 ${sourceFileHtml}
                 <span class="rule-summary-badge" id="rule-summary-badge-${secId}" title="${tt('sla.section.noRulesTitle')}">${tt('sla.section.ruleSummary', { main: 0, sub: 0 })}</span>
             </h3>
@@ -809,14 +636,18 @@ function buildDOM(secId, title, themeColor) {
                 <button class="filter-btn active" data-sec="${secId}" data-filter="all">${tt('sla.section.all')}</button>
                 ${AppState[secId].mode !== 'other' ? `<button class="filter-btn" data-sec="${secId}" data-filter="focus">${tt('sla.section.focus')}</button>
                 <button class="filter-btn" data-sec="${secId}" data-filter="danger">${tt('sla.section.danger')}</button>
-                <button class="filter-btn" data-sec="${secId}" data-filter="warning">${tt('sla.section.warning')}</button>` : ''}
+                <button class="filter-btn" data-sec="${secId}" data-filter="warning">${tt('sla.section.warning')}</button>
+                <button class="filter-btn" data-sec="${secId}" data-filter="today">${tt('sla.section.today')}</button>
+                <button class="filter-btn" data-sec="${secId}" data-filter="new" hidden>${tt('sla.section.new')}</button>` : ''}
             </div>
             <div class="search-container">
                 <input type="text" id="search-${secId}" class="search-box" placeholder="${tt('sla.section.searchPh')}">
+                <button id="views-btn-${secId}" class="action-btn views-btn">${tt('sla.section.views')}</button>
                 <button id="settings-btn-${secId}" class="action-btn settings-btn">${tt('sla.section.columns')}</button>
                 <button id="copy-btn-${secId}" class="action-btn copy-btn">${tt('sla.section.copyUnique')}</button>
                 <button id="metrics-btn-${secId}" class="action-btn metrics-btn">${tt('sla.section.metrics')}</button>
                 <button id="export-btn-${secId}" class="action-btn export-btn">${tt('sla.section.export')}</button>
+                <div id="views-picker-${secId}" class="dropdown-menu views-menu"></div>
                 <div id="column-picker-${secId}" class="dropdown-menu" style="right:250px;width:220px;">
                     <div class="picker-header">
                         <input type="text" id="p-search-${secId}" class="picker-search" placeholder="${tt('sla.section.filterColumnsPh')}">
@@ -827,15 +658,15 @@ function buildDOM(secId, title, themeColor) {
                     </div>
                     <div id="p-list-${secId}" class="picker-list"></div>
                 </div>
-                <div id="copy-picker-${secId}" class="dropdown-menu" style="right:170px;width:240px;border-color:#ffb74d;">
-                    <div class="picker-header" style="background:#fff8e1;border-bottom:1px solid #ffe0b2;">
-                        <div style="color:#e65100;font-size:12px;font-weight:bold;margin-bottom:6px;">${tt('sla.section.copyHint')}</div>
-                        <input type="text" id="c-search-${secId}" class="picker-search" placeholder="${tt('sla.section.copySearchPh')}" style="border-color:#ffb74d;">
+                <div id="copy-picker-${secId}" class="dropdown-menu" style="right:170px;width:240px;border-color:#e9b560;">
+                    <div class="picker-header" style="background:#fff8ea;border-bottom:1px solid #f7dfae;">
+                        <div style="color:#b26a00;font-size:12px;font-weight:bold;margin-bottom:6px;">${tt('sla.section.copyHint')}</div>
+                        <input type="text" id="c-search-${secId}" class="picker-search" placeholder="${tt('sla.section.copySearchPh')}" style="border-color:#e9b560;">
                     </div>
                     <div id="c-list-${secId}" class="picker-list" style="padding:0;"></div>
                 </div>
-                <div id="metrics-picker-${secId}" class="dropdown-menu" style="right:40px;width:520px;max-width:calc(100vw - 40px);padding:16px;border-color:#9c27b0;max-height:min(660px, calc(100vh - 120px));overflow-y:auto;box-shadow:0 8px 30px rgba(0,0,0,0.22);border-radius:8px;">
-                    <div style="font-weight:bold;color:#8e44ad;font-size:13px;margin-bottom:10px;border-bottom:1px solid #f3e5f5;padding-bottom:6px;">${tt('sla.section.metricHint')}</div>
+                <div id="metrics-picker-${secId}" class="dropdown-menu" style="right:40px;width:520px;max-width:calc(100vw - 40px);padding:16px;border-color:#1f5f96;max-height:min(660px, calc(100vh - 120px));overflow-y:auto;box-shadow:0 8px 30px rgba(0,0,0,0.22);border-radius:8px;">
+                    <div style="font-weight:bold;color:#1f5f96;font-size:13px;margin-bottom:10px;border-bottom:1px solid #eef5fb;padding-bottom:6px;">${tt('sla.section.metricHint')}</div>
                     
                     <div style="margin-bottom:10px; display:flex; flex-wrap:wrap; gap:6px 12px; font-size:12px;">
                         <label style="cursor:pointer;"><input type="radio" name="m-type-${secId}" value="extract" checked onclick="setMetricCreateType('${secId}', 'extract')"> <span class="m-type-extract-lbl">${tt('sla.section.extractOne')}</span></label>
@@ -844,8 +675,8 @@ function buildDOM(secId, title, themeColor) {
                         <label style="cursor:pointer;"><input type="radio" name="m-type-${secId}" value="ratio" onclick="setMetricCreateType('${secId}', 'ratio')"> <span class="m-type-ratio-lbl">${tt('sla.section.countRatio')}</span></label>
                     </div>
 
-                    <div style="margin-bottom:10px; display:flex; align-items:center; gap:12px; font-size:12px; background:#faf5ff; padding:7px 10px; border-radius:6px; border:1px solid #e9d5ff;">
-                        <span style="font-weight:bold; color:#7e22ce;" class="m-scope-title">${tt('sla.section.dataScope')}</span>
+                    <div style="margin-bottom:10px; display:flex; align-items:center; gap:12px; font-size:12px; background:#f6f8fa; padding:7px 10px; border-radius:6px; border:1px solid #cfe0ee;">
+                        <span style="font-weight:bold; color:#1f5f96;" class="m-scope-title">${tt('sla.section.dataScope')}</span>
                         <label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><input type="radio" name="m-scope-${secId}" value="current" checked> <span class="m-scope-current-lbl">${tt('sla.section.scopeCurrent')}</span></label>
                         <label style="cursor:pointer; display:inline-flex; align-items:center; gap:4px;"><input type="radio" name="m-scope-${secId}" value="all"> <span class="m-scope-all-lbl">${tt('sla.section.scopeAll')}</span></label>
                     </div>
@@ -908,8 +739,8 @@ function buildDOM(secId, title, themeColor) {
                         </select>
                     </div>
 
-                    <button id="add-metric-btn-${secId}" style="width:100%;padding:6px;background:#8e44ad;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;">${tt('sla.section.saveRule')}</button>
-                    <div id="m-list-${secId}" style="margin-top:10px;border-top:1px dashed #eee;padding-top:8px;"></div>
+                    <button id="add-metric-btn-${secId}" style="width:100%;padding:6px;background:#1f5f96;color:#ffffff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;">${tt('sla.section.saveRule')}</button>
+                    <div id="m-list-${secId}" style="margin-top:10px;border-top:1px dashed #edf2f6;padding-top:8px;"></div>
                 </div>
             </div>
         </div>
@@ -918,7 +749,5 @@ function buildDOM(secId, title, themeColor) {
     document.getElementById('main-wrapper').insertAdjacentHTML('beforeend', html);
 }
 
-window.SLASection = { initSection, preprocessData, buildDOM, AppState, initGlobalTargets, getSectionRuleDetails, openSectionRuleModal, closeSectionRuleModal, applyRiskRuleConfig, applySectionRuleConfig, getRuleDataContext };
+window.SLASection = { initSection, preprocessData, buildDOM, AppState, initGlobalTargets, applyRiskRuleConfig, applySectionRuleConfig, getRuleDataContext, parseFlexibleDate };
 window.AppState = AppState;
-window.openSectionRuleModal = openSectionRuleModal;
-window.closeSectionRuleModal = closeSectionRuleModal;

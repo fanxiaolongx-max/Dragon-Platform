@@ -195,6 +195,11 @@ html.dark-theme .media-card.is-loading:after{background-image:linear-gradient(10
 .file-body small{font-size:11px;color:var(--ink-3)}
 .media-card.kind-file.is-missing .file-icon{filter:grayscale(.6);opacity:.7}
 
+.msg-link{color:#1677c7;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;word-break:break-all;transition:opacity .2s ease}
+.msg-link:hover{opacity:.75}
+.message-row.mine .msg-link{color:inherit}
+.media-card.kind-link{display:inline;overflow:visible;border-radius:0}
+
 /* ---------- 灯箱 ---------- */
 .lightbox{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(8,12,16,0);backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0);transition:background .25s ease,backdrop-filter .25s ease;cursor:zoom-out}
 .lightbox.open{background:rgba(8,12,16,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}

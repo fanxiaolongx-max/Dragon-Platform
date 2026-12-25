@@ -129,6 +129,7 @@ app.whenReady().then(async () => {
         await evaluate(`
             document.getElementById('v2UserBtn').click();
             document.querySelector('[data-v2-do="theme"]').click();
+            document.querySelector('[data-v2-theme="light"]').click();
         `);
         await until(`document.documentElement.getAttribute('data-theme') === 'light'`, 'project switched to light');
         assert.equal(await evaluate(`document.querySelector('.ai-kg-overlay').dataset.palette`), 'light');
@@ -136,10 +137,26 @@ app.whenReady().then(async () => {
         assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ai-kg-title')).color`), 'rgb(15, 23, 42)');
 
         // 3. Switch project back to dark via account menu while graph is STILL open -> automatically restores 'aurora'
-        await evaluate(`document.querySelector('[data-v2-do="theme"]').click()`);
+        await evaluate(`document.querySelector('[data-v2-theme="dark"]').click()`);
         await until(`document.documentElement.getAttribute('data-theme') === 'dark'`, 'project switched back to dark');
         assert.equal(await evaluate(`document.querySelector('.ai-kg-overlay').dataset.palette`), 'aurora');
         assert.equal(await evaluate(`document.querySelector('#aiKgThemeToggle').textContent`), '🌙');
+
+        // 3b. Switch project to "system" (跟随系统) and verify live OS light <-> dark updates both home and graph
+        const { nativeTheme } = require('electron');
+        nativeTheme.themeSource = 'light';
+        await evaluate(`document.querySelector('[data-v2-theme="system"]').click()`);
+        await until(`document.documentElement.getAttribute('data-theme') === 'light' && localStorage.getItem('tools_theme') === 'system'`, 'system theme follows OS light');
+        assert.equal(await evaluate(`document.querySelector('.ai-kg-overlay').dataset.palette`), 'light');
+        assert.equal(await evaluate(`document.querySelector('.v2-account [data-v2-do="theme"] .v2-pop-hint').textContent`), '跟随系统');
+
+        nativeTheme.themeSource = 'dark';
+        await until(`document.documentElement.getAttribute('data-theme') === 'dark'`, 'system theme follows OS dark live');
+        assert.equal(await evaluate(`document.querySelector('.ai-kg-overlay').dataset.palette`), 'aurora');
+
+        nativeTheme.themeSource = 'light';
+        await until(`document.documentElement.getAttribute('data-theme') === 'light'`, 'system theme returns to OS light live');
+        assert.equal(await evaluate(`document.querySelector('.ai-kg-overlay').dataset.palette`), 'light');
 
         // 4. Close graph, switch project to light while closed, reopen graph -> opens in light
         await evaluate(`window.AIKnowledgeGraph.close()`);

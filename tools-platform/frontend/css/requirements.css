@@ -326,7 +326,7 @@ body {
     border: 1px solid rgba(255, 255, 255, 0.05);
     border-radius: 10px;
     padding: 16px 20px;
-    transition: all 0.2s;
+    transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s, transform 0.2s, filter 0.2s;
     cursor: pointer;
     display: flex;
     flex-direction: row;
@@ -552,7 +552,7 @@ body {
     border-radius: 8px;
     color: #f8fafc;
     font-size: 14px;
-    transition: all 0.2s;
+    transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s, transform 0.2s, filter 0.2s;
     font-family: inherit;
 }
 
@@ -784,7 +784,7 @@ textarea.form-control {
     position: relative;
     z-index: 2;
     opacity: 0.4;
-    transition: all 0.3s;
+    transition: color 0.3s, background-color 0.3s, border-color 0.3s, box-shadow 0.3s, opacity 0.3s, transform 0.3s, filter 0.3s;
 }
 
 .flow-step.active, .flow-step.completed {
@@ -1001,7 +1001,7 @@ textarea.form-control {
     border-radius: 12px;
     min-height: 110px;
     box-sizing: border-box;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 
 .req-upload-dropzone.is-dragover {
@@ -1131,7 +1131,7 @@ textarea.form-control {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
     user-select: none;
     box-sizing: border-box;
     padding: 4px;

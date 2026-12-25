@@ -180,7 +180,7 @@
     line-height: 1 !important;
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
     user-select: none;
     box-shadow: none !important;
 }
@@ -370,7 +370,7 @@
     flex: 1 1 0;
     min-width: 0;
     box-sizing: border-box;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 
 .report-deficiency-summary:empty {
@@ -583,7 +583,7 @@
     cursor: pointer;
     border: 1px solid var(--rep-line);
     background: var(--rep-surface);
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
     text-decoration: none;
     font-family: inherit;
     position: relative;
@@ -991,7 +991,7 @@
     cursor: pointer;
     padding: 1px 6px;
     border-radius: 4px;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
 .btn-adj-score.adj-plus {
@@ -1104,7 +1104,7 @@
     border: 1px solid var(--rep-line);
     border-radius: var(--rep-radius-sm);
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
 .btn-matrix-fullscreen:hover {
@@ -1337,7 +1337,7 @@ body.has-matrix-fullscreen {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
 .ms-btn:hover {
@@ -1592,7 +1592,7 @@ body.has-matrix-fullscreen {
     color: #dc2626 !important;
     font-weight: 700 !important;
     cursor: help;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
 .val-warn:hover {
@@ -1818,7 +1818,7 @@ body.has-matrix-fullscreen {
     border-radius: 4px !important;
     font-size: 12px !important;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
 /* ============================================================

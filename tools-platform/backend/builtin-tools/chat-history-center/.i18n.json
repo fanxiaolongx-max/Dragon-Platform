@@ -423,5 +423,6 @@
   "本机只有缩略图，在微信里点开原图后这里会变清晰": "Only a thumbnail is on this Mac — open the original in WeChat for full quality",
   "本机没有这条语音": "This voice message is not on this Mac",
   "语音播放失败": "Voice playback failed",
-  "播放语音": "Play voice message"
+  "播放语音": "Play voice message",
+  "在新页面打开": "Open in a new page"
 }

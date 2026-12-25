@@ -2967,8 +2967,9 @@ function formatRecentMainActivities(nowTs) {
 }
 
 app.whenReady().then(() => {
-    // Match the desktop launch and activation pages, including native title bars and form controls.
-    nativeTheme.themeSource = 'light';
+    // Follow the OS appearance so renderer matchMedia('(prefers-color-scheme: dark)') supports "跟随系统" / System theme.
+    // Startup/activation pages lock light mode via CSS color-scheme: light, and fixed-theme tools lock via platform-theme.js.
+    nativeTheme.themeSource = 'system';
     ensureDesktopMachineIdentity().catch(error => console.warn('[Electron] Machine identity failed:', error.message || error));
     if (!isPortableWindows) setupAutoUpdater();
     registerUpdaterIpcHandlers();

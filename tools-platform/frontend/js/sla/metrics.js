@@ -216,7 +216,7 @@ function toggleMetricSub(btn, explicitKey) {
         list.classList.add('open');
         if (item) item.classList.add('sub-open');
         if (group) group.classList.add('sub-open');
-        btn.innerHTML = '🔼';
+        btn.innerHTML = '▴';
         btn.title = '收起子指标';
         if (metricKey) window.expandedSubMetrics.add(metricKey);
         if (item && typeof item.scrollIntoView === 'function') {
@@ -227,7 +227,7 @@ function toggleMetricSub(btn, explicitKey) {
         list.classList.remove('open');
         if (item) item.classList.remove('sub-open');
         if (group) group.classList.remove('sub-open');
-        btn.innerHTML = '🔽';
+        btn.innerHTML = '▾';
         btn.title = '展开子指标';
         if (metricKey) window.expandedSubMetrics.delete(metricKey);
     }
@@ -275,7 +275,7 @@ function renderTopStickyBar() {
     });
     const cm = getSLATargetMonth();
     if (title) {
-        const baseTitle = SLAT('sla.sticky.title') || '⚡ 核心数据舱：';
+        const baseTitle = SLAT('sla.sticky.title') || '核心数据舱：';
         title.textContent = `${baseTitle.replace(/：$/, '')}（${keys.length}个指标）：`;
     }
     
@@ -287,7 +287,7 @@ function renderTopStickyBar() {
         syncStickyBarSubExpandedState();
         const hasLoadedSections = typeof AppState === 'object' && Object.keys(AppState).some(id => AppState[id] && !AppState[id].archiveSupplementary);
         const emptyKey = hasLoadedSections ? 'sla.sticky.noMatchedRules' : 'sla.sticky.noData';
-        content.innerHTML = `<span style="color:#888;">${SLAT(emptyKey)}</span>`;
+        content.innerHTML = `<span style="color:#5f7484;">${SLAT(emptyKey)}</span>`;
         btnExpand.style.display = 'none'; 
         return;
     }
@@ -313,15 +313,15 @@ function renderTopStickyBar() {
         if (m.subMetrics && m.subMetrics.length > 0) {
             const displayStyle = isSubOpen ? 'display:block;' : 'display:none;';
             const openClass = isSubOpen ? 'open' : '';
-            subHtml = `<div class="sub-metrics-list ${openClass}" style="${displayStyle} margin-top:4px; padding-top:4px; border-top:1px dashed rgba(255,255,255,0.2); font-size:11px;">`;
+            subHtml = `<div class="sub-metrics-list ${openClass}" style="${displayStyle} margin-top:4px; padding-top:4px; border-top:1px dashed rgba(255,255,255,0.2); font-size:12px;">`;
             const subItems = m.subMetrics.map(sm => {
-                return `<span style="display:inline-block; margin-right:8px; white-space:nowrap; cursor:help;" title="${escapeHTML(m.label)} (${escapeHTML(sm.category)})">${escapeHTML(sm.category)}: <strong style="color:#ffb74d">${escapeHTML(String(sm.value))}</strong></span>`;
+                return `<span style="display:inline-block; margin-right:8px; white-space:nowrap; cursor:help;" title="${escapeHTML(m.label)} (${escapeHTML(sm.category)})">${escapeHTML(sm.category)}: <strong style="color:#e9b560">${escapeHTML(String(sm.value))}</strong></span>`;
             });
             subHtml += subItems.join(' | ') + `</div>`;
         }
 
         const expandBtn = (m.subMetrics && m.subMetrics.length > 0)
-            ? `<span onclick="toggleMetricSub(this)" class="metric-sub-toggle-btn" title="${isSubOpen ? '收起子指标' : '展开子指标'}">${isSubOpen ? '🔼' : '🔽'}</span>`
+            ? `<span onclick="toggleMetricSub(this)" class="metric-sub-toggle-btn" title="${isSubOpen ? '收起子指标' : '展开子指标'}">${isSubOpen ? '▴' : '▾'}</span>`
             : '';
 
         const itemSubClass = isSubOpen ? 'sub-open' : '';
@@ -506,17 +506,17 @@ function renderTargetCards() {
         }
         return `<div class="target-row">
             <div class="target-row-header">
-                <span title="${escapeHTML(item.label)}">🏷️ ${escapeHTML(item.displayLabel)}</span>
+                <span title="${escapeHTML(item.label)}">${escapeHTML(item.displayLabel)}</span>
                 <div style="display:flex;align-items:center;gap:10px;">
                     <select class="condition-select" data-key="${item.key}">
                         <option value="gte" ${draft.type === 'gte' || !draft.type ? 'selected' : ''}>${SLAT('sla.metric.gte')}</option>
                         <option value="lte" ${draft.type === 'lte' ? 'selected' : ''}>${SLAT('sla.metric.lte')}</option>
                     </select>
-                    <label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer;color:#555;">
+                    <label style="display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer;color:#2c4659;">
                         <input type="checkbox" class="is-percent-checkbox" data-key="${item.key}" ${draft.isPercent ? 'checked' : ''}>
                         ${SLAT('sla.metric.percent')}
                     </label>
-                    <span style="color:#666;font-weight:normal;font-size:13px;">${SLAT('sla.metric.currentValue')} <b style="color:#4a90e2;font-size:16px;">${escapeHTML(String(item.currentVal))}</b></span>
+                    <span style="color:#4a6072;font-weight:normal;font-size:13px;">${SLAT('sla.metric.currentValue')} <b style="color:#1f5f96;font-size:16px;">${escapeHTML(String(item.currentVal))}</b></span>
                 </div>
             </div>
             <div class="target-months">${inputsHtml}</div>
@@ -536,7 +536,7 @@ function renderTargetTable() {
             return `<td class="${emptyClass.trim()}"><input class="target-month-input target-table-input${emptyClass ? ' empty-target-input' : ''}" type="number" step="0.01" data-key="${item.key}" data-month="${month}" value="${escapeHTML(value)}" placeholder="${SLAT('sla.metric.targetPh')}"></td>`;
         }).join('');
         return `<tr>
-            <th class="target-table-metric" title="${escapeHTML(item.label)}">🏷️ ${escapeHTML(item.displayLabel)}</th>
+            <th class="target-table-metric" title="${escapeHTML(item.label)}">${escapeHTML(item.displayLabel)}</th>
             <td class="target-table-current">${escapeHTML(String(item.currentVal))}</td>
             <td>
                 <select class="condition-select" data-key="${item.key}">
@@ -574,7 +574,7 @@ function renderTargetModalList() {
     renderTargetViewToggle();
     if (!targetModalState.items.length) {
         renderTargetModalTitleStats();
-        modalList.innerHTML = `<div style="text-align:center;padding:30px;color:#888;font-size:16px;">${SLAT('sla.metric.noConfig')}</div>`;
+        modalList.innerHTML = `<div style="text-align:center;padding:30px;color:#5f7484;font-size:16px;">${SLAT('sla.metric.noConfig')}</div>`;
         return;
     }
     modalList.innerHTML = targetModalState.view === 'table' ? renderTargetTable() : renderTargetCards();
@@ -603,7 +603,7 @@ window.openTargetModal = async function() {
     
     // If no metrics are currently loaded (e.g. no file imported), fetch all known custom metrics and manual targets
     if (targetKeys.length === 0) {
-        modalList.innerHTML = `<div style="text-align:center;padding:30px;color:#888;">${SLAT('sla.metric.loadingConfig')}</div>`;
+        modalList.innerHTML = `<div style="text-align:center;padding:30px;color:#5f7484;">${SLAT('sla.metric.loadingConfig')}</div>`;
         try {
             const mode = API.getSourceMode('sla_data');
             const query = mode === 'auto' ? '' : `?mode=${encodeURIComponent(mode)}`;

@@ -1,5 +1,5 @@
 /**
- * sla/other-rules.js - 整改、专项、SR、漏洞规则的配置、持久化与执行引擎
+ * sla/other-rules.js - 整改、专项、SR、漏洞规则的配置、持久化与执行引擎（编辑界面见 rule-center.js）
  */
 (function () {
     'use strict';
@@ -72,8 +72,8 @@
     };
 
     const cache = {};
-    let editorMode = '';
-    let workingConfig = null;
+    // 已规范化的配置直接复用：逐行执行规则时不必每行都重新规范化一遍
+    const normalized = new WeakSet();
 
     function standardRule(id, name, values, fields, type, offsetDays, prefix, warningDays, warningColor) {
         return {
@@ -147,17 +147,36 @@
         Object.keys(base.alerts).forEach(key => { result.alerts[key] = normalizeStyle(raw?.alerts?.[key], base.alerts[key]); });
         return result;
     }
-    function normalizeConfig(mode, raw) { return mode === 'sr' ? normalizeSR(raw) : normalizeStandard(mode, raw); }
+    function normalizeConfig(mode, raw) {
+        if (raw && normalized.has(raw)) return raw;
+        const config = mode === 'sr' ? normalizeSR(raw) : normalizeStandard(mode, raw);
+        normalized.add(config);
+        return config;
+    }
 
+    /** 直接读服务端，失败时抛出：编辑界面不能把默认值当成已保存的配置 */
+    async function fetchConfig(mode) {
+        const saved = await API.get(`/api/sla/prefs/${encodeURIComponent(prefKey(mode))}`);
+        const payload = saved?.prefs || saved;
+        cache[mode] = normalizeConfig(mode, payload && Object.keys(payload).length ? payload : defaultConfig(mode));
+        return clone(cache[mode]);
+    }
     async function loadConfig(mode, force = false) {
         if (!SUPPORTED_MODES.includes(mode)) return null;
         if (!force && cache[mode]) return clone(cache[mode]);
-        try {
-            const saved = await API.get(`/api/sla/prefs/${encodeURIComponent(prefKey(mode))}`);
-            const payload = saved?.prefs || saved;
-            cache[mode] = normalizeConfig(mode, payload && Object.keys(payload).length ? payload : defaultConfig(mode));
-        } catch (_) { cache[mode] = defaultConfig(mode); }
-        return clone(cache[mode]);
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try { return await fetchConfig(mode); }
+            catch (_) { if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1))); }
+        }
+        // 仍然失败：本次先按默认规则计算，但不缓存，也明确告诉用户
+        window.showToast?.(`${MODE_META[mode].name}的规则没有读取成功，暂时按默认规则计算，请稍后刷新页面`, 'error');
+        return defaultConfig(mode);
+    }
+    async function saveConfig(mode, config) {
+        const next = normalizeConfig(mode, clone(config));
+        await API.put(`/api/sla/prefs/${encodeURIComponent(prefKey(mode))}`, next);
+        cache[mode] = next;
+        return clone(next);
     }
 
     function first(row, fields) {
@@ -187,19 +206,19 @@
         const rule = config.rules.find(item => item.enabled && matches(status, item.match));
         if (!rule) return null;
         const dateValue = first(row, rule.deadline.fields);
-        if (!dateValue.value) return { matched: true, slaDays: 999995, rowClass: '', alertSeverity: '', text: `<span style="color:#ff9800">缺少截止日期</span> ${esc(rule.name)}`, cleanText: `缺少截止日期 (${rule.name})` };
+        if (!dateValue.value) return { matched: true, ruleId: rule.id, missingDate: true, slaDays: 999995, rowClass: '', alertSeverity: '', text: `<span style="color:#ff9800">缺少截止日期</span> ${esc(rule.name)}`, cleanText: `缺少截止日期 (${rule.name})` };
         const parsed = options.parseDate ? options.parseDate(dateValue.value, dateValue.field, rule) : new Date(dateValue.value);
-        if (!parsed || isNaN(parsed)) return { matched: true, slaDays: -999999, rowClass: '', alertSeverity: '', text: '<span style="color:red">解析失败</span>', cleanText: '日期解析失败' };
+        if (!parsed || isNaN(parsed)) return { matched: true, ruleId: rule.id, parseFailed: true, slaDays: -999999, rowClass: '', alertSeverity: '', text: '<span style="color:red">解析失败</span>', cleanText: '日期解析失败' };
         const deadline = new Date(parsed);
         if (rule.deadline.type === 'field_plus_days') deadline.setDate(deadline.getDate() + rule.deadline.offsetDays);
         const days = Math.ceil((deadline - (options.now || new Date())) / DAY_MS);
         const base = `剩余 ${days} 天`;
         const level = rule.alertLevels.filter(item => item.enabled).sort((a, b) => a.maxDays - b.maxDays).find(item => days <= item.maxDays);
-        if (!level) return { matched: true, deadline, slaDays: days, rowClass: '', alertSeverity: '', text: mode === 'vulnerability' ? `${esc(status)} / ${base}` : base, cleanText: mode === 'vulnerability' ? `${status} / ${base}` : base };
+        if (!level) return { matched: true, ruleId: rule.id, deadline, slaDays: days, rowClass: '', alertSeverity: '', text: mode === 'vulnerability' ? `${esc(status)} / ${base}` : base, cleanText: mode === 'vulnerability' ? `${status} / ${base}` : base };
         const label = `${rule.badgePrefix}${level.badgeSuffix}`;
         const style = { label, severity: level.severity, color: level.color };
         const suffix = mode === 'vulnerability' ? `${esc(status)} / ${base}` : base;
-        return { matched: true, deadline, slaDays: days, rowClass: rowClass(level.severity), alertSeverity: level.severity === 'none' ? '' : level.severity, text: `${badge(style)} ${suffix}`, cleanText: `${label} (${mode === 'vulnerability' ? `${status}, ` : ''}${base})` };
+        return { matched: true, ruleId: rule.id, deadline, slaDays: days, rowClass: rowClass(level.severity), alertSeverity: level.severity === 'none' ? '' : level.severity, text: `${badge(style)} ${suffix}`, cleanText: `${label} (${mode === 'vulnerability' ? `${status}, ` : ''}${base})` };
     }
 
     function containsValue(actual, values) { const text = String(actual || '').toLowerCase(); return values.some(value => text.includes(String(value).toLowerCase())); }
@@ -216,7 +235,7 @@
         return { slaDays: days, rowClass: enabled ? rowClass(style.severity) : '', alertSeverity: enabled && style.severity !== 'none' ? style.severity : '', text: enabled ? `${badge(style)} ${body}` : body, cleanText: enabled ? `${style.label} (${clean})` : clean, ...extra };
     }
     function evaluateSR(row, options = {}) {
-        const config = normalizeSR(options.config || cache.sr || SR_DEFAULT);
+        const config = normalizeConfig('sr', options.config || cache.sr || SR_DEFAULT);
         const now = options.now || new Date();
         const value = key => first(row, config.fields[key]);
         const parse = (key, usage) => { const item = value(key); return item.value ? (options.parseDate ? options.parseDate(item.value, item.field, { name: usage }) : new Date(item.value)) : null; };
@@ -261,112 +280,11 @@
     }
 
     function evaluate(mode, row, options) { return mode === 'sr' ? evaluateSR(row, options) : evaluateStandard(mode, row, options); }
-    function split(value) { return list(String(value || '').split(/[\n,，]/), []); }
-
-    function renderAlert(level, ruleIndex, alertIndex) {
-        return `<div class="risk-alert-card compact" data-rule-index="${ruleIndex}" data-alert-index="${alertIndex}">
-            <label class="risk-editor-toggle"><input type="checkbox" data-field="enabled" ${level.enabled ? 'checked' : ''}>启用</label>
-            <label><span>级别名称</span><input class="risk-editor-input" data-field="name" value="${esc(level.name)}" placeholder="级别名称"></label>
-            <label><span>剩余天数 ≤</span><input type="number" class="risk-editor-input" data-field="maxDays" value="${level.maxDays}"></label>
-            <label><span>告警类型</span><select class="risk-editor-input" data-field="severity">${['danger','warning','info'].map(v => `<option value="${v}" ${level.severity === v ? 'selected' : ''}>${v === 'danger' ? '红色紧急' : v === 'warning' ? '提醒' : '蓝色提示'}</option>`).join('')}</select></label>
-            <label><span>标签后缀</span><input class="risk-editor-input" data-field="badgeSuffix" value="${esc(level.badgeSuffix)}"></label>
-            <label class="risk-editor-color-field"><span>标签颜色</span><input type="color" data-field="color" value="${esc(level.color)}" title="标签颜色"></label>
-            <button type="button" class="risk-editor-icon-btn danger" data-action="remove-alert">删除</button>
-        </div>`;
-    }
-    function renderRule(rule, index) {
-        return `<article class="risk-rule-card" data-rule-index="${index}">
-            <div class="risk-editor-card-head"><label class="risk-editor-toggle"><input type="checkbox" data-field="enabled" ${rule.enabled ? 'checked' : ''}> 启用</label><input class="risk-editor-input risk-rule-name" data-field="name" value="${esc(rule.name)}"><button type="button" class="risk-editor-icon-btn danger" data-action="remove-rule">删除规则</button></div>
-            <div class="risk-editor-rule-sections">
-                <section class="risk-editor-subsection">
-                    <div class="risk-editor-subsection-title"><b>状态识别</b><span>确定哪些数据进入本规则</span></div>
-                    <div class="risk-editor-grid risk-editor-grid-match">
-                        <label><span>状态条件</span><select class="risk-editor-input" data-field="operator">${[['equals','精确等于'],['contains','包含关键字'],['regex','正则表达式']].map(([v,l]) => `<option value="${v}" ${rule.match.operator === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-                        <div class="risk-editor-wide">${window.SLARulePicker.renderPicker({ mode: editorMode, id: `other-rule-values-${index}`, kind: 'value', label: '匹配值（来自所选状态字段）', selected: rule.match.values, fields: workingConfig.statusFields })}</div>
-                        <label class="risk-editor-check"><span>匹配方式</span><span class="risk-editor-checkbox-control"><input type="checkbox" data-field="caseSensitive" ${rule.match.caseSensitive ? 'checked' : ''}><span>区分大小写</span></span></label>
-                    </div>
-                </section>
-                <section class="risk-editor-subsection">
-                    <div class="risk-editor-subsection-title"><b>截止日期</b><span>设置日期来源和计算方式</span></div>
-                    <div class="risk-editor-grid risk-editor-grid-deadline">
-                        <label><span>截止日期类型</span><select class="risk-editor-input" data-field="deadlineType"><option value="date_field" ${rule.deadline.type === 'date_field' ? 'selected' : ''}>直接使用日期字段</option><option value="field_plus_days" ${rule.deadline.type === 'field_plus_days' ? 'selected' : ''}>日期字段 + 固定天数</option></select></label>
-                        <div class="risk-editor-wide">${window.SLARulePicker.renderPicker({ mode: editorMode, id: `other-rule-date-fields-${index}`, kind: 'field', label: '日期字段优先级', selected: rule.deadline.fields })}</div>
-                        <label><span>追加天数</span><input type="number" class="risk-editor-input" data-field="offsetDays" value="${rule.deadline.offsetDays}"></label>
-                    </div>
-                </section>
-                <section class="risk-editor-subsection risk-editor-subsection-compact">
-                    <div class="risk-editor-subsection-title"><b>标签展示</b><span>配置表格中的告警文字</span></div>
-                    <label><span>告警标签前缀</span><input class="risk-editor-input" data-field="badgePrefix" value="${esc(rule.badgePrefix)}"></label>
-                </section>
-            </div>
-            <div class="other-rule-alert-head"><b>本规则告警分级</b><button type="button" class="risk-editor-add-btn" data-action="add-alert">+新增级别</button></div>
-            <div class="other-rule-alert-list">${rule.alertLevels.map((level, i) => renderAlert(level, index, i)).join('')}</div>
-        </article>`;
-    }
-    function renderStandardEditor(mode, config) {
-        return `<div class="risk-rule-editor"><section class="risk-editor-global"><div><h4>状态识别入口</h4><p>按顺序取第一个非空字段；绿色候选表示当前导入表中真实存在。</p></div><div>${window.SLARulePicker.renderPicker({ mode, id: 'other-status-fields', kind: 'field', label: '状态字段优先级', selected: config.statusFields })}</div></section><section class="risk-editor-pane"><div class="risk-editor-pane-head"><div><h4>识别规则与告警分级</h4><p>每条识别规则可单独设置任意多个告警级别。</p></div><button type="button" class="risk-editor-add-btn" data-action="add-rule">+新增识别规则</button></div><div id="other-rule-list">${config.rules.map(renderRule).join('')}</div></section></div>`;
+    /** 与执行规则时完全相同的匹配方式，供编辑界面统计命中行数 */
+    function matchesValue(mode, kind, actual, values) {
+        if (kind === 'overdue') return values.some(item => String(item).toLowerCase() === String(actual).toLowerCase());
+        return containsValue(actual, values);
     }
 
-    const FIELD_LABELS = { status:'状态字段',severity:'严重等级字段',overdue:'上游超期字段',openDate:'开单时间字段',expectedClose:'期望关单字段',suspendedClose:'挂起后截止字段',actualClose:'实际关单字段' };
-    const VALUE_LABELS = { pending:'挂起状态关键字',closed:'已关闭状态关键字',critical:'Critical 等级关键字',overdue:'上游超期取值' };
-    const THRESHOLD_LABELS = { criticalDangerConsume:'Critical 紧急：消耗率 > (%)',criticalDangerHours:'Critical 紧急：剩余小时 <',criticalWarningConsume:'Critical 提醒：消耗率 > (%)',criticalWarningHours:'Critical 提醒：剩余小时 <',normalDangerConsume:'普通紧急：消耗率 > (%)',normalWarningConsume:'普通提醒：消耗率 > (%)' };
-    const ALERT_LABELS = { overdue:'在途超期',criticalDanger:'Critical 紧急',criticalWarning:'Critical 提醒',normalDanger:'普通紧急',normalWarning:'普通提醒',pending:'挂起忽略',closed:'已关单',suspendedGood:'挂起后未超期',suspendedOverdue:'挂起后超期',historicalOverdue:'历史超期' };
-    function renderSREditor(config) {
-        const fieldInputs = Object.keys(config.fields).map(key => `<div>${window.SLARulePicker.renderPicker({ mode: 'sr', id: `sr-fields-${key}`, kind: 'field', label: FIELD_LABELS[key], selected: config.fields[key] })}</div>`).join('');
-        const valueFieldMap = { pending: config.fields.status, closed: config.fields.status, critical: config.fields.severity, overdue: config.fields.overdue };
-        const valueInputs = Object.keys(config.values).map(key => `<div>${window.SLARulePicker.renderPicker({ mode: 'sr', id: `sr-values-${key}`, kind: 'value', label: VALUE_LABELS[key], selected: config.values[key], fields: valueFieldMap[key] })}</div>`).join('');
-        const thresholds = Object.keys(config.thresholds).map(key => `<label><span>${THRESHOLD_LABELS[key]}</span><input type="number" class="risk-editor-input" data-sr-group="thresholds" data-sr-key="${key}" value="${config.thresholds[key]}"></label>`).join('');
-        const alerts = Object.keys(config.alerts).map(key => { const item=config.alerts[key]; return `<div class="sr-alert-config"><label class="risk-editor-toggle"><input type="checkbox" data-sr-alert="${key}" data-field="enabled" ${item.enabled?'checked':''}>启用</label><b>${ALERT_LABELS[key]}</b><label><span>展示标签</span><input class="risk-editor-input" data-sr-alert="${key}" data-field="label" value="${esc(item.label)}"></label><label><span>告警类型</span><select class="risk-editor-input" data-sr-alert="${key}" data-field="severity">${[['danger','红色紧急'],['warning','提醒'],['info','蓝色提示'],['none','仅显示标签']].map(([v,l])=>`<option value="${v}" ${item.severity===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="risk-editor-color-field"><span>标签颜色</span><input type="color" data-sr-alert="${key}" data-field="color" value="${item.color}"></label></div>`; }).join('');
-        return `<div class="risk-rule-editor sr-rule-editor"><div class="risk-editor-columns"><section class="risk-editor-pane"><h4>字段与状态条件</h4><p>字段和值均取自当前 SR 导入数据；表内存在的候选会显示实际行数。</p><div class="sr-editor-grid">${fieldInputs}${valueInputs}</div></section><section class="risk-editor-pane"><h4>预警阈值</h4><p>紧急条件使用“或”，Critical 提醒使用“且”，与当前默认规则一致。</p><div class="sr-editor-grid">${thresholds}</div><h4>告警类型与展示</h4><div class="sr-alert-list">${alerts}</div></section></div></div>`;
-    }
-
-    function renderEditor(mode, config) { editorMode = mode; workingConfig = normalizeConfig(mode, config); return mode === 'sr' ? renderSREditor(workingConfig) : renderStandardEditor(mode, workingConfig); }
-    function collectStandard() {
-        const rules = Array.from(document.querySelectorAll('#other-rule-list > .risk-rule-card')).map((card, index) => {
-            const levels = Array.from(card.querySelectorAll('.other-rule-alert-list .risk-alert-card')).map((level, i) => ({ id: workingConfig.rules[index]?.alertLevels[i]?.id || `alert-${Date.now()}-${i}`, enabled: level.querySelector('[data-field="enabled"]').checked, name: level.querySelector('[data-field="name"]').value, maxDays: level.querySelector('[data-field="maxDays"]').value, severity: level.querySelector('[data-field="severity"]').value, badgeSuffix: level.querySelector('[data-field="badgeSuffix"]').value, color: level.querySelector('[data-field="color"]').value }));
-            return { id: workingConfig.rules[index]?.id || `rule-${Date.now()}-${index}`, enabled: card.querySelector(':scope > .risk-editor-card-head [data-field="enabled"]').checked, name: card.querySelector(':scope > .risk-editor-card-head [data-field="name"]').value, badgePrefix: card.querySelector('[data-field="badgePrefix"]').value, match: { operator: card.querySelector('[data-field="operator"]').value, values: window.SLARulePicker.collect(`other-rule-values-${index}`), caseSensitive: card.querySelector('[data-field="caseSensitive"]').checked }, deadline: { type: card.querySelector('[data-field="deadlineType"]').value, fields: window.SLARulePicker.collect(`other-rule-date-fields-${index}`), offsetDays: card.querySelector('[data-field="offsetDays"]').value }, alertLevels: levels };
-        });
-        return normalizeStandard(editorMode, { statusFields: window.SLARulePicker.collect('other-status-fields'), rules });
-    }
-    function collectSR() {
-        const raw = clone(workingConfig);
-        Object.keys(raw.fields).forEach(key => { raw.fields[key] = window.SLARulePicker.collect(`sr-fields-${key}`); });
-        Object.keys(raw.values).forEach(key => { raw.values[key] = window.SLARulePicker.collect(`sr-values-${key}`); });
-        document.querySelectorAll('[data-sr-group="thresholds"]').forEach(input => { raw.thresholds[input.dataset.srKey] = input.value; });
-        Object.keys(raw.alerts).forEach(key => { const find = field => document.querySelector(`[data-sr-alert="${key}"][data-field="${field}"]`); raw.alerts[key] = { enabled: find('enabled').checked, label: find('label').value, severity: find('severity').value, color: find('color').value }; });
-        return normalizeSR(raw);
-    }
-    function collectEditor() { return editorMode === 'sr' ? collectSR() : collectStandard(); }
-    function validate(config) {
-        if (editorMode === 'sr') {
-            Object.entries(config.fields).forEach(([key, values]) => { if (!values.length) throw new Error(`${FIELD_LABELS[key]}至少配置一列`); });
-            return;
-        }
-        if (!config.statusFields.length) throw new Error('至少配置一个状态字段');
-        if (!config.rules.some(rule => rule.enabled)) throw new Error('至少启用一条识别规则');
-        config.rules.forEach(rule => { if (!rule.name || !rule.match.values.length || !rule.deadline.fields.length) throw new Error('每条规则都必须填写名称、匹配值和日期字段'); if (!rule.alertLevels.some(level => level.enabled)) throw new Error(`“${rule.name}”至少启用一个告警级别`); if (rule.match.operator === 'regex') rule.match.values.forEach(value => { try { new RegExp(value); } catch (_) { throw new Error(`正则表达式无效：${value}`); } }); });
-    }
-    function refresh() { const body=document.getElementById('section-rule-config-body'); if(body) body.innerHTML=renderEditor(editorMode,workingConfig); bindEditor(); }
-    function show(message, error=false) { const status=document.getElementById('section-rule-config-status'); if(status){status.textContent=message;status.classList.toggle('error',error);} }
-    function bindEditor() {
-        const body=document.getElementById('section-rule-config-body'); if(!body)return;
-        body.onchange=event=>{ window.SLARulePicker.handleChoiceChange(event.target);if(event.target.closest('.rule-data-picker[data-picker-kind="field"]')){workingConfig=collectEditor();refresh();} };
-        body.onclick=event=>{ const button=event.target.closest('[data-action]'); if(!button)return; workingConfig=collectEditor(); const action=button.dataset.action; const card=button.closest('.risk-rule-card'); const ruleIndex=card?Number(card.dataset.ruleIndex):-1;
-            if(action==='add-rule') workingConfig.rules.push(normalizeRule({name:'新识别规则',match:{values:['新状态']},deadline:{fields:['create_time']},alertLevels:[{name:'提醒',maxDays:30,severity:'warning',badgeSuffix:'提醒',color:'#7b1fa2'}]},null,workingConfig.rules.length));
-            if(action==='remove-rule'){if(workingConfig.rules.length<=1)return show('至少保留一条识别规则',true);workingConfig.rules.splice(ruleIndex,1);}
-            if(action==='add-alert') workingConfig.rules[ruleIndex].alertLevels.push(normalizeAlert({name:'新级别',maxDays:60,severity:'info',badgeSuffix:'提示',color:'#1976d2'},null,workingConfig.rules[ruleIndex].alertLevels.length));
-            if(action==='remove-alert'){const ai=Number(button.closest('.risk-alert-card').dataset.alertIndex);if(workingConfig.rules[ruleIndex].alertLevels.length<=1)return show('至少保留一个告警级别',true);workingConfig.rules[ruleIndex].alertLevels.splice(ai,1);} refresh(); };
-    }
-    function prepareEditor(mode, config) { editorMode=mode;workingConfig=normalizeConfig(mode,config);refresh(); }
-    async function saveFromEditor() {
-        try { const config=collectEditor();validate(config);show('正在保存并重算当前数据…');await API.put(`/api/sla/prefs/${encodeURIComponent(prefKey(editorMode))}`,config);cache[editorMode]=normalizeConfig(editorMode,config);workingConfig=clone(cache[editorMode]);if(window.SLASection?.applySectionRuleConfig)window.SLASection.applySectionRuleConfig(editorMode,cache[editorMode]);window.SLAMetricSnapshotSync?.schedule();prepareEditor(editorMode,cache[editorMode]);show(`已保存，当前${MODE_META[editorMode].name}已按新规则重算`);if(window.showToast)window.showToast(`✅ ${MODE_META[editorMode].name}规则已保存并应用`); } catch(error){show(error.message||'保存失败',true);}
-    }
-    async function resetEditor() { if(!await AppDialog.confirm(`确定将${MODE_META[editorMode].name}规则恢复为默认值吗？\n点击“保存并应用”后才会写入服务端。`,{ title:'恢复默认规则', confirmText:'恢复默认' }))return;workingConfig=defaultConfig(editorMode);refresh();show('已恢复默认值，尚未保存'); }
-    function describeConfig(mode, config) {
-        const normalized=normalizeConfig(mode,config||cache[mode]||defaultConfig(mode));
-        if(mode==='sr')return [`状态字段：${normalized.fields.status.join(' -> ')}`,`挂起关键字：${normalized.values.pending.join(' / ')}`,`关闭关键字：${normalized.values.closed.join(' / ')}`,`Critical：消耗 > ${normalized.thresholds.criticalDangerConsume}% 或剩余 < ${normalized.thresholds.criticalDangerHours}小时；提醒：消耗 > ${normalized.thresholds.criticalWarningConsume}% 且剩余 < ${normalized.thresholds.criticalWarningHours}小时`,`普通单：消耗 > ${normalized.thresholds.normalDangerConsume}% 紧急，> ${normalized.thresholds.normalWarningConsume}% 提醒`];
-        const items=[`状态字段优先级：${normalized.statusFields.join(' -> ')}`];normalized.rules.filter(r=>r.enabled).forEach(r=>items.push(`${r.name}：${r.match.values.join(' / ')}；${r.deadline.fields.join(' -> ')}${r.deadline.type==='field_plus_days'?` + ${r.deadline.offsetDays}天`:''}；${r.alertLevels.filter(l=>l.enabled).map(l=>`${l.name} <= ${l.maxDays}天`).join(' / ')}`));return items;
-    }
-
-    window.SLAOtherRules={ SUPPORTED_MODES, MODE_META, loadConfig, normalizeConfig, evaluate, renderEditor, prepareEditor, saveFromEditor, resetEditor, describeConfig, defaultConfig };
+    window.SLAOtherRules = { SUPPORTED_MODES, MODE_META, loadConfig, fetchConfig, saveConfig, normalizeConfig, evaluate, defaultConfig, matches, matchesValue, first };
 })();

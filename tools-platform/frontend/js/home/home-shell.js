@@ -44,6 +44,7 @@
         search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
         moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/>',
+        monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
         language: '<path d="M4 6h9M8.5 4v2M6 6c.5 3 2.5 5.5 5.5 7M11 6c-.5 3-3 6-6.5 7.5"/><path d="m13 20 3.5-8 3.5 8M14.2 17.5h4.6"/>',
         logout: '<path d="M14 5V4.5A1.5 1.5 0 0 0 12.5 3h-7A1.5 1.5 0 0 0 4 4.5v15A1.5 1.5 0 0 0 5.5 21h7a1.5 1.5 0 0 0 1.5-1.5V19M10 12h10m-3-3 3 3-3 3"/>',
         activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
@@ -93,7 +94,7 @@
             skillList: '技能 Skill', plugins: '插件与脚本', market: '工具市场', importTool: '导入工具', compare: '内置工具比对', links: '友情链接',
             searchApps: '搜索应用，支持拼音，如 hykq', recommended: '推荐', all: '全部', recent: '最近使用', popular: '常用推荐', results: '搜索结果',
             noApps: '没有找到“{q}”，试试拼音首字母', appCount: '共 {n} 个应用', found: '找到 {n} 个', open: '进入',
-            language: 'English', themeLight: '浅色模式', themeDark: '深色模式', serviceStatus: '服务状态', requirements: '需求管理',             logout: '退出登录', online: '服务在线', loadingApps: '正在读取应用…',
+            language: 'English', themeLight: '浅色模式', themeDark: '深色模式', themeSystem: '跟随系统', serviceStatus: '服务状态', requirements: '需求管理',             logout: '退出登录', online: '服务在线', loadingApps: '正在读取应用…',
             recentAsked: '最近问过', suggested: '试试这样问',
             collapse: '收起侧栏', expand: '展开侧栏', search: '搜索', sortFilter: '排序与筛选',
             searchPlaceholder: '搜索对话、频道、桌面 Agent、应用和技能', searchTabsAll: '全部', searchChats: '对话', searchChannels: '频道', searchAgents: '桌面 Agent', searchApps: '应用', searchSkills: '技能',
@@ -101,7 +102,7 @@
             keyMove: '上下切换', keyOpen: '打开', keyTab: '切换类别', keyClose: '关闭窗口',
             filterStatus: '筛选状态', statusAll: '全部状态', statusPinned: '置顶', statusGroup: '讨论组', statusWorkspace: '带工作区',
             filterTime: '筛选时间', timeAll: '全部时间', timeToday: '今天', time7: '最近 7 天', time30: '最近 30 天', filterReset: '重置筛选条件',
-            messages: '消息中心', scan: '扫码使用', appearance: '外观', wide: '宽屏模式', light: '浅色', dark: '深色', version: '版本', service: '服务', checkUpdate: '检查更新',
+            messages: '消息中心', scan: '扫码使用', appearance: '外观', wide: '宽屏模式', light: '浅色', dark: '深色', system: '跟随系统', version: '版本', service: '服务', checkUpdate: '检查更新',
             clearAll: '全部清除', markAllRead: '全部已读', filterAll: '全部', filterUnread: '未读', filterWarn: '警告', noMessages: '暂无消息', loadFailed: '读取失败：{e}',
             view: '查看', markRead: '标为已读', today: '今天', yesterday: '昨天', scanWeixin: '微信助理', scanWelink: 'WeLink 本人',
             scanHintWeixin: '用微信扫码，接入微信助理与推送', scanHintWelink: '用 WeLink 扫码，以本人身份与 Dragon Claw 协同办公',
@@ -128,7 +129,7 @@
             sharedWithAll: 'Shared with all', unsharedOnly: 'Not shared',
             searchApps: 'Search apps, pinyin works too', recommended: 'For you', all: 'All', recent: 'Recent', popular: 'Popular', results: 'Results',
             noApps: 'No apps match “{q}”', appCount: '{n} apps', found: '{n} found', open: 'Open',
-            language: '中文', themeLight: 'Light mode', themeDark: 'Dark mode', serviceStatus: 'Service status', requirements: 'Requirements',             logout: 'Sign out', online: 'Online', loadingApps: 'Loading apps…',
+            language: '中文', themeLight: 'Light mode', themeDark: 'Dark mode', themeSystem: 'Follow system', serviceStatus: 'Service status', requirements: 'Requirements',             logout: 'Sign out', online: 'Online', loadingApps: 'Loading apps…',
             recentAsked: 'Asked recently', suggested: 'Try asking',
             collapse: 'Collapse sidebar', expand: 'Expand sidebar', search: 'Search', sortFilter: 'Sort and filter',
             searchPlaceholder: 'Search chats, channels, desktop agents, apps and skills', searchTabsAll: 'All', searchChats: 'Chats', searchChannels: 'Channels', searchAgents: 'Desktop agents', searchApps: 'Apps', searchSkills: 'Skills',
@@ -136,7 +137,7 @@
             keyMove: 'Move', keyOpen: 'Open', keyTab: 'Switch type', keyClose: 'Close',
             filterStatus: 'Status', statusAll: 'All', statusPinned: 'Pinned', statusGroup: 'Agent group', statusWorkspace: 'With workspace',
             filterTime: 'Time', timeAll: 'Any time', timeToday: 'Today', time7: 'Last 7 days', time30: 'Last 30 days', filterReset: 'Reset filters',
-            messages: 'Messages', scan: 'Scan to use', appearance: 'Appearance', wide: 'Wide layout', light: 'Light', dark: 'Dark', version: 'Version', service: 'Service', checkUpdate: 'Check for updates',
+            messages: 'Messages', scan: 'Scan to use', appearance: 'Appearance', wide: 'Wide layout', light: 'Light', dark: 'Dark', system: 'System', version: 'Version', service: 'Service', checkUpdate: 'Check for updates',
             clearAll: 'Clear all', markAllRead: 'Mark all read', filterAll: 'All', filterUnread: 'Unread', filterWarn: 'Warnings', noMessages: 'No messages', loadFailed: 'Could not load: {e}',
             view: 'View', markRead: 'Mark read', today: 'Today', yesterday: 'Yesterday', scanWeixin: 'WeChat Bot', scanWelink: 'WeLink (Me)',
             scanHintWeixin: 'Scan with WeChat to connect the assistant and proactive push', scanHintWelink: 'Scan with WeLink to work with Dragon Claw as you',
@@ -170,8 +171,10 @@
     // ── 浮层：同一时间只开一个，点外面或 Esc 关闭 ──
     let openPop = null, linksPanel = null, linksAnchor = null, linksTimer = 0;
     let catPanel = null, catAnchor = null, catTimer = 0, shortcutGroups = [];
+    let themeMenuOpen = false;
     function closePop() {
         clearTimeout(hoverTimer);
+        themeMenuOpen = false;
         closeLinks();
         closeCat();
         if (openPop?.pop.classList.contains('v2-flyout')) window.HomeSidebarMenu?.restoreMore();
@@ -340,7 +343,11 @@
         settings() { window.openNavSettingsModal?.(); },
         customizeMenu() { window.HomeSidebarMenu?.open(); },
         language() { window.toggleAppLanguage?.(); },
-        theme() { setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); },
+        theme() {
+            const order = ['light', 'dark', 'system'];
+            const idx = order.indexOf(getThemePreference());
+            setTheme(order[(idx + 1) % order.length]);
+        },
         wide() { setWide(!root.classList.contains('v2-wide')); },
         serviceStatus() { window.openServiceStatusModal?.(); },
         requirements() { if (!window.HomeToolFrame?.open?.('/requirements')) location.href = '/requirements'; },
@@ -976,7 +983,14 @@
         const tierClass = tier === 'super' ? ' is-admin is-superadmin' : (tier === 'admin' ? ' is-admin' : '');
         const headCrest = tier === 'super' ? `<span class="v2-avatar-crest" aria-hidden="true">${ROLE_BADGE_ICONS.super}</span>` : '<span class="v2-avatar-crest" aria-hidden="true" hidden></span>';
         const headBadge = tier ? `<span class="v2-role-badge ${tier === 'super' ? 'is-superadmin' : 'is-admin'}">${renderRoleBadgeHtml(tier)}</span>` : '';
-        const dark = root.getAttribute('data-theme') === 'dark';
+        const themePref = getThemePreference();
+        const themeHint = themePref === 'system' ? t('system') : (themePref === 'dark' ? t('dark') : t('light'));
+        const themeRow = `<button type="button" class="v2-pop-item v2-theme-toggle${themeMenuOpen ? ' is-expanded' : ''}" role="menuitem" aria-expanded="${themeMenuOpen}" data-v2-do="theme"><span class="v2-ico" data-icon="palette"></span><span>${esc(t('appearance'))}</span><span class="v2-pop-hint">${esc(themeHint)}</span><span class="v2-ico v2-pop-arrow" data-icon="chevronRight"></span></button>`;
+        const themePicker = themeMenuOpen ? `<div class="v2-theme-picker" role="radiogroup" aria-label="${esc(t('appearance'))}">
+            <button type="button" class="v2-theme-opt${themePref === 'light' ? ' is-active' : ''}" role="radio" aria-checked="${themePref === 'light'}" data-v2-theme="light"><span class="v2-ico" data-icon="sun"></span><span>${esc(t('light'))}</span></button>
+            <button type="button" class="v2-theme-opt${themePref === 'dark' ? ' is-active' : ''}" role="radio" aria-checked="${themePref === 'dark'}" data-v2-theme="dark"><span class="v2-ico" data-icon="moon"></span><span>${esc(t('dark'))}</span></button>
+            <button type="button" class="v2-theme-opt${themePref === 'system' ? ' is-active' : ''}" role="radio" aria-checked="${themePref === 'system'}" data-v2-theme="system"><span class="v2-ico" data-icon="monitor"></span><span>${esc(t('system'))}</span></button>
+        </div>` : '';
         const mac = /Mac/i.test(navigator.platform || '');
         userPop.innerHTML = `
             <div class="v2-account-card v2-account-head${tierClass}"><span class="v2-avatar-wrap"><span class="v2-avatar v2-avatar-lg"></span>${headCrest}</span><div class="v2-account-identity"><strong title="${esc(welinkIdentity() ? `${[welinkIdentity().name, welinkIdentity().employeeNumber].filter(Boolean).join(' ')} · ${name}` : name)}">${identityHtml(name, welinkIdentity())}</strong>${headBadge}</div></div>
@@ -986,7 +1000,8 @@
             </div>
             <div class="v2-account-card v2-account-list">
                 ${rowItem('settings', t('settings'), 'settings', mac ? '⌘,' : 'Ctrl+,')}
-                ${rowItem('palette', t('appearance'), 'theme', dark ? t('dark') : t('light'), true)}
+                ${themeRow}
+                ${themePicker}
                 ${switchItem('wide', t('wide'), 'wide', root.classList.contains('v2-wide'))}
                 ${rowItem('language', t('language'), 'language')}
                 ${rowItem('target', t('requirements'), 'requirements')}
@@ -1005,8 +1020,32 @@
         renderUserMenu();
         showPop(userPop, anchor, 'up');
     });
-    // 外观切换后菜单保持打开，直接刷新文案
-    userPop.addEventListener('click', event => { if (event.target.closest('[data-v2-do="theme"],[data-v2-do="wide"]')) setTimeout(() => { renderUserMenu(); userPop.classList.add('is-open'); openPop = { pop: userPop, anchor: $('v2UserBtn') }; }, 0); });
+    // 外观与宽屏切换时菜单保持打开，便于实时预览效果
+    userPop.addEventListener('click', event => {
+        const themeOpt = event.target.closest('[data-v2-theme]');
+        if (themeOpt) {
+            event.stopPropagation();
+            setTheme(themeOpt.dataset.v2Theme);
+            renderUserMenu();
+            return;
+        }
+        if (event.target.closest('[data-v2-do="theme"]')) {
+            event.stopPropagation();
+            themeMenuOpen = !themeMenuOpen;
+            renderUserMenu();
+            return;
+        }
+        if (event.target.closest('[data-v2-do="wide"]')) {
+            event.stopPropagation();
+            const keepThemeOpen = themeMenuOpen;
+            setWide(!root.classList.contains('v2-wide'));
+            themeMenuOpen = keepThemeOpen;
+            renderUserMenu();
+            userPop.classList.add('is-open');
+            $('v2UserBtn')?.setAttribute('aria-expanded', 'true');
+            openPop = { pop: userPop, anchor: $('v2UserBtn') };
+        }
+    });
     document.addEventListener('keydown', event => {
         if ((event.metaKey || event.ctrlKey) && event.key === ',' && localStorage.getItem('tools_role')) { event.preventDefault(); run('settings'); }
     });
@@ -2769,13 +2808,56 @@
         renderQuick();
     }
 
-    // ── 主题 ──
+    // ── 主题（支持浅色 / 深色 / 跟随系统自动切换） ──
+    const THEME_MODES = new Set(['light', 'dark', 'system']);
+    const themeMediaQuery = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+    function normalizeThemePreference(value) {
+        return THEME_MODES.has(value) ? value : 'light';
+    }
+    function readThemePreference() {
+        try {
+            const stored = localStorage.getItem('tools_theme');
+            if (stored !== null) return normalizeThemePreference(stored);
+        } catch { /* 无痕模式只保留当前 DOM 状态 */ }
+        return root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    }
+    function resolveTheme(preference) {
+        const mode = normalizeThemePreference(preference);
+        if (mode === 'system') return themeMediaQuery?.matches ? 'dark' : 'light';
+        return mode;
+    }
+    let currentThemePref = readThemePreference();
+    function applyTheme(preference, { persist = false } = {}) {
+        const mode = normalizeThemePreference(preference);
+        currentThemePref = mode;
+        const nextTheme = resolveTheme(mode);
+        root.setAttribute('data-theme', nextTheme);
+        root.setAttribute('data-theme-mode', mode);
+        if (persist) {
+            try { localStorage.setItem('tools_theme', mode); } catch { /* 无痕模式只在本次生效 */ }
+        }
+        return nextTheme;
+    }
     function setTheme(theme) {
-        root.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
-        try { localStorage.setItem('tools_theme', theme === 'dark' ? 'dark' : 'light'); } catch { /* 无痕模式只在本次生效 */ }
+        return applyTheme(theme, { persist: true });
+    }
+    function getThemePreference() {
+        return currentThemePref;
+    }
+    const handleSystemThemeChange = () => {
+        if (currentThemePref !== 'system') return;
+        applyTheme('system', { persist: false });
+        if (openPop?.pop === userPop) renderUserMenu();
+    };
+    if (themeMediaQuery) {
+        if (typeof themeMediaQuery.addEventListener === 'function') themeMediaQuery.addEventListener('change', handleSystemThemeChange);
+        else if (typeof themeMediaQuery.addListener === 'function') themeMediaQuery.addListener(handleSystemThemeChange);
     }
 
     function init() {
+        applyTheme(readThemePreference(), { persist: false });
         fillIcons(document);
         try { if (window.matchMedia('(max-width: 860px)').matches || localStorage.getItem(SIDE_KEY) === 'collapsed') setSideCollapsed(true, { remember:false }); } catch { /* 无痕模式 */ }
         applyText();
@@ -2814,12 +2896,13 @@
     });
     window.addEventListener('storage', event => {
         if (!event.key || event.key === 'tools_theme') {
-            let storedTheme = 'light';
-            try { storedTheme = localStorage.getItem('tools_theme') === 'dark' ? 'dark' : 'light'; } catch { /* 无痕模式只保留当前状态 */ }
-            const nextTheme = event.key === 'tools_theme'
-                ? (event.newValue === 'dark' ? 'dark' : 'light')
-                : storedTheme;
+            const nextPref = event.key === 'tools_theme'
+                ? normalizeThemePreference(event.newValue)
+                : readThemePreference();
+            currentThemePref = nextPref;
+            const nextTheme = resolveTheme(nextPref);
             root.setAttribute('data-theme', nextTheme);
+            root.setAttribute('data-theme-mode', nextPref);
             if (openPop?.pop === userPop) renderUserMenu();
         }
         if (!event.key || ['tools_user', 'tools_role', 'tools_super'].includes(event.key)) {
@@ -2840,5 +2923,5 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
     else init();
 
-    window.HomeShell = { setSideCollapsed, isSideCollapsed, setTheme, closePop, fillIcons, openLinks, updateChannelsNavState, renderUser };
+    window.HomeShell = { setSideCollapsed, isSideCollapsed, setTheme, getThemePreference, closePop, fillIcons, openLinks, updateChannelsNavState, renderUser };
 })();

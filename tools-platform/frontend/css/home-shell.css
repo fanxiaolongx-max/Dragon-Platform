@@ -863,7 +863,61 @@ html.platform-home:not([data-theme="dark"]) .stats-bar :is(.stat-label, .stat-no
 
 .v2-account-list { padding: 6px; }
 
-.v2-pop-arrow { width: 14px; height: 14px; margin-left: 2px; color: var(--v2-ink3); }
+.v2-pop-arrow { width: 14px; height: 14px; margin-left: 2px; color: var(--v2-ink3); transition: transform var(--v2-ease); }
+
+.v2-theme-toggle.is-expanded .v2-pop-arrow { transform: rotate(90deg); }
+
+.v2-theme-picker {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.32fr;
+    gap: 3px;
+    margin: 2px 4px 6px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--v2-chip);
+    border: 1px solid var(--v2-line);
+}
+
+.v2-theme-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--v2-ink2);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background var(--v2-ease), color var(--v2-ease), border-color var(--v2-ease), box-shadow var(--v2-ease);
+}
+
+.v2-theme-opt .v2-ico { width: 13px; height: 13px; flex: none; color: inherit; }
+
+.v2-theme-opt:hover { color: var(--v2-ink); background: var(--v2-hover); }
+
+.v2-theme-opt:focus-visible { outline: 2px solid var(--v2-focus); outline-offset: 1px; }
+
+.v2-theme-opt.is-active {
+    background: var(--v2-bg);
+    color: var(--v2-ink);
+    border-color: var(--v2-line);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.v2-theme-opt.is-active .v2-ico { color: var(--v2-accent); }
+
+html[data-theme="dark"] .v2-theme-opt.is-active {
+    background: var(--v2-pop);
+    border-color: var(--v2-line-strong);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+}
 
 .v2-account-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -1289,7 +1343,7 @@ html[data-theme="dark"] .v2-scan-status-pill.is-pulsing {
     gap: 3px;
     line-height: 1.35;
     white-space: nowrap;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
 .v2-scan-upgrade-btn:hover:not(:disabled) {

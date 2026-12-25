@@ -1302,7 +1302,7 @@ dialog#mediaFormDialog::backdrop {
     font-weight: 600;
     line-height: 1;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
     outline: none;
     box-sizing: border-box;
 }
@@ -1842,7 +1842,7 @@ to { opacity: 1; transform: scale(1.2); }
     border: 1px solid #e2e8f0;
     user-select: none;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
 }
 
 .snapshot-tool-size-badge:hover { transform: translateY(-1px); filter: brightness(0.97); }
@@ -2476,7 +2476,7 @@ to { opacity: 1; transform: scale(1.2); }
     font-weight: 600;
     color: #334155;
     box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-    transition: all 0.16s ease;
+    transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, transform 0.16s ease, filter 0.16s ease;
 }
 
 .nav-ai-chip.is-primary {
@@ -2723,7 +2723,7 @@ to { opacity: 1; transform: scale(1.2); }
     font-weight: 750;
     cursor: pointer;
     white-space: nowrap;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 
 .nav-ai-usage-toggle-btn:hover {
@@ -4873,7 +4873,7 @@ body.service-status-open { overflow: hidden; }
     display: flex;
     align-items: center;
     gap: 4px;
-    transition: all .15s ease;
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease;
 }
 
 .service-channel-inspect-btn:hover {
@@ -4893,7 +4893,7 @@ body.service-status-open { overflow: hidden; }
     border: 1px solid var(--service-line);
     border-radius: 10px;
     background: var(--service-raised);
-    transition: all .15s ease;
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease;
 }
 
 .service-channel-card.clickable {
@@ -5036,7 +5036,7 @@ body.service-status-open { overflow: hidden; }
     color: var(--service-ink);
     font-size: 12px;
     cursor: pointer;
-    transition: all .15s ease;
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease;
 }
 
 .service-failure-quick-btn:hover {
@@ -5394,7 +5394,7 @@ to { transform: rotate(360deg); } }
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
-    transition: var(--transition);
+    transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease, opacity .2s ease, transform .2s ease, filter .2s ease;
 }
 
 .btn:hover { filter: brightness(1.15); }
@@ -6375,7 +6375,7 @@ html[data-theme="dark"] .builtin-sync-error-card p { color: #fca5a5; }
     padding: 24px 18px;
     text-align: center;
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
     display: flex;
     flex-direction: column;
     align-items: center;

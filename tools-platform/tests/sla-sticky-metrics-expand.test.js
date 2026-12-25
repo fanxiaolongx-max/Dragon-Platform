@@ -169,7 +169,7 @@ test('toggleMetricSub expands down-arrow item, adds sub-expanded to global stick
 
     const header = new MockElement('div');
     const btn = new MockElement('span', '', 'metric-sub-toggle-btn');
-    btn.innerHTML = '🔽';
+    btn.innerHTML = '▾';
     header.appendChild(btn);
 
     const list = new MockElement('div', '', 'sub-metrics-list');
@@ -191,7 +191,7 @@ test('toggleMetricSub expands down-arrow item, adds sub-expanded to global stick
     assert.equal(list.classList.contains('open'), true);
     assert.equal(item.classList.contains('sub-open'), true);
     assert.equal(group.classList.contains('sub-open'), true);
-    assert.equal(btn.innerHTML, '🔼');
+    assert.equal(btn.innerHTML, '▴');
     assert.equal(bar.classList.contains('sub-expanded'), true, 'global sticky bar should have sub-expanded class when sub-metrics are opened');
     assert.equal(context.window.expandedSubMetrics.has('sec1_rule1'), true);
 
@@ -202,7 +202,7 @@ test('toggleMetricSub expands down-arrow item, adds sub-expanded to global stick
     assert.equal(list.classList.contains('open'), false);
     assert.equal(item.classList.contains('sub-open'), false);
     assert.equal(group.classList.contains('sub-open'), false);
-    assert.equal(btn.innerHTML, '🔽');
+    assert.equal(btn.innerHTML, '▾');
     assert.equal(bar.classList.contains('sub-expanded'), false, 'global sticky bar should remove sub-expanded class and restore original height');
     assert.equal(context.window.expandedSubMetrics.has('sec1_rule1'), false);
 });
@@ -230,7 +230,7 @@ test('multiple sub-metrics keep sub-expanded until all are collapsed', () => {
 
         const header = new MockElement('div');
         const btn = new MockElement('span', '', 'metric-sub-toggle-btn');
-        btn.innerHTML = '🔽';
+        btn.innerHTML = '▾';
         header.appendChild(btn);
 
         const list = new MockElement('div', '', 'sub-metrics-list');

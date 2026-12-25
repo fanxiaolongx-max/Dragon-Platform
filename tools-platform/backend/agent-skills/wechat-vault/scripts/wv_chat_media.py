@@ -67,6 +67,22 @@ def cache_archive_file(info: dict) -> None:
     info["file"] = str(target)
 
 
+def link_info(dec, row: dict) -> dict | None:
+    """分享的网页/音乐卡片（appmsg type 3/4/5）返回原网址；引用、小程序、视频号等没有可用网址。"""
+    _, content = wv._raw(dec, row)
+    start = content.find("<msg")
+    if start < 0:
+        return None
+    try:
+        app = wm.ET.fromstring(content[start:]).find("appmsg")
+    except wm.ET.ParseError:
+        return None
+    if app is None or (app.findtext("type") or "").strip() not in {"3", "4", "5"}:
+        return None
+    url = (app.findtext("url") or "").strip()
+    return {"kind": "链接", "url": url} if re.match(r"https?://", url, re.I) else None
+
+
 def main() -> int:
     payload = json.loads(sys.stdin.read() or "{}")
     keys = [k for k in payload.get("keys") or [] if isinstance(k, str)][:80]
@@ -104,7 +120,8 @@ def main() -> int:
                     voices = wm.Voices(dec)
                 out[key] = voice_info(dec, voices, chat_user, row, key)
             else:
-                out[key] = wv.describe(dec, chat_user, row, budget, hardlink) or {"kind": None}
+                out[key] = (wv.describe(dec, chat_user, row, budget, hardlink)
+                            or ((int(r[0] or 0) & 0xFFFFFFFF) == 49 and link_info(dec, row)) or {"kind": None})
                 cache_archive_file(out[key])
         except Exception as error:  # noqa: BLE001 单条失败不影响同批其他消息
             out[key] = {"error": f"{type(error).__name__}: {str(error)[:120]}"}

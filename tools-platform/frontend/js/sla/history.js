@@ -331,7 +331,7 @@ function renderHistory(data) {
     if(!list) return;
     
     if(!data || !data.length) {
-        list.innerHTML = `<div style="padding:40px;text-align:center;color:#666;">${SLAT('sla.history.empty')}</div>`;
+        list.innerHTML = `<div style="padding:40px;text-align:center;color:#4a6072;">${SLAT('sla.history.empty')}</div>`;
         if (paginationBar) paginationBar.style.display = 'none';
         syncHistoryScrollbar();
         return;
@@ -412,7 +412,7 @@ function renderHistory(data) {
         const autoImportBadge = isAutoImport ? '<span class="history-auto-import-badge">自动导入</span>' : '';
         const targetMonth = getHistoryTargetMonth(item);
         const targetMonthBadge = targetMonth
-            ? `<span class="history-target-month-badge">🎯 ${escapeHTML(SLAT('sla.history.targetMonth', { month: targetMonth }))}</span>`
+            ? `<span class="history-target-month-badge">${escapeHTML(SLAT('sla.history.targetMonth', { month: targetMonth }))}</span>`
             : '';
         
         const mMap = {};
@@ -428,10 +428,10 @@ function renderHistory(data) {
             if (m) {
                 let cellSubHtml = '';
                 if (m.subMetrics && m.subMetrics.length > 0) {
-                    cellSubHtml = `<div style="margin-top:4px; font-size:10px; color:#666; border-top:1px solid #e0e0e0; padding-top:2px;">`;
+                    cellSubHtml = `<div style="margin-top:4px; font-size:12px; color:#4a6072; border-top:1px solid #dbe4ec; padding-top:2px;">`;
                     m.subMetrics.forEach(sm => {
                         const categoryLabel = getHistoryMetricLabel(sm.category);
-                        cellSubHtml += `<div style="margin-bottom:2px;" title="${escapeHTML(sm.category)}">${escapeHTML(categoryLabel)}: <b style="color:#e65100">${escapeHTML(String(sm.value))}</b></div>`;
+                        cellSubHtml += `<div style="margin-bottom:2px;" title="${escapeHTML(sm.category)}">${escapeHTML(categoryLabel)}: <b style="color:#b26a00">${escapeHTML(String(sm.value))}</b></div>`;
                     });
                     cellSubHtml += `</div>`;
                 }
@@ -444,7 +444,7 @@ function renderHistory(data) {
                     metricColsHtml += `<td style="vertical-align:top;"><span class="snap-value-normal" style="color:${safeColor}; font-weight:bold;">${escapeHTML(getHistoryMetricValue(h, m.value))}</span>${cellSubHtml}</td>`;
                 }
             } else {
-                metricColsHtml += `<td style="color:#ccc; vertical-align:top;">--</td>`;
+                metricColsHtml += `<td style="color:#dbe4ec; vertical-align:top;">--</td>`;
             }
         });
 
@@ -452,20 +452,20 @@ function renderHistory(data) {
         let summaryMetricCount = 0;
         if(item.summary && item.summary.length) {
             item.summary.forEach(sec => {
-                let secText = `<strong style="color:#555;">${escapeHTML(sec.section.replace(/\s*合集/, ''))}</strong>: `;
+                let secText = `<strong style="color:#2c4659;">${escapeHTML(sec.section.replace(/\s*合集/, ''))}</strong>: `;
                 sec.metrics.forEach(m => {
                     summaryMetricCount += 1;
                     const statusColor = (m.status || '').includes('达标') ? '#388e3c' : ((m.status || '').includes('落后') ? '#d32f2f' : '#888');
                     const metricTitle = getHistoryMetricLabel(m.title);
                     const statusLabel = getHistoryStatusLabel(m.status);
-                    secText += `<span style="margin-right:6px;" title="${escapeHTML(m.title)}">${escapeHTML(metricTitle)} <strong style="color:#333">${escapeHTML(getHistoryMetricValue(m.title, m.value))}</strong> <span style="color:${statusColor}">${escapeHTML(statusLabel)}</span></span>`;
+                    secText += `<span style="margin-right:6px;" title="${escapeHTML(m.title)}">${escapeHTML(metricTitle)} <strong style="color:#16324a">${escapeHTML(getHistoryMetricValue(m.title, m.value))}</strong> <span style="color:${statusColor}">${escapeHTML(statusLabel)}</span></span>`;
                 });
-                summaryHtml += `<div style="margin-bottom:4px; font-size:11px; background:#f5f5f5; padding:3px 6px; border-radius:4px;">${secText}</div>`;
+                summaryHtml += `<div style="margin-bottom:4px; font-size:12px; background:#f6f8fa; padding:3px 6px; border-radius:4px;">${secText}</div>`;
             });
         }
         const summaryCellHtml = summaryHtml
             ? `<details class="history-summary-details"><summary class="history-summary-toggle">${escapeHTML(SLAT('sla.history.expandSummary', { count: summaryMetricCount }))}</summary><div class="history-summary-content">${summaryHtml}</div></details>`
-            : '<span style="color:#aaa;">--</span>';
+            : '<span style="color:#b4c3cf;">--</span>';
 
         html += `
             <tr>
@@ -477,7 +477,7 @@ function renderHistory(data) {
                         ${item.sourceBatchId && latestSLAHistorySourceFiles.some(file=>file.batch_id===item.sourceBatchId) ? `<button type="button" class="history-load-btn" data-source-snapshot="${escapeHTML(item.id)}" ${loadingSLAHistorySource?'disabled':''} title="${escapeHTML(SLAT('sla.history.loadOriginalsTitle'))}">${SLAT('sla.history.loadOriginals')}</button>` : ''}</div>
                     </div>
                 </td>
-                <td><span style="background:#e3f2fd; padding:2px 6px; border-radius:10px; color:#1565c0;">${item.files.length}</span></td>
+                <td><span style="background:#eef5fb; padding:2px 6px; border-radius:10px; color:#1f5f96;">${item.files.length}</span></td>
                 ${metricColsHtml}
                 <td class="summary-col">${summaryCellHtml}</td>
             </tr>

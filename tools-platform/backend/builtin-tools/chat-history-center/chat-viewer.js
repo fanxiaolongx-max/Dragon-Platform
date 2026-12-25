@@ -753,10 +753,50 @@
         return day;
     }
 
-    function appendHighlighted(parent, value, keyword) {
+    // 把文本里的网址变成新页面打开的链接，其余片段交给 appendPlain（高亮 / 表情转换）
+    const URL_PATTERN = /(?:https?:\/\/|www\.)[^\s<>"'`\u2018-\u201f\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+/gi;
+    function makeLink(url) {
+        const link = document.createElement('a');
+        link.className = 'msg-link';
+        link.href = /^https?:/i.test(url) ? url : `https://${url}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = '在新页面打开';
+        return link;
+    }
+    function trimUrl(raw) {
+        let url = raw;
+        while (/[.,;:!?\])}]$/.test(url)) {
+            // 网址自带的成对括号保留，例如维基百科 /Foo_(bar)
+            if (url.endsWith(')') && (url.match(/\(/g) || []).length >= (url.match(/\)/g) || []).length) break;
+            url = url.slice(0, -1);
+        }
+        return url;
+    }
+    function appendLinkified(parent, value, keyword, plain = text => text) {
+        const text = String(value || '');
+        let cursor = 0;
+        const appendText = part => {
+            if (!part) return;
+            if (!keyword) return parent.append(document.createTextNode(plain(part)));
+            appendMarks(parent, part, keyword);
+        };
+        for (const match of text.matchAll(URL_PATTERN)) {
+            const url = trimUrl(match[0]);
+            if (!/^(?:https?:\/\/[^/]|www\.[^.]+\.)/i.test(url)) continue;
+            appendText(text.slice(cursor, match.index));
+            const link = makeLink(url);
+            appendMarks(link, url, keyword);
+            parent.append(link);
+            cursor = match.index + url.length;
+        }
+        appendText(text.slice(cursor));
+    }
+
+    function appendMarks(parent, value, keyword) {
         const text = String(value || '');
         if (!keyword) {
-            parent.textContent = text;
+            parent.append(document.createTextNode(text));
             return;
         }
         const needle = String(keyword).toLowerCase();
@@ -1092,6 +1132,7 @@
         if (match) return { kind: 'voice', seconds: match[1] ? Number(match[1]) : null };
         match = content.match(/^\[文件\] ([\s\S]+)$/);
         if (match) return { kind: 'file', name: match[1].trim() };
+        if (/^\[链接(?:\/文件)?\]/.test(content)) return { kind: 'link' };
         return null;
     }
     function isSystemMessage(item) {
@@ -1122,7 +1163,7 @@
                 row.dataset.messageId = item.id;
                 const pill = document.createElement('span');
                 pill.className = 'system-pill';
-                appendHighlighted(pill, String(item.content || '').replace(/^\[系统消息\]\s*/, ''), keyword);
+                appendMarks(pill, String(item.content || '').replace(/^\[系统消息\]\s*/, ''), keyword);
                 row.append(pill);
                 host.append(row);
                 prev = null;
@@ -1161,14 +1202,22 @@
             const media = mediaKindOf(item);
             const bubble = document.createElement('div');
             bubble.className = 'bubble';
-            if (media) {
+            if (media && media.kind === 'link') {
+                // 分享卡片：先显示标题，取到网址后变成可点击；取不到（引用、视频号等）保持普通文字
+                const card = document.createElement('span');
+                card.className = 'media-card kind-link';
+                card.dataset.mediaKey = item.stable_key;
+                card.dataset.mediaKind = 'link';
+                appendLinkified(card, item.content, keyword, emojify);
+                bubble.append(card);
+            } else if (media) {
                 bubble.classList.add('media-bubble', `media-${media.kind}`);
                 bubble.append(buildMediaCard(item, media));
             } else if (keyword) {
-                appendHighlighted(bubble, item.content, keyword);
+                appendLinkified(bubble, item.content, keyword);
             } else {
                 const text = emojify(item.content);
-                bubble.textContent = text;
+                appendLinkified(bubble, item.content, '', emojify);
                 if (/^\s*(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(text)) bubble.classList.add('emoji-only');
             }
             if (Number(item.id) === Number(focusId)) bubble.classList.add('focus-hit');
@@ -1307,6 +1356,14 @@
         card.classList.remove('is-loading');
         const key = card.dataset.mediaKey;
         const kind = card.dataset.mediaKind;
+        if (kind === 'link') {
+            if (!info.url || card.querySelector('a')) return;
+            const link = makeLink(info.url);
+            link.title = info.url;
+            link.append(...card.childNodes);
+            card.append(link);
+            return;
+        }
         if (kind === 'image') {
             if (!info.hasView) {
                 card.classList.add('is-missing');
@@ -1559,7 +1616,7 @@
             head.append(conversation, sender, spacer, star);
             const content = document.createElement('div');
             content.className = 'search-content';
-            appendHighlighted(content, item.content, keyword);
+            appendLinkified(content, item.content, keyword);
             const context = document.createElement('div');
             context.className = 'search-context';
             context.textContent = [item.previous_content && `上一条：${compactText(item.previous_content, 80)}`, item.next_content && `下一条：${compactText(item.next_content, 80)}`].filter(Boolean).join(' · ');

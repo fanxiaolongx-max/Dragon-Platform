@@ -2,6 +2,12 @@
  * sla/table.js - 表格视图渲染、排序、过滤、搜索、列拖拽、列宽调整
  */
 
+/** 截止日就在今天、且还没关单 */
+function isDueToday(row, now = new Date()) {
+    if (!row._slaDeadline || (row._srDisposition && row._srDisposition !== 'active')) return false;
+    return new Date(row._slaDeadline).toDateString() === now.toDateString();
+}
+
 function updateView(secId) {
     const state = AppState[secId];
     if (!state.globalData.length) return;
@@ -9,6 +15,8 @@ function updateView(secId) {
     if (state.currentFilter === 'danger') displayData = displayData.filter(r => r._alertSeverity === 'danger' || r._rowClass === 'danger-row');
     else if (state.currentFilter === 'warning') displayData = displayData.filter(r => r._alertSeverity === 'warning' || r._rowClass === 'warning-row');
     else if (state.currentFilter === 'focus') displayData = displayData.filter(r => Boolean(r._alertSeverity) || r._rowClass === 'danger-row' || r._rowClass === 'warning-row');
+    else if (state.currentFilter === 'today') { const now = new Date(); displayData = displayData.filter(r => isDueToday(r, now)); }
+    else if (state.currentFilter === 'new') displayData = displayData.filter(r => state.newUrgentRows?.has(r) && r._alertSeverity === 'danger');
     const sterm = document.getElementById(`search-${secId}`).value.trim().toLowerCase();
     if (sterm) displayData = displayData.filter(r => r._rawStringForSearch.includes(sterm) || (r._slaText && r._slaText.toLowerCase().includes(sterm)));
     if (state.sortKey) {
@@ -25,7 +33,7 @@ function updateView(secId) {
     }
     state.currentDisplayData = displayData;
     const rowBadge = document.getElementById(`row-count-badge-${secId}`);
-    if (rowBadge) rowBadge.innerHTML = `(展示 ${displayData.length} 行 · <span style="color:#64748b;font-weight:normal;" title="双击表格中任意数据行，可竖排紧凑查看字段详情、自动隐藏空字段并一键复制">💡 双击行看详情</span>)`;
+    if (rowBadge) rowBadge.textContent = SLAT('sla.section.rowCount', { shown: displayData.length.toLocaleString(), total: state.globalData.length.toLocaleString() });
     updateDashboard(secId);
     if (state.tableRenderSuspended) {
         const container = document.getElementById(`table-container-${secId}`);
@@ -217,12 +225,24 @@ function buildClassAttr(classNames) {
     return classes ? `class="${classes}"` : '';
 }
 
+/** 数字变化时轻轻滚一下；文字始终是最终值，因为保存快照会直接读取这里的内容 */
 function updateDashboard(secId) {
+    const panel = document.getElementById(`dashboard-${secId}`);
+    const read = () => [...panel.querySelectorAll('.metric-value')];
+    const before = new Map(read().map(node => [node.closest('.metric-card, .metric-total-wrapper')?.querySelector('.metric-title')?.textContent, node.textContent]));
+    paintDashboard(secId);
+    read().forEach(node => {
+        const old = before.get(node.closest('.metric-card, .metric-total-wrapper')?.querySelector('.metric-title')?.textContent);
+        if (old !== undefined && old !== node.textContent) node.classList.add('rolled');
+    });
+}
+
+function paintDashboard(secId) {
     const state = AppState[secId];
     const panel = document.getElementById(`dashboard-${secId}`);
     if (state.mode === 'other') { panel.style.display = 'none'; return; }
     const data = state.currentDisplayData;
-    if (!data.length) { panel.innerHTML = '<span style="color:#999">当前视图无数据</span>'; panel.style.display = 'flex'; return; }
+    if (!data.length) { panel.innerHTML = '<span class="dashboard-empty">当前视图无数据</span>'; panel.style.display = 'flex'; return; }
     panel.style.display = 'flex';
     if (state.mode === 'rectification') {
         let sH1P=0, sH1U=0, sH2P=0, sH2U=0, sTP=0, sTU=0;
@@ -233,19 +253,18 @@ function updateDashboard(secId) {
             sTP += gv(r,['2026全年计划网元总数','total_plan_nes合计','total_plan_nes']); sTU += gv(r,['2026全年待清理网元总数','total_uncompleted_nes合计','total_uncompleted_nes']);
         });
         const rate = (p,u) => p===0?'-':((p-u)/p*100).toFixed(1)+'%';
-        let thtml = '-';
+        let thtml = '<span class="metric-value">-</span>';
         if (sTP > 0) {
             const r = (sTP-sTU)/sTP*100;
             const cm = window.SLATargetMonth && window.SLATargetMonth.get ? window.SLATargetMonth.get() : (new Date().getMonth()+1);
             const ct = monthlyTargets[cm]||0;
             thtml = `<div class="metric-value ${r>=ct?'success':'danger'}">${r.toFixed(1)}%</div>
-                     <div style="font-size:12px;font-weight:bold;color:${r>=ct?'#00b050':'#d32f2f'}">${r>=ct?'✅ 达标':'⚠️ 落后'}</div>
-                     <div style="font-size:11px;background:#f1f3f5;padding:2px 6px;border-radius:10px;margin-top:4px;">🎯 ${cm}月目标: ${ct}%</div>`;
+                     <div class="metric-note ${r>=ct?'success':'danger'}">${r>=ct?'达标':'落后'}，${cm}月目标 ${ct}%</div>`;
         }
         panel.innerHTML = `
             <div class="metric-card"><div class="metric-title">H1完成率</div><div class="metric-value">${rate(sH1P,sH1U)}</div></div>
             <div class="metric-card"><div class="metric-title">H2完成率</div><div class="metric-value">${rate(sH2P,sH2U)}</div></div>
-            <div class="metric-total-wrapper"><div class="metric-title">🌟 2026总完成率</div>${thtml}</div>`;
+            <div class="metric-total-wrapper"><div class="metric-title">2026总完成率</div>${thtml}</div>`;
     } else if (state.mode === 'sr') {
         const total = data.length;
         const active = data.filter(r => r._srDisposition ? r._srDisposition === 'active' : (!isSRClosedStatus(r.sr_status_name) && !isSRPendingStatus(r.sr_status_name))).length;
@@ -254,15 +273,15 @@ function updateDashboard(secId) {
         const danger = data.filter(r => r._rowClass === 'danger-row').length;
         const warning = data.filter(r => r._rowClass === 'warning-row').length;
         panel.innerHTML = `
-            <div class="metric-card"><div class="metric-title">SR总量</div><div class="metric-value" style="color:#333">${total}</div></div>
-            <div class="metric-card"><div class="metric-title">在途监控</div><div class="metric-value" style="color:#1976d2">${active}</div></div>
-            <div class="metric-card"><div class="metric-title">挂起忽略</div><div class="metric-value" style="color:#9c27b0">${pendingIgnored}</div></div>
+            <div class="metric-card"><div class="metric-title">SR总量</div><div class="metric-value">${total}</div></div>
+            <div class="metric-card"><div class="metric-title">在途监控</div><div class="metric-value">${active}</div></div>
+            <div class="metric-card"><div class="metric-title">挂起忽略</div><div class="metric-value">${pendingIgnored}</div></div>
             <div class="metric-total-wrapper">
-                <div style="display:flex;justify-content:space-between;margin-bottom:5px;"><span class="metric-title">🌟 SLA预警态势</span><span class="metric-value ${danger > 0 ? 'danger' : (warning > 0 ? 'warn' : 'success')}">${overdue} 超期 / ${danger} 红 / ${warning} 黄</span></div>
+                <div class="metric-total-head"><span class="metric-title">SLA预警态势</span><span class="metric-value ${danger > 0 ? 'danger' : (warning > 0 ? 'warn' : 'success')}">${overdue} 超期 / ${danger} 红 / ${warning} 黄</span></div>
                 <div class="status-badge-container">
-                    <span style="background:#f1f3f5;padding:2px 8px;border-radius:12px;font-size:11px;border:1px solid #e0e0e0;">历史或当前超期: <b style="color:#d32f2f">${overdue}</b></span>
-                    <span style="background:#f1f3f5;padding:2px 8px;border-radius:12px;font-size:11px;border:1px solid #e0e0e0;">红色高危: <b style="color:#d32f2f">${danger}</b></span>
-                    <span style="background:#f1f3f5;padding:2px 8px;border-radius:12px;font-size:11px;border:1px solid #e0e0e0;">黄色预警: <b style="color:#f57c00">${warning}</b></span>
+                    <span class="status-count danger">历史或当前超期: <b>${overdue}</b></span>
+                    <span class="status-count danger">红色高危: <b>${danger}</b></span>
+                    <span class="status-count warn">黄色预警: <b>${warning}</b></span>
                 </div>
             </div>`;
     } else if (state.mode === 'vulnerability') {
@@ -276,12 +295,12 @@ function updateDashboard(secId) {
             const st = getCompatibleVal(r, ['task_status']) || '未知状态';
             counts[st] = (counts[st] || 0) + 1;
         });
-        const bdgs = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([s,c])=>`<span style="background:#fff7ed;padding:2px 8px;border-radius:12px;font-size:11px;border:1px solid #fed7aa;">${s}: <b style="color:#c2410c">${c}</b></span>`).join('');
+        const bdgs = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([s,c])=>`<span class="status-count">${escapeHTML(s)}: <b>${c}</b></span>`).join('');
         panel.innerHTML = `
-            <div class="metric-card"><div class="metric-title">漏洞单量</div><div class="metric-value" style="color:#333">${total}</div></div>
-            <div class="metric-card"><div class="metric-title">30天内需完成</div><div class="metric-value" style="color:#c2410c">${active}</div></div>
+            <div class="metric-card"><div class="metric-title">漏洞单量</div><div class="metric-value">${total}</div></div>
+            <div class="metric-card"><div class="metric-title">30天内需完成</div><div class="metric-value">${active}</div></div>
             <div class="metric-total-wrapper">
-                <div style="display:flex;justify-content:space-between;margin-bottom:5px;"><span class="metric-title">🌟 漏洞预警态势</span><span class="metric-value ${danger > 0 ? 'danger' : (warning > 0 ? 'warn' : 'success')}">${danger} 红 / ${warning} 黄</span></div>
+                <div class="metric-total-head"><span class="metric-title">漏洞预警态势</span><span class="metric-value ${danger > 0 ? 'danger' : (warning > 0 ? 'warn' : 'success')}">${danger} 红 / ${warning} 黄</span></div>
                 <div class="status-badge-container">${bdgs}</div>
             </div>`;
     } else {
@@ -293,134 +312,164 @@ function updateDashboard(secId) {
             if (closedKw.some(kw => st.toLowerCase().includes(kw))) clsd++;
         });
         const rt = t===0?0:(clsd/t*100);
-        const bdgs = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([s,c])=>`<span style="background:#f1f3f5;padding:2px 8px;border-radius:12px;font-size:11px;border:1px solid #e0e0e0;">${s}: <b style="color:#1976d2">${c}</b></span>`).join('');
+        const bdgs = Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([s,c])=>`<span class="status-count">${escapeHTML(s)}: <b>${c}</b></span>`).join('');
         panel.innerHTML = `
-            <div class="metric-card"><div class="metric-title">单量</div><div class="metric-value" style="color:#333">${t}</div></div>
-            <div class="metric-card"><div class="metric-title">已闭环</div><div class="metric-value" style="color:#00b050">${clsd}</div></div>
+            <div class="metric-card"><div class="metric-title">单量</div><div class="metric-value">${t}</div></div>
+            <div class="metric-card"><div class="metric-title">已闭环</div><div class="metric-value">${clsd}</div></div>
             <div class="metric-total-wrapper">
-                <div style="display:flex;justify-content:space-between;margin-bottom:5px;"><span class="metric-title">🌟 解决率</span><span class="metric-value ${rt>=100?'success':(rt<80?'danger':'')}">${t===0?'-':rt.toFixed(1)+'%'}</span></div>
+                <div class="metric-total-head"><span class="metric-title">解决率</span><span class="metric-value ${rt>=100?'success':(rt<80?'danger':'')}">${t===0?'-':rt.toFixed(1)+'%'}</span></div>
                 <div class="status-badge-container">${bdgs}</div>
             </div>`;
     }
 }
 
-const SLA_TABLE_FIRST_ROWS = 200;
-const SLA_TABLE_MORE_ROWS = 300;
+// 行数不多时整表渲染（浏览器自带的页内查找仍可用）；更多时只渲染看得见的行
+const SLA_TABLE_VIRTUAL_FROM = 200;
+const SLA_TABLE_OVERSCAN = 12;
+const textMeasure = document.createElement('canvas').getContext?.('2d');
 
-function attachProgressiveRows(secId, data, rendered, rowHtml) {
+function textWidth(text, bold) {
+    const value = String(text ?? '');
+    if (!textMeasure) return value.length * 8;
+    textMeasure.font = `${bold ? '700 ' : ''}13px -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif`;
+    return textMeasure.measureText(value).width;
+}
+
+/** 列宽先算好再固定，滚动时换行内容也不会让列忽宽忽窄 */
+function measureColumn(state, header, first) {
+    const saved = state.columnWidths[header];
+    if (saved) return saved;
+    const max = first ? 250 : 170, min = first ? 130 : 64;
+    if (header === '_SLA_') {
+        const longest = state.globalData.reduce((best, row) => { const text = String(row._slaCleanText || ''); return text.length > best.length ? text : best; }, '');
+        return Math.round(Math.max(170, Math.min(300, textWidth(longest, true) + 40)));
+    }
+    state.measuredWidths ||= {};
+    if (!state.measuredWidths[header]) {
+        const weight = text => { let sum = 0; for (let i = 0; i < text.length && sum < 60; i++) sum += text.charCodeAt(i) > 255 ? 2 : 1; return sum; };
+        let longest = '', best = 0;
+        for (const row of state.globalData) {
+            const text = row[header] === undefined || row[header] === null ? '' : String(row[header]), size = weight(text);
+            if (size > best) { best = size; longest = text; if (size >= 60) break; }
+        }
+        state.measuredWidths[header] = Math.max(textWidth(longest, true) + 24, textWidth(header, true) + 46);
+    }
+    return Math.round(Math.max(min, Math.min(max, state.measuredWidths[header])));
+}
+
+function applyColumnWidths(secId) {
+    const table = document.getElementById(`table-${secId}`);
+    const cols = [...table.querySelectorAll('col')];
+    table.style.width = `${cols.reduce((sum, col) => sum + parseFloat(col.style.width), 0)}px`;
+    table.style.setProperty('--frozen-left', table.classList.contains('has-sla') ? cols[0].style.width : '0px');
+}
+
+function attachVirtualRows(secId, data, rowHtml) {
     const state = AppState[secId];
-    const sentinel = document.querySelector(`#table-${CSS.escape(secId)} tr.sla-more-rows`);
-    if (!sentinel) return;
-    const cell = sentinel.firstElementChild;
+    const container = document.getElementById(`table-container-${secId}`);
+    const body = container.querySelector('tbody'), top = body.firstElementChild, bottom = body.lastElementChild;
+    let start = 0, end = 0, rowHeight = 0, frame = 0;
+    const live = () => AppState[secId] === state && state.currentDisplayData === data && body.isConnected;
+    const html = (from, to) => { let out = ''; for (let index = from; index < to; index++) out += rowHtml(data[index], index); return out; };
     const paint = () => {
-        cell.innerHTML = `<span>已显示 ${rendered} / ${data.length} 行，继续向下滚动自动加载</span> <button type="button" class="sla-show-all-rows">显示全部</button>`;
-        cell.querySelector('button').onclick = () => append(data.length - rendered);
+        frame = 0;
+        if (!live()) return stop();
+        if (!rowHeight) {
+            if (!container.clientHeight) return; // 标签页还没显示，等显示后再量行高
+            if (end === start) { top.insertAdjacentHTML('afterend', rowHtml(data[0], 0)); start = 0; end = 1; }
+            rowHeight = top.nextElementSibling.getBoundingClientRect().height;
+            if (!rowHeight) return;
+        }
+        const from = Math.max(0, Math.min(data.length - 1, Math.floor(container.scrollTop / rowHeight)) - SLA_TABLE_OVERSCAN);
+        const to = Math.min(data.length, Math.ceil((container.scrollTop + container.clientHeight) / rowHeight) + SLA_TABLE_OVERSCAN);
+        if (from === start && to === end) return;
+        if (from >= end || to <= start) {
+            while (top.nextElementSibling !== bottom) top.nextElementSibling.remove();
+            top.insertAdjacentHTML('afterend', html(from, to));
+        } else {
+            for (let index = start; index < from; index++) top.nextElementSibling.remove();
+            for (let index = end; index > to; index--) bottom.previousElementSibling.remove();
+            if (from < start) top.insertAdjacentHTML('afterend', html(from, start));
+            if (to > end) bottom.insertAdjacentHTML('beforebegin', html(end, to));
+        }
+        start = from; end = to;
+        top.firstElementChild.style.height = `${start * rowHeight}px`;
+        bottom.firstElementChild.style.height = `${(data.length - end) * rowHeight}px`;
+        top.hidden = start === 0; bottom.hidden = end === data.length;
     };
-    function append(count) {
-        if (state.currentDisplayData !== data) return; // 已重新排序/筛选，旧的续加作废
-        const end = Math.min(data.length, rendered + count);
-        let html = '';
-        for (let rowIndex = rendered; rowIndex < end; rowIndex++) html += rowHtml(data[rowIndex], rowIndex);
-        sentinel.insertAdjacentHTML('beforebegin', html);
-        rendered = end;
-        if (rendered >= data.length) { sentinel.remove(); if (state.moreRowsObserver) state.moreRowsObserver.disconnect(); state.moreRowsObserver = null; }
-        else paint();
-    }
-    paint();
-    if (typeof IntersectionObserver === 'function') {
-        state.moreRowsObserver = new IntersectionObserver(entries => {
-            if (entries.some(entry => entry.isIntersecting)) append(SLA_TABLE_MORE_ROWS);
-        }, { rootMargin: '600px 0px' });
-        state.moreRowsObserver.observe(sentinel);
-    }
+    const queue = () => { frame ||= requestAnimationFrame(paint); };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(queue) : null;
+    const stop = () => { container.removeEventListener('scroll', queue); observer?.disconnect(); cancelAnimationFrame(frame); if (state.stopVirtualRows === stop) state.stopVirtualRows = null; };
+    container.addEventListener('scroll', queue, { passive: true });
+    observer?.observe(container);
+    state.stopVirtualRows = stop;
+    return paint;
 }
 
 function renderTable(secId) {
     const state = AppState[secId];
     const data = state.currentDisplayData;
     const container = document.getElementById(`table-container-${secId}`);
-    if (!data.length) { container.innerHTML = '<p style="padding:20px;text-align:center;">没有找到数据 🤷‍♂️</p>'; return; }
+    state.stopVirtualRows?.();
+    if (!data.length) { container.innerHTML = `<p class="table-empty">${SLAT('sla.section.noMatch')}</p>`; return; }
+    const { scrollTop, scrollLeft } = container;
     const RECT_P = SLAUpload.RECT_PRIORITY_COLS, RISK_P = SLAUpload.RISK_PRIORITY_COLS, SPEC_P = SLAUpload.SPECIAL_PRIORITY_COLS, SR_P = SLAUpload.SR_PRIORITY_COLS, VULN_P = SLAUpload.VULN_PRIORITY_COLS;
-    const getIcon = k => state.sortKey !== k ? '<span class="sort-icon">⇅</span>' : (state.sortAsc ? '<span class="sort-icon sort-active">▲</span>' : '<span class="sort-icon sort-active">▼</span>');
     const targetP = state.mode==='rectification'?RECT_P:(state.mode==='risk'?RISK_P:(state.mode==='special'?SPEC_P:(state.mode==='sr'?SR_P:(state.mode==='vulnerability'?VULN_P:[]))));
-    const highlightColumnMeta = getHighlightColumnMeta(secId, getBuiltInRuleColumns(state.mode, state.sectionRuleConfig));
+    const highlightColumnMeta = getHighlightColumnMeta(secId, getBuiltInRuleColumns(state.mode, state.mode === 'risk' ? state.riskRuleConfig : state.sectionRuleConfig));
     const metricCellMeta = buildMetricCellHighlightMeta(secId);
     const tableType = state.mode || secId;
     const frequentCols = window.SLARowDetail ? window.SLARowDetail.getCachedFrequentFields(tableType) : [];
-    let html = `<table id="table-${secId}"><thead><tr>`;
-    if (state.mode !== 'other') {
-        const sw = state.columnWidths['_SLA_'] ? `style="width:${state.columnWidths['_SLA_']}px;min-width:${state.columnWidths['_SLA_']}px;max-width:${state.columnWidths['_SLA_']}px;"` : '';
-        html += `<th data-header="_SLA_" ${sw} onclick="handleSortClick('${secId}', '_SLA_')">预警与 SLA 状态 ${getIcon('_SLA_')}</th>`;
-    }
-    const pClass = state.mode==='rectification'?'priority-col-rect':(state.mode==='risk'?'priority-col-risk':(state.mode==='special'?'priority-col-special':(state.mode==='sr'?'priority-col-risk':(state.mode==='vulnerability'?'priority-col-risk':''))));
-    state.visibleHeaders.forEach(header => {
-        const safe = escapeHTML(header);
-        const thClasses = [];
-        if (targetP.includes(header)) thClasses.push(pClass);
-        if (highlightColumnMeta.has(header)) thClasses.push('metric-involved-col');
-        const isFrequent = frequentCols.includes(header);
-        if (isFrequent) thClasses.push('frequent-copied-col');
-        const classAttr = buildClassAttr(thClasses);
-        const titleParts = [];
-        if (highlightColumnMeta.has(header)) titleParts.push(Array.from(highlightColumnMeta.get(header)).join('；'));
-        if (isFrequent) titleParts.push('⭐ 常用复制列（双击数据行弹窗已优先置顶）');
-        const titleAttr = titleParts.length ? `title="${escapeHTML(titleParts.join('\n'))}"` : '';
-        const wStyle = state.columnWidths[header] ? `style="width:${state.columnWidths[header]}px;min-width:${state.columnWidths[header]}px;max-width:${state.columnWidths[header]}px;"` : '';
-        const headerDisplay = isFrequent ? `<span class="th-frequent-star" title="常用复制列">⭐</span>${safe}` : safe;
-        html += `<th draggable="true" data-header="${safe.replace(/"/g,'&quot;')}" ${wStyle} ${classAttr} ${titleAttr} onclick="handleSortClick('${secId}', '${safe.replace(/'/g,"\\'")}')">${headerDisplay} ${getIcon(header)}</th>`;
+    const hasSla = state.mode !== 'other';
+    const attr = value => escapeHTML(value).replace(/"/g, '&quot;');
+    const sortIcon = key => `<span class="sort-icon${state.sortKey === key ? ` sort-active ${state.sortAsc ? 'asc' : 'desc'}` : ''}" aria-hidden="true"></span>`;
+    const ariaSort = key => (state.sortKey === key ? ` aria-sort="${state.sortAsc ? 'ascending' : 'descending'}"` : '');
+    // 每列固定不变的部分只算一次，滚动时逐行拼接就很轻
+    const columns = state.visibleHeaders.map((header, index) => {
+        const reasons = highlightColumnMeta.has(header) ? Array.from(highlightColumnMeta.get(header)).join('；') : '';
+        const frequent = frequentCols.includes(header), frozen = index === 0 ? 'frozen-col' : '';
+        const headTitle = [header, reasons, frequent ? SLAT('sla.section.frequentColumn') : ''].filter(Boolean).join('\n');
+        return {
+            header, reasons,
+            cellClasses: [frozen, reasons && 'metric-involved-col-cell', frequent && 'frequent-copied-cell'].filter(Boolean),
+            head: `<th draggable="true" data-header="${attr(header)}" ${buildClassAttr([frozen, targetP.includes(header) && 'priority-col', reasons && 'metric-involved-col', frequent && 'frequent-copied-col'])} title="${attr(headTitle)}"${ariaSort(header)}>${escapeHTML(header)}${sortIcon(header)}</th>`
+        };
     });
-    html += '</tr></thead><tbody>';
+    const rowTitle = attr(SLAT('sla.section.rowHint'));
     const rowHtml = (row, rowIndex) => {
-        let html = `<tr class="${row._rowClass || ''} sla-data-row" data-sec="${secId}" data-row-idx="${rowIndex}" ondblclick="window.SLARowDetail && window.SLARowDetail.open('${secId}', ${rowIndex})" title="💡 双击可竖排紧凑查看字段详情并一键复制">`;
-        if (state.mode !== 'other') {
-            const slaW = state.columnWidths['_SLA_'] ? `style="width:${state.columnWidths['_SLA_']}px;min-width:${state.columnWidths['_SLA_']}px;max-width:${state.columnWidths['_SLA_']}px;"` : '';
-            html += `<td ${slaW}>${row._slaText}</td>`;
+        const rowCellMeta = metricCellMeta.get(row);
+        let html = `<tr class="${row._rowClass || ''} sla-data-row${rowIndex % 2 ? ' alt' : ''}" data-sec="${secId}" data-row-idx="${rowIndex}">`;
+        if (hasSla) html += `<td class="sla-col" title="${rowTitle}">${row._slaText}</td>`;
+        for (const column of columns) {
+            const raw = row[column.header];
+            const text = escapeHTML(raw === undefined || raw === null ? '' : String(raw).replace(/[\r\n]+/g, ' '));
+            const highlight = rowCellMeta && rowCellMeta[column.header];
+            const note = highlight ? escapeHTML(Array.from(highlight.reasons).join('；')) : column.reasons && escapeHTML(column.reasons);
+            const title = [text, note].filter(Boolean).join('\n').replace(/"/g, '&quot;');
+            html += `<td ${buildClassAttr(highlight ? [...column.cellClasses, ...highlight.classes] : column.cellClasses)} title="${title}">${text}</td>`;
         }
-        state.visibleHeaders.forEach(header => {
-            const cellValue = row[header] !== undefined ? row[header] : '';
-            const safe = escapeHTML(cellValue.toString().replace(/[\r\n]+/g, ' '));
-            const rowCellMeta = metricCellMeta.get(row);
-            const cellHighlight = rowCellMeta && rowCellMeta[header];
-            const tdClasses = [];
-            if (highlightColumnMeta.has(header)) tdClasses.push('metric-involved-col-cell');
-            if (cellHighlight) tdClasses.push(...Array.from(cellHighlight.classes));
-            if (frequentCols.includes(header)) tdClasses.push('frequent-copied-cell');
-            const classAttr = buildClassAttr(tdClasses);
-            const titleParts = [safe];
-            if (cellHighlight) titleParts.push(Array.from(cellHighlight.reasons).join('；'));
-            else if (highlightColumnMeta.has(header)) titleParts.push(Array.from(highlightColumnMeta.get(header)).join('；'));
-            const title = escapeHTML(titleParts.filter(Boolean).join('\n'));
-            const wStyle = state.columnWidths[header] ? `style="width:${state.columnWidths[header]}px;min-width:${state.columnWidths[header]}px;max-width:${state.columnWidths[header]}px;"` : '';
-            html += `<td title="${title}" ${classAttr} ${wStyle}>${safe}</td>`;
-        });
-        html += '</tr>';
-        return html;
+        return `${html}</tr>`;
     };
-    // 渐进式渲染：大表一次性生成几万个单元格会让页面每一帧的重绘都很重（数据越多越卡），
-    // 先渲染一屏多一点，滚到底部再续上；排序、筛选、搜索仍基于内存中的全部数据。
-    const firstChunk = Math.min(data.length, SLA_TABLE_FIRST_ROWS);
-    for (let rowIndex = 0; rowIndex < firstChunk; rowIndex++) html += rowHtml(data[rowIndex], rowIndex);
-    const columnCount = state.visibleHeaders.length + (state.mode !== 'other' ? 1 : 0);
-    if (firstChunk < data.length) html += `<tr class="sla-more-rows" data-sec="${secId}"><td colspan="${columnCount}"></td></tr>`;
-    html += '</tbody></table>';
-    if (state.moreRowsObserver) { state.moreRowsObserver.disconnect(); state.moreRowsObserver = null; }
-    container.innerHTML = html;
+    const widths = [...(hasSla ? [measureColumn(state, '_SLA_', true)] : []), ...state.visibleHeaders.map((header, index) => measureColumn(state, header, index === 0))];
+    const virtual = data.length > SLA_TABLE_VIRTUAL_FROM;
+    const spacer = `<tr class="sla-spacer" aria-hidden="true" hidden><td colspan="${widths.length}"></td></tr>`;
+    let rows = '';
+    if (!virtual) data.forEach((row, rowIndex) => { rows += rowHtml(row, rowIndex); });
+    container.innerHTML = `<table id="table-${secId}" class="sla-grid${hasSla ? ' has-sla' : ''}" aria-rowcount="${data.length + 1}"><colgroup>${widths.map(width => `<col style="width:${width}px">`).join('')}</colgroup><thead><tr>${hasSla ? `<th class="sla-col" data-header="_SLA_"${ariaSort('_SLA_')}>${SLAT('sla.section.slaColumn')}${sortIcon('_SLA_')}</th>` : ''}${columns.map(column => column.head).join('')}</tr></thead><tbody>${virtual ? spacer + spacer : rows}</tbody></table>`;
+    applyColumnWidths(secId);
+    if (virtual) {
+        const paint = attachVirtualRows(secId, data, rowHtml);
+        paint();
+        if (scrollTop) { container.scrollTop = scrollTop; paint(); }
+    } else container.scrollTop = scrollTop;
+    container.scrollLeft = scrollLeft;
     attachResizers(secId);
     attachDragAndDrop(secId);
-    attachProgressiveRows(secId, data, firstChunk, rowHtml);
-    const tableEl = document.getElementById(`table-${secId}`);
-    if (tableEl && !tableEl._dblclickBound) {
-        tableEl._dblclickBound = true;
-        tableEl.addEventListener('dblclick', function(e) {
-            const tr = e.target.closest('tr.sla-data-row');
-            if (tr && tr.dataset.rowIdx !== undefined) {
-                const idx = parseInt(tr.dataset.rowIdx, 10);
-                if (!isNaN(idx) && window.SLARowDetail) {
-                    window.SLARowDetail.open(secId, idx);
-                }
-            }
-        });
-    }
+    const table = document.getElementById(`table-${secId}`);
+    table.tHead.addEventListener('click', event => { const th = event.target.closest('th'); if (th) handleSortClick(secId, th.dataset.header); });
+    table.addEventListener('dblclick', event => {
+        const index = parseInt(event.target.closest('tr.sla-data-row')?.dataset.rowIdx, 10);
+        if (!isNaN(index)) window.SLARowDetail?.open(secId, index);
+    });
 }
 
 window.handleSortClick = function(secId, key) {
@@ -476,6 +525,7 @@ function attachResizers(secId) {
     const table = document.getElementById(`table-${secId}`);
     const state = AppState[secId];
     table.querySelectorAll('th').forEach(th => {
+        const col = table.querySelectorAll('col')[th.cellIndex];
         const resizer = document.createElement('div'); resizer.classList.add('resizer'); th.appendChild(resizer);
         let startX, startWidth;
         resizer.addEventListener('click', e => e.stopPropagation());
@@ -484,20 +534,13 @@ function attachResizers(secId) {
             window._globalResizing = true; startX = e.pageX; startWidth = th.offsetWidth; resizer.classList.add('resizing');
             const onMove = e => {
                 const nw = startWidth + (e.pageX - startX);
-                if (nw > 40) {
-                    th.style.cssText += `;width:${nw}px;min-width:${nw}px;max-width:${nw}px;`;
-                    const colIdx = Array.from(th.parentNode.children).indexOf(th);
-                    table.querySelectorAll('tbody tr').forEach(r => {
-                        const td = r.children[colIdx];
-                        if (td) td.style.cssText += `;width:${nw}px;min-width:${nw}px;max-width:${nw}px;`;
-                    });
-                }
+                if (nw > 40) { col.style.width = `${nw}px`; applyColumnWidths(secId); }
             };
             const onUp = () => {
                 document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp);
                 resizer.classList.remove('resizing');
                 const headerName = th.getAttribute('data-header');
-                if (headerName) { state.columnWidths[headerName] = parseInt(th.style.width); SLAPrefs.savePrefs(secId); }
+                if (headerName) { state.columnWidths[headerName] = parseInt(col.style.width); SLAPrefs.savePrefs(secId); }
                 setTimeout(() => window._globalResizing = false, 50);
             };
             document.addEventListener('mousemove', onMove); document.addEventListener('mouseup', onUp);
@@ -506,4 +549,4 @@ function attachResizers(secId) {
 }
 
 window.updateView = updateView;
-window.SLATable = { updateView, renderTable };
+window.SLATable = { updateView, renderTable, isDueToday };
