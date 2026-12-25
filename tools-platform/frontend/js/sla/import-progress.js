@@ -35,6 +35,7 @@
 
     const STAGES = {
         receive: { weight: 15, zh: '接收抓取数据', en: 'Receiving captured data' },
+        fetch: { weight: 40, zh: '从服务器读取表格', en: 'Reading tables from the server' },
         archive: { weight: 15, zh: '保存原始表格', en: 'Archiving original tables' },
         parse: { weight: 15, zh: '读取表格', en: 'Reading tables' },
         analyze: { weight: 35, zh: '分析明细与预警', en: 'Analyzing rows and alerts' },

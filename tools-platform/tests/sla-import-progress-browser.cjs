@@ -113,7 +113,8 @@ app.whenReady().then(async () => {
     await shot(browser, 'restored-and-newer');
     await browser.run(() => { window.ToolsI18n?.setLanguage?.('en-US'); });
     assert.match(await browser.run(() => document.getElementById('sla-newer-import').textContent), /newer import/);
-    await browser.run(() => document.querySelector('#sla-newer-import button').click());
+    // 点下去当场就要有进度，不能等服务器上的文件读完才出现
+    assert.equal(await browser.run(() => { document.querySelector('#sla-newer-import button').click(); return Promise.resolve().then(() => document.querySelector('.sla-import-progress-label')?.textContent || ''); }).then(text => /从服务器读取表格|Reading tables from the server/.test(text)), true, 'progress shows right after the click');
     await browser.until(() => AppState.sr?.globalData?.[0]?.task_id?.startsWith('desktop-') && !document.getElementById('sla-newer-import'));
     console.log('PASS: measured progress, import time on restore, and one-click loading of a newer desktop import.');
 }).catch(error => { console.error(error); failed = true; }).finally(async () => {

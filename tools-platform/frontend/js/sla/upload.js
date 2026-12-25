@@ -1308,10 +1308,29 @@ function archivedImportDescriptor(file, saved) {
     return {secId:saved?.key || (mode==='other'?'other_'+generateSchemaHash(baseName):mode),mode,title:saved?.title || (mode==='other'?SLAT('sla.section.title.other',{name:baseName}):SLAT(titles[mode])),themeColor:{rectification:'#1976d2',risk:'#7b1fa2',special:'#00796b',sr:'#d9480f',vulnerability:'#c2410c'}[mode]||'#555',baseName,originalSchemaHash:saved?.schemaHash||'',savedRules:saved?.rules||[],sourceFiles:[],data:[]};
 }
 
+/** 同时读取几个文件，结果保持原顺序；任何一个失败就整体失败，不动当前工作区 */
+async function readArchivedFiles(files, onDone, parallel = 4) {
+    const results = new Array(files.length);
+    let next = 0, done = 0, failed = false;
+    onDone(0);
+    await Promise.all(Array.from({ length: Math.min(parallel, files.length) }, async () => {
+        while (next < files.length && !failed) {
+            const index = next++;
+            try { results[index] = await window.SLASourceArchive.readArchivedWorksheets(files[index]); }
+            catch (error) { failed = true; throw error; }
+            if (!failed) onDone(++done);
+        }
+    }));
+    return results;
+}
+
 async function loadArchivedSnapshot(snapshot, options = {}) {
     if (!options.fromCacheRestore) archiveReviewRequested = true;
     if (!options.fromCacheRestore && workspaceRestorePromise) await workspaceRestorePromise;
-    return window.SLASourceArchive.withLock(async () => {
+    // 点击后立刻出进度：读取服务器上的原始表格往往是最久的一步
+    const progress = window.SLAImportProgress;
+    return withImportProgress(['fetch', 'analyze', 'metrics'], () => window.SLASourceArchive.withLock(async () => {
+        progress?.stage('fetch', 0, '', true);
         if (!Array.isArray(snapshot.sourceSections) && snapshot.id) {
             const archived = await API.get('/api/upload/source-snapshots/' + encodeURIComponent(snapshot.id)).catch(() => null);
             if (archived?.sourceBatchId) snapshot = {...snapshot,...archived};
@@ -1322,8 +1341,9 @@ async function loadArchivedSnapshot(snapshot, options = {}) {
         // Read everything first so a download/parse error leaves the current workspace intact.
         const primary=new Map(),supplementary=[];
         let worksheetCount=0;
-        for (const file of files) {
-            const sheets = await window.SLASourceArchive.readArchivedWorksheets(file);
+        const downloaded = await readArchivedFiles(files, done => progress?.stage('fetch', done / files.length, `${done} / ${files.length}`));
+        for (const [position, file] of files.entries()) {
+            const sheets = downloaded[position];
             worksheetCount+=sheets.length;
             const saved=(snapshot.sourceSections||[]).find(section=>(section.sourceFiles||[]).includes(file.name));
             const included=saved || !(snapshot.files||[]).length || snapshot.files.includes(file.name);
@@ -1347,7 +1367,7 @@ async function loadArchivedSnapshot(snapshot, options = {}) {
         const nav = document.getElementById('summary-nav-area');
         main.innerHTML = '';
         resetRuntimeWorkspace();
-        await withImportProgress(['analyze', 'metrics'], () => initWorkspaceSections(sections, section => ({ reviewOnly: true, originalSchemaHash:section.originalSchemaHash, savedRules:section.savedRules, archiveSupplementary:section.archiveSupplementary })), ['正在加载服务器上的导入数据', 'Loading imported data from the server']);
+        await initWorkspaceSections(sections, section => ({ reviewOnly: true, originalSchemaHash:section.originalSchemaHash, savedRules:section.savedRules, archiveSupplementary:section.archiveSupplementary }));
         if (snapshot.selectedTargetMonth) window.SLATargetMonth?.set?.(snapshot.selectedTargetMonth);
         if (typeof evaluateAllMetrics==='function') evaluateAllMetrics();
         const savedAt = new Date(snapshot.timestamp).toLocaleString(window.ToolsI18n?.getLanguage?.() === 'en-US' ? 'en-US' : 'zh-CN', { hour12: false });
@@ -1368,7 +1388,7 @@ async function loadArchivedSnapshot(snapshot, options = {}) {
         reviewMeta.metricSnapshotContext.fingerprint=window.SLAMetricSnapshotSync?.fingerprint();
         await persistWorkspaceCache(sections, reviewMeta);
         return { files:files.length, sheets:worksheetCount };
-    });
+    }), ['正在加载服务器上的导入数据', 'Loading imported data from the server']);
 }
 
 window.SLAUpload = { refreshImportSummary, captureAndUploadSnapshot, handleBatchUpload, handleSpecificUpload, processBatchFiles, loadArchivedSnapshot, importUivAutoSession, readFiles, generateSchemaHash, restoreCachedWorkspace, clearWorkspaceCache, dismissWorkspaceCacheNotice, activateSectionTab, isRuntimeField, sanitizeWorkspaceRow, sanitizeWorkspaceRows, RECT_PRIORITY_COLS, RISK_PRIORITY_COLS, SPECIAL_PRIORITY_COLS, SR_PRIORITY_COLS, VULN_PRIORITY_COLS };

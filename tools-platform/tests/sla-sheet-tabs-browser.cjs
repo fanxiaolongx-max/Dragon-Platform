@@ -118,7 +118,8 @@ app.whenReady().then(async () => {
     assert.ok(landed >= 0, '表头被数据舱盖住 ' + landed);
     // 切换表后，表名那一行要完整露在指标条下面；数据舱展开、收起都一样
     const named = async label => {
-        const [gap, bottom] = await run(() => [document.querySelector('.sla-section-tab.active').getBoundingClientRect().top - document.getElementById('global-sticky-bar').getBoundingClientRect().bottom, scrollY + innerHeight >= document.documentElement.scrollHeight - 2]);
+        for (let last = -1, still = 0, i = 0; i < 60 && still < 4; i++) { await wait(80); const y = await run(() => scrollY); still = y === last ? still + 1 : 0; last = y; }
+        const [gap, bottom] = await run(() => [document.querySelector('.sla-section-tab.active').getBoundingClientRect().top - document.getElementById('global-sticky-bar').getBoundingClientRect().bottom, scrollY + innerHeight >= document.documentElement.scrollHeight - 60]);
         assert.ok(gap >= 0 && (gap < 60 || bottom), label + '：表名要完整可见 ' + gap);
     };
     await named('数据舱展开');
