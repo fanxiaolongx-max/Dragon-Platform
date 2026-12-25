@@ -978,6 +978,7 @@ body.dc-chatting .dc-composer {
 @keyframes dc-skeleton-breathe { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
 
 .dc-msg { display: flex; gap: 12px; margin-bottom: 24px; animation: dc-msg-in 0.28s ease both; }
+.dc-msg--history { animation: none; }
 /* 长对话：离屏较早的消息跳过排版与绘制（滚到附近时浏览器再渲染，并记住实际高度），最近 10 条与正在生成的始终正常渲染 */
 #dcThread > .dc-msg:not(:nth-last-child(-n+10)):not(.is-streaming) { content-visibility: var(--dc-cv, auto); contain-intrinsic-size: auto 320px; }
 @keyframes dc-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -1218,7 +1219,7 @@ body.dc-chatting .dc-composer {
 .dc-action:hover { transform: translateY(-1px); border-color: rgba(100, 255, 218, 0.45); }
 .dc-action--primary { border: 0; background: linear-gradient(135deg, var(--dc-accent, #64ffda), var(--dc-accent-2, #60a5fa)); color: #04121f; }
 
-.dc-msg-tools { display: flex; gap: 6px; margin-top: 8px; opacity: 0; transition: opacity 0.15s ease; }
+.dc-msg-tools { display: flex; gap: 4px; margin-top: 8px; opacity: 0.78; transition: opacity 0.15s ease; }
 .dc-msg:hover .dc-msg-tools, .dc-msg-tools:focus-within { opacity: 1; }
 .dc-msg-tool {
     height: 24px;
@@ -1232,13 +1233,20 @@ body.dc-chatting .dc-composer {
 }
 .dc-msg-tool:hover { color: var(--dc-text); }
 .dc-msg-tools { align-items: center; flex-wrap: wrap; }
-.dc-msg--user .dc-msg-tools { justify-content: flex-end; }
-/* 图标按钮：复制 / 重新发送，复制成功后短暂显示对勾 */
+.dc-msg--user .dc-msg-tools { justify-content: flex-end; gap: 6px; }
+/* 图标按钮：复制 / 分支 / 赞踩 / 重新发送 */
 .dc-msg-icon { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border-color: transparent; border-radius: 7px; transition: color 0.15s ease, background 0.15s ease; }
 .dc-msg-icon:hover { background: rgba(148, 163, 184, 0.12); }
 .dc-msg-icon:focus-visible { outline: 2px solid var(--dc-accent); outline-offset: 1px; }
 .dc-msg-icon.is-done { color: var(--dc-accent); }
+.dc-msg-icon.is-busy { opacity: 0.45; cursor: progress; }
+.dc-msg-icon.is-active[data-dc-vote="up"] { color: var(--dc-accent, #10a37f); background: rgba(20, 184, 166, 0.14); }
+.dc-msg-icon.is-active[data-dc-vote="down"] { color: #f87171; background: rgba(248, 113, 113, 0.14); }
 .dc-msg-icon svg { display: block; }
+.dc-msg-time { display: inline-flex; align-items: center; height: 24px; padding: 0 4px; color: var(--dc-faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; }
+.dc-msg--ai .dc-msg-time { margin-left: 2px; margin-right: 2px; }
+.dc-msg--user .dc-msg-time { margin-right: 4px; }
+.dc-msg--ai.is-continued .dc-msg-tools :is([data-dc-fork], [data-dc-vote], [data-dc-feedback], .dc-msg-time) { display: none; }
 .dc-msg-usage { display: inline-flex; align-items: center; height: 24px; color: var(--dc-faint); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dc-msg-model + .dc-msg-usage::before { content: '·'; margin-right: 6px; }
 /* 生成速度：最低 / 平均 / 最高 tok/s（js/home/dragon-claw.js speedSummary） */

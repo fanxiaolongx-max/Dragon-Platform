@@ -832,6 +832,8 @@ struct RootShellView: View {
             iconName: iconName,
             isSelected: isSelected,
             isBusy: entry.busy,
+            timestampRaw: entry.desktopSession?.updatedAt ?? entry.aiSession?.updatedAt ?? entry.aiSession?.createdAt,
+            timestampMs: entry.sortTimestampMs,
             sidebarEntry: entry,
             aiSession: entry.aiSession,
             desktopSession: entry.desktopSession,
@@ -857,6 +859,8 @@ struct RootShellView: View {
             iconName: "archivebox",
             isSelected: store.currentSidebarSelectionKey == "ai:\(session.id)",
             isBusy: session.busy,
+            timestampRaw: session.updatedAt ?? session.createdAt,
+            timestampMs: 0,
             sidebarEntry: nil,
             aiSession: session,
             desktopSession: nil,
@@ -885,6 +889,8 @@ struct RootShellView: View {
         iconName: String,
         isSelected: Bool,
         isBusy: Bool,
+        timestampRaw: String? = nil,
+        timestampMs: Int64 = 0,
         sidebarEntry: SidebarSessionEntry?,
         aiSession: AiSessionSummary?,
         desktopSession: DesktopAgentSessionSummary? = nil,
@@ -925,6 +931,13 @@ struct RootShellView: View {
                     Spacer(minLength: 4)
                     if isBusy {
                         ProgressView().controlSize(.mini)
+                    } else if timestampRaw != nil || timestampMs > 0 {
+                        CompactSidebarTimeText(
+                            rawTimestamp: timestampRaw,
+                            epochMs: timestampMs,
+                            language: lang,
+                            color: palette.inkMuted
+                        )
                     }
                 }
                 .contentShape(Rectangle())
@@ -1837,6 +1850,9 @@ private struct DirectionalDrawerPanInstaller: UIViewRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             lastTouchedView = touch.view
+            if let window = touch.window, SelectableUITextView.isSelecting(at: touch.location(in: window)) {
+                return false
+            }
             if !parent.isDrawerOpen,
                let window = touch.window,
                ChatDeckGestureTags.isPointInExcludedRegion(touch.location(in: window), in: window) {
@@ -1871,6 +1887,9 @@ private struct DirectionalDrawerPanInstaller: UIViewRepresentable {
                 return false
             }
             if hasActivelyDraggingScrollView(from: lastTouchedView) {
+                return false
+            }
+            if SelectableUITextView.isSelecting(at: pan.initialWindowPoint) {
                 return false
             }
             let viewDelta = pan.translation(in: view)

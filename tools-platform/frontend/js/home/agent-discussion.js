@@ -313,24 +313,34 @@
    window.dispatchEvent(new CustomEvent('home:agent-discussion-changed',{detail:{sessionId:currentSessionId,mode:'group'}}));
  }
 
+ let lastActivation = { id: '', group: false, connector: '', at: 0, promise: null };
  async function activateSession(id,{group=false,connector=''}={}){
+  const now = Date.now();
+  if (id && lastActivation.id === id && lastActivation.group === Boolean(group) && lastActivation.connector === String(connector || '') && (lastActivation.promise || now - lastActivation.at < 1500)) {
+   return lastActivation.promise || undefined;
+  }
   const revision=++epoch,account=who();
   currentSessionId=id;activeJob=null;selectedModels={};strategy='sequential';parallelWorktrees=false;setSelection(id&&TOOL_SKILLS[connector]?[connector]:[]);enabled=Boolean(id&&group);
   locked=Boolean(id);modeSaving=false;render();
-  if(!id||!root||TOOL_SKILLS[connector]&&!group)return;
-  try{
-   const data=await request('GET','/discussions/'+encodeURIComponent(id));
-   if(revision!==epoch||account!==who())return;
-   enabled=group||(data.settings?.mode==='group'&&data.settings?.version===2);
-   activeJob=data.activeRun||null;selectedModels=data.settings?.models||{};
-   strategy=data.settings?.strategy==='parallel'?'parallel':'sequential';
-   parallelWorktrees=Boolean(data.settings?.parallelWorktrees);
-   if(enabled){
-    const providers=data.settings?.providers||activeJob?.settings?.providers||activeJob?.reports?.map(r=>r.provider||Object.keys(providerNames).find(key=>providerNames[key]===r.agent))||Object.keys(data.settings?.bindings||{});
-    setSelection(providers);enabled=true;
-   }
-   render();
-  }catch{/* An unavailable metadata endpoint never unlocks established conversations. */}
+  if(!id||!root||TOOL_SKILLS[connector]&&!group){ lastActivation = { id: String(id || ''), group: Boolean(group), connector: String(connector || ''), at: now, promise: null }; return; }
+  const run = (async () => {
+   try{
+    const data=await request('GET','/discussions/'+encodeURIComponent(id));
+    if(revision!==epoch||account!==who())return;
+    enabled=group||(data.settings?.mode==='group'&&data.settings?.version===2);
+    activeJob=data.activeRun||null;selectedModels=data.settings?.models||{};
+    strategy=data.settings?.strategy==='parallel'?'parallel':'sequential';
+    parallelWorktrees=Boolean(data.settings?.parallelWorktrees);
+    if(enabled){
+     const providers=data.settings?.providers||activeJob?.settings?.providers||activeJob?.reports?.map(r=>r.provider||Object.keys(providerNames).find(key=>providerNames[key]===r.agent))||Object.keys(data.settings?.bindings||{});
+     setSelection(providers);enabled=true;
+    }
+    render();
+   }catch{/* An unavailable metadata endpoint never unlocks established conversations. */}
+   finally { if (lastActivation.promise === run) { lastActivation.promise = null; lastActivation.at = Date.now(); } }
+  })();
+  lastActivation = { id: String(id), group: Boolean(group), connector: String(connector || ''), at: now, promise: run };
+  return run;
  }
 
  function handles(){

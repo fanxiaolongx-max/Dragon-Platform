@@ -564,3 +564,127 @@ test('a device turn is registered as a live run the web page can follow and stop
         aiRouter.handleChatRequest = original;
     }
 });
+
+test('firmware updates are checked when published and signed for each device', async () => {
+    const crypto = require('node:crypto');
+    const firmware = require('../backend/models/device-firmware');
+    const hash = data => crypto.createHash('sha256').update(data).digest();
+    const image = (version, { project = firmware.PROJECT, chip = 5 } = {}) => {
+        const data = Buffer.alloc(4096, 7);
+        data[0] = 0xE9; data.writeUInt16LE(chip, 12); data[23] = 1;
+        data.writeUInt32LE(0xABCD5432, 32);
+        data.fill(0, 32 + 16, 32 + 80);
+        data.write(version, 32 + 16); data.write(project, 32 + 48);
+        hash(version).copy(data, 32 + 144);
+        return Buffer.concat([data, hash(data)]);
+    };
+    const file = path.join(temp, 'app.bin');
+    const publish = data => { fs.writeFileSync(file, data); return firmware.publish(file); };
+    await users.createUser({ username: 'ota-user', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const { key } = await keys.createKey({ username: 'ota-user' });
+    const app = express();
+    app.use('/api/device', createVoiceRouter());
+    const base = await listen(app) + '/api/device/firmware';
+    const headers = { Authorization: `Bearer ${key}` };
+    const nonce = 'ab'.repeat(16);
+
+    assert.equal((await fetch(`${base}?nonce=${nonce}`, { headers })).status, 404, 'nothing published yet');
+    await assert.rejects(publish(image('1.0.0', { project: 'other' })), /项目/);
+    await assert.rejects(publish(image('1.0.0', { chip: 9 })), /ESP32-C3/);
+    await assert.rejects(publish(image('1.0.0').subarray(0, -1)), /不完整/);
+    assert.equal(await firmware.current(), null, 'a rejected file changes nothing');
+
+    const data = image('1.1.0');
+    const info = await publish(data);
+    assert.equal((await fetch(`${base}?nonce=${nonce}`)).status, 401);
+    assert.equal((await fetch(`${base}?nonce=short`, { headers })).status, 404);
+    const [mac, version, size, sha, build] = (await (await fetch(`${base}?nonce=${nonce}`, { headers })).text()).split('\n');
+    assert.deepEqual([version, Number(size), sha, build], ['1.1.0', data.length, hash(data).toString('hex'), hash('1.1.0').toString('hex')]);
+    assert.equal(mac, crypto.createHmac('sha256', hash(key)).update(`dragon-firmware-v1|${nonce}|1.1.0|${size}|${sha}|${build}`).digest('hex'));
+
+    const response = await fetch(`${base}/image?sha256=${sha}`, { headers });
+    assert.equal(Number(response.headers.get('content-length')), data.length);
+    assert.ok(Buffer.from(await response.arrayBuffer()).equals(data));
+    assert.equal((await fetch(`${base}/image?sha256=${sha}`)).status, 401);
+    assert.equal((await fetch(`${base}/image?sha256=../current.json`, { headers })).status, 404);
+
+    await publish(image('1.2.0'));
+    assert.equal((await fetch(`${base}/image?sha256=${sha}`, { headers })).status, 200, 'a download in progress can finish');
+    await publish(image('1.3.0'));
+    assert.equal((await fetch(`${base}/image?sha256=${sha}`, { headers })).status, 404, 'only two files are kept');
+
+    const text = await require('../backend/models/device-status').statusText({ username: 'x', role: 'user' }, { readQuota: async () => null });
+    assert.ok(text.endsWith(`\nF\t${hash('1.3.0').toString('hex').slice(0, 16)}\n`), text);
+    assert.ok(info.publishedAt > 0);
+});
+
+test('the backup speech model takes over only while the first one is unavailable', async () => {
+    const { fishStreamPcm } = require('../backend/routes/device');
+    const OFFICIAL_VOICES = [{ id: 'v1' }, { id: 'v2' }];
+    const creator = { canUseVoiceCreator: async () => true, getApiKey: async () => 'k', OFFICIAL_VOICES };
+    let broken = true;
+    const calls = [];
+    const fetchImpl = async (url, { headers, body }) => {
+        calls.push([headers.model, JSON.parse(body).reference_id]);
+        if (broken && headers.model === 's2.1-pro-free') return new Response('gone', { status: 402 });
+        return new Response(Buffer.alloc(100));
+    };
+    const say = voiceId => fishStreamPcm({ text: '好', user: { username: 'u' }, onPcm: () => {}, voiceId }, { creator, fetchImpl });
+    assert.equal(await say('v2'), 100);
+    assert.equal(await say('missing'), 100);
+    assert.deepEqual(calls, [['s2.1-pro-free', 'v2'], ['s3-pro-free', 'v2'], ['s3-pro-free', 'v1']], 'a failed model rests');
+
+    const silent = async (url, { signal, headers }) => {
+        calls.push([headers.model]);
+        return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+    };
+    await assert.rejects(fishStreamPcm({ text: '好', user: {}, onPcm: () => {} }, { creator, fetchImpl: silent, firstAudioMs: 20 }), /没有及时出声/);
+    const stop = new AbortController();
+    calls.length = 0;
+    const stopped = fishStreamPcm({ text: '好', user: {}, signal: stop.signal, onPcm: () => {} }, { creator, fetchImpl: silent });
+    setTimeout(() => stop.abort(), 10);
+    await assert.rejects(stopped);
+    assert.equal(calls.length, 1, 'stopping does not start the other model');
+});
+
+test('a device lists voices, hears the chosen one and keeps it', async () => {
+    const { OFFICIAL_VOICES } = require('../backend/models/voice-creator-agent');
+    await users.createUser({ username: 'voice-user', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const { key } = await keys.createKey({ username: 'voice-user' });
+    const used = [];
+    let works = true;
+    const streamTts = async ({ text, voiceId, onPcm }) => {
+        used.push([text, voiceId]);
+        if (!works) throw new Error('down');
+        onPcm(tone(0.5));
+        return 16000;
+    };
+    const app = express();
+    app.use('/api/device', createVoiceRouter({ streamTts, speech: { recognize: async () => ({ text: '你好' }) }, chat: async () => ({ sessionId: '', reply: '在。' }) }));
+    const base = await listen(app) + '/api/device';
+    const headers = { Authorization: `Bearer ${key}` };
+    const list = async () => (await (await fetch(`${base}/voices`, { headers })).text()).trim().split('\n').map(line => line.split('\t'));
+    assert.equal((await fetch(`${base}/voices`)).status, 401);
+    let rows = await list();
+    assert.equal(rows.length, OFFICIAL_VOICES.length);
+    assert.deepEqual(rows[0], [`*${OFFICIAL_VOICES[0].id}`, '语彤', '年轻女声']);
+    assert.ok(rows.map(row => row.join('\t')).join('\n').length < 1024);
+
+    const pick = async id => fetch(`${base}/voice?id=${id}`, { method: 'POST', headers });
+    assert.equal((await pick('nope')).status, 404);
+    const target = OFFICIAL_VOICES[3];
+    const frames = voice.parseFrames(Buffer.from(await (await pick(target.id)).arrayBuffer())).frames;
+    assert.equal(frames.filter(item => item.type === 'A').reduce((sum, item) => sum + item.payload.length, 0), 4000, 'ADPCM');
+    assert.equal(JSON.parse(frames.at(-1).payload).ok, true);
+    assert.match(used[0][0], new RegExp(target.name));
+    assert.equal((await list())[3][0], `*${target.id}`);
+
+    works = false;
+    const failed = voice.parseFrames(Buffer.from(await (await pick(OFFICIAL_VOICES[5].id)).arrayBuffer())).frames;
+    assert.equal(JSON.parse(failed.at(-1).payload).ok, false);
+    assert.equal((await list())[3][0], `*${target.id}`, 'a voice that cannot speak is not saved');
+
+    works = true;
+    await (await fetch(`${base}/voice-turn`, { method: 'POST', headers: { ...headers, 'Content-Type': 'audio/L16' }, body: tone(1.5) })).arrayBuffer();
+    assert.equal(used.at(-1)[1], target.id, 'answers use the chosen voice');
+});

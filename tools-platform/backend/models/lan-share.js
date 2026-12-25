@@ -231,6 +231,20 @@ async function savedIdentity() {
 /** 本机 WeLink 身份；登录过一次就记在本机，之后凭据过期也照样显示 */
 async function welinkIdentity({ refresh = false } = {}) {
     if (!refresh && identity.value && Date.now() - identity.at < IDENTITY_TTL_MS) return identity.value;
+    if (!refresh && !identity.value) {
+        const saved = await savedIdentity();
+        if (saved?.uid) {
+            const cached = {
+                cli: true, loggedIn: true, everLoggedIn: true,
+                uid: saved.uid, name: saved.name || '', employeeNumber: saved.employeeNumber || ''
+            };
+            identity.value = cached;
+            identity.at = Date.now();
+            // 后台静默核对一次 welink-cli 登录态与通讯录，避免冷启动阻塞 5~6 秒
+            welinkIdentity({ refresh: true }).catch(() => {});
+            return cached;
+        }
+    }
     if (identity.pending) return identity.pending;
     identity.pending = (async () => {
         const saved = await savedIdentity();

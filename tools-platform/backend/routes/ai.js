@@ -2563,6 +2563,50 @@ router.post('/sessions/:sessionId/pin', checkAuth, async (req, res) => {
     }
 });
 
+router.post('/sessions/fork-messages', checkAuth, async (req, res) => {
+    try {
+        const result = await aiChatRepo.forkFromMessages({
+            owner: req.user.username,
+            pagePath: req.body?.pagePath || '/',
+            title: req.body?.title || '',
+            messages: req.body?.messages,
+            titleSuffix: req.body?.titleSuffix || '分支'
+        });
+        res.json(result);
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ code: err.code || 'FORK_FAILED', error: err.statusCode ? err.message : '创建分支对话失败: ' + err.message });
+    }
+});
+
+router.post('/sessions/:sessionId/fork', checkAuth, async (req, res) => {
+    try {
+        const result = await aiChatRepo.forkSession({
+            sessionId: req.params.sessionId,
+            upToMessageId: req.body?.upToMessageId || '',
+            owner: req.user.username,
+            titleSuffix: req.body?.titleSuffix || '分支'
+        });
+        res.json(result);
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ code: err.code || 'FORK_FAILED', error: err.statusCode ? err.message : '创建分支对话失败: ' + err.message });
+    }
+});
+
+router.post('/sessions/:sessionId/messages/:messageId/feedback', checkAuth, async (req, res) => {
+    try {
+        const result = await aiChatRepo.setMessageFeedback({
+            sessionId: req.params.sessionId,
+            messageId: req.params.messageId,
+            owner: req.user.username,
+            rating: req.body?.rating || ''
+        });
+        if (!result) return res.status(404).json({ code: 'MESSAGE_NOT_FOUND', error: '消息不存在' });
+        res.json({ ok: true, ...result });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ code: err.code || 'FEEDBACK_FAILED', error: err.statusCode ? err.message : '保存反馈失败: ' + err.message });
+    }
+});
+
 router.delete('/sessions/:sessionId', checkAuth, async (req, res) => {
     const key = chatLockKey(req.params.sessionId);
     let locked = false;

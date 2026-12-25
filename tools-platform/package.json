@@ -45,7 +45,10 @@
     },
     "asarUnpack": [
       "backend/vendor/**/*",
-      "node_modules/node-pty/**/*"
+      "node_modules/node-pty/**/*",
+      "frontend/assets/icon-windows.ico",
+      "frontend/assets/icon-windows-portable.ico",
+      "frontend/assets/icon.ico"
     ],
     "files": [
       "backend/**/*",

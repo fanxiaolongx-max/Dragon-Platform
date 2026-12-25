@@ -194,18 +194,66 @@ ipcMain.on('promo-card:action', (event, action, payload) => {
 require('./desktop-speech').registerSpeechPermission({ipcMain,getWindow:()=>mainWindow.window,getBaseUrl:getAppBaseUrl,systemPreferences});
 require('./desktop-browser-sidebar').registerBrowserSidebar({ ipcMain, getWindow: () => mainWindow.window, getBaseUrl: getAppBaseUrl, browser: desktopPromotions, onReadingChange: active => petManager.setQuotaReadingMode(active) });
 
+function notifyWindowsIconCacheRefresh() {
+    if (process.platform !== 'win32') return;
+    try {
+        const script = "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class IconNotify { [DllImport(\"shell32.dll\")] public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2); }'; [IconNotify]::SHChangeNotify(0x08000000, 0, [IntPtr]::Zero, [IntPtr]::Zero)";
+        const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-Command', script], {
+            detached: true,
+            stdio: 'ignore',
+            windowsHide: true
+        });
+        child.unref?.();
+    } catch (_) { /* 刷新系统图标缓存失败不影响启动 */ }
+}
+
+function resolveVersionedTaskbarIcon(sourceIconPath) {
+    if (process.platform !== 'win32' || !sourceIconPath || !userDataPath) return '';
+    try {
+        if (!fs.existsSync(sourceIconPath)) return '';
+        const bytes = fs.readFileSync(sourceIconPath);
+        if (!bytes || !bytes.length) return '';
+        const crypto = require('crypto');
+        const hash = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+        const cacheDir = path.join(userDataPath, 'branding-cache');
+        fs.mkdirSync(cacheDir, { recursive: true });
+        const prefix = isPortableWindows || isExtractedPortable ? 'dragon-claw-portable-' : 'dragon-claw-';
+        const target = path.join(cacheDir, `${prefix}${hash}.ico`);
+        const changed = !fs.existsSync(target);
+        if (changed) {
+            fs.writeFileSync(target, bytes);
+            for (const entry of fs.readdirSync(cacheDir)) {
+                if (entry.startsWith(prefix) && entry.endsWith('.ico') && entry !== path.basename(target)) {
+                    try { fs.unlinkSync(path.join(cacheDir, entry)); } catch (_) {}
+                }
+            }
+            notifyWindowsIconCacheRefresh();
+        }
+        return target;
+    } catch (_) {
+        return '';
+    }
+}
+
 function getAppIconPath() {
     const resolver = typeof resolveLogoAsset === 'function'
         ? resolveLogoAsset
         : (name) => path.join(__dirname, 'frontend/assets', name);
+    const preferUnpacked = (resolved) => {
+        if (!resolved || typeof resolved !== 'string') return resolved;
+        const asarSeg = `${path.sep}app.asar${path.sep}`;
+        if (!resolved.includes(asarSeg)) return resolved;
+        const unpacked = resolved.replace(asarSeg, `${path.sep}app.asar.unpacked${path.sep}`);
+        try { return fs.existsSync(unpacked) ? unpacked : resolved; } catch (_) { return resolved; }
+    };
     if (process.platform === 'darwin') {
         return resolver('icon-windows.png');
     }
     if (process.platform !== 'win32') {
-        return resolver('icon.ico');
+        return preferUnpacked(resolver('icon.ico'));
     }
     const filename = isPortableWindows || isExtractedPortable ? 'icon-windows-portable.ico' : 'icon-windows.ico';
-    return resolver(filename);
+    return preferUnpacked(resolver(filename));
 }
 
 function configurePortableTaskbar(window) {
@@ -213,9 +261,12 @@ function configurePortableTaskbar(window) {
     const launcher = isPortableWindows ? portableExePath : portableHelpers.rememberedPortableExe(userDataPath);
     if (!launcher || !path.isAbsolute(launcher) || !fs.existsSync(launcher)) return;
     // The taskbar can persist the launcher path across portable extraction directories.
+    // Use a content-hashed ICO copy when available so in-place portable updates never stay stuck on Windows' cached old EXE icon.
+    const cachedIcon = typeof resolveVersionedTaskbarIcon === 'function' ? resolveVersionedTaskbarIcon(getAppIconPath()) : '';
     window.setAppDetails({
         appId: WINDOWS_APP_ID,
-        appIconPath: launcher,
+        appIconPath: cachedIcon || launcher,
+        ...(cachedIcon ? { appIconIndex: 0 } : {}),
         relaunchCommand: `"${launcher}"`,
         relaunchDisplayName: app.getName()
     });
@@ -405,7 +456,10 @@ require('./backend/models/platform-logo-runtime').events.on('change', () => {
         const icon = nativeImage.createFromPath(getAppIconPath());
         if (tray) tray.setImage(process.platform === 'darwin' ? icon.resize({ width: 18, height: 18 }) : icon);
         if (process.platform === 'darwin' && app.dock) app.dock.setIcon(icon);
-        if (process.platform !== 'darwin') BrowserWindow.getAllWindows().forEach(window => window.setIcon(icon));
+        if (process.platform !== 'darwin') BrowserWindow.getAllWindows().forEach(window => {
+            window.setIcon(icon);
+            configurePortableTaskbar(window);
+        });
     } catch (error) { console.warn('[Electron] Could not refresh runtime logo:', error.message); }
 });
 let isQuitting = false;
@@ -1198,6 +1252,9 @@ function registerDesktopIpcHandlers() {
 function scheduleStartupUpdateCheck() {
     if (!app.isPackaged) return;
     if (isPortableWindows) {
+        if (portableSwap?.swapped) {
+            notifyWindowsIconCacheRefresh();
+        }
         if (!portableSwap || portableSwap.swapped) {
             try {
                 require('./desktop-portable-updater').cleanupPortableLeftovers({

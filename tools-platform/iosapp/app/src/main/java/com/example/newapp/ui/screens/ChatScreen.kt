@@ -44,6 +44,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -55,7 +58,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.ClickableText
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -77,13 +80,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -112,6 +118,8 @@ import com.example.newapp.shared.util.MdBlock
 import com.example.newapp.shared.util.MdBlockKind
 import com.example.newapp.shared.util.MdSpan
 import com.example.newapp.shared.util.MdSpanKind
+import com.example.newapp.shared.util.SelectableTextSegment
+import com.example.newapp.shared.util.SelectedTextFormatter
 import com.example.newapp.state.DragonClawViewModel
 import com.example.newapp.ui.components.SharedAuthorLabel
 import com.example.newapp.state.VoiceAudioRoute
@@ -2818,57 +2826,100 @@ private fun FormattedResponseContent(
     val palette = LocalDragonClawPalette.current
     val clipboard = LocalClipboardManager.current
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        if (blocks.isEmpty() && rawText.isNotEmpty()) {
-            SelectionContainer {
-                Text(
-                    text = rawText,
-                    color = palette.inkPrimary,
-                    fontSize = 14.5.sp,
-                    lineHeight = 22.sp
-                )
+    // One container per message, so a long-press selection can be dragged across paragraphs and lists.
+    val selectionClipboard = remember(clipboard, blocks, palette) {
+        object : ClipboardManager by clipboard {
+            override fun setText(annotatedString: AnnotatedString) {
+                val segments = selectableSegments(blocks, palette)
+                clipboard.setText(AnnotatedString(SelectedTextFormatter.format(annotatedString.text, segments)))
             }
-        } else {
-            val runs = remember(blocks) { DragonClawHelpers.buildMarkdownRenderRuns(blocks) }
-            runs.forEachIndexed { index, run ->
-                val group = run.imageGroup
-                val singleBlock = run.block
-                if (group.size >= 2) {
-                    val deckItems = remember(group, baseUrl) {
-                        group.mapNotNull { imgBlock ->
-                            val resolved = DragonClawHelpers.resolveImageSourceUrl(baseUrl, imgBlock.imageUrl)
-                                .ifBlank { imgBlock.imageUrl }
-                            if (resolved.isBlank()) null else {
-                                val title = imgBlock.imageAlt.ifBlank { DragonClawHelpers.basename(imgBlock.imageUrl) }
-                                LightboxImageItem(urlString = resolved, title = title)
+        }
+    }
+    CompositionLocalProvider(LocalClipboardManager provides selectionClipboard) {
+        SelectionContainer(modifier = modifier) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (blocks.isEmpty() && rawText.isNotEmpty()) {
+                    Text(
+                        text = rawText,
+                        color = palette.inkPrimary,
+                        fontSize = 14.5.sp,
+                        lineHeight = 22.sp
+                    )
+                } else {
+                    val runs = remember(blocks) { DragonClawHelpers.buildMarkdownRenderRuns(blocks) }
+                    runs.forEachIndexed { index, run ->
+                        val group = run.imageGroup
+                        val singleBlock = run.block
+                        if (group.size >= 2) {
+                            val deckItems = remember(group, baseUrl) {
+                                group.mapNotNull { imgBlock ->
+                                    val resolved = DragonClawHelpers.resolveImageSourceUrl(baseUrl, imgBlock.imageUrl)
+                                        .ifBlank { imgBlock.imageUrl }
+                                    if (resolved.isBlank()) null else {
+                                        val title = imgBlock.imageAlt.ifBlank { DragonClawHelpers.basename(imgBlock.imageUrl) }
+                                        LightboxImageItem(urlString = resolved, title = title)
+                                    }
+                                }
                             }
+                            if (deckItems.isNotEmpty()) {
+                                DisableSelection {
+                                    ChatStackedImageDeck(
+                                        items = deckItems,
+                                        token = token,
+                                        palette = palette,
+                                        onOpenLightbox = { items, tappedIdx ->
+                                            val item = items.getOrNull(tappedIdx) ?: return@ChatStackedImageDeck
+                                            onTapImage(item.urlString, item.title)
+                                        }
+                                    )
+                                }
+                            }
+                        } else if (singleBlock != null) {
+                            MdBlockItemView(
+                                block = singleBlock,
+                                isFirst = index == 0,
+                                palette = palette,
+                                token = token,
+                                baseUrl = baseUrl,
+                                onCopyCode = { code -> clipboard.setText(AnnotatedString(code)) },
+                                onTapImage = onTapImage
+                            )
                         }
                     }
-                    if (deckItems.isNotEmpty()) {
-                        ChatStackedImageDeck(
-                            items = deckItems,
-                            token = token,
-                            palette = palette,
-                            onOpenLightbox = { items, tappedIdx ->
-                                val item = items.getOrNull(tappedIdx) ?: return@ChatStackedImageDeck
-                                onTapImage(item.urlString, item.title)
-                            }
-                        )
-                    }
-                } else if (singleBlock != null) {
-                    MdBlockItemView(
-                        block = singleBlock,
-                        isFirst = index == 0,
-                        palette = palette,
-                        token = token,
-                        baseUrl = baseUrl,
-                        onCopyCode = { code -> clipboard.setText(AnnotatedString(code)) },
-                        onTapImage = onTapImage
-                    )
                 }
             }
         }
     }
+}
+
+/** Every selectable text of [blocks] in the order [MdBlockItemView] draws them. */
+private fun selectableSegments(blocks: List<MdBlock>, palette: DragonClawPalette): List<SelectableTextSegment> {
+    fun plain(spans: List<MdSpan>) = buildMdAnnotatedString(spans, 14.5f, false, palette).text
+    return blocks.flatMap { block ->
+        when (block.kind) {
+            MdBlockKind.BULLET_ITEM -> listOf(
+                SelectableTextSegment(bulletGlyph(block.level), " "),
+                SelectableTextSegment(plain(block.spans))
+            )
+            MdBlockKind.ORDERED_ITEM -> listOf(
+                SelectableTextSegment(block.marker, " "),
+                SelectableTextSegment(plain(block.spans))
+            )
+            MdBlockKind.CODE_BLOCK -> listOf(SelectableTextSegment(block.codeText))
+            MdBlockKind.TABLE -> block.tableRows.flatMap { row ->
+                row.mapIndexed { i, cell -> SelectableTextSegment(plain(cell), if (i < row.lastIndex) "\t" else "\n") }
+            }
+            MdBlockKind.HEADING, MdBlockKind.PARAGRAPH, MdBlockKind.BLOCKQUOTE ->
+                listOf(SelectableTextSegment(plain(block.spans)))
+            else -> emptyList()
+        }
+    }
+}
+
+private fun bulletGlyph(level: Int): String = when (level) {
+    0 -> "•"
+    1 -> "◦"
+    else -> "▪"
 }
 
 @Composable
@@ -2920,17 +2971,12 @@ private fun MdBlockItemView(
 
         MdBlockKind.BULLET_ITEM -> {
             val indentDp = (block.level * 15).dp
-            val bulletGlyph = when (block.level) {
-                0 -> "•"
-                1 -> "◦"
-                else -> "▪"
-            }
             Row(
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier.fillMaxWidth().padding(start = indentDp)
             ) {
                 Text(
-                    text = bulletGlyph,
+                    text = bulletGlyph(block.level),
                     color = if (block.level == 0) palette.inkPrimary else palette.inkSecondary,
                     fontSize = 14.5.sp,
                     lineHeight = 22.sp,
@@ -3029,13 +3075,15 @@ private fun MdBlockItemView(
                         .background(palette.hairLine)
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
-                    Text(
-                        text = block.codeLanguage.ifBlank { "CODE" }.uppercase(),
-                        color = palette.inkMuted,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
+                    DisableSelection {
+                        Text(
+                            text = block.codeLanguage.ifBlank { "CODE" }.uppercase(),
+                            color = palette.inkMuted,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = "Copy code",
@@ -3051,16 +3099,14 @@ private fun MdBlockItemView(
                         .excludeFromShellHorizontalGesture()
                         .horizontalScroll(rememberScrollState())
                 ) {
-                    SelectionContainer {
-                        Text(
-                            text = block.codeText,
-                            color = palette.inkPrimary,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.padding(11.dp)
-                        )
-                    }
+                    Text(
+                        text = block.codeText,
+                        color = palette.inkPrimary,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(11.dp)
+                    )
                 }
             }
         }
@@ -3123,15 +3169,17 @@ private fun MdBlockItemView(
                 block.imageAlt.ifBlank { DragonClawHelpers.basename(block.imageUrl) }
             }
             if (resolved.isNotBlank()) {
-                AuthenticatedRemoteImageCard(
-                    urlString = resolved,
-                    altText = altTitle,
-                    token = token,
-                    cornerRadius = 14.dp,
-                    contentScale = ContentScale.Fit,
-                    adaptiveMaxWidth = 232.dp,
-                    onClick = { onTapImage(resolved, altTitle) }
-                )
+                DisableSelection {
+                    AuthenticatedRemoteImageCard(
+                        urlString = resolved,
+                        altText = altTitle,
+                        token = token,
+                        cornerRadius = 14.dp,
+                        contentScale = ContentScale.Fit,
+                        adaptiveMaxWidth = 232.dp,
+                        onClick = { onTapImage(resolved, altTitle) }
+                    )
+                }
             }
         }
 
@@ -3140,13 +3188,15 @@ private fun MdBlockItemView(
                 DragonClawHelpers.resolveImageSourceUrl(baseUrl, block.audioUrl).ifBlank { block.audioUrl }
             }
             if (resolved.isNotBlank()) {
-                AuthenticatedAudioPlayerCard(
-                    urlString = resolved,
-                    title = block.audioTitle,
-                    token = token,
-                    baseUrl = baseUrl,
-                    palette = palette
-                )
+                DisableSelection {
+                    AuthenticatedAudioPlayerCard(
+                        urlString = resolved,
+                        title = block.audioTitle,
+                        token = token,
+                        baseUrl = baseUrl,
+                        palette = palette
+                    )
+                }
             }
         }
     }
@@ -3177,36 +3227,50 @@ private fun MdSpanText(
         lineHeight = lineHeightSp.sp
     )
 
-    if (hasWebLinks) {
-        ClickableText(
-            text = annotated,
-            style = textStyle,
-            modifier = modifier,
-            onClick = { offset ->
-                annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
-                    .firstOrNull()?.let { range ->
-                        val resolved = DragonClawHelpers.resolveImageSourceUrl(baseUrl, range.item).ifBlank { range.item }
-                        if (DragonClawHelpers.isPlatformAgentFileUrl(resolved, baseUrl)) {
-                            scope.launch {
-                                AndroidPlatformAssetDownloader.downloadAndSaveFile(context, resolved, token, baseUrl)
-                                    .onSuccess { savedName ->
-                                        Toast.makeText(context, "已保存到下载：$savedName", Toast.LENGTH_SHORT).show()
-                                    }
-                                    .onFailure { err ->
-                                        Toast.makeText(context, "下载失败：${err.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
-                                    }
-                            }
-                        } else {
-                            runCatching { uriHandler.openUri(resolved) }
-                        }
+    if (!hasWebLinks) {
+        Text(text = annotated, style = textStyle, modifier = modifier)
+        return
+    }
+
+    fun openLink(rawUrl: String) {
+        val resolved = DragonClawHelpers.resolveImageSourceUrl(baseUrl, rawUrl).ifBlank { rawUrl }
+        if (DragonClawHelpers.isPlatformAgentFileUrl(resolved, baseUrl)) {
+            scope.launch {
+                AndroidPlatformAssetDownloader.downloadAndSaveFile(context, resolved, token, baseUrl)
+                    .onSuccess { savedName ->
+                        Toast.makeText(context, "已保存到下载：$savedName", Toast.LENGTH_SHORT).show()
+                    }
+                    .onFailure { err ->
+                        Toast.makeText(context, "下载失败：${err.message ?: "未知错误"}", Toast.LENGTH_SHORT).show()
                     }
             }
-        )
-    } else {
-        SelectionContainer(modifier = modifier) {
-            Text(text = annotated, style = textStyle)
+        } else {
+            runCatching { uriHandler.openUri(resolved) }
         }
     }
+
+    // ClickableText cannot be selected. Only a short tap opens the link; a long press is left to the selection.
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(
+        text = annotated,
+        style = textStyle,
+        onTextLayout = { layout = it },
+        modifier = modifier.pointerInput(annotated, baseUrl, token) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+                if (up.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
+                val result = layout ?: return@awaitEachGesture
+                val offset = result.getOffsetForPosition(up.position)
+                annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
+                    .firstOrNull()
+                    ?.let {
+                        up.consume()
+                        openLink(it.item)
+                    }
+            }
+        }
+    )
 }
 
 private fun buildMdAnnotatedString(

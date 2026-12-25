@@ -1424,6 +1424,17 @@ async function notifyApproverExternal(grant, shareTitle, requesterName) {
     } catch { /* best-effort */ }
 }
 
+const CAPABILITIES_CACHE_TTL_MS = 15000;
+const capabilitiesCache = new Map();
+function invalidateCapabilitiesCache(shareId = '') {
+    if (!shareId) { capabilitiesCache.clear(); return; }
+    for (const key of capabilitiesCache.keys()) {
+        if (key.includes(`\n${shareId}\n`)) capabilitiesCache.delete(key);
+    }
+}
+shareEvents.on('appended', ({ shareId } = {}) => invalidateCapabilitiesCache(shareId));
+shareEvents.on('revoked', ({ shareId } = {}) => invalidateCapabilitiesCache(shareId));
+
 async function sessionCapabilities({ tenantId, username, role = '', sessionId, shareId = '' }) {
     await ensureReady();
     if (!shareId) {
@@ -1431,6 +1442,9 @@ async function sessionCapabilities({ tenantId, username, role = '', sessionId, s
         if (!member) return { skills: [], tools: [], aliases: {}, pendingForMe: [] };
         shareId = member.share_id;
     }
+    const cacheKey = `${tenantId}\n${username}\n${role}\n${shareId}\n${sessionId}`;
+    const cached = capabilitiesCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < CAPABILITIES_CACHE_TTL_MS) return cached.value;
     const share = await getShare(shareId);
     if (!share) return { skills: [], tools: [], aliases: {}, pendingForMe: [] };
     const rows = await chatRepo().listMessagesForShare(sessionId);
@@ -1496,7 +1510,9 @@ async function sessionCapabilities({ tenantId, username, role = '', sessionId, s
     const pendingForMe = grants
         .filter(g => g.status === 'pending' && (g.approver === username || (isSuper && g.approver_tenant === tenantContext.DEFAULT_TENANT_ID)))
         .map(g => formatSkillReq(g, share.title));
-    return { skills: missingSkills, tools: missingTools, aliases, pendingForMe };
+    const result = { skills: missingSkills, tools: missingTools, aliases, pendingForMe };
+    capabilitiesCache.set(cacheKey, { at: Date.now(), value: result });
+    return result;
 }
 
 async function requestSkillShare({ tenantId, username, role = '', sessionId, skillId, note = '' }) {
@@ -1529,6 +1545,7 @@ async function requestSkillShare({ tenantId, username, role = '', sessionId, ski
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
     [requestId, share.id, cleanId, String(origin.skill.name || cleanId).slice(0, 120), origin.owner, origin.ownerTenant || 'default', username, tenantId, origin.isBuiltin ? 1 : 0, String(note || '').slice(0, 300)]);
     const created = await get('SELECT * FROM shared_conversation_skill_grants WHERE id = ?', [requestId]);
+    invalidateCapabilitiesCache(share.id);
     const names = await displayNames([username, origin.owner]);
     await notifyApproverExternal(created, share.title, names[username] || username);
     return withUpdatedShare({ status: 'pending', request: created });
@@ -1576,6 +1593,7 @@ async function respondSkillRequest({ tenantId = 'default', username, isSuper = f
 
     if (action === 'reject') {
         await run("UPDATE shared_conversation_skill_grants SET status = 'rejected', decided_at = CURRENT_TIMESTAMP WHERE id = ?", [grant.id]);
+        invalidateCapabilitiesCache(grant.share_id);
         const requester = grant.requester || grant.requested_by;
         if (requester) {
             const resolverName = (await displayNames([username]))[username] || username;
@@ -1609,6 +1627,7 @@ async function respondSkillRequest({ tenantId = 'default', username, isSuper = f
     };
     await run("UPDATE shared_conversation_skill_grants SET status = 'approved', skill_name = ?, snapshot_json = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?",
         [String(skill.name || grant.skill_id).slice(0, 120), JSON.stringify(snapshot), grant.id]);
+    invalidateCapabilitiesCache(grant.share_id);
     const approved = await get('SELECT * FROM shared_conversation_skill_grants WHERE id = ?', [grant.id]);
     const accepted = await all("SELECT username, tenant_id FROM shared_conversation_members WHERE share_id = ? AND status = 'accepted'", [grant.share_id]);
     const installed = [];

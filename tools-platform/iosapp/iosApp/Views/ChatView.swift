@@ -140,6 +140,8 @@ struct ChatView: View {
                                     senderLabel: !message.isUser ? store.activeDesktopSession?.providerDisplayName() : nil,
                                     suppressActionFooter: isDesktopActiveTurn,
                                     showTurnWorkingIndicator: isDesktopActiveTurn,
+                                    vote: store.voteForMessage(message.id),
+                                    isForking: store.forkingMessageId == message.id,
                                     isThinkingExpanded: Binding(
                                         get: { store.expandedThinkingIds.contains(message.id) },
                                         set: { expanded in
@@ -163,6 +165,9 @@ struct ChatView: View {
                                     palette: palette,
                                     language: lang,
                                     onRetry: { store.retryLastPrompt() },
+                                    onResend: { store.resendUserMessage(message) },
+                                    onFork: { store.forkConversation(upToMessageId: message.id) },
+                                    onVote: { rating in store.toggleMessageVote(messageId: message.id, rating: rating) },
                                     onResolveApproval: { approval, decision, scope in
                                         store.submitApproval(
                                             messageId: message.id,
@@ -445,7 +450,7 @@ struct ChatView: View {
                     if !comment.quote.isEmpty {
                         Text(comment.quote).font(.caption).foregroundStyle(palette.inkMuted)
                     }
-                    Text(comment.body).font(.callout).textSelection(.enabled)
+                    SelectableTextView(comment.body, size: 16, color: palette.inkPrimary)
                 }
                 .padding(10)
                 .background(palette.elevatedSurface, in: RoundedRectangle(cornerRadius: 12))
@@ -1633,11 +1638,16 @@ private struct ChatBubbleRow: View {
     var senderLabel: String? = nil
     var suppressActionFooter: Bool = false
     var showTurnWorkingIndicator: Bool = false
+    var vote: String = ""
+    var isForking: Bool = false
     @Binding var isThinkingExpanded: Bool
     @Binding var isUserExpanded: Bool
     let palette: DragonClawPalette
     let language: String
     let onRetry: () -> Void
+    var onResend: (() -> Void)? = nil
+    var onFork: (() -> Void)? = nil
+    var onVote: ((String) -> Void)? = nil
     let onResolveApproval: (PendingApproval, String, String?) -> Void
     let onOpenLightbox: ([LightboxImageItem], Int) -> Void
 
@@ -1725,6 +1735,46 @@ private struct ChatBubbleRow: View {
                             isExpanded: $isUserExpanded
                         )
                     }
+
+                    HStack(spacing: 4) {
+                        if let raw = message.createdAt, !raw.isEmpty {
+                            RelativeMessageTimeText(rawTimestamp: raw, language: language, color: palette.inkMuted)
+                                .padding(.trailing, 2)
+                        }
+                        if !message.content.isEmpty {
+                            Button {
+                                UIPasteboard.general.string = message.content
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                copied = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                    copied = false
+                                }
+                            } label: {
+                                Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(copied ? palette.accentStrong : palette.inkMuted)
+                                    .frame(width: 26, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(copied ? L10n.tr(language, zh: "已复制", en: "Copied") : L10n.tr(language, zh: "复制", en: "Copy"))
+                        }
+                        if let onResend, !message.historyContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                onResend()
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundStyle(palette.inkMuted)
+                                    .frame(width: 26, height: 26)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.tr(language, zh: "重新发送", en: "Send again"))
+                        }
+                    }
+                    .padding(.trailing, 2)
                 }
             }
         } else {
@@ -1847,40 +1897,105 @@ private struct ChatBubbleRow: View {
                 }
 
                 if !message.isStreaming && !suppressActionFooter {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 4) {
                         Button {
                             UIPasteboard.general.string = message.content
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             copied = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                                copied = false
+                            }
                         } label: {
-                            Label(
-                                copied ? L10n.tr(language, zh: "已复制", en: "Copied") : L10n.tr(language, zh: "复制", en: "Copy"),
-                                systemImage: copied ? "checkmark" : "doc.on.doc"
-                            )
-                            .font(.caption2.weight(.medium))
+                            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(copied ? palette.accentStrong : palette.inkMuted)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(copied ? L10n.tr(language, zh: "已复制", en: "Copied") : L10n.tr(language, zh: "复制", en: "Copy"))
+
+                        if let onFork {
+                            Button {
+                                onFork()
+                            } label: {
+                                Group {
+                                    if isForking {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: "arrow.triangle.branch")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(palette.inkMuted)
+                                    }
+                                }
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isForking)
+                            .accessibilityLabel(L10n.tr(language, zh: "从此处分支新对话", en: "Branch from here"))
+                        }
+
+                        if let onVote {
+                            Button {
+                                onVote("up")
+                            } label: {
+                                Image(systemName: vote == "up" ? "hand.thumbsup.fill" : "hand.thumbsup")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(vote == "up" ? palette.accentStrong : palette.inkMuted)
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.tr(language, zh: "有帮助", en: "Good response"))
+
+                            Button {
+                                onVote("down")
+                            } label: {
+                                Image(systemName: vote == "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(vote == "down" ? palette.danger : palette.inkMuted)
+                                    .frame(width: 28, height: 28)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(L10n.tr(language, zh: "待改进", en: "Bad response"))
+                        }
+
+                        if let raw = message.createdAt, !raw.isEmpty {
+                            RelativeMessageTimeText(rawTimestamp: raw, language: language, color: palette.inkMuted)
+                                .padding(.leading, 3)
+                        }
 
                         Button {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             onRetry()
                         } label: {
-                            Label(L10n.tr(language, zh: "重试", en: "Retry"), systemImage: "arrow.clockwise")
-                                .font(.caption2.weight(.medium))
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(palette.inkMuted)
+                                .frame(width: 26, height: 26)
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(L10n.tr(language, zh: "重试", en: "Retry"))
 
-                        Spacer()
+                        Spacer(minLength: 4)
 
                         if let model = message.modelName, !model.isEmpty {
                             Text(model)
                                 .font(.caption2)
                                 .foregroundStyle(palette.inkMuted)
+                                .lineLimit(1)
                         }
                         if let out = message.outputTokens {
                             Text("\(out.intValue) tok")
                                 .font(.caption2.monospacedDigit())
                                 .foregroundStyle(palette.inkMuted)
+                                .lineLimit(1)
                         }
                     }
+                    .padding(.leading, 2)
                 }
             }
             .padding(.trailing, 4)
@@ -1961,13 +2076,14 @@ private struct CollapsibleUserTextBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            Text(text)
-                .font(.system(size: 12.5))
-                .lineSpacing(1.5)
-                .foregroundStyle(palette.inkPrimary)
-                .lineLimit(isExpanded ? nil : foldLineCount)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            SelectableTextView(
+                text,
+                size: 12.5,
+                color: palette.inkPrimary,
+                lineSpacing: 1.5,
+                lineLimit: isExpanded ? 0 : foldLineCount,
+                fillsWidth: false
+            )
                 .background {
                     // Compare 6-line vs 7-line wrapped heights at the exact bubble width without rendering full payload.
                     ZStack(alignment: .topLeading) {
@@ -2156,11 +2272,7 @@ private struct ApprovalCardView: View {
     private var commandSection: some View {
         if !approval.command.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text(approval.command)
-                    .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(palette.inkPrimary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                SelectableTextView(approval.command, size: 11.5, color: palette.inkPrimary, monospaced: true)
                 if !approval.cwd.isEmpty {
                     Text("\(L10n.tr(language, zh: "目录", en: "cwd")): \(approval.cwd)")
                         .font(.system(size: 10, design: .monospaced))
@@ -2640,10 +2752,7 @@ private struct ThinkingProcessCard: View {
 
     var body: some View {
         DisclosureGroup(isExpanded: $isExpanded) {
-            Text(thinking)
-                .font(.system(size: 11.5))
-                .foregroundStyle(palette.inkSecondary)
-                .textSelection(.enabled)
+            SelectableTextView(thinking, size: 11.5, color: palette.inkSecondary)
                 .padding(.top, 6)
         } label: {
             if isActivelyThinking && !reduceMotion {

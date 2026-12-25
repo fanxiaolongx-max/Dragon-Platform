@@ -491,25 +491,31 @@
             });
         });
     }
+    let hydratingNow = false;
     function hydrate(root) {
-        // hydrate 也会由附件容器调用；归组时包含正文及附件。
-        compactFileReferences(root?.closest?.(FILE_MESSAGE_SCOPE) || root);
-        (root || document).querySelectorAll?.('.ai-file-chip:not([data-hydrated])').forEach(chip => {
-            chip.dataset.hydrated = '1';
-            stat(chip.dataset.aiFile).then(info => {
-                const meta = chip.querySelector('.ai-file-chip-meta');
-                if (info.error) {
-                    chip.classList.add('is-missing');
-                    chip.title = info.error;
-                    if (meta) meta.textContent = info.error;
-                    return;
-                }
-                const remote = info.remote && !info.cached;
-                chip.classList.toggle('is-remote', Boolean(remote));
-                if (remote) chip.dataset.remote = '1';
-                if (meta) meta.textContent = [meta.textContent, formatSize(info.size), remote ? t('remoteOn') : ''].filter(Boolean).join(' · ');
+        hydratingNow = true;
+        try {
+            // hydrate 也会由附件容器调用；归组时包含正文及附件。
+            compactFileReferences(root?.closest?.(FILE_MESSAGE_SCOPE) || root);
+            (root || document).querySelectorAll?.('.ai-file-chip:not([data-hydrated])').forEach(chip => {
+                chip.dataset.hydrated = '1';
+                stat(chip.dataset.aiFile).then(info => {
+                    const meta = chip.querySelector('.ai-file-chip-meta');
+                    if (info.error) {
+                        chip.classList.add('is-missing');
+                        chip.title = info.error;
+                        if (meta) meta.textContent = info.error;
+                        return;
+                    }
+                    const remote = info.remote && !info.cached;
+                    chip.classList.toggle('is-remote', Boolean(remote));
+                    if (remote) chip.dataset.remote = '1';
+                    if (meta) meta.textContent = [meta.textContent, formatSize(info.size), remote ? t('remoteOn') : ''].filter(Boolean).join(' · ');
+                });
             });
-        });
+        } finally {
+            hydratingNow = false;
+        }
     }
 
     // 预览独立于外部会话卡片，关闭时保留原卡片 DOM、滚动位置和面板开关。
@@ -1039,8 +1045,40 @@
         });
     }, true);
 
+    let hydrateFrame = 0;
+    const hydrateRoots = new Set();
+    const hasFileChip = node => Boolean(node && node.nodeType === 1 && (node.classList?.contains('ai-file-chip') || node.querySelector?.('.ai-file-chip')));
+    function flushPendingHydrate() {
+        hydrateFrame = 0;
+        if (!hydrateRoots.size) return;
+        const targets = [...hydrateRoots];
+        hydrateRoots.clear();
+        if (targets.includes(document)) { hydrate(document); return; }
+        for (const target of targets) if (target?.isConnected) hydrate(target);
+    }
     new MutationObserver(records => {
-        if (records.some(record => record.addedNodes.length || record.removedNodes.length)) hydrate(document);
+        if (hydratingNow) return;
+        let touched = false;
+        for (const record of records) {
+            const scope = record.target?.closest?.(FILE_MESSAGE_SCOPE);
+            let relevant = false;
+            for (const node of record.addedNodes) {
+                if (hasFileChip(node)) { relevant = true; break; }
+            }
+            if (!relevant) {
+                for (const node of record.removedNodes) {
+                    if (hasFileChip(node)) { relevant = true; break; }
+                }
+            }
+            if (!relevant) continue;
+            touched = true;
+            hydrateRoots.add(scope || (record.target?.nodeType === 1 ? record.target : document));
+        }
+        if (touched && !hydrateFrame) {
+            hydrateFrame = typeof requestAnimationFrame === 'function'
+                ? requestAnimationFrame(flushPendingHydrate)
+                : setTimeout(flushPendingHydrate, 16);
+        }
     }).observe(document.documentElement, { childList: true, subtree: true });
 
     const style = document.createElement('style');

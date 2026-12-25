@@ -1,10 +1,16 @@
 {
   "zh": [
-    "「小龙守夜」闲置护屏画面全新升级：10 位原创小伙伴改为高密度单色渐变点阵造型，带立体光影与溶解特效；开场就有多位到场并直接围炉煮茶或围坐篝火，大屏可同时开两摊，对话换成像素气泡与像素字，并新增一批程序员黑色幽默段子。",
-    "「小龙守夜」菜单新增配色选择：冰青、月白、暗紫、琥珀四套单色主题，从下一次出场起生效。"
+    "修复 Windows 绿色版打开 AiOps-Report 后其他托管 Python 应用串台的问题：端口原子预留与 Windows 独占绑定、健康检查与代理双向身份校验，并修复停止应用时 venv 子进程残留。",
+    "桌面端 / Web 端 / iOS 端所有对话消息底栏常驻展示复制、分支对话、点赞/点踩反馈与简洁相对时间，侧边栏最近对话同步切换为紧凑相对时间（刚刚、5m、16h 等）。",
+    "优化内网 Windows 绿色版共享对话响应与冷启动速度（优先使用本地持久化 WeLink 身份，不再阻塞首屏），并彻底修复 Windows 任务栏残留旧版蓝盾图标的问题。",
+    "手机端对话支持长按选中部分文字：iOS 与安卓都可拖动光标手柄、跨段落和列表选择后复制；安卓上带链接的段落也能选中，复制多段内容会保留换行。",
+    "硬件语音设备新增 12 种官方音色切换与在线固件更新（OTA）支持，可在设备菜单中直接试听换声与校验签名升级。"
   ],
   "en": [
-    "Dragon Nightwatch has a new look: ten original friends are now dense single-color dot-matrix figures with lighting and dissolve effects. Several are present from the start, already sharing tea or a campfire, large screens can host two gatherings at once, and conversations use pixel speech bubbles with a fresh set of dark programmer humor.",
-    "The Nightwatch menu now offers four single-color themes (Ice, Moonlight, Violet, and Amber), applied the next time it appears."
+    "Fixed a Windows portable issue where opening AiOps-Report caused other hosted Python apps to render AiOps-Report: added atomic port reservation, Windows exclusive socket binding, strict app-identity checks in health probes and proxy, and clean venv process-tree shutdown.",
+    "Added an always-visible unified message footer (copy, fork conversation, thumbs-up/down feedback, and relative timestamp) across Desktop, Web, and iOS, and switched recent sidebar conversations to compact relative timestamps (now, 5m, 16h).",
+    "Eliminated intranet Windows portable cold-start and shared-conversation lag by reading persisted WeLink identity immediately, and permanently fixed stale legacy shield icons on the Windows taskbar.",
+    "Long-press to select part of a message on mobile: on iOS and Android you can drag the handles across paragraphs and lists and copy just that text. On Android, paragraphs with links are now selectable and line breaks are kept.",
+    "Added 12 selectable voice timbres and signed over-the-air (OTA) firmware updates for hardware voice devices."
   ]
 }

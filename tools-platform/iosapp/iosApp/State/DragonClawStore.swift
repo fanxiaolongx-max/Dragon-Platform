@@ -124,6 +124,8 @@ final class DragonClawStore {
     var chatStatusBanner: String? = nil
     var expandedThinkingIds: Set<String> = []
     var expandedUserMessageIds: Set<String> = []
+    var messageVotes: [String: String] = [:]
+    var forkingMessageId: String? = nil
 
     // Voice & Skills State
     var skills: [AgentSkillItem] = []
@@ -237,6 +239,7 @@ final class DragonClawStore {
         self.currentMonth = Int(sdk.getCurrentMonth())
         self.tools = ToolCatalogMerger.shared.merge(remoteTools: [])
         self.username = sdk.getSavedUsername()
+        self.messageVotes = (UserDefaults.standard.dictionary(forKey: "dc.msg.votes.v1") as? [String: String]) ?? [:]
 
         sdk.setUnauthorizedHandler { [weak self] in
             Task { @MainActor [weak self] in
@@ -1550,7 +1553,7 @@ final class DragonClawStore {
                 role: "user",
                 content: cleanDisplay,
                 thinking: "",
-                createdAt: nil,
+                createdAt: RelativeTimeFormatter.currentIsoTimestamp(),
                 statusText: nil,
                 toolCalls: [],
                 attachments: displayAttachments,
@@ -1686,12 +1689,13 @@ final class DragonClawStore {
         voiceMode: Bool = false
     ) {
         let userMsgId = UUID().uuidString
+        let nowIso = RelativeTimeFormatter.currentIsoTimestamp()
         let userMsg = ChatMessage(
             id: userMsgId,
             role: "user",
             content: cleanedUserText,
             thinking: "",
-            createdAt: nil,
+            createdAt: nowIso,
             statusText: nil,
             toolCalls: [],
             attachments: resolvedAttachments,
@@ -1711,7 +1715,7 @@ final class DragonClawStore {
             role: "model",
             content: "",
             thinking: "",
-            createdAt: nil,
+            createdAt: nowIso,
             statusText: L10n.tr(language, zh: "正在思考...", en: "Thinking..."),
             toolCalls: [],
             attachments: [],
@@ -1828,6 +1832,163 @@ final class DragonClawStore {
     func retryLastPrompt() {
         guard !isStreaming, let lastUser = messages.last(where: { $0.isUser }) else { return }
         sendPrompt(lastUser.content)
+    }
+
+    func resendUserMessage(_ message: ChatMessage) {
+        guard !isStreaming else { return }
+        let text = message.historyContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        sendPrompt(text)
+    }
+
+    private func voteKey(for messageId: String) -> String {
+        let scope = activeDesktopSession?.stableKey ?? currentSessionId ?? "local"
+        return "\(scope):\(messageId)"
+    }
+
+    func voteForMessage(_ messageId: String) -> String {
+        messageVotes[voteKey(for: messageId)] ?? ""
+    }
+
+    func toggleMessageVote(messageId: String, rating: String) {
+        let clean = (rating == "up" || rating == "down") ? rating : ""
+        let key = voteKey(for: messageId)
+        let next = (messageVotes[key] == clean) ? "" : clean
+        if next.isEmpty {
+            messageVotes.removeValue(forKey: key)
+        } else {
+            messageVotes[key] = next
+        }
+        UserDefaults.standard.set(messageVotes, forKey: "dc.msg.votes.v1")
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
+        guard activeDesktopSession == nil,
+              let sid = currentSessionId, !sid.isEmpty,
+              !token.isEmpty else { return }
+        let trimmedBase = baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let encodedSid = sid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let encodedMsg = messageId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "\(trimmedBase)/api/ai/sessions/\(encodedSid)/messages/\(encodedMsg)/feedback") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["rating": next])
+        Task {
+            _ = try? await URLSession.shared.data(for: req)
+        }
+    }
+
+    func forkConversation(upToMessageId messageId: String) {
+        guard forkingMessageId == nil, !isStreaming, !token.isEmpty else { return }
+        guard let cutIdx = messages.firstIndex(where: { $0.id == messageId }) else { return }
+        forkingMessageId = messageId
+        chatErrorBanner = nil
+        let trimmedBase = baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let suffix = L10n.tr(language, zh: "分支", en: "Branch")
+        let sid = (activeDesktopSession == nil) ? currentSessionId : nil
+        let sourceTitle: String = {
+            if let d = activeDesktopSession { return d.displayTitle(language: language) }
+            if let s = sessions.first(where: { $0.id == currentSessionId }) { return s.displayTitle(language: language) }
+            return L10n.tr(language, zh: "新对话", en: "New conversation")
+        }()
+        let slicePayload: [[String: Any]] = messages.prefix(through: cutIdx).compactMap { msg in
+            let text = msg.historyContent.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return ["role": msg.isUser ? "user" : "model", "content": text]
+        }
+        let authToken = token
+        let currentLang = language
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer { self.forkingMessageId = nil }
+
+            func postJson(_ path: String, body: [String: Any]) async -> (Int, [String: Any]?) {
+                guard let url = URL(string: "\(trimmedBase)\(path)") else { return (0, nil) }
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                req.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+                req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+                do {
+                    let (data, resp) = try await URLSession.shared.data(for: req)
+                    let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                    return (code, obj)
+                } catch {
+                    return (0, nil)
+                }
+            }
+
+            func extractForked(_ obj: [String: Any]?) -> (id: String, title: String, createdAt: String?, updatedAt: String?, count: Int)? {
+                guard let obj else { return nil }
+                if let sid = obj["sessionId"] as? String, !sid.isEmpty {
+                    let title = (obj["title"] as? String) ?? "\(sourceTitle) · \(suffix)"
+                    let count = (obj["copiedCount"] as? Int) ?? slicePayload.count
+                    return (sid, title, nil, nil, count)
+                }
+                if let sessionDict = obj["session"] as? [String: Any],
+                   let sid = sessionDict["id"] as? String, !sid.isEmpty {
+                    let title = (sessionDict["title"] as? String) ?? "\(sourceTitle) · \(suffix)"
+                    let count = (sessionDict["messageCount"] as? Int) ?? slicePayload.count
+                    return (sid, title, sessionDict["createdAt"] as? String, sessionDict["updatedAt"] as? String, count)
+                }
+                return nil
+            }
+
+            var forked: (id: String, title: String, createdAt: String?, updatedAt: String?, count: Int)? = nil
+            if let sid, !sid.isEmpty,
+               let encodedSid = sid.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) {
+                let (code, obj) = await postJson(
+                    "/api/ai/sessions/\(encodedSid)/fork",
+                    body: ["upToMessageId": messageId, "titleSuffix": suffix]
+                )
+                if (200..<300).contains(code) {
+                    forked = extractForked(obj)
+                }
+            }
+
+            if forked == nil, !slicePayload.isEmpty {
+                let (code, obj) = await postJson(
+                    "/api/ai/sessions/fork-messages",
+                    body: ["title": sourceTitle, "messages": slicePayload, "titleSuffix": suffix]
+                )
+                if (200..<300).contains(code) {
+                    forked = extractForked(obj)
+                }
+            }
+
+            guard let forked else {
+                self.chatErrorBanner = L10n.tr(currentLang, zh: "创建分支对话失败，请稍后重试", en: "Could not branch conversation")
+                return
+            }
+
+            let nowIso = RelativeTimeFormatter.currentIsoTimestamp()
+            let newSummary = AiSessionSummary(
+                id: forked.id,
+                createdAt: forked.createdAt ?? nowIso,
+                updatedAt: forked.updatedAt ?? nowIso,
+                archivedAt: nil,
+                archived: false,
+                is_archived: nil,
+                messageCount: Int32(forked.count),
+                title: forked.title,
+                firstQuestion: nil,
+                lastQuestion: nil,
+                discussionMode: nil,
+                agent: nil,
+                busy: false,
+                pinned: false,
+                customTitle: nil,
+                pinOrder: nil,
+                hidden: false
+            )
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            self.chatStatusBanner = L10n.tr(currentLang, zh: "已从此处创建分支对话", en: "Branched into a new conversation")
+            self.loadSessions()
+            self.openSession(newSummary, forceRefresh: true)
+        }
     }
 
     private func updateMessage(at idx: Int, with message: ChatMessage) {

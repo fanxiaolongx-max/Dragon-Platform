@@ -7,7 +7,7 @@
 
     const L = (zh, en) => (/^en/.test(window.ToolsI18n?.getLanguage?.() || localStorage.getItem('tools_lang') || '') ? en : zh);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const state = { href: '', title: '', returnTo: null, syncUrl: true };
+    const state = { href: '', title: '', returnTo: null, syncUrl: true, previousHref: '' };
     const datacom = '/tools/datacom-protocol-expert';
     const desktop = window.DragonEmbeddedTool;
     const staticNav = window.ToolsStaticNavigation;
@@ -17,6 +17,22 @@
     // 桌面端用原生浏览器，网页端用账号共享的浏览器；静态门户没有后端，不提供
     const browserAvailable = () => Boolean(window.DragonBrowser || (!staticNav && window.DragonBrowserPip && document.getElementById('dcBrowserToggle')));
     let leaveConfirming = false, leaveBypass = false;
+
+    function navigateFrame(target) {
+        if (!frame) return;
+        if (!frame.hasAttribute('src')) {
+            frame.src = target;
+            return;
+        }
+        try {
+            const win = frame.contentWindow;
+            if (win && win.location && win.location.origin === location.origin) {
+                win.location.replace(target);
+                return;
+            }
+        } catch { /* 跨源 / 沙箱页面无法访问 contentWindow.location，回退到直接设置 src */ }
+        frame.src = target;
+    }
 
     function toolConfirmLeaveHook() {
         if (!root || root.hidden || activeSurface) return null;
@@ -292,6 +308,9 @@
                 assistantObserver.observe(doc.body, { childList: true, subtree: true });
             }
             const href = currentHref();
+            // 快速切换工具时忽略上一个工具滞后触发的 load 事件，同时不拦合法重定向（如 /python-updater → /tools/python-updater）。
+            if (state.previousHref && href === state.previousHref && state.previousHref !== state.href) return;
+            state.previousHref = '';
             if (staticNav && !staticNav.resolveTool(href)) return;
             if (doc?.title && !toolInfo(new URL(href, location.origin)).title) titleEl.textContent = doc.title.replace(/\s*[-|]\s*Dragon.*$/i, '');
             // 工具页里点回首页（Logo 等）：关掉内嵌而不是在框里再套一个首页
@@ -363,8 +382,10 @@
         closeSurface();
         assistantObserver?.disconnect();
         document.body.classList.remove('v2-tool-has-assistant');
+        const prevHref = !root.hidden ? state.href : '';
         state.href = path;
         state.syncUrl = syncUrl;
+        state.previousHref = !useSurface && prevHref && prevHref !== path ? prevHref : '';
         titleEl.textContent = info.title || (useSurface ? L('数通协议专家', 'Datacom Protocol Expert') : decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() || ''));
         iconEl.innerHTML = iconHtml(info.icon);
         frame.title = titleEl.textContent;
@@ -372,12 +393,11 @@
         syncBrowserButton();
         document.body.classList.add('v2-tool-open');
         if (useSurface) {
-            if (frame.hasAttribute('src')) frame.contentWindow.location.replace('about:blank');
+            if (frame.hasAttribute('src')) navigateFrame('about:blank');
             openSurface(path);
         } else {
-            // iframe 导航不额外占用浏览器历史，返回键交给宿主页的 app 状态处理。
-            if (!frame.hasAttribute('src')) frame.src = path;
-            else frame.contentWindow.location.replace(path);
+            // iframe 导航不额外占用浏览器历史，返回键交给宿主页的 app 状态处理；跨源/沙箱时自动回退到 frame.src。
+            navigateFrame(path);
         }
         window.dispatchEvent(new CustomEvent('home:tool-frame', { detail: { open: true, href: path, browserAllowed: !useSurface } }));
         if (push && syncUrl) writeUrl(path, false);
@@ -401,7 +421,8 @@
         assistantObserver?.disconnect();
         document.body.classList.remove('v2-tool-has-assistant');
         document.body.classList.remove('v2-tool-open');
-        frame.contentWindow.location.replace('about:blank');
+        state.previousHref = '';
+        navigateFrame('about:blank');
         state.href = '';
         window.dispatchEvent(new CustomEvent('home:tool-frame', { detail: { open: false } }));
         if (push) {

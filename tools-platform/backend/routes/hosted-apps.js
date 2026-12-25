@@ -74,6 +74,7 @@ router.post('/:slug/package', requireSuperAdmin, async (req, res) => {
 });
 
 router.get('/:slug/launch', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
         const result = await service.launch(req.params.slug, req.user, { viewer: req.hostedViewer, userTenantId: req.hostedViewerTenant });
         if (!result) return res.status(404).json({ error: '应用不存在' });
@@ -82,6 +83,7 @@ router.get('/:slug/launch', async (req, res) => {
 });
 
 router.get('/:slug/status', requireAdmin, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
         const status = runtime.status(req.params.slug);
         if (!status) return res.status(404).json({ error: '应用不存在' });

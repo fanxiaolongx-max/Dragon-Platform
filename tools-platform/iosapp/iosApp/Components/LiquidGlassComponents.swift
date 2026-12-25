@@ -126,46 +126,50 @@ struct MarkdownMessageView: View {
         MarkdownParser.shared.parse(raw: text)
     }
 
-    private var runs: [MarkdownRenderRun] {
-        DragonClawHelpers.shared.buildMarkdownRenderRuns(blocks: blocks)
+    /// Consecutive text blocks share one view, so a long-press selection can be dragged across paragraphs and lists.
+    private enum Segment {
+        case text([MdBlock])
+        case run(MarkdownRenderRun)
+    }
+
+    private func segments(of blocks: [MdBlock]) -> [Segment] {
+        var result: [Segment] = []
+        var pending: [MdBlock] = []
+        for run in DragonClawHelpers.shared.buildMarkdownRenderRuns(blocks: blocks) {
+            if let block = run.block, isFlowingText(block) {
+                pending.append(block)
+                continue
+            }
+            if !pending.isEmpty {
+                result.append(.text(pending))
+                pending = []
+            }
+            result.append(.run(run))
+        }
+        if !pending.isEmpty { result.append(.text(pending)) }
+        return result
+    }
+
+    private func isFlowingText(_ block: MdBlock) -> Bool {
+        switch block.kind {
+        case .heading, .paragraph, .bulletItem, .orderedItem: return true
+        default: return false
+        }
     }
 
     var body: some View {
+        let blocks = self.blocks
         VStack(alignment: .leading, spacing: 9) {
             if blocks.isEmpty && !text.isEmpty {
-                Text(text)
-                    .font(.system(size: 14.5))
-                    .lineSpacing(4.5)
-                    .foregroundStyle(palette.inkPrimary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                SelectableTextView(text, size: 14.5, color: palette.inkPrimary, lineSpacing: 4.5)
             } else {
-                ForEach(Array(runs.enumerated()), id: \.offset) { index, run in
-                    if run.imageGroup.count >= 2 {
-                        let deckItems: [LightboxImageItem] = run.imageGroup.compactMap { imgBlock in
-                            let resolved = DragonClawHelpers.shared.resolveImageSourceUrl(baseUrl: baseUrl, rawSrc: imgBlock.imageUrl)
-                            let finalUrl = resolved.isEmpty ? imgBlock.imageUrl : resolved
-                            guard !finalUrl.isEmpty else { return nil }
-                            let title = imgBlock.imageAlt.isEmpty
-                                ? DragonClawHelpers.shared.basename(pathOrUrl: imgBlock.imageUrl)
-                                : imgBlock.imageAlt
-                            return LightboxImageItem(urlString: finalUrl, title: title)
-                        }
-                        if !deckItems.isEmpty {
-                            ChatStackedImageDeckView(
-                                items: deckItems,
-                                token: token,
-                                palette: palette,
-                                onOpenLightbox: { items, tappedIdx in
-                                    guard items.indices.contains(tappedIdx) else { return }
-                                    let chosen = items[tappedIdx]
-                                    onTapImage?(chosen.urlString, chosen.title)
-                                }
-                            )
-                            .padding(.vertical, 2)
-                        }
-                    } else if let block = run.block {
-                        blockView(block, isFirst: index == 0)
+                ForEach(Array(segments(of: blocks).enumerated()), id: \.offset) { index, segment in
+                    switch segment {
+                    case .text(let textBlocks):
+                        SelectableTextView(attributedText: flowingText(textBlocks), isMarkdown: true)
+                            .padding(.top, index > 0 && textBlocks.first?.kind == .heading ? 6 : 0)
+                    case .run(let run):
+                        runView(run)
                     }
                 }
             }
@@ -188,75 +192,48 @@ struct MarkdownMessageView: View {
     }
 
     @ViewBuilder
-    private func blockView(_ block: MdBlock, isFirst: Bool) -> some View {
+    private func runView(_ run: MarkdownRenderRun) -> some View {
+        if run.imageGroup.count >= 2 {
+            let deckItems: [LightboxImageItem] = run.imageGroup.compactMap { imgBlock in
+                let resolved = DragonClawHelpers.shared.resolveImageSourceUrl(baseUrl: baseUrl, rawSrc: imgBlock.imageUrl)
+                let finalUrl = resolved.isEmpty ? imgBlock.imageUrl : resolved
+                guard !finalUrl.isEmpty else { return nil }
+                let title = imgBlock.imageAlt.isEmpty
+                    ? DragonClawHelpers.shared.basename(pathOrUrl: imgBlock.imageUrl)
+                    : imgBlock.imageAlt
+                return LightboxImageItem(urlString: finalUrl, title: title)
+            }
+            if !deckItems.isEmpty {
+                ChatStackedImageDeckView(
+                    items: deckItems,
+                    token: token,
+                    palette: palette,
+                    onOpenLightbox: { items, tappedIdx in
+                        guard items.indices.contains(tappedIdx) else { return }
+                        let chosen = items[tappedIdx]
+                        onTapImage?(chosen.urlString, chosen.title)
+                    }
+                )
+                .padding(.vertical, 2)
+            }
+        } else if let block = run.block {
+            blockView(block)
+        }
+    }
+
+    @ViewBuilder
+    private func blockView(_ block: MdBlock) -> some View {
         switch block.kind {
-        case .heading:
-            let size: CGFloat = switch block.level {
-            case 1: 18
-            case 2: 16.5
-            case 3: 15.5
-            default: 14.5
-            }
-            Text(attributedSpans(block.spans, baseSize: size, forceBold: true))
-                .lineSpacing(3.5)
-                .foregroundStyle(palette.inkPrimary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, isFirst ? 0 : 6)
-
-        case .paragraph:
-            Text(attributedSpans(block.spans, baseSize: 14.5))
-                .lineSpacing(4.5)
-                .foregroundStyle(palette.inkPrimary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-
-        case .bulletItem:
-            let level = Int(block.level)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(level == 0 ? "•" : (level == 1 ? "◦" : "▪"))
-                    .font(.system(size: 14.5, weight: .bold))
-                    .foregroundStyle(level == 0 ? palette.inkPrimary : palette.inkSecondary)
-                    .frame(width: 12, alignment: .center)
-
-                Text(attributedSpans(block.spans, baseSize: 14.5))
-                    .lineSpacing(4.5)
-                    .foregroundStyle(palette.inkPrimary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.leading, CGFloat(level * 15))
-
-        case .orderedItem:
-            let level = Int(block.level)
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(block.marker)
-                    .font(.system(size: 14.5, weight: .semibold).monospacedDigit())
-                    .foregroundStyle(palette.inkPrimary)
-                    .frame(minWidth: 20, alignment: .trailing)
-
-                Text(attributedSpans(block.spans, baseSize: 14.5))
-                    .lineSpacing(4.5)
-                    .foregroundStyle(palette.inkPrimary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(.leading, CGFloat(level * 15))
-
         case .blockquote:
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(palette.accentStrong.opacity(0.8))
                     .frame(width: 3)
 
-                Text(attributedSpans(block.spans, baseSize: 14))
-                    .lineSpacing(4)
-                    .foregroundStyle(palette.inkSecondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                SelectableTextView(
+                    attributedText: styledText(block.spans, baseSize: 14, paragraph: paragraphStyle(lineSpacing: 4)),
+                    isMarkdown: true
+                )
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
@@ -306,11 +283,7 @@ struct MarkdownMessageView: View {
             }
 
         default:
-            Text(attributedSpans(block.spans, baseSize: 14.5))
-                .lineSpacing(4.5)
-                .foregroundStyle(palette.inkPrimary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            SelectableTextView(attributedText: flowingText([block]), isMarkdown: true)
         }
     }
 
@@ -336,12 +309,15 @@ struct MarkdownMessageView: View {
             .background(palette.hairLine)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                Text(code)
-                    .font(.system(size: 12.5, design: .monospaced))
-                    .lineSpacing(2.5)
-                    .foregroundStyle(palette.inkPrimary)
-                    .textSelection(.enabled)
-                    .padding(11)
+                SelectableTextView(
+                    code,
+                    size: 12.5,
+                    color: palette.inkPrimary,
+                    lineSpacing: 2.5,
+                    monospaced: true,
+                    fillsWidth: false
+                )
+                .padding(11)
             }
         }
         .background(palette.elevatedSurface)
@@ -393,33 +369,169 @@ struct MarkdownMessageView: View {
         }
     }
 
+    private func paragraphStyle(lineSpacing: CGFloat) -> NSMutableParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.lineSpacing = lineSpacing
+        return style
+    }
+
+    /// Headings, paragraphs and list items as one attributed string; indents and gaps are paragraph styles.
+    private func flowingText(_ blocks: [MdBlock]) -> NSAttributedString {
+        let result = NSMutableAttributedString()
+        for (index, block) in blocks.enumerated() {
+            let isLast = index == blocks.count - 1
+            let isHeading = block.kind == .heading
+            let style = paragraphStyle(lineSpacing: isHeading ? 3.5 : 4.5)
+            style.paragraphSpacing = isLast ? 0 : 9
+            if isHeading && index > 0 { style.paragraphSpacingBefore = 6 }
+
+            var baseSize: CGFloat = 14.5
+            if isHeading {
+                switch block.level {
+                case 1: baseSize = 18
+                case 2: baseSize = 16.5
+                case 3: baseSize = 15.5
+                default: break
+                }
+            } else if block.kind == .bulletItem || block.kind == .orderedItem {
+                result.append(listMarker(block, style: style))
+            }
+            result.append(styledText(block.spans, baseSize: baseSize, forceBold: isHeading, paragraph: style))
+            if !isLast {
+                result.append(NSAttributedString(string: "\n", attributes: [
+                    .font: UIFont.systemFont(ofSize: baseSize),
+                    .paragraphStyle: style
+                ]))
+            }
+        }
+        return result
+    }
+
+    /// Marker plus a tab to the text column. Sets the hanging indent of the list item on `style`.
+    private func listMarker(_ block: MdBlock, style: NSMutableParagraphStyle) -> NSAttributedString {
+        let level = Int(block.level)
+        let indent = CGFloat(level * 15)
+        let isBullet = block.kind == .bulletItem
+        let marker = isBullet ? (level == 0 ? "•" : (level == 1 ? "◦" : "▪")) : block.marker
+        let font = isBullet
+            ? UIFont.systemFont(ofSize: 14.5, weight: .bold)
+            : UIFont.monospacedDigitSystemFont(ofSize: 14.5, weight: .semibold)
+        let markerWidth = ceil((marker as NSString).size(withAttributes: [.font: font]).width)
+
+        // Bullets are centered in a 12 pt column, numbers are right-aligned in a column of at least 20 pt.
+        let column = max(isBullet ? 12 : 20, markerWidth)
+        let textStart = indent + column + (isBullet ? 8 : 7)
+        style.firstLineHeadIndent = indent + (isBullet ? (column - markerWidth) / 2 : column - markerWidth)
+        style.headIndent = textStart
+        style.tabStops = [NSTextTab(textAlignment: .left, location: textStart)]
+
+        return NSAttributedString(string: marker + "\t", attributes: [
+            .font: font,
+            .foregroundColor: UIColor(isBullet && level > 0 ? palette.inkSecondary : palette.inkPrimary),
+            .paragraphStyle: style
+        ])
+    }
+
+    /// UIKit counterpart of `attributedSpans`, which only tables still use.
+    private func styledText(
+        _ spans: [MdSpan],
+        baseSize: CGFloat,
+        forceBold: Bool = false,
+        paragraph: NSParagraphStyle
+    ) -> NSAttributedString {
+        let result = NSMutableAttributedString()
+        func append(_ text: String, font: UIFont, color: Color, background: Color? = nil, link: URL? = nil, underlined: Bool = false) {
+            var attributes: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: UIColor(color),
+                .paragraphStyle: paragraph
+            ]
+            if let background { attributes[.backgroundColor] = UIColor(background) }
+            if let link { attributes[.link] = link }
+            if underlined { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            // A line break inside a block must not start a new paragraph with its own spacing.
+            let singleParagraph = text.replacingOccurrences(of: "\n", with: "\u{2028}")
+            result.append(NSAttributedString(string: singleParagraph, attributes: attributes))
+        }
+        let codeFont = { (weight: UIFont.Weight) in
+            UIFont.monospacedSystemFont(ofSize: max(12, baseSize - 1.2), weight: weight)
+        }
+
+        for span in spans {
+            let bold = forceBold || span.isBold || span.kind == .bold
+            switch span.kind {
+            case .code:
+                append("\u{202F}\(span.text)\u{202F}", font: codeFont(.medium), color: codeForeground, background: codeBackground)
+
+            case .symbolChip:
+                if let badge = span.badge, !badge.isEmpty {
+                    append(
+                        "\u{202F}\(badge) ",
+                        font: UIFont.monospacedSystemFont(ofSize: max(10, baseSize - 3.5), weight: .bold),
+                        color: badgeColor(badge),
+                        background: chipBackground
+                    )
+                } else {
+                    append("\u{202F}", font: codeFont(.semibold), color: chipForeground, background: chipBackground)
+                }
+                append("\(span.text)\u{202F}", font: codeFont(.semibold), color: chipForeground, background: chipBackground)
+
+            case .webLink:
+                var link: URL?
+                if let urlStr = span.url {
+                    let resolved = DragonClawHelpers.shared.resolveImageSourceUrl(baseUrl: baseUrl, rawSrc: urlStr)
+                    link = URL(string: resolved.isEmpty ? urlStr : resolved)
+                }
+                append(
+                    span.text,
+                    font: UIFont.systemFont(ofSize: baseSize, weight: bold ? .semibold : .medium),
+                    color: palette.accentStrong,
+                    link: link,
+                    underlined: true
+                )
+
+            default:
+                var font = UIFont.systemFont(ofSize: baseSize, weight: bold ? .semibold : .regular)
+                if span.isItalic || span.kind == .italic,
+                   let italic = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
+                    font = UIFont(descriptor: italic, size: baseSize)
+                }
+                append(span.text, font: font, color: palette.inkPrimary)
+            }
+        }
+        return result
+    }
+
+    private var codeBackground: Color {
+        palette.isDark ? Color(white: 0.22) : Color(red: 0.91, green: 0.94, blue: 0.97)
+    }
+
+    private var codeForeground: Color {
+        palette.isDark ? Color(red: 0.90, green: 0.93, blue: 0.98) : Color(red: 0.14, green: 0.20, blue: 0.28)
+    }
+
+    private var chipBackground: Color {
+        palette.isDark ? Color(red: 0.14, green: 0.20, blue: 0.30) : Color(red: 0.90, green: 0.94, blue: 0.99)
+    }
+
+    private var chipForeground: Color {
+        palette.isDark ? Color(red: 0.62, green: 0.80, blue: 1.0) : Color(red: 0.10, green: 0.36, blue: 0.70)
+    }
+
     private func attributedSpans(
         _ spans: [MdSpan],
         baseSize: CGFloat,
         forceBold: Bool = false
     ) -> AttributedString {
         var result = AttributedString()
-        let codeBg = palette.isDark
-            ? Color(white: 0.22)
-            : Color(red: 0.91, green: 0.94, blue: 0.97)
-        let chipBg = palette.isDark
-            ? Color(red: 0.14, green: 0.20, blue: 0.30)
-            : Color(red: 0.90, green: 0.94, blue: 0.99)
-        let chipFg = palette.isDark
-            ? Color(red: 0.62, green: 0.80, blue: 1.0)
-            : Color(red: 0.10, green: 0.36, blue: 0.70)
-        let codeFg = palette.isDark
-            ? Color(red: 0.90, green: 0.93, blue: 0.98)
-            : Color(red: 0.14, green: 0.20, blue: 0.28)
-
         for span in spans {
             let bold = forceBold || span.isBold || span.kind == .bold
             switch span.kind {
             case .code:
                 var piece = AttributedString("\u{202F}\(span.text)\u{202F}")
                 piece.font = .system(size: max(12, baseSize - 1.2), weight: .medium, design: .monospaced)
-                piece.foregroundColor = codeFg
-                piece.backgroundColor = codeBg
+                piece.foregroundColor = codeForeground
+                piece.backgroundColor = codeBackground
                 result += piece
 
             case .symbolChip:
@@ -427,17 +539,17 @@ struct MarkdownMessageView: View {
                     var tag = AttributedString("\u{202F}\(badge) ")
                     tag.font = .system(size: max(10, baseSize - 3.5), weight: .bold, design: .monospaced)
                     tag.foregroundColor = badgeColor(badge)
-                    tag.backgroundColor = chipBg
+                    tag.backgroundColor = chipBackground
                     result += tag
                 } else {
                     var pad = AttributedString("\u{202F}")
-                    pad.backgroundColor = chipBg
+                    pad.backgroundColor = chipBackground
                     result += pad
                 }
                 var label = AttributedString("\(span.text)\u{202F}")
                 label.font = .system(size: max(12, baseSize - 1.2), weight: .semibold, design: .monospaced)
-                label.foregroundColor = chipFg
-                label.backgroundColor = chipBg
+                label.foregroundColor = chipForeground
+                label.backgroundColor = chipBackground
                 result += label
 
             case .webLink:

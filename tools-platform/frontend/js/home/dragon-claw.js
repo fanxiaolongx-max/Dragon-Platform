@@ -34,7 +34,7 @@
             askHow: '「{name}」（{href}）应该怎么上手使用？请给出具体操作步骤和注意事项。',
             promptLogic: '解释「{name}」的代码逻辑', promptMetrics: '本月哪些指标还没达标？',
             promptMail: '帮我写一封礼貌的催办提醒邮件', promptCode: '用 Python 写一个 Excel 去重脚本',
-            stopped: '已停止生成', copy: '复制', copied: '已复制', feedback: '问题反馈', feedbackCollecting: '正在收集本对话的研发日志…', feedbackNoLog: '研发日志没有收集到（{error}），描述问题后仍可提交', feedbackUnavailable: '意见反馈组件还没加载好，请刷新页面后重试', feedbackPlaceholder: '描述你遇到的问题，例如哪里答错了、期望是什么（本对话的研发日志已自动附上）', retry: '重新发送', skillPickDir: '选择工作目录', usageText: '输入 {input} · 输出 {output} tokens', speedTitle: '生成速度（每秒 token）：最低 {min} / 平均 {avg} / 最高 {max}，共 {rounds} 轮模型调用，首字 {ttft} 秒', speedEstimated: '（部分轮次的 token 数为估算）', speedRounds: '{n} 轮', usageTitle: '本次回复消耗：输入 {input} tokens，输出 {output} tokens', historyMore: '加载更早的消息', historyLoading: '正在加载更早的消息…', historyFailed: '加载失败，点击重试', unavailable: '智能体组件尚未加载，请稍后重试或刷新页面。',
+            stopped: '已停止生成', copy: '复制', copied: '已复制', fork: '从此分支新对话', forking: '正在创建分支对话…', forked: '已从此处分支出新对话', forkFailed: '创建分支对话失败', voteUp: '赞同这条回答', voteDown: '踩一下这条回答', votedUp: '已赞同', votedDown: '已记录你的反馈', justNow: '刚刚', minAgo: '{n}分钟前', hourAgo: '{n}小时前', dayAgo: '{n}天前', monthAgo: '{n}个月前', yearAgo: '{n}年前', sidebarNow: '刚刚', feedback: '问题反馈', feedbackCollecting: '正在收集本对话的研发日志…', feedbackNoLog: '研发日志没有收集到（{error}），描述问题后仍可提交', feedbackUnavailable: '意见反馈组件还没加载好，请刷新页面后重试', feedbackPlaceholder: '描述你遇到的问题，例如哪里答错了、期望是什么（本对话的研发日志已自动附上）', retry: '重新发送', skillPickDir: '选择工作目录', usageText: '输入 {input} · 输出 {output} tokens', speedTitle: '生成速度（每秒 token）：最低 {min} / 平均 {avg} / 最高 {max}，共 {rounds} 轮模型调用，首字 {ttft} 秒', speedEstimated: '（部分轮次的 token 数为估算）', speedRounds: '{n} 轮', usageTitle: '本次回复消耗：输入 {input} tokens，输出 {output} tokens', historyMore: '加载更早的消息', historyLoading: '正在加载更早的消息…', historyFailed: '加载失败，点击重试', unavailable: '智能体组件尚未加载，请稍后重试或刷新页面。',
             modelLabel: '选择模型', modelMenuTitle: '模型', modelMenuHint: '切换后从下一条消息开始生效',
             modelDefault: '默认模型', modelNextMessage: '已切换到 {name}，从下一条消息开始生效',
             modelSwitched: '已切换到 {name}', modelCurrent: '当前模型：{name}',
@@ -108,7 +108,7 @@
             askHow: 'How do I get started with “{name}” ({href})? Give concrete steps and caveats.',
             promptLogic: 'Explain the code behind “{name}”', promptMetrics: 'Which metrics missed target this month?',
             promptMail: 'Draft a polite follow-up reminder email', promptCode: 'Write a Python script to dedupe an Excel file',
-            stopped: 'Generation stopped', copy: 'Copy', copied: 'Copied', feedback: 'Report a problem', feedbackCollecting: 'Collecting this chat\'s developer log…', feedbackNoLog: 'Could not collect the developer log ({error}); you can still describe the problem and submit', feedbackUnavailable: 'Feedback is still loading. Refresh the page and try again', feedbackPlaceholder: 'Describe the problem, e.g. what was wrong and what you expected (this chat\'s developer log is attached)', retry: 'Send again', skillPickDir: 'Choose a folder', usageText: 'In {input} · Out {output} tokens', speedTitle: 'Generation speed (tokens/s): min {min} / avg {avg} / max {max} over {rounds} model calls; first token {ttft}s', speedEstimated: ' (some token counts are estimated)', speedRounds: '{n} calls', usageTitle: 'This reply used {input} input tokens and {output} output tokens', historyMore: 'Load earlier messages', historyLoading: 'Loading earlier messages…', historyFailed: 'Could not load. Click to retry', unavailable: 'The agent is still loading. Please retry in a moment or refresh the page.',
+            stopped: 'Generation stopped', copy: 'Copy', copied: 'Copied', fork: 'Branch from here', forking: 'Creating branch…', forked: 'Branched into a new conversation', forkFailed: 'Could not branch conversation', voteUp: 'Good response', voteDown: 'Bad response', votedUp: 'Marked helpful', votedDown: 'Feedback noted', justNow: 'just now', minAgo: '{n}m ago', hourAgo: '{n}h ago', dayAgo: '{n}d ago', monthAgo: '{n}mo ago', yearAgo: '{n}y ago', sidebarNow: 'now', feedback: 'Report a problem', feedbackCollecting: 'Collecting this chat\'s developer log…', feedbackNoLog: 'Could not collect the developer log ({error}); you can still describe the problem and submit', feedbackUnavailable: 'Feedback is still loading. Refresh the page and try again', feedbackPlaceholder: 'Describe the problem, e.g. what was wrong and what you expected (this chat\'s developer log is attached)', retry: 'Send again', skillPickDir: 'Choose a folder', usageText: 'In {input} · Out {output} tokens', speedTitle: 'Generation speed (tokens/s): min {min} / avg {avg} / max {max} over {rounds} model calls; first token {ttft}s', speedEstimated: ' (some token counts are estimated)', speedRounds: '{n} calls', usageTitle: 'This reply used {input} input tokens and {output} output tokens', historyMore: 'Load earlier messages', historyLoading: 'Loading earlier messages…', historyFailed: 'Could not load. Click to retry', unavailable: 'The agent is still loading. Please retry in a moment or refresh the page.',
             modelLabel: 'Choose model', modelMenuTitle: 'Model', modelMenuHint: 'Changes apply from your next message',
             modelDefault: 'Default model', modelNextMessage: 'Switched to {name}. Applies from your next message.',
             modelSwitched: 'Switched to {name}', modelCurrent: 'Current model: {name}',
@@ -1282,9 +1282,104 @@
         copy: `<svg ${ICON_ATTRS}><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
         check: `<svg ${ICON_ATTRS}><path d="M20 6 9 17l-5-5"/></svg>`,
         retry: `<svg ${ICON_ATTRS}><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>`,
+        fork: `<svg ${ICON_ATTRS}><path d="M12 20V5"/><path d="m8 9 4-4 4 4"/><path d="M12 16a5 5 0 0 0-5-5H5"/><path d="m8 8-3 3 3 3"/></svg>`,
+        thumbUp: `<svg ${ICON_ATTRS}><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>`,
+        thumbDown: `<svg ${ICON_ATTRS}><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>`,
         feedback: `<svg ${ICON_ATTRS}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v4"/><path d="M12 14h.01"/></svg>`
     };
     const retryPayloads = new WeakMap();
+    const LOCAL_VOTE_KEY = 'dragon_claw_msg_votes_v1';
+
+    function readLocalVotes() {
+        try { return JSON.parse(localStorage.getItem(LOCAL_VOTE_KEY) || '{}') || {}; } catch { return {}; }
+    }
+    function writeLocalVote(key, rating) {
+        if (!key) return;
+        try {
+            const map = readLocalVotes();
+            if (rating) map[key] = rating; else delete map[key];
+            const keys = Object.keys(map);
+            if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete map[k];
+            localStorage.setItem(LOCAL_VOTE_KEY, JSON.stringify(map));
+        } catch { /* ignore */ }
+    }
+    function voteCacheKey(message, text) {
+        if (message?.dataset?.msgId) return `id:${message.dataset.msgId}`;
+        const t = String(text || '').slice(0, 120);
+        const time = message?.dataset?.dcTime || '';
+        return t ? `txt:${time}:${t.length}:${t.slice(0, 40)}` : '';
+    }
+    function formatFullDateTime(value) {
+        const date = parseChatTime(value);
+        if (Number.isNaN(date.getTime())) return '';
+        return date.toLocaleString(lang() === 'en-US' ? 'en-US' : 'zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+    function formatRelativeMsgTime(value) {
+        const date = parseChatTime(value);
+        const ms = date.getTime();
+        if (!Number.isFinite(ms)) return '';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (diffSec < 60) return tx('justNow');
+        const mins = Math.floor(diffSec / 60);
+        if (mins < 60) return tx('minAgo', { n: mins });
+        const hours = Math.floor(mins / 60);
+        if (hours < 24) return tx('hourAgo', { n: hours });
+        const days = Math.floor(hours / 24);
+        if (days < 30) return tx('dayAgo', { n: days });
+        const months = Math.floor(days / 30);
+        if (months < 12) return tx('monthAgo', { n: months });
+        return tx('yearAgo', { n: Math.floor(days / 365) });
+    }
+    function formatCompactSidebarTime(value) {
+        const date = parseChatTime(value);
+        const ms = date.getTime();
+        if (!Number.isFinite(ms)) return '';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (diffSec < 60) return tx('sidebarNow');
+        const mins = Math.floor(diffSec / 60);
+        if (mins < 60) return `${mins}m`;
+        const hours = Math.floor(mins / 60);
+        if (hours < 24) return `${hours}h`;
+        const days = Math.floor(hours / 24);
+        if (days < 30) return `${days}d`;
+        const months = Math.floor(days / 30);
+        if (months < 12) return `${months}mo`;
+        return `${Math.floor(days / 365)}y`;
+    }
+    function refreshRelativeTimes() {
+        if (el.thread) {
+            for (const node of el.thread.querySelectorAll('[data-dc-rel-time]')) {
+                const ms = Number(node.dataset.dcRelTime);
+                if (!Number.isFinite(ms)) continue;
+                const text = formatRelativeMsgTime(ms);
+                if (node.textContent !== text) node.textContent = text;
+                const full = formatFullDateTime(ms);
+                if (full && node.title !== full) node.title = full;
+            }
+        }
+        if (el.chatList) {
+            for (const node of el.chatList.querySelectorAll('[data-dc-sidebar-time]')) {
+                const ms = Number(node.dataset.dcSidebarTime);
+                if (!Number.isFinite(ms)) continue;
+                const text = formatCompactSidebarTime(ms);
+                if (node.textContent !== text) node.textContent = text;
+            }
+        }
+    }
+    function resolveMessageMs(message, createdAt) {
+        if (createdAt !== undefined && createdAt !== null && createdAt !== '') {
+            const parsed = parseChatTime(createdAt).getTime();
+            if (Number.isFinite(parsed)) {
+                if (message) message.dataset.dcTime = String(parsed);
+                return parsed;
+            }
+        }
+        const existing = Number(message?.dataset?.dcTime);
+        if (Number.isFinite(existing) && existing > 0) return existing;
+        const now = Date.now();
+        if (message) message.dataset.dcTime = String(now);
+        return now;
+    }
 
     // 1234 → 1,234；12345 → 12.3K；1234567 → 1.23M
     function formatTokenCount(value) {
@@ -1369,7 +1464,7 @@
         });
     }
 
-    function addMessageTools(message, text, { modelName = '', usage = null, rounds = null } = {}) {
+    function addMessageTools(message, text, { modelName = '', usage = null, rounds = null, createdAt = null, feedback = '', allowFork = true } = {}) {
         if (!external.active) workspace()?.performance?.(message, rounds || []);
         const bar = document.createElement('div');
         bar.className = 'dc-msg-tools';
@@ -1405,7 +1500,13 @@
             ...records.slice(-3).map((r,i) => `#${Math.max(0,records.length-3)+i+1} ${r.model || ''}: ${en?'in':'输入'} ${r.inputTokens ?? '—'} / ${en?'out':'输出'} ${r.outputTokens ?? '—'}; ${en?'cache read':'缓存读取'} ${r.cachedInputTokens ?? '—'}; TPS ${r.timingSource === 'native-metadata' && r.nativeStreamTps > 0 ? fmtTps(r.nativeStreamTps)+' ('+(en?'native':'原生流')+')' : (!r.timingEstimated && r.timingSource === 'request-stream' && r.tps > 0) || (r.timingEstimated && r.tps > 0) ? fmtTps(r.tps)+(r.timingEstimated ? (en?' (est.)':'（估）') : '') : '—'}; TTFT ${typeof r.ttftMs === 'number' ? (r.ttftMs/1000).toFixed(2)+' s'+(r.timingEstimated ? (en?' (est.)':'（估）') : '') : '—'}`)
         ];
         if (Array.isArray(rounds) && rounds.length) message.dcRounds = rounds;
-        bar.innerHTML = `${iconButton('copy', tx('copy'), 'data-dc-copy')}${iconButton('feedback', tx('feedback'), 'data-dc-feedback')}
+        const msgMs = resolveMessageMs(message, createdAt);
+        const relTime = formatRelativeMsgTime(msgMs);
+        const fullTime = formatFullDateTime(msgMs);
+        const savedVote = feedback || readLocalVotes()[voteCacheKey(message, text)] || '';
+        const upActive = savedVote === 'up' ? ' is-active' : '';
+        const downActive = savedVote === 'down' ? ' is-active' : '';
+        bar.innerHTML = `${iconButton('copy', tx('copy'), 'data-dc-copy')}${allowFork ? iconButton('fork', tx('fork'), 'data-dc-fork') : ''}<button type="button" class="dc-msg-tool dc-msg-icon${upActive}" data-dc-vote="up" aria-pressed="${savedVote === 'up'}" title="${escapeHtml(tx('voteUp'))}" aria-label="${escapeHtml(tx('voteUp'))}">${ICONS.thumbUp}</button><button type="button" class="dc-msg-tool dc-msg-icon${downActive}" data-dc-vote="down" aria-pressed="${savedVote === 'down'}" title="${escapeHtml(tx('voteDown'))}" aria-label="${escapeHtml(tx('voteDown'))}">${ICONS.thumbDown}</button>${relTime ? `<span class="dc-msg-time" data-dc-rel-time="${msgMs}" title="${escapeHtml(fullTime)}">${escapeHtml(relTime)}</span>` : ''}${iconButton('feedback', tx('feedback'), 'data-dc-feedback')}
             ${modelName ? `<span class="dc-msg-model" title="${escapeHtml(tx('modelCurrent', { name: modelName }))}">${escapeHtml(modelName)}</span>` : ''}`;
         if (records.length || modelName || input || output) {
             const disclosure = document.createElement('div');
@@ -1437,14 +1538,91 @@
         message.querySelector('.dc-msg-main').appendChild(bar);
     }
 
-    // 用户消息：复制显示的文字；重新发送用原始内容（快捷提问的显示文字与实际问题可能不同）
-    function addUserTools(message, content, displayText = content) {
+    // 用户消息：时间 + 复制 + 重新发送（右对齐常显，与 AI 底栏视觉统一）
+    function addUserTools(message, content, displayText = content, { createdAt = null, allowRetry = true } = {}) {
         const bar = document.createElement('div');
         bar.className = 'dc-msg-tools';
-        bar.innerHTML = `${iconButton('retry', tx('retry'), 'data-dc-retry')}${iconButton('copy', tx('copy'), 'data-dc-copy')}`;
+        const msgMs = resolveMessageMs(message, createdAt);
+        const relTime = formatRelativeMsgTime(msgMs);
+        const fullTime = formatFullDateTime(msgMs);
+        bar.innerHTML = `${relTime ? `<span class="dc-msg-time" data-dc-rel-time="${msgMs}" title="${escapeHtml(fullTime)}">${escapeHtml(relTime)}</span>` : ''}${iconButton('copy', tx('copy'), 'data-dc-copy')}${allowRetry ? iconButton('retry', tx('retry'), 'data-dc-retry') : ''}`;
         bar.querySelector('[data-dc-copy]').dataset.dcCopy = displayText;
-        retryPayloads.set(message, { content, displayText });
+        if (allowRetry) retryPayloads.set(message, { content, displayText });
         message.querySelector('.dc-msg-main').appendChild(bar);
+    }
+
+    async function forkFromMessage(button) {
+        const message = button?.closest?.('.dc-msg');
+        if (!message || button.classList.contains('is-busy')) return;
+        if (state.controller || state.restoring) {
+            showToast(tx('chatBusy'));
+            return;
+        }
+        button.classList.add('is-busy');
+        button.disabled = true;
+        try {
+            const suffix = lang() === 'en-US' ? 'Branch' : '分支';
+            let res;
+            if (!external.active && state.sessionId) {
+                const upToMessageId = message.dataset.msgId || '';
+                res = await fetch(`/api/ai/sessions/${encodeURIComponent(state.sessionId)}/fork`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+                    body: JSON.stringify({ upToMessageId, titleSuffix: suffix })
+                });
+            } else {
+                const rows = [...el.thread.querySelectorAll(':scope > .dc-msg')];
+                const idx = rows.indexOf(message);
+                const slice = (idx >= 0 ? rows.slice(0, idx + 1) : rows).map(node => ({
+                    role: node.classList.contains('dc-msg--ai') ? 'model' : 'user',
+                    content: node.querySelector('.dc-msg-tools [data-dc-copy]')?.dataset.dcCopy || node.querySelector('.dc-msg-body')?.textContent?.trim() || '',
+                    modelName: node.querySelector('.dc-msg-model')?.textContent?.trim() || ''
+                })).filter(item => item.content);
+                const bannerTitle = el.thread.querySelector('.desktop-agent-banner b')?.textContent?.trim() || '';
+                res = await fetch('/api/ai/sessions/fork-messages', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+                    body: JSON.stringify({ title: bannerTitle, messages: slice, titleSuffix: suffix })
+                });
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.sessionId) throw new Error(data.error || `HTTP ${res.status}`);
+            showToast(tx('forked'));
+            if (external.active) exitExternal();
+            await loadChatList();
+            await openSession({ id: data.sessionId, title: data.title || '' });
+        } catch (error) {
+            showToast(error?.message ? `${tx('forkFailed')}：${error.message}` : tx('forkFailed'));
+        } finally {
+            button.classList.remove('is-busy');
+            button.disabled = false;
+        }
+    }
+
+    async function toggleMessageVote(button) {
+        const message = button?.closest?.('.dc-msg');
+        const bar = button?.closest?.('.dc-msg-tools');
+        if (!message || !bar) return;
+        const kind = button.dataset.dcVote === 'down' ? 'down' : 'up';
+        const next = button.classList.contains('is-active') ? '' : kind;
+        for (const btn of bar.querySelectorAll('[data-dc-vote]')) {
+            const active = btn.dataset.dcVote === next;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        }
+        const copyTextValue = bar.querySelector('[data-dc-copy]')?.dataset.dcCopy || '';
+        writeLocalVote(voteCacheKey(message, copyTextValue), next);
+        if (!external.active && state.sessionId && message.dataset.msgId) {
+            fetch(`/api/ai/sessions/${encodeURIComponent(state.sessionId)}/messages/${encodeURIComponent(message.dataset.msgId)}/feedback`, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', ...authHeaders() },
+                body: JSON.stringify({ rating: next })
+            }).catch(() => {});
+        }
+        if (next) showToast(tx(next === 'up' ? 'votedUp' : 'votedDown'));
     }
 
     async function copyText(text) {
@@ -2423,7 +2601,7 @@
         }
         const shownText = String(displayText || content).trim();
         const userMessage = addMessage('user', shownText);
-        addUserTools(userMessage, content, shownText);
+        addUserTools(userMessage, content, shownText, { createdAt: Date.now() });
         window.DragonClawSkills?.decorateUser?.(userMessage);
         el.input.value = '';
         el.input.dispatchEvent(new Event('input')); // 同步输入框相关提示（Skill 未识别提示、斜杠菜单）
@@ -2570,7 +2748,7 @@
             scheduleHistoryTrim();
             const grounding = api.renderGrounding ? api.renderGrounding(data.grounding) : '';
             if (grounding) reply.querySelector('.dc-msg-main').insertAdjacentHTML('beforeend', grounding);
-            addMessageTools(reply, finalText, { modelName: data.model?.name || model?.name || '', usage: data.usage, rounds: data.rounds || reply.dcLiveRounds });
+            addMessageTools(reply, finalText, { modelName: data.model?.name || model?.name || '', usage: data.usage, rounds: data.rounds || reply.dcLiveRounds, createdAt: Date.now() });
             const skillCardScrollTop = nearBottom() ? el.thread.scrollTop : null;
             await window.DragonClawSkills?.offerSave?.(reply, finalText); // 等待保存/恢复卡片挂载，再结束生成
             if (skillCardScrollTop !== null && Math.abs(el.thread.scrollTop - skillCardScrollTop) < 2) scrollThread(true);
@@ -3004,11 +3182,11 @@
             const skillIds = (Array.isArray(events) ? events : []).find(event => event?.type === 'skills')?.skills;
             if (skillIds?.length) window.DragonClawSkills?.badge?.(message, skillIds);
             const rounds = (Array.isArray(events) ? events : []).filter(event => event?.type === 'model_round' && event.round).map(event => event.round);
-            addMessageTools(message, text, { modelName: item.model_name || '', usage: { inputTokens: item.input_tokens, outputTokens: item.output_tokens }, rounds });
+            addMessageTools(message, text, { modelName: item.model_name || '', usage: { inputTokens: item.input_tokens, outputTokens: item.output_tokens }, rounds, createdAt: item.created_at, feedback: item.feedback || '' });
             if (!provider && !external.active) window.DragonHtmlSwarm?.decorateMessageHtmlBlocks?.(message, text);
             window.DragonClawSkills?.offerSave?.(message, text);
         } else {
-            addUserTools(message, text);
+            addUserTools(message, text, text, { createdAt: item.created_at });
             window.DragonClawSkills?.decorateUser?.(message);
         }
         // 共享对话：别人发的消息标注发送账号（shared-conversations.js）
@@ -3575,10 +3753,18 @@
         markActiveChat();
         let syncState = null;
         try {
-            syncState = await window.HomeSharedConversations?.beforeOpen?.(item.id);
+            const sharedApi = window.HomeSharedConversations;
+            const isSharedSession = Boolean(sharedApi?.isShared?.(item.id));
+            // 共享对话优先直接读取本机已入库历史秒开，再在后台静默 /sync 拉取增量，消除打开前 200ms+ 的串行阻塞
+            if (isSharedSession) sharedApi.disconnectLive?.();
+            let page = await fetchHistoryPage(item.id);
             if (epoch !== resumeEpoch) return;
-            const page = await fetchHistoryPage(item.id);
-            if (epoch !== resumeEpoch) return;
+            if (isSharedSession && !page.items.length && !page.live) {
+                syncState = await sharedApi.beforeOpen?.(item.id);
+                if (epoch !== resumeEpoch) return;
+                page = await fetchHistoryPage(item.id);
+                if (epoch !== resumeEpoch) return;
+            }
             const items = page.items;
             // 刚开始就切走的新对话：还没有已保存的消息，但回复正在后台进行
             if (!items.length && !page.live) {
@@ -3598,12 +3784,15 @@
                 state.livePending = false;
             }
             if (page.live && epoch === resumeEpoch && state.sessionId === item.id) attachLive(item.id);
-            // 历史渲染完再接共享对话的实时流：追流内容要接在这段对话的末尾
-            if (epoch === resumeEpoch && state.sessionId === item.id) window.HomeSharedConversations?.connectLive?.(item.id, true);
+            // 历史渲染完再接共享对话的实时流与后台静默同步：追流与增量内容接在当前对话末尾
+            if (epoch === resumeEpoch && state.sessionId === item.id) {
+                sharedApi?.connectLive?.(item.id, true);
+                if (isSharedSession && !syncState) sharedApi?.syncAfterOpen?.(item.id);
+            }
         } catch (error) {
             if (epoch !== resumeEpoch) return;
             finishHistoryLoading(false);
-            if (error?.revoked) {
+            if (error?.revoked || error?.code === 'SHARE_REVOKED') {
                 state.restoring = false;
                 newChat();
                 return;
@@ -3742,10 +3931,8 @@
         return 'chatOlder';
     }
 
-    function chatItemTime(date, group) {
-        const locale = lang() === 'en-US' ? 'en-US' : 'zh-CN';
-        if (group === 'chatToday' || group === 'chatYesterday') return date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
-        return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+    function chatItemTime(date, _group) {
+        return formatCompactSidebarTime(date);
     }
 
     const WX_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M9.5 4C5.36 4 2 6.91 2 10.5c0 1.93.9 3.68 2.34 4.88-.13.62-.51 2.05-.62 2.45-.16.58.26.47.53.33.45-.24 2.1-1.39 2.53-1.68.73.22 1.48.32 2.22.32h.5c-.13-.42-.2-.86-.2-1.3 0-3.31 3.13-6 7-6 .17 0 .33 0 .5.02C16.14 6.27 13.06 4 9.5 4zm-2.25 4a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm5 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm3.75 3.5c-3.31 0-6 2.24-6 5s2.69 5 6 5c.61 0 1.22-.08 1.8-.25.35.24 1.7 1.17 2.07 1.36.22.11.56.2.43-.27-.09-.33-.4-1.48-.5-1.98 1.18-.97 1.9-2.39 1.9-3.86 0-2.76-2.69-5-6-5zm-1.75 3a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm3.75 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>';
@@ -3987,7 +4174,7 @@
             const sharedUnread = !active && (window.HomeSharedConversations?.info?.(item.id || item._id)?.unread || 0) > 0;
             return `<div class="home-chat-item home-chat-owned${active ? ' is-active' : ''}${isIndented ? ' is-indented' : ''}${isItemRunning(item) ? ' is-running' : ''}${sharedUnread ? ' has-shared-unread' : ''}" role="listitem">
                 <button type="button" class="home-chat-open" data-chat-index="${index}" data-question="${escapeHtml(item._sourceType === 'mine' ? item._raw?.firstQuestion || item._raw?.lastQuestion || '' : '')}" title="${escapeHtml(item._raw?.fullTitle || title)}"${active ? ' aria-current="true"' : ''}>${logoHtml}<span class="home-chat-title">${escapeHtml(title)}</span></button>
-                <span class="home-chat-actions"><span class="home-chat-meta"><span>${valid ? escapeHtml(chatItemTime(date, group)) : ''}</span></span><span class="home-chat-spinner" role="img" aria-label="${escapeHtml(tx('chatRunning'))}" title="${escapeHtml(tx('chatRunning'))}"></span>
+                <span class="home-chat-actions"><span class="home-chat-meta"${valid ? ` title="${escapeHtml(formatFullDateTime(date))}"` : ''}>${valid ? `<span data-dc-sidebar-time="${date.getTime()}">${escapeHtml(chatItemTime(date, group))}</span>` : '<span></span>'}</span><span class="home-chat-spinner" role="img" aria-label="${escapeHtml(tx('chatRunning'))}" title="${escapeHtml(tx('chatRunning'))}"></span>
                 </span>
             </div>`;
         }
@@ -4681,6 +4868,7 @@
             createThinkingActivity: message => showThinking(message),
             createStreamRenderer: (message, activity) => createRenderer(message, activity),
             addCopy: (message, text, options) => addMessageTools(message, text, options),
+            addUserCopy: (message, text, options) => addUserTools(message, text, text, { allowRetry: false, ...(options || {}) }),
             scrollToBottom: () => scrollThread(true),
             isNearBottom: () => el.thread.scrollHeight - el.thread.scrollTop - el.thread.clientHeight < 90,
             setComposer: patch => { if (external.composer) setExternalComposer({ ...external.composer, ...patch }); },
@@ -5013,6 +5201,10 @@
             }
             const feedbackButton = target.closest('[data-dc-feedback]');
             if (feedbackButton) return reportProblem(feedbackButton);
+            const forkButton = target.closest('[data-dc-fork]');
+            if (forkButton) return forkFromMessage(forkButton);
+            const voteButton = target.closest('[data-dc-vote]');
+            if (voteButton) return toggleMessageVote(voteButton);
             const copy = target.closest('[data-dc-copy]');
             if (copy) {
                 if (!(await copyText(copy.dataset.dcCopy || ''))) return;
@@ -5065,7 +5257,9 @@
             renderExportMenu();
             renderActionsMenu();
             renderChatList();
+            refreshRelativeTimes();
         });
+        setInterval(() => { if (document.visibilityState === 'visible') refreshRelativeTimes(); }, 60000);
     }
 
     function init() {

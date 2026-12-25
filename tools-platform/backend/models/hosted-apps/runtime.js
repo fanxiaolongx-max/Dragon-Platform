@@ -17,8 +17,13 @@ const CRASH_WINDOW_MS = 10 * 60 * 1000;
 const MAX_CRASHES = 5;
 const MAX_APPS_PER_TENANT = 30;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const HOST_SLUG_HEADER = 'x-platform-host-slug';
+const HOST_INSTANCE_HEADER = 'x-platform-host-instance';
+const BIND_CONFLICT_EXIT_CODE = 48;
+const MAX_PORT_BIND_ATTEMPTS = 4;
 
 const runtimes = new Map(); // `${tenant}/${slug}` → 运行态
+const reservedPorts = new Set(); // 已分配给启动中 / 运行中应用的本地端口，避免并发或 Windows 端口快速复用撞车
 const tokenIndex = new Map(); // 应用数据接口令牌 → { tenantId, slug }
 let pythonCache = null;
 
@@ -276,7 +281,7 @@ function findPython({ refresh = false } = {}) {
 // ── 日志 ─────────────────────────────────────────────
 function runtimeOf(slug, tenantId = tenant.getTenantId()) {
     const key = keyOf(tenantId, slug);
-    if (!runtimes.has(key)) runtimes.set(key, { tenantId, slug, status: 'stopped', child: null, port: null, logs: [], crashes: [], startedAt: null, stopping: false, busy: null });
+    if (!runtimes.has(key)) runtimes.set(key, { tenantId, slug, status: 'stopped', child: null, port: null, instanceId: null, logs: [], crashes: [], startedAt: null, stopping: false, busy: null, retryingPort: null });
     return runtimes.get(key);
 }
 
@@ -363,7 +368,7 @@ function baseEnv(slug, extra = {}, { withProxy = false } = {}) {
     return { ...env, ...extra };
 }
 
-function appEnv(slug, state, port, tenantNetcareName) {
+function appEnv(slug, state, port, tenantNetcareName, instanceId = '') {
     const platformPort = process.env.PORT || '3030';
     const base = `http://127.0.0.1:${platformPort}/hosted-api/${state.dataToken}/dh`;
     const netcareName = tenantNetcareName === undefined ? require('./data-api').datasourceNames().netcareName : tenantNetcareName;
@@ -376,6 +381,7 @@ function appEnv(slug, state, port, tenantNetcareName) {
         BASE_QUERY_URL: `${base}/query`, APP_DATASOURCE_ID: 'app', APP_SCHEMA: state.uuid, APP_UUID: state.uuid, APP_LEVEL: 'BUSINESS',
         BUSINESS_DATASOURCE_NAME: businessName, HTTP_VERIFY_SSL: 'false',
         PLATFORM_APP_SLUG: slug, PLATFORM_APP_SECRET: state.secret, PLATFORM_DATA_API: base,
+        ...(instanceId ? { PLATFORM_HOST_INSTANCE: instanceId } : {}),
         PLATFORM_APP_ENTRY: state.entry, PLATFORM_APP_FACTORY: state.factory ? '1' : '0', PLATFORM_APP_INTERFACE: state.interface,
         ...(state.env || {}),
         PLATFORM_APP_DATABASE_CONTRACT: state.databaseContract || 'platform',
@@ -383,9 +389,15 @@ function appEnv(slug, state, port, tenantNetcareName) {
     });
 }
 
-// 宿主模块：加载应用对象，按代理传来的前缀设置 root_path / SCRIPT_NAME；平台进程退出（stdin 关闭）时自行退出。
-const HOST_SOURCE = `# 由平台生成，请勿修改：加载应用并适配反向代理前缀
-import importlib, os, sys, threading
+// 宿主模块：加载应用对象，按代理传来的前缀设置 root_path / SCRIPT_NAME，并附带应用身份响应头防端口串台；
+// 直接运行时在 Windows 下以 SO_EXCLUSIVEADDRUSE 独占绑定端口（防止 SO_REUSEADDR 导致多应用共用同一端口）；
+// 平台进程退出（stdin 关闭）时优雅停止并退出，避免孤儿进程占端口。
+const HOST_SOURCE = `# 由平台生成，请勿修改：加载应用并适配反向代理前缀与独占端口绑定
+import importlib, inspect, os, socket, sys, threading, time
+
+_BIND_CONFLICT_EXIT_CODE = ${BIND_CONFLICT_EXIT_CODE}
+_active_server = None
+_parent_watcher_started = False
 
 def _watch_parent():
     try:
@@ -393,32 +405,61 @@ def _watch_parent():
             pass
     except Exception:
         pass
+    if _active_server is not None:
+        _active_server.should_exit = True
+        time.sleep(2.0)
     os._exit(0)
 
-threading.Thread(target=_watch_parent, daemon=True).start()
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-_module, _, _attr = os.environ["PLATFORM_APP_ENTRY"].partition(":")
-_inner = getattr(importlib.import_module(_module), _attr)
-if os.environ.get("PLATFORM_APP_FACTORY") == "1":
-    _inner = _inner()
+def _start_parent_watcher():
+    global _parent_watcher_started
+    if _parent_watcher_started or os.environ.get("PLATFORM_HOST_NO_STDIN_WATCH") == "1":
+        return
+    _parent_watcher_started = True
+    threading.Thread(target=_watch_parent, daemon=True).start()
 
-if os.environ.get("PLATFORM_APP_INTERFACE") == "wsgi":
-    from uvicorn.middleware.wsgi import WSGIMiddleware
+def _load_app():
+    _root = os.path.dirname(os.path.abspath(__file__))
+    if _root not in sys.path:
+        sys.path.insert(0, _root)
+    _module, _, _attr = os.environ["PLATFORM_APP_ENTRY"].partition(":")
+    _inner = getattr(importlib.import_module(_module), _attr)
+    if os.environ.get("PLATFORM_APP_FACTORY") == "1":
+        _inner = _inner()
 
-    def _wsgi(environ, start_response):
-        prefix = environ.get("HTTP_X_FORWARDED_PREFIX", "")
-        if prefix:
-            environ["SCRIPT_NAME"] = prefix
-        return _inner(environ, start_response)
+    _host_slug = os.environ.get("PLATFORM_APP_SLUG", "")
+    _host_instance = os.environ.get("PLATFORM_HOST_INSTANCE", "")
 
-    app = WSGIMiddleware(_wsgi)
-else:
+    if os.environ.get("PLATFORM_APP_INTERFACE") == "wsgi":
+        from uvicorn.middleware.wsgi import WSGIMiddleware
+
+        def _wsgi(environ, start_response):
+            prefix = environ.get("HTTP_X_FORWARDED_PREFIX", "")
+            if prefix:
+                environ["SCRIPT_NAME"] = prefix
+            if _host_slug or _host_instance:
+                def _start_response(status, response_headers, exc_info=None):
+                    headers = [
+                        (k, v) for k, v in response_headers
+                        if k.lower() not in ("${HOST_SLUG_HEADER}", "${HOST_INSTANCE_HEADER}")
+                    ]
+                    if _host_slug:
+                        headers.append(("${HOST_SLUG_HEADER}", _host_slug))
+                    if _host_instance:
+                        headers.append(("${HOST_INSTANCE_HEADER}", _host_instance))
+                    return start_response(status, headers, exc_info)
+                return _inner(environ, _start_response)
+            return _inner(environ, start_response)
+
+        return WSGIMiddleware(_wsgi)
+
     import uvicorn as _uvicorn
 
     # uvicorn 0.26 起 path 包含 root_path（新版 Starlette 的路由与 StaticFiles 依赖这一约定）；旧版只设 root_path
     _PATH_INCLUDES_ROOT = tuple(int(part) for part in _uvicorn.__version__.split(".")[:2] if part.isdigit()) >= (0, 26)
+    _slug_bytes = _host_slug.encode("latin-1") if _host_slug else b""
+    _inst_bytes = _host_instance.encode("latin-1") if _host_instance else b""
 
-    async def app(scope, receive, send):
+    async def _asgi_app(scope, receive, send):
         if scope.get("type") in ("http", "websocket"):
             for key, value in scope.get("headers", []):
                 if key == b"x-forwarded-prefix":
@@ -429,7 +470,68 @@ else:
                         if scope.get("raw_path") is not None:
                             scope["raw_path"] = value + scope["raw_path"]
                     break
-        await _inner(scope, receive, send)
+        if scope.get("type") == "http" and (_slug_bytes or _inst_bytes):
+            async def _send(message):
+                if message.get("type") == "http.response.start":
+                    headers = [
+                        (k, v) for k, v in message.get("headers", [])
+                        if k.lower() not in (b"${HOST_SLUG_HEADER}", b"${HOST_INSTANCE_HEADER}")
+                    ]
+                    if _slug_bytes:
+                        headers.append((b"${HOST_SLUG_HEADER}", _slug_bytes))
+                    if _inst_bytes:
+                        headers.append((b"${HOST_INSTANCE_HEADER}", _inst_bytes))
+                    message = dict(message, headers=headers)
+                await send(message)
+            await _inner(scope, receive, _send)
+        else:
+            await _inner(scope, receive, send)
+
+    return _asgi_app
+
+def _bind_exclusive_socket(host, port):
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    elif os.name != "nt":
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind((host, port))
+    except OSError as exc:
+        sock.close()
+        sys.stderr.write(f"[platform-host] failed to bind {host}:{port}: {exc}\\n")
+        sys.stderr.flush()
+        sys.exit(_BIND_CONFLICT_EXIT_CODE)
+    return sock
+
+if __name__ == "__main__":
+    _host = os.environ.get("HOST", "127.0.0.1")
+    _port = int(os.environ.get("PORT", "0"))
+    _sock = _bind_exclusive_socket(_host, _port)
+    _start_parent_watcher()
+    try:
+        app = _load_app()
+        import uvicorn as _uvicorn
+        _cfg_kwargs = {"host": _host, "port": _port, "log_level": "info"}
+        _cfg_params = inspect.signature(_uvicorn.Config.__init__).parameters
+        if "server_header" in _cfg_params:
+            _cfg_kwargs["server_header"] = False
+        if "timeout_graceful_shutdown" in _cfg_params:
+            _cfg_kwargs["timeout_graceful_shutdown"] = 5
+        _config = _uvicorn.Config(app, **_cfg_kwargs)
+        _active_server = _uvicorn.Server(_config)
+        sys.stderr.write(f"INFO:     Uvicorn running on http://{_host}:{_port} (Press CTRL+C to quit)\\n")
+        sys.stderr.flush()
+        _active_server.run(sockets=[_sock])
+    finally:
+        try:
+            _sock.close()
+        except Exception:
+            pass
+else:
+    _start_parent_watcher()
+    app = _load_app()
 `;
 
 // ── 安装 ─────────────────────────────────────────────
@@ -523,22 +625,89 @@ function freePort() {
         const server = net.createServer();
         server.unref();
         server.on('error', reject);
-        server.listen(0, '127.0.0.1', () => {
+        server.listen({ host: '127.0.0.1', port: 0, exclusive: true }, () => {
             const { port } = server.address();
             server.close(() => resolve(port));
         });
     });
 }
 
-function probeHealth(port, healthPath) {
+/** 主动探测 127.0.0.1:port 是否已有监听器（防止 Windows 上 SO_REUSEADDR 进程导致端口看似空闲实则已占用）。 */
+function isPortOccupied(port) {
+    return new Promise(resolve => {
+        const socket = net.connect({ host: '127.0.0.1', port });
+        let settled = false;
+        const finish = occupied => {
+            if (settled) return;
+            settled = true;
+            socket.destroy();
+            resolve(occupied);
+        };
+        socket.setTimeout(250, () => finish(false));
+        socket.once('connect', () => finish(true));
+        socket.once('error', () => finish(false));
+    });
+}
+
+function collectUsedPorts() {
+    const used = new Set(reservedPorts);
+    for (const rt of runtimes.values()) {
+        if (rt && rt.port) used.add(rt.port);
+    }
+    return used;
+}
+
+/** 为托管应用分配并原子预留一个空闲本地端口，直到对应进程退出才释放，杜绝并发启动和 Windows 端口复用冲突。 */
+async function reservePort(exclude = new Set(), { maxAttempts = 40, probePort = freePort, checkOccupied = isPortOccupied } = {}) {
+    const skipped = new Set(exclude);
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        const port = await probePort();
+        if (!Number.isInteger(port) || port <= 0) continue;
+        if (skipped.has(port) || collectUsedPorts().has(port)) {
+            skipped.add(port);
+            continue;
+        }
+        if (await checkOccupied(port)) {
+            skipped.add(port);
+            continue;
+        }
+        if (collectUsedPorts().has(port)) {
+            skipped.add(port);
+            continue;
+        }
+        reservedPorts.add(port);
+        return port;
+    }
+    throw fail('无法分配可用的本地空闲端口，请稍后重试', 'HOSTED_APP_PORT', 503);
+}
+
+function releasePort(port) {
+    if (Number.isInteger(port)) reservedPorts.delete(port);
+}
+
+function probeHealthWithIdentity(port, healthPath, { expectedSlug = '', expectedInstance = '' } = {}) {
     return new Promise(resolve => {
         const request = http.get({ host: '127.0.0.1', port, path: healthPath, timeout: 3000, headers: { 'x-platform-health': '1' } }, response => {
             response.resume();
-            resolve(response.statusCode < 500);
+            const actualSlug = String(response.headers[HOST_SLUG_HEADER] || '');
+            const actualInstance = String(response.headers[HOST_INSTANCE_HEADER] || '');
+            if (expectedSlug || expectedInstance) {
+                const slugMatches = !expectedSlug || actualSlug === expectedSlug;
+                const instanceMatches = !expectedInstance || actualInstance === expectedInstance;
+                if (!slugMatches || !instanceMatches) {
+                    return resolve({ ok: false, mismatch: true, statusCode: response.statusCode, actualSlug, actualInstance });
+                }
+            }
+            resolve({ ok: response.statusCode < 500, mismatch: false, statusCode: response.statusCode, actualSlug, actualInstance });
         });
-        request.on('timeout', () => { request.destroy(); resolve(false); });
-        request.on('error', () => resolve(false));
+        request.on('timeout', () => { request.destroy(); resolve({ ok: false, mismatch: false }); });
+        request.on('error', () => resolve({ ok: false, mismatch: false }));
     });
+}
+
+async function probeHealth(port, healthPath, expected = {}) {
+    const result = await probeHealthWithIdentity(port, healthPath, expected);
+    return result.ok;
 }
 
 function transpileMysqlToSqlite(sql) {
@@ -599,62 +768,136 @@ async function applyStartupSql(rt, state) {
 async function launch(rt, initial) {
     const p = paths(rt.slug, rt.tenantId);
     // 每次启动都写入当前版本的宿主模块，平台升级后已安装的应用也能用上修复
-    fs.writeFileSync(path.join(p.code, `${HOST_MODULE}.py`), HOST_SOURCE);
+    const hostScript = path.join(p.code, `${HOST_MODULE}.py`);
+    fs.writeFileSync(hostScript, HOST_SOURCE);
     const synced = syncStateFromCode(rt.slug, rt.tenantId) || initial;
     const state = await applyStartupSql(rt, synced);
     const tenantNetcareName = await require('./data-api').refreshNetcareName();
-    const port = await freePort();
-    rt.status = 'starting';
-    rt.stopping = false;
-    rt.port = port;
-    const args = ['-m', 'uvicorn', `${HOST_MODULE}:app`, '--host', '127.0.0.1', '--port', String(port), '--workers', '1',
-        '--no-server-header', '--timeout-graceful-shutdown', '5', '--log-level', 'info'];
-    log(rt, `启动应用：127.0.0.1:${port}（入口 ${state.entry}${state.factory ? '，工厂函数' : ''}，${state.interface.toUpperCase()}）`);
-    const child = spawn(venvPython(p.venv), args, { cwd: p.code, env: tenant.runWithTenant(rt.tenantId, () => appEnv(rt.slug, state, port, tenantNetcareName)),
-        stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' });
-    rt.child = child;
-    rt.startedAt = Date.now();
-    attachOutput(rt, child);
-    child.on('error', error => log(rt, `进程启动失败：${error.message}`));
-    child.on('exit', (code, signal) => {
-        if (rt.child !== child) return;
-        rt.child = null;
-        rt.port = null;
-        if (rt.stopping) {
-            rt.status = 'stopped';
-            log(rt, '应用已停止');
-            return;
+    const excludedPorts = new Set();
+
+    for (let attempt = 1; attempt <= MAX_PORT_BIND_ATTEMPTS; attempt += 1) {
+        const port = await reservePort(excludedPorts);
+        const instanceId = crypto.randomBytes(16).toString('hex');
+        rt.status = 'starting';
+        rt.stopping = false;
+        rt.retryingPort = null;
+        rt.port = port;
+        rt.instanceId = instanceId;
+        log(rt, `启动应用：127.0.0.1:${port}（入口 ${state.entry}${state.factory ? '，工厂函数' : ''}，${state.interface.toUpperCase()}${attempt > 1 ? `，第 ${attempt} 次换端口重试` : ''}）`);
+        let child;
+        try {
+            child = spawn(venvPython(p.venv), [hostScript], {
+                cwd: p.code,
+                env: tenant.runWithTenant(rt.tenantId, () => appEnv(rt.slug, state, port, tenantNetcareName, instanceId)),
+                stdio: ['pipe', 'pipe', 'pipe'],
+                windowsHide: true,
+                detached: process.platform !== 'win32'
+            });
+        } catch (error) {
+            releasePort(port);
+            rt.port = null;
+            rt.instanceId = null;
+            rt.status = 'crashed';
+            throw error;
         }
-        rt.status = 'crashed';
-        log(rt, `应用异常退出（${signal || `退出码 ${code}`}）`);
-        const now = Date.now();
-        rt.crashes = rt.crashes.filter(at => now - at < CRASH_WINDOW_MS).concat(now);
-        tenant.runWithTenant(rt.tenantId, () => updateState(rt.slug, { status: 'crashed', lastError: `异常退出（${signal || code}）` }, rt.tenantId));
-        if (rt.crashes.length >= MAX_CRASHES) {
-            log(rt, `${CRASH_WINDOW_MS / 60000} 分钟内崩溃 ${rt.crashes.length} 次，停止自动重启；请查看日志后手动启动`);
-            return;
+        rt.child = child;
+        rt.startedAt = Date.now();
+        attachOutput(rt, child);
+        let exitCode = null;
+        child.on('error', error => log(rt, `进程启动失败：${error.message}`));
+        child.on('exit', (code, signal) => {
+            exitCode = code;
+            releasePort(port);
+            if (rt.retryingPort === child) {
+                rt.retryingPort = null;
+                if (rt.child === child) {
+                    rt.child = null;
+                    rt.port = null;
+                    rt.instanceId = null;
+                }
+                return;
+            }
+            if (rt.child !== child) return;
+            rt.child = null;
+            rt.port = null;
+            rt.instanceId = null;
+            if (rt.stopping) {
+                rt.status = 'stopped';
+                log(rt, '应用已停止');
+                return;
+            }
+            if (code === BIND_CONFLICT_EXIT_CODE && rt.status === 'starting') {
+                return;
+            }
+            rt.status = 'crashed';
+            log(rt, `应用异常退出（${signal || `退出码 ${code}`}）`);
+            const now = Date.now();
+            rt.crashes = rt.crashes.filter(at => now - at < CRASH_WINDOW_MS).concat(now);
+            tenant.runWithTenant(rt.tenantId, () => updateState(rt.slug, { status: 'crashed', lastError: `异常退出（${signal || code}）` }, rt.tenantId));
+            if (rt.crashes.length >= MAX_CRASHES) {
+                log(rt, `${CRASH_WINDOW_MS / 60000} 分钟内崩溃 ${rt.crashes.length} 次，停止自动重启；请查看日志后手动启动`);
+                return;
+            }
+            const delay = Math.min(60000, 1000 * 2 ** (rt.crashes.length - 1));
+            log(rt, `${Math.round(delay / 1000)} 秒后自动重启`);
+            setTimeout(() => {
+                if (rt.child || rt.status !== 'crashed') return;
+                tenant.runWithTenant(rt.tenantId, () => start(rt.slug).catch(error => log(rt, `自动重启失败：${error.message}`)));
+            }, delay).unref();
+        });
+
+        const deadline = Date.now() + START_TIMEOUT_MS;
+        let retryWithNewPort = false;
+        while (Date.now() < deadline) {
+            if (rt.child !== child) {
+                if (exitCode === BIND_CONFLICT_EXIT_CODE && attempt < MAX_PORT_BIND_ATTEMPTS) {
+                    excludedPorts.add(port);
+                    log(rt, `端口 127.0.0.1:${port} 已被其他进程占用，自动更换空闲端口重试`);
+                    retryWithNewPort = true;
+                    break;
+                }
+                if (exitCode === BIND_CONFLICT_EXIT_CODE) {
+                    rt.status = 'crashed';
+                    tenant.runWithTenant(rt.tenantId, () => updateState(rt.slug, { status: 'crashed', lastError: `端口连续冲突（退出码 ${exitCode}）` }, rt.tenantId));
+                }
+                throw fail('应用启动后立即退出，详见运行日志', 'HOSTED_APP_START', 502);
+            }
+            const probe = await probeHealthWithIdentity(port, state.healthPath || '/', { expectedSlug: rt.slug, expectedInstance: instanceId });
+            if (probe.mismatch) {
+                log(rt, `端口 127.0.0.1:${port} 响应身份不匹配（期望 ${rt.slug}，实际 ${probe.actualSlug || '未知服务'}），放弃该端口并切换新端口重试`);
+                rt.retryingPort = child;
+                try { child.stdin.end(); } catch (_error) { /* 已关闭 */ }
+                killChild(child);
+                releasePort(port);
+                if (rt.child === child) {
+                    rt.child = null;
+                    rt.port = null;
+                    rt.instanceId = null;
+                }
+                excludedPorts.add(port);
+                if (attempt < MAX_PORT_BIND_ATTEMPTS) {
+                    retryWithNewPort = true;
+                    break;
+                }
+                rt.status = 'crashed';
+                tenant.runWithTenant(rt.tenantId, () => updateState(rt.slug, { status: 'crashed', lastError: '应用端口身份校验连续冲突' }, rt.tenantId));
+                throw fail('应用端口身份校验冲突，详见运行日志', 'HOSTED_APP_PORT_CONFLICT', 502);
+            }
+            if (probe.ok) {
+                rt.status = 'running';
+                log(rt, '应用已就绪');
+                tenant.runWithTenant(rt.tenantId, () => updateState(rt.slug, { status: 'running', desired: 'running', lastError: '', lastStartedAt: new Date().toISOString() }, rt.tenantId));
+                return status(rt.slug);
+            }
+            await new Promise(resolve => setTimeout(resolve, 500));
         }
-        const delay = Math.min(60000, 1000 * 2 ** (rt.crashes.length - 1));
-        log(rt, `${Math.round(delay / 1000)} 秒后自动重启`);
-        setTimeout(() => {
-            if (rt.child || rt.status !== 'crashed') return;
-            tenant.runWithTenant(rt.tenantId, () => start(rt.slug).catch(error => log(rt, `自动重启失败：${error.message}`)));
-        }, delay).unref();
-    });
-    const deadline = Date.now() + START_TIMEOUT_MS;
-    while (Date.now() < deadline) {
-        if (rt.child !== child) throw fail('应用启动后立即退出，详见运行日志', 'HOSTED_APP_START', 502);
-        if (await probeHealth(port, state.healthPath || '/')) {
-            rt.status = 'running';
-            log(rt, '应用已就绪');
-            tenant.runWithTenant(rt.tenantId, () => updateState(rt.slug, { status: 'running', desired: 'running', lastError: '', lastStartedAt: new Date().toISOString() }, rt.tenantId));
-            return status(rt.slug);
-        }
-        await new Promise(resolve => setTimeout(resolve, 500));
+        if (retryWithNewPort) continue;
+
+        log(rt, `启动超时（${START_TIMEOUT_MS / 1000} 秒内健康检查 ${state.healthPath || '/'} 未通过）`);
+        await stop(rt.slug, { keepDesired: true });
+        throw fail('应用启动超时，详见运行日志', 'HOSTED_APP_START', 504);
     }
-    log(rt, `启动超时（${START_TIMEOUT_MS / 1000} 秒内健康检查 ${state.healthPath || '/'} 未通过）`);
-    await stop(rt.slug, { keepDesired: true });
-    throw fail('应用启动超时，详见运行日志', 'HOSTED_APP_START', 504);
+    throw fail('无法为应用分配独占端口，请稍后重试', 'HOSTED_APP_PORT_CONFLICT', 502);
 }
 
 /** 启动（必要时先安装依赖）；同一应用的并发调用合并为一次。 */
@@ -685,11 +928,24 @@ function stop(slug, { keepDesired = false } = {}) {
     }
     rt.stopping = true;
     return new Promise(resolve => {
-        const done = () => resolve(tenant.runWithTenant(tenantId, () => status(slug)));
+        let settled = false;
+        const done = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(forceKillTimer);
+            resolve(tenant.runWithTenant(tenantId, () => status(slug)));
+        };
         child.once('exit', done);
         try { child.stdin.end(); } catch (_error) { /* 已关闭 */ }
-        try { child.kill('SIGTERM'); } catch (_error) { /* 已退出 */ }
-        setTimeout(() => { if (child.exitCode === null && !child.signalCode) killChild(child); }, 6000).unref();
+        // Windows 的 venv/Scripts/python.exe 是 venvlauncher 壳进程：直接 kill('SIGTERM') 会立即强杀壳进程，
+        // 导致跳过 taskkill /T 进而遗留孙进程 python.exe 占着端口。先通过关闭 stdin 触发优雅退出，超时再按进程树强杀。
+        if (process.platform !== 'win32') {
+            try { child.kill('SIGTERM'); } catch (_error) { /* 已退出 */ }
+        }
+        const forceKillTimer = setTimeout(() => {
+            if (child.exitCode === null && !child.signalCode) killChild(child);
+        }, process.platform === 'win32' ? 2500 : 6000);
+        forceKillTimer.unref?.();
     });
 }
 
@@ -797,10 +1053,10 @@ function isActive(slug, tenantId = tenant.getTenantId()) {
     return Boolean(rt && (rt.updating || rt.busy || rt.installer || rt.child));
 }
 
-/** 代理用：返回正在运行的端口；未运行返回 null。 */
+/** 代理用：返回正在运行的端口、签名密钥与本次启动实例标识；未运行返回 null。 */
 function target(slug, tenantId = tenant.getTenantId()) {
     const rt = runtimes.get(keyOf(tenantId, slug));
-    return rt && rt.child && rt.status === 'running' ? { port: rt.port, secret: readState(slug, tenantId)?.secret } : null;
+    return rt && rt.child && rt.status === 'running' ? { port: rt.port, secret: readState(slug, tenantId)?.secret, instanceId: rt.instanceId || null } : null;
 }
 
 // ── 创建 / 更新 / 删除 ───────────────────────────────
@@ -985,17 +1241,20 @@ async function recover(tenantIds) {
 function shutdownAll() {
     for (const rt of runtimes.values()) {
         rt.stopping = true;
+        if (rt.port) releasePort(rt.port);
         if (rt.installer) killChild(rt.installer);
         if (rt.child) {
             try { rt.child.stdin.end(); } catch (_error) { /* 已关闭 */ }
             killChild(rt.child);
         }
     }
+    reservedPorts.clear();
 }
 
 process.once('exit', shutdownAll);
 
 module.exports = {
     paths, readState, updateState, syncStateFromCode, getSettings, saveSettings, findPython, appEnv, install, start, stop, restart, status, logs, availableLogDates, exportLogs, target,
-    applyStartupSql, createApp, updateApp, removeApp, exists, listApps, isActive, savePackage, packageArchive, recover, shutdownAll, resolveDataToken, assertSlug, HOST_SOURCE
+    applyStartupSql, createApp, updateApp, removeApp, exists, listApps, isActive, savePackage, packageArchive, recover, shutdownAll, resolveDataToken, assertSlug, HOST_SOURCE,
+    HOST_SLUG_HEADER, HOST_INSTANCE_HEADER, BIND_CONFLICT_EXIT_CODE, freePort, isPortOccupied, reservePort, releasePort, probeHealth, probeHealthWithIdentity
 };

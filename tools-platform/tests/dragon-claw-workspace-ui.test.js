@@ -228,9 +228,9 @@ test('resumed chats load history page by page and keep the reading position', ()
 
 test('messages use icon actions: copy and resend on user messages, copy plus model and token usage on replies', () => {
     const js = read('frontend/js/home/dragon-claw.js');
-    assert.match(js, /const userMessage = addMessage\('user', shownText\);\n        addUserTools\(userMessage, content, shownText\);/);
+    assert.match(js, /const userMessage = addMessage\('user', shownText\);\n        addUserTools\(userMessage, content, shownText(?:, \{ createdAt: Date\.now\(\) \})?\);/);
     assert.match(js, /iconButton\('retry', tx\('retry'\), 'data-dc-retry'\)/);
-    assert.match(js, /addMessageTools\(reply, finalText, \{ modelName: data\.model\?\.name \|\| model\?\.name \|\| '', usage: data\.usage, rounds: data\.rounds \|\| reply\.dcLiveRounds \}\);/);
+    assert.match(js, /addMessageTools\(reply, finalText, \{ modelName: data\.model\?\.name \|\| model\?\.name \|\| '', usage: data\.usage, rounds: data\.rounds \|\| reply\.dcLiveRounds(?:, createdAt: Date\.now\(\))? \}\);/);
     assert.match(js, /document\.execCommand\('copy'\)/, 'copy still works over plain http');
     const css = read('frontend/css/dragon-claw.css');
     assert.match(css, /\.dc-msg-icon \{/);

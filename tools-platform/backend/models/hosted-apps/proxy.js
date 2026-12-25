@@ -20,7 +20,8 @@ const PATH_RE = /^\/([a-z0-9][a-z0-9-]{0,79})(?:\/~([A-Za-z0-9_-]+\.[A-Za-z0-9_-
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-authorization', 'proxy-authenticate']);
 const DROP_REQUEST = new Set(['host', 'cookie', 'authorization', 'origin', 'referer', 'forwarded', 'x-real-ip', 'true-client-ip', 'accept-encoding', 'content-length']);
 const DROP_RESPONSE = new Set(['set-cookie', 'set-cookie2', 'clear-site-data', 'strict-transport-security', 'x-frame-options', 'server', 'x-powered-by',
-    'content-length', 'public-key-pins', 'expect-ct', 'report-to', 'nel', 'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'refresh']);
+    'content-length', 'public-key-pins', 'expect-ct', 'report-to', 'nel', 'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'refresh',
+    'x-platform-host-slug', 'x-platform-host-instance']);
 
 // 不复用上游连接：应用异常后 uvicorn 会关闭连接，复用失效的长连接会让下一个请求变成 502
 const upstreamAgent = new http.Agent({ keepAlive: false });
@@ -291,6 +292,24 @@ function handler(req, res) {
             sendPage(res, 502, '应用暂时无法访问', error.message);
         });
         upstream.on('response', response => {
+            if (target.instanceId) {
+                const upstreamSlug = String(response.headers['x-platform-host-slug'] || '');
+                const upstreamInstance = String(response.headers['x-platform-host-instance'] || '');
+                if (upstreamSlug !== slug || upstreamInstance !== target.instanceId) {
+                    response.resume();
+                    console.warn(`[hosted-apps] 代理拦截串台响应：期望 ${slug} (${target.instanceId.slice(0, 8)})，实际 ${upstreamSlug || 'unknown'} (${upstreamInstance ? upstreamInstance.slice(0, 8) : 'none'}) on 127.0.0.1:${target.port}`);
+                    if (typeof runtime.restart === 'function') {
+                        tenant.runWithTenant(claims.t, () => { runtime.restart(slug).catch(() => {}); });
+                    }
+                    if (/\/(?:api|__platform)\//.test(rest)) {
+                        res.statusCode = 502;
+                        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+                        res.setHeader('Cache-Control', 'no-store');
+                        return res.end(JSON.stringify({ code: 502, error: '应用实例校验不匹配，正在自动重启恢复，请稍后刷新', message: '应用实例校验不匹配，正在自动重启恢复，请稍后刷新' }));
+                    }
+                    return sendPage(res, 502, '应用正在自动恢复', '检测到应用端口实例不匹配，平台已拒绝错误响应并正在自动重启该应用，请稍后刷新。');
+                }
+            }
             const contentType = String(response.headers['content-type'] || '');
             for (const [name, value] of Object.entries(response.headers)) {
                 if (HOP_BY_HOP.has(name) || DROP_RESPONSE.has(name) || name.startsWith('access-control-')) continue;
@@ -309,6 +328,7 @@ function handler(req, res) {
                 if (response.headers['content-length'] !== undefined) res.setHeader('Content-Length', response.headers['content-length']);
                 return response.pipe(res);
             }
+            if (!response.headers['cache-control']) res.setHeader('Cache-Control', 'no-store');
             const chunks = [];
             let size = 0;
             response.on('data', chunk => {

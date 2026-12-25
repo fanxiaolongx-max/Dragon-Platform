@@ -40,6 +40,10 @@ async function ensureReady() {
             if (!columns.some(column => column.name === 'chat_turn_at')) {
                 await run('ALTER TABLE device_keys ADD COLUMN chat_turn_at INTEGER');
             }
+            // 设备上选的朗读音色（Fish Audio 官方音色 ID）；空 = 默认。
+            if (!columns.some(column => column.name === 'voice_id')) {
+                await run('ALTER TABLE device_keys ADD COLUMN voice_id TEXT');
+            }
         })().catch(error => {
             initPromise = null;
             throw error;
@@ -120,7 +124,7 @@ async function authenticate(key) {
         await run('UPDATE device_keys SET last_used_at = ? WHERE id = ?', [now, row.id]).catch(() => {});
     }
     return {
-        device: { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null },
+        device: { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null, voiceId: row.voice_id || '' },
         user: {
             username: account.username,
             role: account.role,
@@ -143,4 +147,9 @@ async function setChatSession(id, sessionId, at = Date.now()) {
     await run('UPDATE device_keys SET chat_session_id = ?, chat_turn_at = ? WHERE id = ?', [sessionId ? String(sessionId) : null, at, String(id || '')]);
 }
 
-module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setChatSession };
+async function setVoice(id, voiceId) {
+    await ensureReady();
+    await run('UPDATE device_keys SET voice_id = ? WHERE id = ?', [voiceId ? String(voiceId) : null, String(id || '')]);
+}
+
+module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setChatSession, setVoice };

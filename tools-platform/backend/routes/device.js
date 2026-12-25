@@ -112,38 +112,83 @@ async function chatTurn({ user, text, sessionId, signal, onDelta }) {
     return { sessionId: finalPayload?.sessionId || currentSession || '', reply: String(finalPayload?.reply || streamed).trim() };
 }
 
+// 依次尝试的免费模型：前一个快得多（第一声约 0.4 秒对 3 秒），失效时才用后一个。
+const TTS_MODELS = ['s2.1-pro-free', 's3-pro-free'];
+const TTS_FIRST_AUDIO_MS = 6000;             // 这么久没有第一段声音就当它不可用
+const TTS_MODEL_REST_MS = 10 * 60 * 1000;    // 出过错的模型先停用一会儿，不让每句话都先等它失败
+const modelRestUntil = new Map();
+
+/** 用一个模型合成；返回送出的字节数。失败时抛错，error.started 表示已经送出过声音。 */
+async function fishModelPcm({ model, body, apiKey, signal, onPcm, fetchImpl, firstAudioMs }) {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(new Error(`${model} 没有及时出声`)), firstAudioMs);
+    let bytes = 0;
+    try {
+        const response = await fetchImpl(FISH_TTS_URL, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', model },
+            body,
+            signal: signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal
+        });
+        if (!response.ok || !response.body) {
+            const detail = await response.text().catch(() => '');
+            throw new Error(`Fish Audio ${model} ${response.status}: ${detail.slice(0, 160)}`);
+        }
+        for await (const chunk of response.body) {
+            if (signal?.aborted) break;
+            clearTimeout(timer);
+            const data = Buffer.from(chunk);
+            bytes += data.length;
+            onPcm(data);
+        }
+        if (!bytes && !signal?.aborted) throw new Error(`Fish Audio ${model} 没有返回声音`);
+        return bytes;
+    } catch (error) {
+        throw Object.assign(new Error(timeout.signal.aborted && !signal?.aborted ? timeout.signal.reason.message : error.message), { started: bytes > 0 });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 /**
  * 用「语音生成」技能同一套 Fish Audio 接口（同一个保险箱密钥、同一组官方音色）合成，
  * 直接要 16 kHz 单声道 s16le PCM，并边收边回调，设备不用等整段合成完就开始播放。
- * 返回送出的 PCM 字节数；没有密钥、没有权限或接口出错时抛错，由调用方回退到平台默认合成。
+ * 返回送出的 PCM 字节数；没有密钥、没有权限或所有模型都出错时抛错，由调用方回退到平台默认合成。
  */
-async function fishStreamPcm({ text, user, signal, onPcm, voiceName = '语彤' }) {
-    const creator = require('../models/voice-creator-agent');
+async function fishStreamPcm({ text, user, signal, onPcm, voiceId = '' }, { creator = require('../models/voice-creator-agent'), fetchImpl = fetch, firstAudioMs = TTS_FIRST_AUDIO_MS } = {}) {
     if (!(await creator.canUseVoiceCreator(user))) throw new Error('voice-creator not permitted');
     const apiKey = await creator.getApiKey(user?.username);
     if (!apiKey) throw new Error('FISH_AUDIO_API_KEY not configured');
-    const matched = creator.findVoice(voiceName) || creator.OFFICIAL_VOICES[0];
-    const response = await fetch(FISH_TTS_URL, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', model: 's2.1-pro-free' },
-        body: JSON.stringify({ text, reference_id: matched.id, format: 'pcm', sample_rate: voice.DEVICE_SAMPLE_RATE, latency: 'balanced' }),
-        signal
-    });
-    if (!response.ok || !response.body) {
-        const detail = await response.text().catch(() => '');
-        throw new Error(`Fish Audio ${response.status}: ${detail.slice(0, 160)}`);
+    const matched = creator.OFFICIAL_VOICES.find(item => item.id === voiceId) || creator.OFFICIAL_VOICES[0];
+    const body = JSON.stringify({ text, reference_id: matched.id, format: 'pcm', sample_rate: voice.DEVICE_SAMPLE_RATE, latency: 'balanced' });
+    const ready = TTS_MODELS.filter(model => (modelRestUntil.get(model) || 0) <= Date.now());
+    let failure;
+    for (const model of ready.length ? ready : TTS_MODELS) {
+        try {
+            const bytes = await fishModelPcm({ model, body, apiKey, signal, onPcm, fetchImpl, firstAudioMs });
+            modelRestUntil.delete(model);
+            return bytes;
+        } catch (error) {
+            failure = error;
+            // 已经念出一部分就不能换模型重念
+            if (signal?.aborted || error.started) throw error;
+            modelRestUntil.set(model, Date.now() + TTS_MODEL_REST_MS);
+            console.warn('[device] TTS model unavailable, trying the next:', error.message);
+        }
     }
-    let bytes = 0;
-    for await (const chunk of response.body) {
-        if (signal?.aborted) break;
-        const data = Buffer.from(chunk);
-        bytes += data.length;
-        onPcm(data);
-    }
-    return bytes;
+    throw failure;
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer } = {}) {
+/** 设备上可选的音色：每行 ID、名字、说明，正在用的以 * 开头。设备字库只有简体字。 */
+function voicesText(voiceId, voices = require('../models/voice-creator-agent').OFFICIAL_VOICES) {
+    const current = (voices.find(item => item.id === voiceId) || voices[0]).id;
+    return voices.map(item => {
+        const place = item.accent.startsWith('台湾') ? ' 台湾' : item.accent.includes('北京') ? ' 北京' : '';
+        return `${item.id === current ? '*' : ''}${item.id}\t${item.name.replace('詩', '诗')}\t${item.age}${item.gender.replace('性', '声')}${place}\n`;
+    }).join('');
+}
+
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware') } = {}) {
     const router = express.Router();
     // 设备找服务器：不带钥匙，用挑战应答互相确认（models/device-hello.js）。
     router.get('/hello', async (req, res) => {
@@ -167,6 +212,82 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         } catch (error) {
             console.error('[device] status failed:', error.message);
             res.status(500).json({ code: 'DEVICE_STATUS_ERROR', error: '读取信息失败' });
+        }
+    });
+    // 在线更新：先取带签名的清单，再按清单里的 SHA-256 下载（models/device-firmware.js）。
+    const firmwareRoute = send => async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            if (!await keys.authenticate(bearer(req))) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+            await send(req, res);
+        } catch (error) {
+            console.error('[device] firmware failed:', error.message);
+            if (!res.headersSent) res.status(500).json({ code: 'DEVICE_FIRMWARE_ERROR', error: '读取固件失败' });
+        }
+    };
+    router.get('/firmware', firmwareRoute(async (req, res) => {
+        const text = await firmware.manifestText({ keyHash: keysRepo.hashKey(bearer(req)), nonce: req.query.nonce });
+        if (!text) return res.status(404).type('text/plain').send('');
+        res.type('text/plain').send(text);
+    }));
+    router.get('/firmware/image', firmwareRoute(async (req, res) => {
+        const file = await firmware.imageFile(req.query.sha256);
+        if (!file) return res.status(404).type('text/plain').send('');
+        res.type('application/octet-stream');
+        await new Promise((resolve, reject) => res.sendFile(file, { dotfiles: 'allow', cacheControl: false }, error => {
+            // 设备中途取消下载不算错误
+            if (error && error.code !== 'ECONNABORTED' && error.code !== 'EPIPE') reject(error); else resolve();
+        }));
+    }));
+    router.get('/voices', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const identity = await keys.authenticate(bearer(req));
+            if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+            res.type('text/plain').send(voicesText(identity.device.voiceId));
+        } catch (error) {
+            console.error('[device] voices failed:', error.message);
+            res.status(500).json({ code: 'DEVICE_VOICES_ERROR', error: '读取音色失败' });
+        }
+    });
+    // 换音色：用新声音说一句话（和回答同样的帧，ADPCM），确实出声了才保存。
+    router.post('/voice', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        req.resume();
+        const controller = new AbortController();
+        res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+        let release;
+        try {
+            const identity = await keys.authenticate(bearer(req));
+            if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+            const { device, user } = identity;
+            const chosen = require('../models/voice-creator-agent').OFFICIAL_VOICES.find(item => item.id === req.query.id);
+            if (!chosen) return res.status(404).json({ code: 'DEVICE_VOICE_UNKNOWN', error: '没有这个音色' });
+            release = await claimDevice(device.id, controller);
+            if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
+            res.status(200).type('application/x-device-voice-frames');
+            res.setHeader('X-Accel-Buffering', 'no');
+            res.flushHeaders();
+            const send = (type, payload) => { if (!res.destroyed && !res.writableEnded) res.write(voice.frame(type, payload)); };
+            const outState = adpcm.createState();
+            let saved = null;
+            let ok = false;
+            const speaker = createSpeaker({
+                synth: ({ text, signal, onPcm }) => runWithTenant(user.tenantId, () => streamTts({ text, user, signal, onPcm, voiceId: chosen.id })),
+                sendAudio: data => send('A', adpcm.encode(outState, data)),
+                signal: controller.signal,
+                onFirstAudio: () => { saved = keys.setVoice(device.id, chosen.id).then(() => true, () => false); },
+                onError: error => console.warn('[device] voice sample failed:', error.message)
+            });
+            await speaker.finish(`你好，我是${chosen.name}，以后由我来回答你。`);
+            ok = Boolean(saved && await saved);
+            send('D', JSON.stringify({ ok }));
+        } catch (error) {
+            console.error('[device] voice change failed:', error.message);
+            if (!res.headersSent) res.status(500).json({ code: 'DEVICE_VOICE_ERROR', error: '换音色失败' });
+        } finally {
+            release?.();
+            if (!res.writableEnded && res.headersSent) res.end();
         }
     });
     router.post('/voice-turn', async (req, res) => {
@@ -240,7 +361,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 const stopSpeech = () => speech$.abort();
                 controller.signal.addEventListener('abort', stopSpeech, { once: true });
                 const speaker = createSpeaker({
-                    synth: ({ text, signal, onPcm }) => streamTts({ text, user, signal, onPcm }),
+                    synth: ({ text, signal, onPcm }) => streamTts({ text, user, signal, onPcm, voiceId: device.voiceId }),
                     sendAudio,
                     signal: speech$.signal,
                     onFirstAudio: () => send('S', 'speaking'),
@@ -339,4 +460,4 @@ function createKeysRouter({ keys = keysRepo } = {}) {
     return router;
 }
 
-module.exports = { createVoiceRouter, createKeysRouter, chatTurn, readPcmBody, pickChatSession, SESSION_GAP_MS };
+module.exports = { fishStreamPcm, voicesText, createVoiceRouter, createKeysRouter, chatTurn, readPcmBody, pickChatSession, SESSION_GAP_MS };

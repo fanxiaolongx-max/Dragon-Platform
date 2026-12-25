@@ -89,6 +89,7 @@ async function ensureReady() {
             await addColumnIfMissing('ai_chat_messages', 'input_tokens', 'INTEGER NOT NULL DEFAULT 0');
             await addColumnIfMissing('ai_chat_messages', 'output_tokens', 'INTEGER NOT NULL DEFAULT 0');
             await addColumnIfMissing('ai_chat_messages', 'model_name', "TEXT NOT NULL DEFAULT ''");
+            await addColumnIfMissing('ai_chat_messages', 'feedback', "TEXT NOT NULL DEFAULT ''");
             await addColumnIfMissing('ai_question_suggestions', 'owner', "TEXT NOT NULL DEFAULT ''");
             await run('CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_session ON ai_chat_messages(session_id, created_at)');
             await run('CREATE INDEX IF NOT EXISTS idx_ai_chat_sessions_page ON ai_chat_sessions(page_path, updated_at)');
@@ -719,7 +720,7 @@ async function listArchivedSessions({ query = '', limit = 60, offset = 0, archiv
     };
 }
 
-const MESSAGE_COLUMNS = 'id, session_id, role, content, tokens, cost, created_at, events, input_tokens, output_tokens, model_name, agent_final';
+const MESSAGE_COLUMNS = 'id, session_id, role, content, tokens, cost, created_at, events, input_tokens, output_tokens, model_name, agent_final, feedback';
 
 function extractAgentRunId(messageId) {
     const match = String(messageId || '').match(/^agent_(.+)_(?:user|model)$/);
@@ -918,7 +919,110 @@ async function getRecentMessagesForContext(sessionId, limit = RECENT_CONTEXT_MES
     return rows.reverse();
 }
 
+async function setMessageFeedback({ sessionId, messageId, owner, rating = '' }) {
+    await ensureReady();
+    if (!sessionId || !messageId) return null;
+    if (owner !== undefined) await assertSessionOwner(sessionId, owner);
+    const normalized = ['up', 'down'].includes(String(rating || '').toLowerCase()) ? String(rating).toLowerCase() : '';
+    const existing = await get('SELECT id FROM ai_chat_messages WHERE session_id = ? AND id = ?', [sessionId, String(messageId)]);
+    if (!existing) return null;
+    await run('UPDATE ai_chat_messages SET feedback = ? WHERE session_id = ? AND id = ?', [normalized, sessionId, String(messageId)]);
+    return { messageId: String(messageId), rating: normalized, feedback: normalized };
+}
+
+async function forkSession({ sessionId, upToMessageId = '', owner = '', titleSuffix = '分支' } = {}) {
+    await ensureReady();
+    if (!sessionId) throw Object.assign(new Error('缺少源对话 ID'), { statusCode: 400, code: 'FORK_SESSION_REQUIRED' });
+    const source = await get('SELECT * FROM ai_chat_sessions WHERE id = ?', [sessionId]);
+    if (!source) throw Object.assign(new Error('源对话不存在'), { statusCode: 404, code: 'SESSION_NOT_FOUND' });
+    if (owner !== undefined && source.owner !== String(owner || '')) throw forbiddenSession();
+    const allRows = await all(
+        `SELECT id, rowid, page_path, page_title, role, content, tokens, cost, events, input_tokens, output_tokens, model_name, agent_final, created_at
+         FROM ai_chat_messages
+         WHERE session_id = ?
+         ORDER BY created_at ASC, rowid ASC`,
+        [sessionId]
+    );
+    let cutoff = allRows.length;
+    if (upToMessageId) {
+        const idx = allRows.findIndex(row => String(row.id) === String(upToMessageId));
+        if (idx >= 0) cutoff = idx + 1;
+    }
+    const slice = allRows.slice(0, cutoff);
+    if (!slice.length) throw Object.assign(new Error('该对话暂无可分支的消息'), { statusCode: 400, code: 'FORK_EMPTY' });
+    const cleanOwner = String(owner || source.owner || '').slice(0, 120);
+    const baseTitle = String(source.auto_title || conversationTitle(slice.find(r => r.role === 'user')?.content || '') || '新对话').replace(/\s*·\s*(?:分支|Branch)$/i, '').trim();
+    const suffix = String(titleSuffix || '分支').trim().slice(0, 20);
+    const newTitle = `${baseTitle.slice(0, 68)} · ${suffix}`;
+    const newId = buildId('chat');
+    await run(
+        `INSERT INTO ai_chat_sessions (id, page_path, page_title, owner, auto_title, auto_title_source, agent_root)
+         VALUES (?, ?, ?, ?, ?, 'ai', ?)`,
+        [newId, source.page_path || '/', source.page_title || '', cleanOwner, newTitle, source.agent_root && !isScratchDirectory(source.agent_root) ? source.agent_root : '']
+    );
+    for (const row of slice) {
+        await run(
+            `INSERT INTO ai_chat_messages (id, session_id, page_path, page_title, role, content, tokens, cost, events, agent_final, input_tokens, output_tokens, model_name, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+            [
+                buildId('msg'),
+                newId,
+                row.page_path || source.page_path || '/',
+                row.page_title || source.page_title || '',
+                row.role === 'model' ? 'model' : 'user',
+                row.content || '',
+                Number(row.tokens) || 0,
+                Number(row.cost) || 0,
+                row.events || '',
+                Number(row.input_tokens) || 0,
+                Number(row.output_tokens) || 0,
+                row.model_name || '',
+                row.created_at || new Date().toISOString().replace('T', ' ').slice(0, 19)
+            ]
+        );
+    }
+    await run('UPDATE ai_chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [newId]);
+    return { sessionId: newId, title: newTitle, copiedCount: slice.length };
+}
+
+async function forkFromMessages({ owner = '', pagePath = '/', title = '', messages = [], titleSuffix = '分支' } = {}) {
+    await ensureReady();
+    const items = (Array.isArray(messages) ? messages : [])
+        .map(item => ({
+            role: item?.role === 'model' || item?.role === 'assistant' || item?.role === 'ai' ? 'model' : 'user',
+            content: String(item?.content || '').trim(),
+            modelName: String(item?.modelName || '').slice(0, 120),
+            createdAt: item?.createdAt || ''
+        }))
+        .filter(item => item.content)
+        .slice(-200);
+    if (!items.length) throw Object.assign(new Error('暂无可分支的消息'), { statusCode: 400, code: 'FORK_EMPTY' });
+    const cleanOwner = String(owner || '').slice(0, 120);
+    const normalizedPath = normalizePagePath(pagePath);
+    const baseTitle = String(title || conversationTitle(items.find(m => m.role === 'user')?.content || items[0].content) || '新对话').replace(/\s*·\s*(?:分支|Branch)$/i, '').trim();
+    const suffix = String(titleSuffix || '分支').trim().slice(0, 20);
+    const newTitle = `${baseTitle.slice(0, 68)} · ${suffix}`;
+    const newId = buildId('chat');
+    await run(
+        `INSERT INTO ai_chat_sessions (id, page_path, page_title, owner, auto_title, auto_title_source)
+         VALUES (?, ?, '', ?, ?, 'ai')`,
+        [newId, normalizedPath, cleanOwner, newTitle]
+    );
+    for (const item of items) {
+        await run(
+            `INSERT INTO ai_chat_messages (id, session_id, page_path, page_title, role, content, model_name, agent_final)
+             VALUES (?, ?, ?, '', ?, ?, ?, 1)`,
+            [buildId('msg'), newId, normalizedPath, item.role, redactText(item.content), item.modelName]
+        );
+    }
+    await run('UPDATE ai_chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?', [newId]);
+    return { sessionId: newId, title: newTitle, copiedCount: items.length };
+}
+
 module.exports = {
+    setMessageFeedback,
+    forkSession,
+    forkFromMessages,
     markOrigin,
     withOriginIcon,
     getTitleSource,

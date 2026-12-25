@@ -114,23 +114,25 @@ async function quotaFor(username, read, waitMs = QUOTA_WAIT_MS) {
     return entry.value && Date.now() - entry.at < QUOTA_STALE_MS ? entry.value : null;
 }
 
-function format({ now, agents, meters }) {
+function format({ now, agents, meters, build = '' }) {
     const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
     return [
         ['T', seconds, `${now.getMonth() + 1}月${now.getDate()}日 周${WEEKDAYS[now.getDay()]}`],
         ...agents.map(row => ['A', clean(row.name), row.five, row.week, row.reset]),
-        ...meters.map(row => ['M', clean(row.name), row.used])
+        ...meters.map(row => ['M', clean(row.name), row.used]),
+        ...(build ? [['F', build.slice(0, 16)]] : [])
     ].map(fields => fields.join('\t')).join('\n') + '\n';
 }
 
 /** 本机占用只给管理员账号的设备；额度沿用桌面 Agent 的本人绑定校验。 */
-async function statusText(user, { readQuota = name => require('./desktop-agents/quota').read(name), readHost = hostMeters, quotaWaitMs } = {}) {
-    const [quota, meters] = await Promise.all([
+async function statusText(user, { readQuota = name => require('./desktop-agents/quota').read(name), readHost = hostMeters, readFirmware = require('./device-firmware').current, quotaWaitMs } = {}) {
+    const [quota, meters, firmware] = await Promise.all([
         quotaFor(user.username, readQuota, quotaWaitMs),
-        user.role === 'admin' ? readHost().catch(() => []) : []
+        user.role === 'admin' ? readHost().catch(() => []) : [],
+        readFirmware().catch(() => null)
     ]);
     const now = new Date();
-    return format({ now, agents: agentRows(quota, now), meters });
+    return format({ now, agents: agentRows(quota, now), meters, build: firmware?.build });
 }
 
 module.exports = { statusText, agentRows, parseVmStat, resetText, format, hostMeters };
