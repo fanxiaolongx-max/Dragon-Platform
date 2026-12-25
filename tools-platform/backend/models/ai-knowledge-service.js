@@ -967,6 +967,43 @@ async function getGraph({ onProgress, signal, preferCache = true } = {}) {
     return value;
 }
 
+const TOOL_ASSET_PREFIX = 'backend/data/custom-tools/';
+const TOOL_ASSET_TEXT_RE = /\.(?:html?|m?js|cjs|jsx|tsx?|css|json|md|txt|svg|xml|ya?ml|csv|py|sh|webmanifest)$/i;
+const MAX_TOOL_ASSET_READ_BYTES = 4 * 1024 * 1024;
+
+// 图谱画出工具目录里的全部文件，而索引有数量和大小上限：没进索引的工具文件直接读磁盘。
+// 只认已登记工具目录内的普通文件；隐藏文件（含工具清单）和指到目录外的链接一律不读。
+async function resolveToolAsset(documentPath) {
+    if (!documentPath.startsWith(TOOL_ASSET_PREFIX) || documentPath.includes('\\') || documentPath.includes('\0')) return null;
+    const parts = documentPath.slice(TOOL_ASSET_PREFIX.length).split('/');
+    if (parts.length < 2 || parts.some(part => !part || part.startsWith('.'))) return null;
+    if (!(await customToolsRepo.getTool(parts[0]))) return null;
+    try {
+        const toolRoot = await fs.promises.realpath(path.join(customToolsRepo.getCustomToolsDir(), parts[0]));
+        const absolutePath = await fs.promises.realpath(path.join(toolRoot, ...parts.slice(1)));
+        if (!absolutePath.startsWith(toolRoot + path.sep)) return null;
+        const stat = await fs.promises.stat(absolutePath);
+        return stat.isFile() ? { absolutePath, stat } : null;
+    } catch (error) {
+        if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null;
+        throw error;
+    }
+}
+
+async function readToolAsset(documentPath) {
+    const asset = await resolveToolAsset(documentPath);
+    if (!asset) return null;
+    const document = {
+        path: documentPath, size_bytes: asset.stat.size, mtime_ms: Math.round(asset.stat.mtimeMs),
+        chunk_count: 0, indexed_at: null, indexed: false, source: null, notice: null
+    };
+    if (!TOOL_ASSET_TEXT_RE.test(documentPath)) return { ...document, notice: 'binary' };
+    if (asset.stat.size > MAX_TOOL_ASSET_READ_BYTES) return { ...document, notice: 'too-large' };
+    const source = await fs.promises.readFile(asset.absolutePath, 'utf8');
+    if (source.includes('\0')) return { ...document, notice: 'binary' };
+    return { ...document, source, notice: source.trim() ? null : 'empty' };
+}
+
 async function getDocumentDetails(documentPath) {
     await ensureReady();
     const safePath = String(documentPath || '').trim();
@@ -976,7 +1013,21 @@ async function getDocumentDetails(documentPath) {
          FROM ai_knowledge_documents WHERE path = ?`,
         [safePath]
     );
-    if (!document) return null;
+    if (!document) {
+        const asset = await readToolAsset(safePath);
+        if (!asset) return null;
+        const { source, ...details } = asset;
+        const chunks = source ? chunkDocument(safePath, source) : [];
+        return {
+            ...details,
+            chunk_count: chunks.length,
+            group: groupForDocument(safePath),
+            chunks: chunks.slice(0, 12).map(chunk => ({
+                chunk_index: chunk.chunkIndex, title: chunk.title, start_line: chunk.startLine, end_line: chunk.endLine,
+                content: chunk.content.slice(0, 900)
+            }))
+        };
+    }
     const chunks = await all(
         `SELECT chunk_index, title, start_line, end_line, content
          FROM ai_knowledge_chunks
@@ -996,15 +1047,23 @@ async function getDocumentAnalysisContent(documentPath, { startLine, endLine } =
     await ensureReady();
     const safePath = String(documentPath || '').trim();
     if (!safePath || safePath.includes('..') || path.isAbsolute(safePath)) return null;
-    const document = await get(
+    const indexedDocument = await get(
         `SELECT path, size_bytes, mtime_ms, chunk_count, indexed_at
          FROM ai_knowledge_documents WHERE path = ?`,
         [safePath]
     );
-    if (!document) return null;
-    const resolvedPath = path.resolve(PROJECT_ROOT, safePath);
-    if (!resolvedPath.startsWith(PROJECT_ROOT + path.sep) || !fs.existsSync(resolvedPath)) return null;
-    const fullSource = fs.readFileSync(resolvedPath, 'utf8');
+    // 自定义工具的真实目录随数据目录走（桌面版不在程序目录里），一律按工具目录解析
+    const asset = safePath.startsWith(TOOL_ASSET_PREFIX) ? await readToolAsset(safePath) : null;
+    let fullSource;
+    if (asset) fullSource = asset.source || '';
+    else {
+        if (!indexedDocument) return null;
+        const resolvedPath = path.resolve(PROJECT_ROOT, safePath);
+        if (!resolvedPath.startsWith(PROJECT_ROOT + path.sep) || !fs.existsSync(resolvedPath)) return null;
+        fullSource = fs.readFileSync(resolvedPath, 'utf8');
+    }
+    const { source: _source, ...assetDocument } = asset || {};
+    const document = indexedDocument || assetDocument;
     const firstLine = Math.max(1, Number.parseInt(startLine, 10) || 1);
     const lastLine = Math.max(firstLine, Number.parseInt(endLine, 10) || firstLine);
     const hasLineRange = startLine !== undefined || endLine !== undefined;

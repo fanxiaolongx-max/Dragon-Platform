@@ -1,10 +1,12 @@
 {
   "zh": [
     "聊天里的命令和代码块右上角新增复制按钮，点一下就能复制原文，长命令左右滚动时按钮不动；共享对话、悬浮助手和文件预览同样可用。",
-    "桌面 Agent 的一次回答由多段组成时，不再每段都显示复制按钮：中间段落鼠标移上去才出现，完整操作栏只留在末尾。"
+    "桌面 Agent 的一次回答由多段组成时，不再每段都显示复制按钮：中间段落鼠标移上去才出现，完整操作栏只留在末尾。",
+    "修复知识图谱里很多工具文件点开后显示「知识文件不存在」：未收录进索引的文件现在直接读取内容，图片、音频等会说明为何没有文字。"
   ],
   "en": [
     "Commands and code blocks in chat now have a copy button in the top-right corner that copies the exact text and stays in place while long lines scroll; it also works in shared conversations, the floating assistant, and file previews.",
-    "When a desktop agent's answer has several parts, the copy button no longer repeats on every part: it appears on hover for the middle parts, and the full toolbar stays at the end."
+    "When a desktop agent's answer has several parts, the copy button no longer repeats on every part: it appears on hover for the middle parts, and the full toolbar stays at the end.",
+    "Fixed many tool files in the knowledge graph showing \"file not found\": files outside the search index are now read directly, and images, audio, and similar files explain why there is no text."
   ]
 }

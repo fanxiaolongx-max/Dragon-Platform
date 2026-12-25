@@ -2410,7 +2410,7 @@ router.post('/proactive-alert-message', checkAuth, async (req, res) => {
 router.get('/knowledge/document', checkAuth, async (req, res) => {
     try {
         const item = await aiKnowledgeService.getDocumentDetails(req.query.path);
-        if (!item) return res.status(404).json({ error: '知识文件不存在' });
+        if (!item) return res.status(404).json({ error: '找不到这个文件，可能已被删除或改名，请刷新图谱' });
         res.json(item);
     } catch (err) {
         res.status(500).json({ error: '读取知识文件失败: ' + err.message });
@@ -2423,7 +2423,7 @@ router.get('/knowledge/document-content', checkAuth, async (req, res) => {
             startLine: req.query.startLine,
             endLine: req.query.endLine
         });
-        if (!item) return res.status(404).json({ error: '知识文件不存在' });
+        if (!item) return res.status(404).json({ error: '找不到这个文件，可能已被删除或改名，请刷新图谱' });
         res.json(item);
     } catch (err) {
         res.status(500).json({ error: '读取知识文件完整内容失败: ' + err.message });

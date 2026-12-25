@@ -1536,6 +1536,20 @@
         render();
     }
 
+    // 文件详情的时间与内容：已入索引的显示索引时间；直接读磁盘的显示修改时间；图片、音频等说明为何没有片段
+    function documentBody(data) {
+        const en = kgLang() === 'en';
+        const direct = data.indexed === false;
+        const notices = {
+            binary: en ? 'This file is an image, audio, font, or other binary, so there is no text to show.' : '这是图片、音频、字体等二进制文件，没有可显示的文字内容。',
+            'too-large': en ? 'This file is too large to preview here.' : '文件太大，这里不预览内容。',
+            empty: en ? 'This file is empty.' : '这个文件是空的。'
+        };
+        const chunks = data.chunks || [];
+        return `<div class="ai-kg-section-title">${direct ? (en ? 'Last modified' : '修改时间') : kgT('indexTime')}</div><div class="ai-kg-node-path">${escapeHtml(direct ? new Date(data.mtime_ms).toLocaleString(en ? 'en-US' : 'zh-CN') : formatTime(data.indexed_at))}</div>
+            ${notices[data.notice] ? `<div class="ai-kg-side-empty">${notices[data.notice]}</div>` : `<div class="ai-kg-section-title">${kgT('viewChunks')}</div>${chunks.map(chunk => renderKnowledgeChunk(chunk, data.path)).join('')}`}`;
+    }
+
     async function inspectDocumentFile(filePath, parentNode = null) {
         if (!filePath) return;
         const fileName = filePath.split('/').pop() || filePath;
@@ -1544,30 +1558,32 @@
             <div class="ai-kg-node-type">${kgT('readingFile')}</div>
             <div class="ai-kg-node-title">${escapeHtml(fileName)}</div>
             <div class="ai-kg-node-path">${escapeHtml(filePath)}</div>
-            <div class="ai-kg-side-empty">${kgLang() === 'en' ? 'Loading file details…' : '正在读取文件知识与片段…'}</div>
+            <div class="ai-kg-side-empty" data-kg-loading>${kgLang() === 'en' ? 'Loading file details…' : '正在读取文件知识与片段…'}</div>
         `;
+        const loading = sidebar.querySelector('[data-kg-loading]');
         if (parentNode) {
             sidebar.querySelector('#aiKgBackToParent')?.addEventListener('click', () => {
                 selectNode(parentNode);
             });
         }
         try {
-            const response = await fetch(`/api/ai/knowledge/document?path=${encodeURIComponent(filePath)}`, { headers: authHeaders() });
-            const data = await response.json();
+            // 折叠的音频组是一批文件的合称，没有单个文件可读
+            const collapsed = parentNode?.files?.find(file => file.aggregated && file.path === filePath);
+            const response = collapsed ? { ok: true } : await fetch(`/api/ai/knowledge/document?path=${encodeURIComponent(filePath)}`, { headers: authHeaders() });
+            const data = collapsed ? { path: filePath, size_bytes: collapsed.bytes, mtime_ms: collapsed.mtimeMs, indexed: false, notice: 'binary', chunks: [] } : await response.json();
+            if (sidebar.querySelector('[data-kg-loading]') !== loading) return; // 期间已点开别的内容
             if (!response.ok) throw new Error(data.error || '读取失败');
             state.sidebarDocument = data;
             sidebar.innerHTML = `
                 ${parentNode ? `<button type="button" class="ai-kg-back-btn" id="aiKgBackToParent">← ${escapeHtml(nodeLabel(parentNode))}</button>` : ''}
                 <div class="ai-kg-node-type">${escapeHtml(data.group?.label || kgT('knowledgeFile'))}</div>
-                <div class="ai-kg-node-heading"><div class="ai-kg-node-title">${escapeHtml(fileName)}</div>${renderAnalyzeButton('file')}</div>
+                <div class="ai-kg-node-heading"><div class="ai-kg-node-title">${escapeHtml(fileName)}</div>${data.chunks?.length ? renderAnalyzeButton('file') : ''}</div>
                 <div class="ai-kg-node-path">${escapeHtml(data.path)}</div>
                 <div class="ai-kg-node-stats">
                     <div class="ai-kg-stat-card"><b>${data.chunk_count || 0}</b><span>${kgT('chunks')}</span></div>
                     <div class="ai-kg-stat-card"><b>${formatBytes(data.size_bytes)}</b><span>${kgT('fileSize')}</span></div>
                 </div>
-                <div class="ai-kg-section-title">${kgT('indexTime')}</div><div class="ai-kg-node-path">${escapeHtml(formatTime(data.indexed_at))}</div>
-                <div class="ai-kg-section-title">${kgT('viewChunks')}</div>
-                ${(data.chunks || []).map(chunk => renderKnowledgeChunk(chunk, data.path)).join('')}
+                ${documentBody(data)}
             `;
             if (parentNode) {
                 sidebar.querySelector('#aiKgBackToParent')?.addEventListener('click', () => {
@@ -1575,7 +1591,7 @@
                 });
             }
         } catch (error) {
-            sidebar.innerHTML += `<div class="ai-kg-side-empty">⚠️ ${escapeHtml(error.message)}</div>`;
+            if (loading.isConnected) loading.textContent = `⚠️ ${error.message}`;
         }
     }
 
@@ -3293,9 +3309,7 @@
                 <div class="ai-kg-node-heading"><div class="ai-kg-node-title">${escapeHtml(nodeLabel(node))}</div>${renderAnalyzeButton('file')}</div>
                 <div class="ai-kg-node-path">${escapeHtml(data.path)}</div>
                 <div class="ai-kg-node-stats"><div class="ai-kg-stat-card"><b>${data.chunk_count || 0}</b><span>${kgT('chunks')}</span></div><div class="ai-kg-stat-card"><b>${formatBytes(data.size_bytes)}</b><span>${kgT('fileSize')}</span></div></div>
-                <div class="ai-kg-section-title">${kgT('indexTime')}</div><div class="ai-kg-node-path">${escapeHtml(formatTime(data.indexed_at))}</div>
-                <div class="ai-kg-section-title">${kgT('viewChunks')}</div>
-                ${(data.chunks || []).map(chunk => renderKnowledgeChunk(chunk, data.path)).join('')}
+                ${documentBody(data)}
             `;
         } catch (error) {
             sidebar.innerHTML += `<div class="ai-kg-side-empty">⚠️ ${escapeHtml(error.message)}</div>`;
