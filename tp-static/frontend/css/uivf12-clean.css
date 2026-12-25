@@ -133,8 +133,20 @@ body#uiv-page .page-content :is(.left-panel, .right-panel) textarea { white-spac
 body#uiv-page .page-content .right-panel textarea { background: var(--c-raised); }
 body#uiv-page .page-content :is(.left-panel, .right-panel) :is(textarea, input[type="text"]):focus { outline: none; border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--c-accent-soft); }
 body#uiv-page .page-content :is(textarea, input)::placeholder { color: var(--c-ink-3); opacity: 1; }
-body#uiv-page .page-content .response-sample-guide-badge { min-height: 28px; padding: 0 10px; font-size: 12px; animation: none; }
+body#uiv-page .page-content .response-sample-guide-badge { min-height: 28px; padding: 0 10px; font-size: 12px; white-space: nowrap; animation: none; }
 body#uiv-page .page-content .guide-badge-icon { display: inline-flex; }
+body#uiv-page .page-content .response-sample-guide-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 1000; width: min(460px, 86vw); padding: 14px 16px; border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); color: var(--c-ink-2); box-shadow: 0 12px 32px rgba(8, 24, 38, .22); font-size: 13px; font-weight: 400; line-height: 1.6; cursor: auto; user-select: text; }
+body#uiv-page .page-content .response-sample-guide-popover.open { display: grid; gap: 10px; }
+body#uiv-page .page-content .response-sample-guide-popover :is(p, ol) { margin: 0; }
+body#uiv-page .page-content .response-sample-guide-popover ol { display: grid; gap: 4px; padding-left: 20px; color: var(--c-ink); }
+body#uiv-page .page-content .response-sample-guide-popover .guide-head { display: flex; align-items: center; justify-content: space-between; color: var(--c-ink); font-size: 14px; }
+body#uiv-page .page-content .response-sample-guide-popover .guide-close { width: 28px; height: 28px; margin: -4px -6px -4px 0; border: 0; border-radius: 6px; background: var(--c-raised); color: var(--c-ink-2); font-size: 18px; line-height: 1; cursor: pointer; }
+body#uiv-page .page-content .response-sample-guide-popover .guide-close:hover { background: var(--c-accent-soft); color: var(--c-accent); }
+body#uiv-page .page-content .response-sample-guide-popover :is(.guide-note, .guide-keep) { color: var(--c-ink-3); font-size: 12px; }
+body#uiv-page .page-content .response-sample-guide-popover .guide-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--c-line); }
+body#uiv-page .page-content .response-sample-guide-popover .guide-example-btn { min-height: 28px; padding: 0 12px; border: 1px solid var(--c-btn-line); border-radius: 7px; background: var(--c-surface); color: var(--c-ink); font-size: 12px; cursor: pointer; }
+body#uiv-page .page-content .response-sample-guide-popover .guide-example-btn:hover:not(:disabled) { border-color: var(--c-accent); color: var(--c-accent); }
+body#uiv-page .page-content .response-sample-guide-popover .guide-example-btn:disabled { opacity: .5; cursor: not-allowed; }
 body#uiv-page .page-content .file-name-glow { padding: 0; border: 0; background: none; box-shadow: none; animation: none; }
 body#uiv-page .page-content .file-name-row { align-items: center; }
 body#uiv-page .page-content .file-name-glow #fileName { height: 38px; border: 1px solid var(--c-btn-line); }

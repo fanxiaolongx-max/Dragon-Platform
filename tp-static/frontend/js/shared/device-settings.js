@@ -6,7 +6,8 @@
 
     const L = (zh, en) => (window.ToolsI18n?.getLanguage?.() === 'en-US' ? en : zh);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-    const view = { content: null, devices: [], notice: null, error: '', busy: false, seq: 0 };
+    const view = { content: null, devices: [], notice: null, error: '', busy: false, seq: 0, pairing: null, timer: 0 };
+    const PAIR_PAGE = 'http://192.168.4.1/#pair='; // 设备配网热点里的网页，见 docs/device-voice.md
 
     async function api(method, path = '', body) {
         const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
@@ -33,6 +34,13 @@
 .nds-off{color:#dc2626}
 .nds-btn{height:32px;padding:0 12px;border:1px solid var(--nsw-line,#cbd5e1);border-radius:8px;background:var(--nsw-bg,#fff);color:var(--nsw-ink,#0f172a);font-size:12px;font-weight:700;cursor:pointer}
 .nds-btn.is-danger{color:#dc2626}.nds-btn:disabled{opacity:.55;cursor:not-allowed}
+.nds-btn.is-main{background:#0f766e;border-color:#0f766e;color:#fff}
+.nds-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.nds-input{height:32px;padding:0 10px;border:1px solid var(--nsw-line,#cbd5e1);border-radius:8px;background:var(--nsw-bg,#fff);color:inherit;font-size:13px;min-width:0;width:180px;box-sizing:border-box}
+.nds-pair{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.nds-qr{background:#fff;border-radius:10px;padding:6px;line-height:0;border:1px solid var(--nsw-line,#e2e8f0)}.nds-qr svg{width:190px;height:190px}
+.nds-steps{flex:1 1 240px;min-width:0}.nds-steps ol{margin:6px 0 10px;padding-left:20px;line-height:1.9}
+.nds-code{display:block;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;padding:8px 10px;margin-bottom:8px;border-radius:8px;background:var(--nsw-bg,#f1f5f9);user-select:all}
 .nds-notice{padding:8px 12px;border-radius:8px;font-size:12px;background:#ecfdf5;color:#047857}
 .nds-notice.is-error{background:#fef2f2;color:#b91c1c}`;
         document.head.appendChild(style);
@@ -40,16 +48,104 @@
 
     const when = at => at ? new Date(at).toLocaleString(L('zh-CN', 'en-US'), { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : L('从未使用', 'never');
 
+    const minutesLeft = () => Math.max(1, Math.ceil((view.pairing.expiresAt - Date.now()) / 60000));
+    const leftText = () => L(`还有 ${minutesLeft()} 分钟有效，只能用一次。别发给别人：谁先用，谁就能连上你的账号。`, `Valid for ${minutesLeft()} more min, one use only. Do not share it: whoever uses it first gets access to your account.`);
+
+    function pairingCard() {
+        if (!view.pairing) {
+            return `<form class="nds-actions" data-form="pair"><input class="nds-input" name="name" maxlength="40" autocomplete="off" placeholder="${L('设备名字，例如：卧室', 'Device name, e.g. Bedroom')}" aria-label="${L('设备名字', 'Device name')}">
+                <button type="submit" class="nds-btn is-main" value="passport" ${view.busy ? 'disabled' : ''}>${L('添加 AI Passport', 'Add AI Passport')}</button>
+                <button type="submit" class="nds-btn is-main" value="glasses" ${view.busy ? 'disabled' : ''}>${L('添加智能眼镜', 'Add smart glasses')}</button></form>`;
+        }
+        const glasses = view.pairing.kind === 'glasses';
+        const steps = glasses ? [
+            L('在手机的雷鸟 App 里打开眼镜应用「Dragon Claw」，进入「配置」。', 'In the RayNeo app on your phone, open the Dragon Claw glasses app and go to 配置 (Settings).'),
+            L('点「扫码添加」，扫这里的二维码。手机自带相机扫了没用。', 'Tap 扫码添加 (Scan to add) and scan this code. The phone\'s own camera app will not work.'),
+            L('不方便扫码就复制配对码，粘贴到「配对码或设备钥匙」里，点「保存并连接」。', 'Cannot scan? Copy the pairing code, paste it into 配对码或设备钥匙 and tap 保存并连接 (Save and connect).')
+        ] : [
+            L('新设备开机会显示二维码，用手机扫它，连上设备的热点。用过的设备：长按上键 → 设置 → 配网和配对。', 'A new device shows a QR code. Scan it with your phone to join its hotspot. On a device already in use: hold Up → Settings → Wi-Fi and pairing.'),
+            L('用手机相机再扫这里的二维码，打开填好的配网页。打不开就复制配对码，粘贴到手机弹出的网页里。', 'Scan this code with the phone camera to open the prefilled setup page. If it does not open, copy the pairing code and paste it there.'),
+            L('选 Wi-Fi、填密码，保存。', 'Choose the Wi-Fi, enter its password and save.')
+        ];
+        let qr = '';
+        // 眼镜应用自己扫码，二维码里就是配对码；AI Passport 用手机相机扫，要带上配网页地址
+        try { qr = window.ToolsQrCode.toSvg((glasses ? '' : PAIR_PAGE) + view.pairing.code, { scale: 4, border: 2 }); } catch (_) { /* 没有二维码时还能复制 */ }
+        return `<div class="nds-card nds-pair">${qr ? `<div class="nds-qr">${qr}</div>` : ''}<div class="nds-steps">
+            <div class="nds-name">${glasses ? L('等待眼镜应用连接…', 'Waiting for the glasses app…') : L('等待设备连接…', 'Waiting for the device…')}</div>
+            <ol>${steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
+            <code class="nds-code">${esc(view.pairing.code)}</code>
+            <div class="nds-actions"><button type="button" class="nds-btn" data-device="copy">${L('复制配对码', 'Copy code')}</button><button type="button" class="nds-btn" data-device="cancel-pair">${L('取消', 'Cancel')}</button></div>
+            <p class="nds-meta" data-pair-left>${esc(leftText())}</p></div></div>`;
+    }
+
+    function stopPairing(notice) {
+        clearTimeout(view.timer);
+        view.pairing = null;
+        if (notice) view.notice = notice;
+    }
+
+    // 等设备来换钥匙；离开设置页就不再查询。
+    function watchPairing() {
+        clearTimeout(view.timer);
+        view.timer = setTimeout(async () => {
+            const pairing = view.pairing;
+            if (!pairing) return;
+            if (!view.content?.isConnected) return stopPairing();
+            const state = await api('GET', '/pairing').catch(() => null);
+            if (view.pairing !== pairing) return;
+            if (state?.state === 'done') {
+                stopPairing({ ok: true, text: L(`「${state.device.name}」已配对。`, `"${state.device.name}" is paired.`) });
+                await load();
+                return render();
+            }
+            if (state && state.state !== 'waiting') {
+                stopPairing({ ok: false, text: L('配对码已失效，请重新添加。', 'The pairing code is no longer valid. Add the device again.') });
+                return render();
+            }
+            const left = view.content.querySelector('[data-pair-left]');
+            if (left) left.textContent = leftText();
+            watchPairing();
+        }, 2000);
+    }
+
+    async function startPairing(name, kind) {
+        view.busy = true; view.notice = null; render();
+        try {
+            if (!window.ToolsQrCode && typeof loadNavLazyScript === 'function') await loadNavLazyScript('./tp-static/frontend/js/shared/qr-code.js', '').catch(() => {});
+            const named = name || (kind === 'glasses' ? L('智能眼镜', 'Smart glasses') : '');
+            view.pairing = { ...await api('POST', '/pairing', { name: named, kind }), kind };
+            watchPairing();
+        } catch (error) { view.notice = { ok: false, text: error.message }; }
+        view.busy = false; render();
+    }
+
+    async function copyCode(button) {
+        const code = view.pairing?.code;
+        if (!code) return;
+        let ok = true;
+        try { await navigator.clipboard.writeText(code); } catch (_) {
+            // 局域网 http 页面没有剪贴板接口：选中文字用旧办法复制
+            const range = document.createRange();
+            range.selectNodeContents(view.content.querySelector('.nds-code'));
+            const selection = window.getSelection();
+            selection.removeAllRanges(); selection.addRange(range);
+            ok = document.execCommand('copy');
+        }
+        button.textContent = ok ? L('已复制', 'Copied') : L('请手动复制上面的文字', 'Copy the text above by hand');
+    }
+
     function render() {
         if (!view.content?.isConnected) return;
         const active = view.devices.filter(item => !item.revoked);
         const rows = active.map(item => `<div class="nds-row" data-id="${esc(item.id)}"><div>
-                <div class="nds-name">${esc(item.name)}${item.disabled ? ` <span class="nds-off">${L('已停用', 'Disabled')}</span>` : ''}</div>
+                <div class="nds-name">${item.kind === 'glasses' ? '👓' : '📟'} ${esc(item.name)}${item.disabled ? ` <span class="nds-off">${L('已停用', 'Disabled')}</span>` : ''}</div>
                 <p class="nds-meta">${L('最近使用', 'Last used')}：${esc(when(item.lastUsedAt))}</p></div>
-                <button type="button" class="nds-btn ${item.disabled ? '' : 'is-danger'}" data-device="toggle" ${view.busy ? 'disabled' : ''}>${item.disabled ? L('恢复使用', 'Enable') : L('停用这台设备', 'Disable device')}</button></div>`).join('');
+                <div class="nds-actions">${item.disabled ? `<button type="button" class="nds-btn is-danger" data-device="delete" ${view.busy ? 'disabled' : ''}>${view.deleting === item.id ? L('确定删除？不能恢复', 'Delete for good?') : L('删除', 'Delete')}</button>` : ''}
+                <button type="button" class="nds-btn ${item.disabled ? '' : 'is-danger'}" data-device="toggle" ${view.busy ? 'disabled' : ''}>${item.disabled ? L('恢复使用', 'Enable') : L('停用这台设备', 'Disable device')}</button></div></div>`).join('');
         view.content.innerHTML = `<div class="nds">
             ${view.notice ? `<div class="nds-notice ${view.notice.ok ? '' : 'is-error'}" role="status">${esc(view.notice.text)}</div>` : ''}
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
+            ${pairingCard()}
             <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed.')}</p>
             ${active.some(item => !item.disabled) ? `<div><button type="button" class="nds-btn" data-device="test" ${view.busy ? 'disabled' : ''}>${L('发一条测试提醒', 'Send a test alert')}</button></div>` : ''}
         </div>`;
@@ -69,16 +165,36 @@
     async function onClick(event) {
         const action = event.target.closest?.('[data-device]')?.dataset.device;
         if (!action || view.busy) return;
+        if (action === 'copy') return copyCode(event.target);
+        if (action === 'cancel-pair') {
+            stopPairing();
+            render();
+            await api('DELETE', '/pairing').catch(() => {});
+            return;
+        }
         if (action === 'test') return act(() => api('POST', '/test-alert'), L('已发出，设备在一分钟内会响。', 'Sent. The device will chime within a minute.'));
         const item = view.devices.find(device => device.id === event.target.closest('[data-id]')?.dataset.id);
         if (!item) return;
+        if (action === 'delete') {
+            if (view.deleting !== item.id) { view.deleting = item.id; return render(); }
+            view.deleting = '';
+            return act(() => api('DELETE', `/${encodeURIComponent(item.id)}`), L('已删除。', 'Deleted.'));
+        }
         await act(() => api('POST', `/${encodeURIComponent(item.id)}/disabled`, { disabled: !item.disabled }), item.disabled ? L('已恢复。', 'Enabled.') : L('已停用，设备现在连不上你的账号了。', 'Disabled. The device can no longer reach your account.'));
+    }
+
+    function onSubmit(event) {
+        if (event.target.dataset?.form !== 'pair') return;
+        event.preventDefault();
+        if (!view.busy) startPairing(event.target.elements.name.value.trim(), event.submitter?.value === 'glasses' ? 'glasses' : 'passport');
     }
 
     async function renderInto(content) {
         ensureStyle();
-        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); }
+        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); }
         view.notice = null;
+        view.deleting = '';
+        if (view.pairing) watchPairing();
         const seq = ++view.seq;
         content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载…', 'Loading…'))}</div>`;
         await load();
