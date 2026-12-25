@@ -186,7 +186,7 @@ body {
     color: var(--ha-muted); font-size: 15px;
     width: 30px; height: 30px; border-radius: 6px;
     display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; transition: all .15s ease;
+    cursor: pointer; transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease;
 }
 .ha-drawer-icon-btn:hover {
     color: var(--ha-text); background: rgba(127, 127, 127, 0.12);
@@ -197,7 +197,7 @@ body {
     font-size: 22px; line-height: 1; cursor: pointer;
     width: 30px; height: 30px; border-radius: 6px;
     display: inline-flex; align-items: center; justify-content: center;
-    transition: all .15s ease;
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease;
 }
 .ha-drawer-close-btn:hover {
     color: #ef4444; background: rgba(239, 68, 68, 0.12);
@@ -232,7 +232,7 @@ body {
     border: 1px solid var(--ha-border);
     background: var(--ha-card); color: var(--ha-text);
     font: inherit; font-size: 12px; font-weight: 500;
-    cursor: pointer; transition: all .15s ease;
+    cursor: pointer; transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease;
     white-space: nowrap;
 }
 .ha-drawer-btn:hover:not(:disabled) {
@@ -324,7 +324,7 @@ body {
     background: #202632; border: 1px solid #303949; color: #e1e7f0;
     border-radius: 6px; padding: 5px 12px; font-size: 12px; cursor: pointer;
     display: inline-flex; align-items: center; gap: 6px; font-family: inherit;
-    transition: all .15s ease;
+    transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease;
 }
 .ha-ide-btn:hover { background: #2b3343; border-color: #445168; }
 .ha-ide-btn.active {
@@ -833,7 +833,7 @@ body {
 }
 .ha-upload-dropzone {
     border: 2px dashed #2e3848; border-radius: 10px; padding: 24px 16px; text-align: center;
-    background: #131720; cursor: pointer; transition: all .15s ease; outline: none;
+    background: #131720; cursor: pointer; transition: color .15s ease, background-color .15s ease, border-color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease, filter .15s ease; outline: none;
     display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
 .ha-upload-dropzone:hover, .ha-upload-dropzone:focus-visible {

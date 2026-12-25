@@ -40,6 +40,7 @@
         .ai-kg-title { font-size: 15px; font-weight: 750; letter-spacing: .02em; overflow-wrap: anywhere; }
         .ai-kg-subtitle { margin-top: 2px; font-size: 10px; color: #8390aa; }
         .ai-kg-view-switch { display:flex; flex:none; max-width:100%; flex-wrap:wrap; padding:3px; border-radius:11px; background:rgba(31,40,66,.72); border:1px solid rgba(143,157,207,.16); }
+        .ai-kg-view-switch[hidden] { display:none; }
         .ai-kg-view-btn { height:30px; padding:0 10px; border:0; border-radius:8px; background:transparent; color:#8491aa; font-size:11px; cursor:pointer; white-space:nowrap; }
         .ai-kg-view-btn.active { color:#fff; background:linear-gradient(135deg,rgba(83,105,217,.86),rgba(118,83,189,.82)); box-shadow:0 5px 14px rgba(34,43,93,.28); }
         .ai-kg-dimension-switch { display:flex; flex:none; padding:3px; border-radius:11px; background:rgba(18,25,43,.72); border:1px solid rgba(143,157,207,.16); }
@@ -590,6 +591,7 @@
         .ai-kg-chat-message-context { max-width:78%; margin:0 4px 4px; color:#74829e; font-size:9px; }
         .ai-kg-chat-message.mine .ai-kg-chat-message-context { text-align:right; }
         .ai-kg-chat-bubble { max-width:78%; padding:9px 11px; border:1px solid rgba(124,142,194,.16); border-radius:4px 12px 12px 12px; background:rgba(43,55,86,.72); color:#dce3f1; font-size:11px; line-height:1.58; white-space:pre-wrap; word-break:break-word; user-select:text; }
+        .ai-kg-chat-bubble a { color:inherit; text-decoration:underline; text-underline-offset:2px; word-break:break-all; }
         .ai-kg-chat-message.mine .ai-kg-chat-bubble { border-color:rgba(93,134,232,.3); border-radius:12px 4px 12px 12px; background:rgba(62,99,190,.48); color:#f1f5ff; }
         .ai-kg-chat-dialog-state { display:grid; min-height:100%; place-items:center; padding:24px; color:#8290aa; font-size:12px; text-align:center; }
         @media (max-width: 820px) {
@@ -621,6 +623,10 @@
                 <button class="ai-kg-view-btn active" type="button" data-kg-mode="knowledge">项目知识</button>
                 <button class="ai-kg-view-btn" type="button" data-kg-mode="metrics">指标体系</button>
                 <button class="ai-kg-view-btn" type="button" data-kg-mode="chat">聊天关系</button>
+            </div>
+            <div class="ai-kg-view-switch" id="aiKgChatSource" role="group" aria-label="聊天数据来源" hidden>
+                <button class="ai-kg-view-btn" type="button" data-kg-chat-source="team" aria-pressed="false">团队数据</button>
+                <button class="ai-kg-view-btn" type="button" data-kg-chat-source="wechat" aria-pressed="false">🔒 我的微信</button>
             </div>
             <div class="ai-kg-dimension-switch" id="aiKgDimensionSwitch" aria-label="图谱维度">
                 <button class="ai-kg-dimension-btn active" type="button" data-kg-dimension="2d" aria-pressed="true">2D</button>
@@ -735,6 +741,13 @@
     function normalizeDarkPalette(value) {
         return DARK_PALETTES.has(value) ? value : DEFAULT_DARK_PALETTE;
     }
+    const systemThemeMediaQuery = typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null;
+    function resolveStoredProjectTheme(raw) {
+        if (raw === 'system') return systemThemeMediaQuery?.matches ? 'dark' : 'light';
+        return raw === 'dark' ? 'dark' : 'light';
+    }
     function detectProjectTheme() {
         const roots = [document.documentElement, document.body].filter(Boolean);
         for (const node of roots) {
@@ -744,7 +757,7 @@
         }
         if (!window.__toolsPlatformTheme?.fixed) {
             try {
-                if (localStorage.getItem('tools_theme') === 'dark') return 'dark';
+                return resolveStoredProjectTheme(localStorage.getItem('tools_theme'));
             } catch (_error) {}
         }
         return 'light';
@@ -879,6 +892,7 @@
 
     const KG_TEXT = {
         zh: {
+            chatSource: '聊天数据来源', chatSourceTeam: '团队数据', chatSourceWechat: '🔒 我的微信', chatSourceTeamTitle: '团队共享的导入数据', chatSourceWechatTitle: '本机微信聊天记录，仅自己可见', chatSubtitleWechat: '我的微信 · 仅自己可见 · 我 → 单聊 / 群组 → 参与人',
             view: '图谱视图', knowledge: '项目知识', metrics: '指标体系', chat: '聊天关系', ruleMonth: '规则月份', refreshKnowledge: '刷新', refreshMetrics: '刷新', refreshChat: '刷新',
             refreshKnowledgeTitle: '重建变化的知识文件', refreshMetricsTitle: '重新读取指标规则与历史快照', motion: '仿真', motionPaused: '暂停', motionTitle: '开启或暂停力导向仿真', tour: '演示巡航', tourStop: '停止巡航', tourTitle: '自动巡航重要节点，任意操作即停止', soundOnTitle: '关闭巡航音乐', soundOffTitle: '开启巡航音乐', fit: '重置视图', fullscreen: '全屏', exitFullscreen: '退出全屏', sidebarCollapse: '收起详情栏', sidebarExpand: '展开详情栏', close: '关闭',
             knowledgeTitle: '✦ 项目知识关系图谱', metricTitle: '◈ 运营指标体系图谱', chatTitle: '◉ 聊天关系图谱', knowledgeSubtitle: '项目 → 模块 / 工具 / 数据库 → 文件 / 表 · 细线为代码、查询和资源依赖', metricSubtitle: '月份规则 → 指标分类 → 指标 → 子指标 · 点击查看每日最新历史值', chatSubtitle: '我 → 单聊 / 群组 / 讨论组 → 参与人 · 节点、连线和光晕强度代表交流频度',
@@ -900,6 +914,7 @@
             density: '展示密度', densityAggregated: '📁 类型聚合', densityDetailed: '📄 全部展开', codeType: '代码类型', toolAssetType: '资产类型', tableCollection: '数据表集合', filterFiles: '过滤该分类下的文件…', backToType: '返回代码分类', backToParent: '返回上级'
         },
         en: {
+            chatSource: 'Chat data source', chatSourceTeam: 'Team data', chatSourceWechat: '🔒 My WeChat', chatSourceTeamTitle: 'Imported data shared with the team', chatSourceWechatTitle: 'WeChat history on this computer, visible only to you', chatSubtitleWechat: 'My WeChat · visible only to you · Me → chats / groups → people',
             view: 'Graph view', knowledge: 'Project Knowledge', metrics: 'Metric System', chat: 'Chat Relations', ruleMonth: 'Rule month', refreshKnowledge: 'Refresh', refreshMetrics: 'Refresh', refreshChat: 'Refresh',
             refreshKnowledgeTitle: 'Re-index changed knowledge files', refreshMetricsTitle: 'Reload metric rules and snapshots', motion: 'Sim', motionPaused: 'Paused', motionTitle: 'Start or pause force simulation', tour: 'Guided Tour', tourStop: 'Stop Tour', tourTitle: 'Automatically tour important nodes; any interaction stops it', soundOnTitle: 'Mute tour music', soundOffTitle: 'Play tour music', fit: 'Reset view', fullscreen: 'Fullscreen', exitFullscreen: 'Exit fullscreen', sidebarCollapse: 'Collapse details', sidebarExpand: 'Expand details', close: 'Close',
             knowledgeTitle: '✦ Project Knowledge Graph', metricTitle: '◈ Operations Metric Graph', chatTitle: '◉ Chat Relationship Graph', knowledgeSubtitle: 'Project → modules / tools / databases → files / tables · thin lines show code, query, and asset dependencies', metricSubtitle: 'Monthly rules → categories → metrics → submetrics · click to inspect historical values', chatSubtitle: 'Me → direct chats / groups / discussions → participants · node, link, and halo strength reflect communication volume',
@@ -1521,6 +1536,20 @@
         render();
     }
 
+    // 文件详情的时间与内容：已入索引的显示索引时间；直接读磁盘的显示修改时间；图片、音频等说明为何没有片段
+    function documentBody(data) {
+        const en = kgLang() === 'en';
+        const direct = data.indexed === false;
+        const notices = {
+            binary: en ? 'This file is an image, audio, font, or other binary, so there is no text to show.' : '这是图片、音频、字体等二进制文件，没有可显示的文字内容。',
+            'too-large': en ? 'This file is too large to preview here.' : '文件太大，这里不预览内容。',
+            empty: en ? 'This file is empty.' : '这个文件是空的。'
+        };
+        const chunks = data.chunks || [];
+        return `<div class="ai-kg-section-title">${direct ? (en ? 'Last modified' : '修改时间') : kgT('indexTime')}</div><div class="ai-kg-node-path">${escapeHtml(direct ? new Date(data.mtime_ms).toLocaleString(en ? 'en-US' : 'zh-CN') : formatTime(data.indexed_at))}</div>
+            ${notices[data.notice] ? `<div class="ai-kg-side-empty">${notices[data.notice]}</div>` : `<div class="ai-kg-section-title">${kgT('viewChunks')}</div>${chunks.map(chunk => renderKnowledgeChunk(chunk, data.path)).join('')}`}`;
+    }
+
     async function inspectDocumentFile(filePath, parentNode = null) {
         if (!filePath) return;
         const fileName = filePath.split('/').pop() || filePath;
@@ -1529,30 +1558,32 @@
             <div class="ai-kg-node-type">${kgT('readingFile')}</div>
             <div class="ai-kg-node-title">${escapeHtml(fileName)}</div>
             <div class="ai-kg-node-path">${escapeHtml(filePath)}</div>
-            <div class="ai-kg-side-empty">${kgLang() === 'en' ? 'Loading file details…' : '正在读取文件知识与片段…'}</div>
+            <div class="ai-kg-side-empty" data-kg-loading>${kgLang() === 'en' ? 'Loading file details…' : '正在读取文件知识与片段…'}</div>
         `;
+        const loading = sidebar.querySelector('[data-kg-loading]');
         if (parentNode) {
             sidebar.querySelector('#aiKgBackToParent')?.addEventListener('click', () => {
                 selectNode(parentNode);
             });
         }
         try {
-            const response = await fetch(`/api/ai/knowledge/document?path=${encodeURIComponent(filePath)}`, { headers: authHeaders() });
-            const data = await response.json();
+            // 折叠的音频组是一批文件的合称，没有单个文件可读
+            const collapsed = parentNode?.files?.find(file => file.aggregated && file.path === filePath);
+            const response = collapsed ? { ok: true } : await fetch(`/api/ai/knowledge/document?path=${encodeURIComponent(filePath)}`, { headers: authHeaders() });
+            const data = collapsed ? { path: filePath, size_bytes: collapsed.bytes, mtime_ms: collapsed.mtimeMs, indexed: false, notice: 'binary', chunks: [] } : await response.json();
+            if (sidebar.querySelector('[data-kg-loading]') !== loading) return; // 期间已点开别的内容
             if (!response.ok) throw new Error(data.error || '读取失败');
             state.sidebarDocument = data;
             sidebar.innerHTML = `
                 ${parentNode ? `<button type="button" class="ai-kg-back-btn" id="aiKgBackToParent">← ${escapeHtml(nodeLabel(parentNode))}</button>` : ''}
                 <div class="ai-kg-node-type">${escapeHtml(data.group?.label || kgT('knowledgeFile'))}</div>
-                <div class="ai-kg-node-heading"><div class="ai-kg-node-title">${escapeHtml(fileName)}</div>${renderAnalyzeButton('file')}</div>
+                <div class="ai-kg-node-heading"><div class="ai-kg-node-title">${escapeHtml(fileName)}</div>${data.chunks?.length ? renderAnalyzeButton('file') : ''}</div>
                 <div class="ai-kg-node-path">${escapeHtml(data.path)}</div>
                 <div class="ai-kg-node-stats">
                     <div class="ai-kg-stat-card"><b>${data.chunk_count || 0}</b><span>${kgT('chunks')}</span></div>
                     <div class="ai-kg-stat-card"><b>${formatBytes(data.size_bytes)}</b><span>${kgT('fileSize')}</span></div>
                 </div>
-                <div class="ai-kg-section-title">${kgT('indexTime')}</div><div class="ai-kg-node-path">${escapeHtml(formatTime(data.indexed_at))}</div>
-                <div class="ai-kg-section-title">${kgT('viewChunks')}</div>
-                ${(data.chunks || []).map(chunk => renderKnowledgeChunk(chunk, data.path)).join('')}
+                ${documentBody(data)}
             `;
             if (parentNode) {
                 sidebar.querySelector('#aiKgBackToParent')?.addEventListener('click', () => {
@@ -1560,7 +1591,7 @@
                 });
             }
         } catch (error) {
-            sidebar.innerHTML += `<div class="ai-kg-side-empty">⚠️ ${escapeHtml(error.message)}</div>`;
+            if (loading.isConnected) loading.textContent = `⚠️ ${error.message}`;
         }
     }
 
@@ -2938,7 +2969,7 @@
         return items.map(item => {
             const mine = mySenderId && String(item.sender_id || '') === mySenderId;
             const context = [item.display_name, item.sender_name || item.sender_id, formatTime(item.message_time)].filter(Boolean).join(' · ');
-            return `<div class="ai-kg-chat-message${mine ? ' mine' : ''}"><div class="ai-kg-chat-message-context">${escapeHtml(context)}</div><div class="ai-kg-chat-bubble">${escapeHtml(item.content || '')}</div></div>`;
+            return `<div class="ai-kg-chat-message${mine ? ' mine' : ''}"><div class="ai-kg-chat-message-context">${escapeHtml(context)}</div><div class="ai-kg-chat-bubble">${linkifyHtml(item.content || '')}</div></div>`;
         }).join('');
     }
 
@@ -2957,10 +2988,55 @@
     }
 
     // 聊天记录中心切到「我的微信」时（同源 localStorage），关系图谱也读本人私有库
+    let chatWechatEnabled = false;
+    function chatSource() {
+        try { return localStorage.getItem('chat_history_dataset') === 'wechat' ? 'wechat' : 'team'; } catch (_error) { return 'team'; }
+    }
+    function renderChatSource() {
+        const source = chatSource();
+        const host = overlay.querySelector('#aiKgChatSource');
+        host.hidden = !(isChatMode() && chatWechatEnabled);
+        host.setAttribute('aria-label', kgT('chatSource'));
+        host.querySelectorAll('[data-kg-chat-source]').forEach(button => {
+            const wechat = button.dataset.kgChatSource === 'wechat';
+            const active = button.dataset.kgChatSource === source;
+            button.textContent = kgT(wechat ? 'chatSourceWechat' : 'chatSourceTeam');
+            button.title = kgT(wechat ? 'chatSourceWechatTitle' : 'chatSourceTeamTitle');
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', String(active));
+        });
+    }
+    // 只有已开启「我的微信」的账号才显示切换；换了账号仍残留 wechat 选择时退回团队数据，避免一直 404
+    async function refreshChatSource() {
+        try {
+            const response = await fetch('/api/chat-history/wechat/status', { headers: authHeaders(), cache: 'no-store' });
+            if (!response.ok) return;
+            chatWechatEnabled = Boolean((await response.json()).enabled);
+            if (!chatWechatEnabled && chatSource() === 'wechat') localStorage.setItem('chat_history_dataset', 'team');
+        } catch (_error) { /* 查不到状态时保持现状 */ }
+        renderChatSource();
+    }
+    async function switchChatSource(source) {
+        if (!['team', 'wechat'].includes(source) || source === chatSource()) return;
+        try { localStorage.setItem('chat_history_dataset', source); } catch (_error) { return; }
+        closeChatRecordDialog();
+        renderChatSource();
+        await loadGraph();
+    }
     function chatApi(path) {
-        let wechat = false;
-        try { wechat = localStorage.getItem('chat_history_dataset') === 'wechat'; } catch (_error) {}
-        return wechat ? `${path}${path.includes('?') ? '&' : '?'}dataset=wechat` : path;
+        return chatSource() === 'wechat' ? `${path}${path.includes('?') ? '&' : '?'}dataset=wechat` : path;
+    }
+
+    // 聊天内容里的网址变成可点击链接（新页面打开），其余文字照常转义
+    function linkifyHtml(value) {
+        const text = String(value || '');
+        let html = '', cursor = 0;
+        for (const match of text.matchAll(/https?:\/\/[^\s<>"'`\u2018-\u201f\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+/gi)) {
+            const url = match[0].replace(/[.,;:!?\])}]+$/, '');
+            html += `${escapeHtml(text.slice(cursor, match.index))}<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>`;
+            cursor = match.index + url.length;
+        }
+        return html + escapeHtml(text.slice(cursor));
     }
 
     function chatRecordEndpoint() {
@@ -3233,9 +3309,7 @@
                 <div class="ai-kg-node-heading"><div class="ai-kg-node-title">${escapeHtml(nodeLabel(node))}</div>${renderAnalyzeButton('file')}</div>
                 <div class="ai-kg-node-path">${escapeHtml(data.path)}</div>
                 <div class="ai-kg-node-stats"><div class="ai-kg-stat-card"><b>${data.chunk_count || 0}</b><span>${kgT('chunks')}</span></div><div class="ai-kg-stat-card"><b>${formatBytes(data.size_bytes)}</b><span>${kgT('fileSize')}</span></div></div>
-                <div class="ai-kg-section-title">${kgT('indexTime')}</div><div class="ai-kg-node-path">${escapeHtml(formatTime(data.indexed_at))}</div>
-                <div class="ai-kg-section-title">${kgT('viewChunks')}</div>
-                ${(data.chunks || []).map(chunk => renderKnowledgeChunk(chunk, data.path)).join('')}
+                ${documentBody(data)}
             `;
         } catch (error) {
             sidebar.innerHTML += `<div class="ai-kg-side-empty">⚠️ ${escapeHtml(error.message)}</div>`;
@@ -3461,7 +3535,7 @@
         const knowledge = !metrics && !chat;
         if (densitySwitch) densitySwitch.style.display = knowledge ? 'flex' : 'none';
         titleEl.textContent = metrics ? kgT('metricTitle') : chat ? kgT('chatTitle') : kgT('knowledgeTitle');
-        subtitleEl.textContent = metrics ? kgT('metricSubtitle') : chat ? kgT('chatSubtitle') : kgT('knowledgeSubtitle');
+        subtitleEl.textContent = metrics ? kgT('metricSubtitle') : chat ? kgT(chatSource() === 'wechat' ? 'chatSubtitleWechat' : 'chatSubtitle') : kgT('knowledgeSubtitle');
         updateModeLegend(data);
         monthWrap.classList.toggle('visible', metrics);
         chatLimitWrap.classList.toggle('visible', chat);
@@ -3488,6 +3562,7 @@
         overlay.querySelector('[data-kg-mode="knowledge"]').textContent = kgT('knowledge');
         overlay.querySelector('[data-kg-mode="metrics"]').textContent = kgT('metrics');
         overlay.querySelector('[data-kg-mode="chat"]').textContent = kgT('chat');
+        renderChatSource();
         monthWrap.childNodes[0].nodeValue = kgT('ruleMonth');
         overlay.querySelector('#aiKgChatLimitLabel').textContent = kgT('chatConversationLimit');
         motionButton.textContent = state.motionEnabled ? kgT('motion') : kgT('motionPaused');
@@ -3749,6 +3824,8 @@
                 polling = false;
             }
         };
+        const sourceReady = refreshChatSource();
+        if (chatSource() === 'wechat' && !chatWechatEnabled) await sourceReady;
         await poll();
         const timer = setInterval(poll, 700);
         try {
@@ -3771,6 +3848,7 @@
             controller.abort();
         }, 90000);
         const progressLog = [];
+        renderChatSource();
         setLoading(isMetricMode() ? kgT('loadingMetrics') : isChatMode() ? kgT('loadingChat') : kgT('loadingKnowledge'), true, 0);
         try {
             const endpoint = isMetricMode()
@@ -4132,6 +4210,9 @@
     overlay.querySelectorAll('[data-kg-mode]').forEach(button => {
         button.onclick = () => switchMode(button.dataset.kgMode);
     });
+    overlay.querySelectorAll('[data-kg-chat-source]').forEach(button => {
+        button.onclick = () => switchChatSource(button.dataset.kgChatSource);
+    });
     overlay.querySelectorAll('[data-kg-dimension]').forEach(button => {
         button.onclick = () => switchDimension(button.dataset.kgDimension);
     });
@@ -4356,10 +4437,21 @@
         if (window.__toolsPlatformTheme?.fixed) return;
         if (event.key && event.key !== 'tools_theme') return;
         const nextTheme = event.key === 'tools_theme'
-            ? (event.newValue === 'dark' ? 'dark' : 'light')
+            ? resolveStoredProjectTheme(event.newValue)
             : detectProjectTheme();
         syncThemeWithProject(nextTheme);
     });
+    if (systemThemeMediaQuery) {
+        const handleGraphSystemTheme = () => {
+            if (window.__toolsPlatformTheme?.fixed) return;
+            try {
+                if (localStorage.getItem('tools_theme') !== 'system') return;
+            } catch (_error) { return; }
+            syncThemeWithProject(resolveStoredProjectTheme('system'));
+        };
+        if (typeof systemThemeMediaQuery.addEventListener === 'function') systemThemeMediaQuery.addEventListener('change', handleGraphSystemTheme);
+        else if (typeof systemThemeMediaQuery.addListener === 'function') systemThemeMediaQuery.addListener(handleGraphSystemTheme);
+    }
     window.addEventListener('tools:languagechange', applyGraphLanguage);
     syncControlPanel();
     applyGraphLanguage();

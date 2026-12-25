@@ -1243,6 +1243,89 @@ body.dc-chatting .dc-composer {
 .dc-msg-icon.is-active[data-dc-vote="up"] { color: var(--dc-accent, #10a37f); background: rgba(20, 184, 166, 0.14); }
 .dc-msg-icon.is-active[data-dc-vote="down"] { color: #f87171; background: rgba(248, 113, 113, 0.14); }
 .dc-msg-icon svg { display: block; }
+/* 点 👎 后的轻引导反馈条：快捷选择差评原因 + 一键附日志提交问题 */
+.dc-fb-guide {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-top: 8px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(248, 113, 113, 0.24);
+    background: rgba(248, 113, 113, 0.06);
+    font-size: 12px;
+    animation: dc-fb-in 0.16s ease-out;
+}
+@keyframes dc-fb-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.dc-fb-label {
+    color: var(--dc-faint);
+    font-size: 11.5px;
+    white-space: nowrap;
+}
+.dc-fb-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.dc-fb-chip {
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.35);
+    color: var(--dc-text);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.dc-fb-chip:hover { border-color: rgba(248, 113, 113, 0.55); color: #fecaca; }
+.dc-fb-chip.is-selected {
+    border-color: rgba(248, 113, 113, 0.72);
+    background: rgba(248, 113, 113, 0.18);
+    color: #fca5a5;
+    font-weight: 600;
+}
+.dc-fb-report {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    margin-left: auto;
+    padding: 0 10px;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--dc-text);
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.dc-fb-report svg { width: 12px; height: 12px; flex: none; }
+.dc-fb-report:hover { background: rgba(248, 113, 113, 0.14); border-color: rgba(248, 113, 113, 0.5); }
+.dc-fb-close {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--dc-faint);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+}
+.dc-fb-close:hover { background: rgba(148, 163, 184, 0.15); color: var(--dc-text); }
 .dc-msg-time { display: inline-flex; align-items: center; height: 24px; padding: 0 4px; color: var(--dc-faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; }
 .dc-msg--ai .dc-msg-time { margin-left: 2px; margin-right: 2px; }
 .dc-msg--user .dc-msg-time { margin-right: 4px; }
@@ -1256,6 +1339,9 @@ body.dc-chatting .dc-composer {
 /* 连续回复的中间段落只保留复制，统计集中在完成后的最后一条回复。 */
 .dc-msg--ai:is(.is-continued, .is-writing) .dc-msg-tools :is(.dc-msg-model, .dc-msg-usage, .dc-msg-speed) { display: none; }
 @media (hover: none) { .dc-msg-tools { opacity: 1; } }
+/* 一次回答由多段组成时，只有末尾常驻操作栏；中间段落悬停或键盘聚焦才露出复制，触屏不显示（可长按选字）。有评论数的保持可见。 */
+.dc-msg--ai.is-continued:not(:hover) .dc-msg-tools:not(:focus-within, :has(.has-count)) { opacity: 0; }
+@media (hover: none) { .dc-msg--ai.is-continued .dc-msg-tools:not(:has(.has-count)) { display: none; } }
 /* 历史消息渐进加载：顶部哨兵 */
 .dc-history-more { display: block; margin: 0 auto 20px; padding: 5px 12px; border: 1px solid var(--dc-border); border-radius: 999px; background: transparent; color: var(--dc-faint); font: inherit; font-size: 11.5px; cursor: pointer; }
 .dc-history-more:hover { color: var(--dc-text); border-color: rgba(148, 163, 184, 0.3); }

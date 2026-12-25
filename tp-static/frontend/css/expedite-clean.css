@@ -1,0 +1,70 @@
+/* 一键催办：与数据导入、数据抓取、报表看板同一套视觉 */
+body.expedite-page { background: var(--canvas); color: var(--ink); }
+.expedite-page .controls { margin-bottom: 16px; flex-wrap: wrap; gap: 12px; }
+.expedite-page .controls h2 { font-size: 20px; font-weight: 700; color: var(--ink); }
+.expedite-page #expediteFrontendVersion { font-size: 12px !important; color: var(--ink-3) !important; }
+.expedite-page :is(#snapshot-selector, .data-source-select, #manual-excel-link, .modal-content input[type="text"], .add-keyword-group input) { height: 36px; box-sizing: border-box; padding: 0 10px !important; border: 1px solid var(--btn-line) !important; border-radius: 7px !important; background: var(--surface) !important; color: var(--ink) !important; font-size: 13px !important; }
+.expedite-page .controls #snapshot-selector { max-width: 240px !important; }
+
+/* 按钮：主按钮实底，其余白底细边框 */
+.expedite-page :is(.btn-secondary, .btn-copy, .btn-primary, .add-keyword-group button) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; box-sizing: border-box; padding: 0 14px !important; border: 1px solid var(--accent) !important; border-radius: 7px !important; background: var(--accent) !important; color: #fff !important; font-size: 13px !important; font-weight: 600; box-shadow: none !important; cursor: pointer; white-space: nowrap; }
+.expedite-page .btn-welink-send[hidden] { display: none !important; }
+.expedite-page :is(.btn-copy, .btn-primary, .add-keyword-group button):hover { background: var(--accent-hover) !important; }
+body.expedite-page.clean-ui :is(.btn-secondary, [onclick="openDistributionModal()"], [onclick="downloadExcelReport()"], [onclick="generateAndCopyWLS()"]) { border-color: var(--btn-line) !important; background: var(--surface) !important; color: var(--ink) !important; font-weight: 500; }
+body.expedite-page.clean-ui :is(.btn-secondary, [onclick="openDistributionModal()"], [onclick="downloadExcelReport()"], [onclick="generateAndCopyWLS()"]):hover { border-color: var(--accent) !important; background: var(--accent-soft) !important; color: var(--accent) !important; }
+body.expedite-page.clean-ui :is(.btn-primary:disabled, .btn-welink-send.is-disabled) { border-color: var(--line) !important; background: #e8eef3 !important; color: var(--ink-3) !important; cursor: not-allowed; }
+.expedite-page :is(button, select, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 数据来源：说明性文字，不做成按钮的样子 */
+.expedite-page .data-source-panel { gap: 4px 16px; }
+.expedite-page .data-source-badge { padding: 0; border: 0; background: none; color: var(--ink-2); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.expedite-page .data-source-note { color: var(--ink-3); font-size: 12px; }
+
+/* 卡片 */
+.expedite-page :is(.card, .expedite-explanation-card) { border: 1px solid var(--line); border-radius: 12px; box-shadow: none; padding: 20px; margin-bottom: 16px; }
+.expedite-page :is(#welink-automation-container, #excel-report-container > div) { padding: 16px 18px !important; border: 1px solid var(--line) !important; border-radius: 10px !important; background: var(--raised) !important; box-shadow: none !important; }
+.expedite-page :is(#welink-automation-container, #excel-report-container) h3 { font-size: 15px !important; font-weight: 650; color: var(--ink) !important; }
+.expedite-page .exp-block-icon { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: 4px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+.expedite-page .toggle-label { color: var(--ink); }
+.expedite-page .slider { background: var(--btn-line); }
+.expedite-page input:checked + .slider { background: var(--accent); }
+.expedite-page input[type="checkbox"] { accent-color: var(--accent); }
+.expedite-page textarea { border-color: var(--line); background: var(--raised); color: var(--ink); }
+.expedite-page textarea:focus { border-color: var(--accent); box-shadow: none; }
+.expedite-page #status-bar { font-size: 12px; color: var(--ink-3); }
+.expedite-page .expedite-explanation-head h3 { font-size: 16px; font-weight: 650; color: var(--ink); }
+.expedite-page .expedite-explanation-item { border-color: var(--line); background: var(--raised); }
+.expedite-page .expedite-explanation-item strong { color: var(--ink); font-weight: 600; }
+.expedite-page .expedite-explanation-item p { color: var(--ink-2); }
+
+/* 弹窗 */
+.expedite-page .modal-overlay { background: rgba(22, 50, 74, .45); }
+.expedite-page .modal-content { border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 70px rgba(22, 50, 74, .22); }
+.expedite-page .modal-header h3 { font-size: 17px; font-weight: 650; color: var(--ink); }
+.expedite-page .close-btn { width: 32px; height: 32px; border-radius: 8px; color: var(--ink-3); }
+.expedite-page .close-btn:hover { background: var(--accent-soft); color: var(--accent); }
+.expedite-page .template-group label { color: var(--ink-2); }
+.expedite-page .template-help { font-size: 12px; color: var(--ink-3); }
+.expedite-page :is(.keyword-list, .keyword-item) { border-color: var(--line); }
+.expedite-page .keyword-list { background: var(--raised); }
+
+/* 分发策略弹窗：整页固定浅色，弹窗不再跟着系统变深 */
+html body.expedite-page.clean-ui #distribution-modal { --dist-surface: var(--surface); --dist-subtle: var(--raised); --dist-pool: var(--canvas); --dist-border: var(--line); --dist-text: var(--ink); --dist-muted: var(--ink-3); --dist-accent: var(--accent); --dist-accent-soft: var(--accent-soft); --dist-accent-text: var(--accent); color-scheme: light; background: rgba(22, 50, 74, .45); }
+.expedite-page .dist-category-title { justify-content: flex-start; gap: 7px; font-size: 13px; }
+.expedite-page .dist-category-title .ui-ico { color: var(--accent); }
+.expedite-page .dist-category:hover { border-color: var(--accent); box-shadow: none; }
+.expedite-page :is(.roster-chip, .assigned-chip) { border-radius: 7px; box-shadow: none; }
+.expedite-page .roster-chip { padding: 5px 10px; border-color: var(--btn-line); background: var(--surface); color: var(--ink); font-size: 12px; }
+.expedite-page .roster-chip:hover { transform: none; border-color: var(--accent); background: var(--accent-soft); }
+.expedite-page .roster-chip.selected { border-color: var(--accent); background: var(--accent); color: #fff; box-shadow: none; }
+.expedite-page :is(.assigned-chip .del, .keyword-delete) { color: var(--ink-3); font-weight: 400; }
+.expedite-page :is(.assigned-chip .del, .keyword-delete):hover { color: var(--danger); }
+
+/* WeLink 一键发送弹窗 */
+.expedite-page .welink-send-dialog :is(h3, .ws-label, .ws-ch-text b) { color: var(--ink); }
+.expedite-page .welink-send-dialog .ws-section { border-color: var(--line); background: var(--raised); }
+.expedite-page .welink-send-dialog :is(.ws-badge, .ws-ch-text em) { border: 0; background: var(--ok-soft); color: var(--ok); font-size: 12px; }
+.expedite-page .welink-send-dialog .ws-channel.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.expedite-page .welink-send-dialog .ws-ch-icon { color: var(--accent); }
+.expedite-page .welink-send-dialog .ws-ch-text small { font-size: 12px; }
+.expedite-page .welink-send-dialog .ws-progress-bar i { background: var(--accent); }

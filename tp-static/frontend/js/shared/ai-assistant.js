@@ -1735,6 +1735,41 @@
     window.addEventListener('tools:languagechange', applyAiLanguage);
     applyAiLanguage();
 
+    // 代码块右上角的复制按钮：所有用公共 Markdown 渲染的地方（聊天、共享对话、悬浮助手、文件预览）共用一个监听
+    async function copyCodeBlock(button) {
+        const text = button.closest('.ai-code')?.querySelector('pre code')?.textContent || '';
+        if (!text) return;
+        let ok = true;
+        try {
+            await navigator.clipboard.writeText(text);
+        } catch {
+            // 局域网 http 访问没有 Clipboard API：退回 execCommand
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.readOnly = true;
+            area.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+            document.body.appendChild(area);
+            area.select();
+            try { ok = document.execCommand('copy'); } catch { ok = false; }
+            area.remove();
+            button.focus({ preventScroll: true });
+        }
+        const english = window.ToolsI18n?.getLanguage?.() === 'en-US';
+        const setLabel = label => { button.title = label; button.setAttribute('aria-label', label); };
+        button.classList.remove('is-done', 'is-failed');
+        button.classList.add(ok ? 'is-done' : 'is-failed');
+        setLabel(ok ? (english ? 'Copied' : '已复制') : (english ? 'Copy failed. Select the text and copy it manually.' : '复制失败，请选中文字手动复制'));
+        clearTimeout(button._copyTimer);
+        button._copyTimer = setTimeout(() => {
+            button.classList.remove('is-done', 'is-failed');
+            setLabel(english ? 'Copy code' : '复制代码');
+        }, 1600);
+    }
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('.ai-code-copy');
+        if (button && !button.disabled) copyCodeBlock(button);
+    });
+
     function renderMarkdownLike(text, { previewedFiles } = {}) {
         const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
         const blocks = [];
@@ -1853,7 +1888,9 @@
                     index += 1;
                 }
                 if (index < lines.length) index += 1;
-                blocks.push(`<pre data-language="${escapeHtml(language)}"><code>${escapeHtml(code.join('\n'))}</code></pre>`);
+                const copyLabel = globalThis.ToolsI18n?.getLanguage?.() === 'en-US' ? 'Copy code' : '复制代码';
+                const copyButton = code.some(row => row.trim()) ? `<button type="button" class="ai-code-copy" title="${copyLabel}" aria-label="${copyLabel}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg></button>` : '';
+                blocks.push(`<div class="ai-code"><pre data-language="${escapeHtml(language)}"><code>${escapeHtml(code.join('\n'))}</code></pre>${copyButton}</div>`);
                 continue;
             }
 

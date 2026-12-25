@@ -341,7 +341,7 @@ body.home-mode-chat .home-caps { display: none !important; }
     border: 1px solid #334155;
     background: #1e293b;
     color: #cbd5e1;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease, filter 0.15s ease;
 }
 .skill-btn:hover {
     background: #334155;

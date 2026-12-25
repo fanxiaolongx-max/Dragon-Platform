@@ -809,7 +809,7 @@
         const pickBtn=panel?.querySelector('[data-browser="pick-element"]');
         if(pickBtn){pickBtn.title=L('Design Mode · 拾取页面元素注入对话','Design Mode · Pick page element into chat');pickBtn.setAttribute('aria-label',pickBtn.title);}
         if(bridge){bridge.onState(value=>{const before=state.tabs.find(tab=>tab.id===state.activeId)?.url,after=value.tabs.find(tab=>tab.id===value.activeId)?.url;if(before!==after){autoFit=true;pageWidth=0;setPickActive(false);}state=value;watchDownloads(value.downloads);if(open&&!state.tabs.length)close();else{render();requestAnimationFrame(fit);}});bridge.onPickedElement?.(payload=>{setPickActive(false);if(payload)window.DragonClaw?.attachPickedElement?.(payload);});bridge.onReveal(reason=>{if(innerWidth>860||open)show({createEmpty:false,auto:reason==='automatic'});});bridge.onFocusUrl(()=>{address.focus();address.select();});bridge.onPoppedOut(()=>{docked=false;close(true);});bridge.connect().then(value=>{connected=value;docked=value;layout();}).catch(()=>{});}
-        render();window.DragonBrowserSidebar={open:show,close,showAgentView:show,isOpen:()=>open};
+        render();window.DragonBrowserSidebar={open:show,close,showAgentView:show,isOpen:()=>open,/** 画中画时让对话或工具回到前面，浏览器缩成小窗 */showPage:()=>{if(pip?.front==='browser'){pipWant='page';syncPip();}}};
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

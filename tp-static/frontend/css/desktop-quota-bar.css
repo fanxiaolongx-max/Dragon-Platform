@@ -78,6 +78,9 @@
 .dqb.expanded .dqb-icon { width:18px; height:18px; }
 .dqb.expanded .dqb-label { display:inline; overflow:hidden; text-overflow:ellipsis; }
 .dqb.expanded .dqb-meta { display:flex; }
+.dqb.expanded .cached .dqb-brand { flex-wrap:wrap; }
+.dqb.expanded .cached .dqb-detail { max-width:none; }
+.dqb.expanded .cached .dqb-meta { flex-wrap:wrap; justify-content:flex-start; }
 .dqb.expanded .dqb-plan { padding:1px 6px; border:1px solid var(--line); border-radius:999px; }
 .dqb.expanded .dqb-cell { position:relative; display:grid; gap:4px; padding:4px 6px; margin:0 -6px; border-radius:8px; }
 .dqb.expanded .dqb-cell:hover { background:var(--hover); }
