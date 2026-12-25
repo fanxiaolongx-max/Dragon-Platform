@@ -1,12 +1,10 @@
 {
   "zh": [
-    "动态屏保的数字雨会不断幻化：字符重组成双螺旋、神经元、眼睛、面孔、城市、花、黑洞、游龙、水母等 15 种形态，参数和次序随机；原来的样式保留为「经典数字雨」。",
-    "屏保角落的额度更简洁：「5小时」「本周」只在表头出现一次，下面只列数字。",
-    "数据抓取页的请求 URL、请求负载和响应示例各有一个「这里填什么？」按钮，点开就是三步操作说明；响应示例还能一键填入例子，框里已有内容时不会被覆盖。"
+    "网页与桌面端任意对话消息新增快速朗读按钮：基于 Fish Audio 流式合成，支持多语种回复与提问一键朗读、长文分句抢先出声、本地缓存瞬时复播，右键按钮可随时切换 12 款官方音色。",
+    "朗读权限与「语音生成」技能保持一致：未开放该技能的普通非管理员账号会自动隐藏朗读按钮并在接口侧拦截。"
   ],
   "en": [
-    "The Digital Rain screen saver now morphs: the same glyphs regroup into 15 forms such as a double helix, neurons, an eye, a face, a city, a flower, a black hole, a dragon and jellyfish, in random order with random details. The previous look stays available as Classic Digital Rain.",
-    "The screen saver corner now names the 5h and weekly columns once and lists only the numbers below.",
-    "On the data capture page, the request URL, payload and response sample each have a \"What goes here?\" button that explains the job in three short steps. The response sample can also fill in an example without overwriting what you already pasted."
+    "Every message in web and desktop chats now supports fast Fish Audio read-aloud: one click to play or stop any reply or prompt across languages, sentence-by-sentence prefetching for long answers, instant cached replay, and right-click to switch among 12 official voices.",
+    "Read-aloud follows Voice Creator access: non-admin accounts without the voice-creator skill have the button hidden automatically and blocked at the API."
   ]
 }

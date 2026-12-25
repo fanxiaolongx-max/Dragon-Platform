@@ -1242,6 +1242,58 @@ body.dc-chatting .dc-composer {
 .dc-msg-icon.is-busy { opacity: 0.45; cursor: progress; }
 .dc-msg-icon.is-active[data-dc-vote="up"] { color: var(--dc-accent, #10a37f); background: rgba(20, 184, 166, 0.14); }
 .dc-msg-icon.is-active[data-dc-vote="down"] { color: #f87171; background: rgba(248, 113, 113, 0.14); }
+.dc:not(.dc-has-read-aloud) [data-dc-speak] { display: none !important; }
+.dc-msg-icon.is-loading[data-dc-speak] { color: var(--dc-accent, #64ffda); background: rgba(20, 184, 166, 0.12); animation: dc-speak-pulse 1.1s ease-in-out infinite; }
+.dc-msg-icon.is-speaking[data-dc-speak] { color: var(--dc-accent, #64ffda); background: rgba(20, 184, 166, 0.18); }
+@keyframes dc-speak-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.dc-voice-menu {
+    position: fixed;
+    z-index: 1400;
+    width: 228px;
+    max-height: 310px;
+    display: flex;
+    flex-direction: column;
+    border-radius: 11px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: #141923;
+    color: #e6edf6;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.46);
+    overflow: hidden;
+    font-size: 12.5px;
+}
+.dc-voice-menu-head {
+    padding: 8px 11px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #94a3b8;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.dc-voice-menu-list {
+    overflow-y: auto;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.dc-voice-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.dc-voice-menu-item:hover { background: rgba(148, 163, 184, 0.12); }
+.dc-voice-menu-item.is-active { background: rgba(20, 184, 166, 0.16); color: #5eead4; font-weight: 600; }
+.dc-voice-name { white-space: nowrap; }
+.dc-voice-meta { margin-left: auto; font-size: 11px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dc-voice-check { flex: none; font-size: 12px; color: #3ecf9e; }
 .dc-msg-icon svg { display: block; }
 /* 点 👎 后的轻引导反馈条：快捷选择差评原因 + 一键附日志提交问题 */
 .dc-fb-guide {
@@ -1329,7 +1381,7 @@ body.dc-chatting .dc-composer {
 .dc-msg-time { display: inline-flex; align-items: center; height: 24px; padding: 0 4px; color: var(--dc-faint); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; user-select: none; }
 .dc-msg--ai .dc-msg-time { margin-left: 2px; margin-right: 2px; }
 .dc-msg--user .dc-msg-time { margin-right: 4px; }
-.dc-msg--ai.is-continued .dc-msg-tools :is([data-dc-fork], [data-dc-vote], [data-dc-feedback], .dc-msg-time) { display: none; }
+.dc-msg--ai.is-continued .dc-msg-tools :is([data-dc-speak], [data-dc-fork], [data-dc-vote], [data-dc-feedback], .dc-msg-time) { display: none; }
 .dc-msg-usage { display: inline-flex; align-items: center; height: 24px; color: var(--dc-faint); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dc-msg-model + .dc-msg-usage::before { content: '·'; margin-right: 6px; }
 /* 生成速度：最低 / 平均 / 最高 tok/s（js/home/dragon-claw.js speedSummary） */

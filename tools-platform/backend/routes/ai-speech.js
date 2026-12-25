@@ -2,7 +2,8 @@
 const express=require('express'),multer=require('multer');
 const {getTenantId,runWithTenant}=require('../models/tenant-context');
 const speech=require('../models/ai-speech');
-const router=express.Router(),active=new Set(),ttsControllers=new Map();
+const fishTts=require('../models/fish-audio-tts');
+const router=express.Router(),active=new Set(),ttsControllers=new Map(),readAloudControllers=new Map();
 router.use((req,res,next)=>{
     res.setHeader('Cache-Control','no-store');
     if(!req.user)return res.status(401).json({code:'AUTH_REQUIRED',error:'请先登录'});
@@ -12,6 +13,92 @@ router.use((req,res,next)=>{
 router.get('/',async(_req,res)=>{
     try{res.json(await speech.capability());}
     catch(error){res.json({enabled:false,code:'AI_SPEECH_UNAVAILABLE',error:error.code==='AI_SPEECH_UNAVAILABLE'?error.message:'暂时无法读取语音模型配置'});}
+});
+router.get('/read-aloud',async(req,res)=>{
+    const tenant=getTenantId();
+    try{
+        const status=await runWithTenant(tenant,()=>fishTts.getReadAloudStatus(req.user));
+        res.json(status);
+    }catch(_error){
+        res.json({enabled:false,allowed:false,hasKey:false,provider:'fish-audio',voices:[],defaultVoiceId:''});
+    }
+});
+router.post('/read-aloud',async(req,res)=>{
+    const tenant=getTenantId(),key=`${tenant}::${req.user.username}`;
+    const turnId=typeof req.body?.turnId==='string'?req.body.turnId.trim().slice(0,64):'';
+    const existing=readAloudControllers.get(key);
+    if(existing){
+        if(!turnId||!existing.turnId||existing.turnId!==turnId){
+            for(const prev of existing.controllers)prev.abort();
+            existing.controllers.clear();
+            existing.turnId=turnId||null;
+        }else if(existing.controllers.size>=3){
+            const oldest=existing.controllers.values().next().value;
+            if(oldest){oldest.abort();existing.controllers.delete(oldest);}
+        }
+    }
+    const group=existing&&readAloudControllers.get(key)===existing?existing:{turnId:turnId||null,controllers:new Set()};
+    if(!existing){readAloudControllers.set(key,group);}
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+    group.controllers.add(controller);
+    const onClose=()=>{if(!res.writableEnded)controller.abort();};res.on('close',onClose);
+    try{
+        const stream=await runWithTenant(tenant,()=>fishTts.synthesizeFishStream({
+            text:req.body?.text,
+            voice:req.body?.voice,
+            user:req.user,
+            format:req.body?.format,
+            signal:controller.signal
+        }));
+        if(res.destroyed||controller.signal.aborted)return;
+        res.setHeader('Content-Type',stream.mimeType||'audio/mpeg');
+        res.setHeader('X-Speech-Provider',stream.provider||'fish-audio');
+        res.setHeader('X-Speech-Model',String(stream.model||''));
+        res.setHeader('X-Speech-Voice',String(stream.voiceId||''));
+        res.setHeader('X-Speech-Voice-Name',encodeURIComponent(String(stream.voiceName||'')));
+        res.write(stream.firstChunk);
+        for await(const chunk of stream.rest()){
+            if(res.destroyed||controller.signal.aborted)break;
+            res.write(chunk);
+        }
+        if(!res.writableEnded)res.end();
+    }catch(error){
+        const code=String(error?.code||'');
+        const canFallback=!controller.signal.aborted&&!res.headersSent&&req.body?.fallback!==false
+            &&!['VOICE_CREATOR_FORBIDDEN','AI_SPEECH_SYNTHESIS_EMPTY','FISH_AUDIO_NOT_CONFIGURED'].includes(code);
+        if(canFallback){
+            try{
+                const fallbackText=fishTts.cleanReadAloudText(req.body?.text);
+                const result=await runWithTenant(tenant,()=>speech.synthesizeSpeech({
+                    text:fallbackText,
+                    language:req.body?.language,
+                    signal:controller.signal
+                }));
+                if(!res.destroyed&&!res.headersSent){
+                    res.setHeader('Content-Type',result.mimeType||'audio/wav');
+                    res.setHeader('X-Speech-Provider','fallback-tts');
+                    res.setHeader('X-Speech-Model',String(result.model||''));
+                    res.setHeader('X-Speech-Voice',String(result.voice||''));
+                    res.send(result.audio);
+                    return;
+                }
+            }catch(_fallbackErr){ /* keep original Fish Audio error below */ }
+        }
+        if(!res.destroyed&&!res.headersSent){
+            const status=controller.signal.aborted?504:(error?.statusCode||502);
+            res.status(status).json({
+                code:controller.signal.aborted?'AI_SPEECH_TIMEOUT':(code||'FISH_AUDIO_FAILED'),
+                error:controller.signal.aborted?'语音合成超时，请重试':(error?.statusCode?error.message:'语音朗读合成失败，请稍后重试')
+            });
+        }else if(!res.writableEnded){
+            res.end();
+        }
+    }finally{
+        clearTimeout(timer);
+        group.controllers.delete(controller);
+        if(readAloudControllers.get(key)===group&&group.controllers.size===0)readAloudControllers.delete(key);
+        res.off('close',onClose);
+    }
 });
 router.post('/synthesize',async(req,res)=>{
     const tenant=getTenantId(),key=`${tenant}::${req.user.username}`;
