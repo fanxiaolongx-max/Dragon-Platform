@@ -1,8 +1,12 @@
 {
   "zh": [
-    "数据导入页点「加载最新数据」后立刻显示进度，能看到已读取几张表；多张表同时读取，加载更快。"
+    "数据导入页点「加载最新数据」后立刻显示进度，能看到已读取几张表；多张表同时读取，加载更快。",
+    "设置里新增「硬件设备」：可以停用丢失的语音设备，找回后再恢复，不用重新配置。",
+    "语音设备会主动提醒：定时指令执行完、很久的对话结束、磁盘快满或 Agent 额度快用完时响一声并显示标题。"
   ],
   "en": [
-    "Load latest data on the import page now shows progress right away, including how many files have been read. Several files are read at once, so loading is faster."
+    "Load latest data on the import page now shows progress right away, including how many files have been read. Several files are read at once, so loading is faster.",
+    "Settings now has a Devices page: turn off a lost voice device and turn it back on later without setting it up again.",
+    "Voice devices now alert you when a scheduled command finishes, a long chat ends, the disk is nearly full or an agent quota is running low."
   ]
 }

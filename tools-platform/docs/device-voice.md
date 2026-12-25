@@ -11,15 +11,20 @@
 ```sh
 node scripts/device-key.js create <账号> [设备名称]
 node scripts/device-key.js list <账号>
-node scripts/device-key.js revoke <账号> <钥匙 ID>
+node scripts/device-key.js revoke <账号> <钥匙 ID>            # 永久作废
+node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢复
 ```
 
 登录用户也可以通过 API 管理本人的钥匙：`GET /api/device-keys`、`POST /api/device-keys`（`{name}`，返回 `{key, device}`）、`DELETE /api/device-keys/:id`。列表永远不返回明文钥匙。
+
+**设备丢了**：网页「设置 › 硬件设备」点「停用这台设备」（`POST /api/device-keys/:id/disabled`，`{disabled}`），钥匙立刻失效、正在进行的一轮马上断开；找回来再恢复，设备不用重新配置。
 
 ## POST /api/device/voice-turn
 
 - 鉴权：`Authorization: Bearer dck_…`（在登录鉴权之前挂载，路由内校验钥匙并切到账号所在团队）。
 - 请求体：16 kHz、16 bit、单声道小端裸 PCM，`Content-Type: audio/L16`（或 `application/octet-stream`），可用分块传输边录边传；0.3–60 秒。也可以用 IMA ADPCM（`Content-Type: audio/x-ima-adpcm`，只有 PCM 的四分之一，适合公网）：4 bit、无块头，整段共用一个状态、初值为 0，每字节先低 4 位后高 4 位（`models/device-adpcm.js`）；这时 `A` 帧也用同样格式，状态从第一个 `A` 帧连续到最后一个。
+- 快捷指令：`Content-Type: text/plain`，正文是要问的话（UTF-8，最多 600 字节），跳过识别，`A` 帧固定为 ADPCM。
+- 静音：加 `?mute=1` 就不合成语音，没有 `A` 帧。
 - 对话归类：距这把钥匙上一轮完成不超过 30 分钟时接着同一个对话，超过 30 分钟自动开新对话。可选头 `X-Device-New-Session: 1` 强制开新对话（设备长按下键）。
 - 同一把钥匙同时只能有一轮（否则 429）。设备断开连接就是停止：识别、对话和合成随即中止；断开后马上开始的新一轮最多等旧的 5 秒收尾。整轮最长 150 秒。
 - 没人说话的录音不送识别（`device-voice.detectSpeech`，按 20 ms 音量与底噪比较，拿不准时照常识别），识别结果只有标点也按没说话处理，都不会产生对话记录。日志 `[device] no speech` 只记时长和音量，用来校准阈值。
@@ -67,8 +72,25 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 | `A` | 三方 Agent 名称、5 小时窗口剩余 %、本周剩余 %、恢复时间（20 小时内写时间，更久写日期；本周用完时写本周的）；-1 表示读不到 |
 | `M` | 本机占用：名称、已用 %（CPU、内存、系统盘、服务数据所在的外接盘） |
 | `F` | 已发布固件的构建标识前 16 位（没发布过就没有这一行）；和设备自己的不同，设备菜单就提示有新版本 |
+| `N` | 下一条没看过的提醒：编号、共几条没看、标题（最多 90 字节）；没有就没有这一行 |
 
 额度复用网页顶部额度栏的读取（`desktop-agents/quota`，含本人绑定校验与缓存），超过 2.5 秒先返回上一次的结果。CPU 是两次读取之间的平均值，内存与「活动监视器」同口径。本机占用只返回给管理员账号的设备。成功的轮询不写请求日志。
+
+## 主动提醒
+
+`models/device-alerts.js`，控制库 `device_alerts` 表。设备空闲时每 30–60 秒读一次待机信息，顺带拿到 `N` 行，响一声并显示标题。只给有可用设备的账号记录，一天前的不再提醒，积压时只补最近 5 条。
+
+| 来源 | 条件 |
+| --- | --- |
+| 定时指令（`/schedule`） | 每次执行完，正文是执行结果 |
+| 网页对话 | 超过 2 分钟的一轮结束或出错；设备自己的、定时的、手动停止的不提醒 |
+| 磁盘 | 已用达到 95%，每个盘每天最多一次（只有管理员的设备） |
+| Agent 额度 | 剩余不超过 10%，5 小时额度每 5 小时、每周额度每天最多一次 |
+
+- `POST /api/device/alert?id=<编号>`（正文为空，可加 `&mute=1`）：返回 `T` 标题、`R` 正文、`A` 声音（ADPCM）和 `D`，并记为看过。
+- `GET /api/device/status?seen=<编号>`：设备上直接关掉的，报告看到哪一条，之后只给更新的。
+
+试一条：设置页的「发一条测试提醒」，或 `node scripts/device-key.js alert <账号> <文字>`。
 
 ## GET /api/device/voices 与 POST /api/device/voice（音色）
 

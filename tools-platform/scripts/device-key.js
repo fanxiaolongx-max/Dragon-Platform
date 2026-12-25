@@ -5,11 +5,13 @@
 //   node scripts/device-key.js create <账号> [设备名称]
 //   node scripts/device-key.js list <账号>
 //   node scripts/device-key.js revoke <账号> <钥匙 ID>
+//   node scripts/device-key.js disable|enable <账号> <钥匙 ID>    丢了先停用，找回来再恢复
+//   node scripts/device-key.js alert <账号> <文字>                 给账号的设备发一条提醒
 //   node scripts/device-key.js public-url [https://域名 | off]   设备出门后使用的公网地址
 const keys = require('../backend/models/device-keys-repository');
 
 function usage() {
-    console.error('用法：node scripts/device-key.js create <账号> [设备名称] | list <账号> | revoke <账号> <钥匙 ID> | public-url [https://域名 | off]');
+    console.error('用法：node scripts/device-key.js create <账号> [设备名称] | list <账号> | revoke|disable|enable <账号> <钥匙 ID> | alert <账号> <文字> | public-url [https://域名 | off]');
     process.exit(2);
 }
 
@@ -32,11 +34,18 @@ async function main() {
         if (!devices.length) console.log('没有设备钥匙。');
         for (const item of devices) {
             const used = item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString('zh-CN', { hour12: false }) : '从未使用';
-            console.log(`${item.id}  ${item.name}  ${item.hint}  ${item.revoked ? '已作废' : '有效'}  最近使用：${used}`);
+            console.log(`${item.id}  ${item.name}  ${item.hint}  ${item.revoked ? '已作废' : item.disabled ? '已停用' : '有效'}  最近使用：${used}`);
         }
     } else if (command === 'revoke') {
         if (!extra) usage();
         console.log(await keys.revokeKey({ id: extra, username }) ? '已作废。' : '没有找到这把有效的钥匙。');
+    } else if (command === 'disable' || command === 'enable') {
+        if (!extra) usage();
+        const changed = await keys.setDisabled({ id: extra, username, disabled: command === 'disable' });
+        console.log(!changed ? '没有找到这把有效的钥匙。' : command === 'disable' ? '已停用。' : '已恢复。');
+    } else if (command === 'alert') {
+        if (!extra) usage();
+        console.log(await require('../backend/models/device-alerts').add({ username, title: extra, body: extra }) ? '已发出，设备空闲时会响。' : '这个账号没有可用的设备。');
     } else {
         usage();
     }

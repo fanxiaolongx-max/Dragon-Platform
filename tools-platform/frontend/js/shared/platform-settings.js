@@ -967,6 +967,16 @@ async function renderVaultSettings(content) {
     }
 }
 
+// 硬件设备设置页按需加载，逻辑在 shared/device-settings.js
+async function renderDeviceSettings(content) {
+    try {
+        if (!window.ToolsDeviceSettings) await loadNavLazyScript('/js/shared/device-settings.js', navLocaleText('无法加载硬件设备组件', 'Device settings component could not load'));
+        await window.ToolsDeviceSettings.render(content);
+    } catch (error) {
+        content.innerHTML = `<div class="nav-settings-empty">${navEscape(error.message)}</div>`;
+    }
+}
+
 // 平台推广设置页按需加载，逻辑在 shared/promotion-settings.js
 async function renderPromotionSettings(content) {
     try {

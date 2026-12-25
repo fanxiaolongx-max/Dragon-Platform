@@ -537,7 +537,7 @@ app.use('/api', (req, res, next) => {
     if (req.method === 'POST' && req.path === '/agent-files/stat-batch') return next(); // 批量只读文件元信息查询，路由内按账号与归属逐条校验
     if (req.method === 'POST' && (req.path === '/ai/speech' || req.path === '/ai/speech/synthesize')) return next(); // 登录用户仅将本人录音转成草稿文字或将 AI 回复转为自然语音；路由内鉴权，不保存音频或发送对话
     if (req.method === 'POST' && req.path === '/ai/enhance-prompt') return next(); // 登录用户只改写自己的草稿；无会话、文件或工具操作，路由内鉴权
-    if ((req.method === 'POST' && req.path === '/device-keys') || (req.method === 'DELETE' && /^\/device-keys\/[^/]+$/.test(req.path))) return next(); // 登录用户只创建/作废本人的设备钥匙，路由内按账号限定
+    if ((req.method === 'POST' && /^\/device-keys(?:\/test-alert|\/[^/]+\/disabled)?$/.test(req.path)) || (req.method === 'DELETE' && /^\/device-keys\/[^/]+$/.test(req.path))) return next(); // 登录用户只创建/停用/作废本人的设备钥匙，路由内按账号限定
     if (req.method === 'POST' && req.path === '/ai/chat') return next(); // 登录用户都可对话；工作区内非管理员只拿到只读工具（路由与 agent-run-manager 内校验）
     if (req.method === 'POST' && req.path === '/ai/uploads') return next(); // 登录用户上传本人对话附件，只存进本人附件目录（路由内按 租户::账号 分目录）
     if (req.method === 'POST' && req.path === '/ai/compact') return next(); // 登录用户仅可压缩本人会话的模型上下文，路由内校验归属

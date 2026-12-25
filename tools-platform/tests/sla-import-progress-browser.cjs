@@ -66,12 +66,23 @@ app.whenReady().then(async () => {
     browser.loadURL(importUrl(first));
     const seen = [];
     for (let i = 0; i < 600 && await status(first) !== 'completed'; i++) {
-        const state = await browser.run(() => ({
-            percent: parseInt(document.querySelector('#platformStartup .startup-progress-label strong')?.textContent, 10),
-            text: document.querySelector('#platformStartup .startup-message')?.textContent
-        })).catch(() => null);
-        if (state?.text && seen.at(-1)?.text !== state.text) { seen.push(state); if (/分析明细/.test(state.text) && !seen.shot) { seen.shot = true; await shot(browser, 'startup-progress'); } }
+        // 在页面里逐条记录：靠定时来看，机器忙时会漏掉中间几步
+        const states = await browser.run(() => {
+            if (!window.progressSeen) {
+                window.progressSeen = [];
+                const note = () => {
+                    const text = document.querySelector('#platformStartup .startup-message')?.textContent;
+                    if (text && window.progressSeen.at(-1)?.text !== text) window.progressSeen.push({ percent: parseInt(document.querySelector('#platformStartup .startup-progress-label strong')?.textContent, 10), text });
+                };
+                new MutationObserver(note).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+                note();
+            }
+            return window.progressSeen;
+        }).catch(() => null);
+        if (states?.length) seen.splice(0, seen.length, ...states);
+        if (!seen.shot && /分析明细/.test(seen.at(-1)?.text)) { seen.shot = true; await shot(browser, 'startup-progress'); }
     }
+    seen.splice(0, seen.length, ...await browser.run(() => window.progressSeen || []));
     assert.ok(seen.filter(item => item.percent > 0).length >= 3, JSON.stringify(seen));
     assert.ok(seen.every((item, i) => !i || item.percent >= seen[i - 1].percent), 'progress never goes backwards: ' + JSON.stringify(seen));
     assert.ok(seen.some(item => /行|rows/.test(item.text)), 'row counts are reported');

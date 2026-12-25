@@ -44,6 +44,14 @@ async function ensureReady() {
             if (!columns.some(column => column.name === 'voice_id')) {
                 await run('ALTER TABLE device_keys ADD COLUMN voice_id TEXT');
             }
+            // 停用（设备丢了先停掉，找回来可以恢复）；作废 revoked_at 不可恢复。
+            if (!columns.some(column => column.name === 'disabled_at')) {
+                await run('ALTER TABLE device_keys ADD COLUMN disabled_at INTEGER');
+            }
+            // 设备看过的最后一条提醒（device-alerts.js）。
+            if (!columns.some(column => column.name === 'alert_seen_id')) {
+                await run('ALTER TABLE device_keys ADD COLUMN alert_seen_id INTEGER NOT NULL DEFAULT 0');
+            }
         })().catch(error => {
             initPromise = null;
             throw error;
@@ -68,7 +76,8 @@ function publicKey(row) {
         hint: row.key_hint,
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at || null,
-        revoked: Boolean(row.revoked_at)
+        revoked: Boolean(row.revoked_at),
+        disabled: Boolean(row.disabled_at)
     };
 }
 
@@ -106,15 +115,22 @@ async function revokeKey({ id, username }) {
     return result.changes > 0;
 }
 
+/** 停用或恢复自己的钥匙；停用期间和作废一样不能用。没有这把有效的钥匙返回 false。 */
+async function setDisabled({ id, username, disabled }) {
+    await ensureReady();
+    const result = await run('UPDATE device_keys SET disabled_at = ? WHERE id = ? AND username = ? AND revoked_at IS NULL', [disabled ? Date.now() : null, String(id || ''), String(username || '')]);
+    return result.changes > 0;
+}
+
 /**
  * 用明文钥匙换出设备身份：{ device, user }，user 与登录会话的 req.user 同形。
- * 钥匙格式不对、已作废或账号不存在都返回 null（不区分原因，避免探测）。
+ * 钥匙格式不对、已作废、已停用或账号不存在都返回 null（不区分原因，避免探测）。
  */
 async function authenticate(key) {
     const value = String(key || '');
     if (!value.startsWith(KEY_PREFIX) || value.length < 20 || value.length > 100) return null;
     await ensureReady();
-    const row = await get('SELECT * FROM device_keys WHERE key_hash = ? AND revoked_at IS NULL', [hashKey(value)]);
+    const row = await get('SELECT * FROM device_keys WHERE key_hash = ? AND revoked_at IS NULL AND disabled_at IS NULL', [hashKey(value)]);
     if (!row) return null;
     const account = await usersRepo.getUser(row.username);
     if (!account) return null;
@@ -124,7 +140,7 @@ async function authenticate(key) {
         await run('UPDATE device_keys SET last_used_at = ? WHERE id = ?', [now, row.id]).catch(() => {});
     }
     return {
-        device: { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null, voiceId: row.voice_id || '' },
+        device: { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null, voiceId: row.voice_id || '', alertSeen: row.alert_seen_id || 0 },
         user: {
             username: account.username,
             role: account.role,
@@ -138,7 +154,7 @@ async function authenticate(key) {
 /** 所有有效钥匙的摘要，供设备找服务器时核对身份（device-hello.js）。 */
 async function activeKeyHashes() {
     await ensureReady();
-    return (await all('SELECT key_hash FROM device_keys WHERE revoked_at IS NULL')).map(row => row.key_hash);
+    return (await all('SELECT key_hash FROM device_keys WHERE revoked_at IS NULL AND disabled_at IS NULL')).map(row => row.key_hash);
 }
 
 /** 记录设备当前对话与这一轮完成的时间（每轮成功回答后调用）。 */
@@ -152,4 +168,10 @@ async function setVoice(id, voiceId) {
     await run('UPDATE device_keys SET voice_id = ? WHERE id = ?', [voiceId ? String(voiceId) : null, String(id || '')]);
 }
 
-module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setChatSession, setVoice };
+/** 设备报告看过的提醒，只会往后走。 */
+async function setAlertSeen(id, seen) {
+    await ensureReady();
+    await run('UPDATE device_keys SET alert_seen_id = ? WHERE id = ? AND alert_seen_id < ?', [seen, String(id || ''), seen]);
+}
+
+module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setAlertSeen, setChatSession, setDisabled, setVoice };

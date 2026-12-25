@@ -415,6 +415,8 @@ function noticeRun(row, schedule, { ok, text }) {
             ...(ok ? { aiStatus: 'not_applicable' } : {})
         }).catch(() => {});
     } catch (_) { /* ignore */ }
+    const deviceAlerts = require('./device-alerts'); // 硬件设备上也响一声
+    deviceAlerts.quiet(() => deviceAlerts.add({ username: row.owner, title: `${ok ? '' : '定时任务失败：'}${schedule.instruction || row.instruction || ''}`, body: text }));
 }
 
 async function execute(row, firedAt = new Date(), { push = options => require('./channels').push(options) } = {}) {

@@ -285,7 +285,7 @@ test('standby status is a small text with agent quotas and host usage, scoped to
     assert.equal(status.resetText(at(24, 0, 54), now), '00:54', 'past midnight is still a time');
     assert.equal(status.resetText(at(23, 20, 0), now), '', 'already over');
     assert.equal(status.format({ now, agents: [{ name: 'Co\tdex\n', five: 34, week: 46, reset: '22:54' }], meters: [{ name: '内存', used: 76 }] }),
-        'T\t74645\t12月23日 周三\nA\tCo dex\t34\t46\t22:54\nM\t内存\t76\n');
+        `T\t74645\t12月23日 周三\nA\tCo dex\t34\t46\t22:54\nM\t内存\t76\n`);
     const vm = ['Mach Virtual Memory Statistics: (page size of 16384 bytes)', 'Pages wired down:   200.', 'Pages purgeable:   10.', 'Anonymous pages:   310.', 'Pages occupied by compressor:   250.'].join('\n');
     assert.equal(status.parseVmStat(vm, 1000 * 16384), 75);
     assert.equal(status.parseVmStat('', 1000), -1);
@@ -687,4 +687,90 @@ test('a device lists voices, hears the chosen one and keeps it', async () => {
     works = true;
     await (await fetch(`${base}/voice-turn`, { method: 'POST', headers: { ...headers, 'Content-Type': 'audio/L16' }, body: tone(1.5) })).arrayBuffer();
     assert.equal(used.at(-1)[1], target.id, 'answers use the chosen voice');
+});
+
+test('alerts wait for the device, are read aloud once and only reach accounts with a usable device', async () => {
+    const alerts = require('../backend/models/device-alerts');
+    await users.createUser({ username: 'alert-user', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    assert.equal(await alerts.add({ username: 'alert-user', title: '没有设备' }), 0);
+    const { key, device } = await keys.createKey({ username: 'alert-user' });
+    const spoken = [];
+    const app = express();
+    app.use('/api/device', createVoiceRouter({ streamTts: async ({ text, onPcm }) => { spoken.push(text); onPcm(tone(0.5)); return 16000; } }));
+    const base = await listen(app) + '/api/device';
+    const headers = { Authorization: `Bearer ${key}` };
+    const line = async (seen = '') => (await (await fetch(`${base}/status${seen && `?seen=${seen}`}`, { headers })).text()).split('\n').find(row => row.startsWith('N\t'))?.split('\t').slice(1);
+    assert.equal(await line(), undefined);
+
+    const first = await alerts.add({ username: 'alert-user', title: '📊 看一下\t报告', body: '**报告**好了', dedupe: 'a', repeatMs: 60000 });
+    assert.equal(await alerts.add({ username: 'alert-user', title: '重复', dedupe: 'a', repeatMs: 60000 }), 0);
+    const second = await alerts.add({ username: 'alert-user', title: '长'.repeat(80) });
+    assert.deepEqual(await line(), [String(first), '2', '看一下 报告'], 'oldest first, emoji removed');
+
+    const read = async (id, query = '') => fetch(`${base}/alert?id=${id}${query}`, { method: 'POST', headers });
+    const frames = voice.parseFrames(Buffer.from(await (await read(first)).arrayBuffer())).frames;
+    assert.deepEqual(frames.filter(item => item.type !== 'A').map(item => [item.type, item.payload.toString()]), [['T', '看一下 报告'], ['R', '报告好了'], ['D', '{"ok":true}']]);
+    assert.deepEqual(spoken, ['报告好了']);
+    assert.deepEqual(await line(), [String(second), '1', '长'.repeat(30)], 'the first one is done');
+    await (await read(second, '&mute=1')).arrayBuffer();
+    assert.equal(spoken.length, 1, 'muted');
+    assert.equal(await line(), undefined);
+    const third = await alerts.add({ username: 'alert-user', title: '三' });
+    assert.equal(await line(third), undefined, 'dismissed on the device');
+    assert.equal(await line(1), undefined, 'never goes back');
+    assert.equal((await read(99999)).status, 404);
+    await alerts.add({ username: 'alert-user', title: '昨天的', now: Date.now() - 25 * 3600e3 });
+    assert.equal(await line(), undefined);
+
+    const live = { id: 'r', owner: 'alert-user', question: '写周报', origin: '', startedAt: Date.now() - alerts.LONG_CHAT_MS, events: [{ type: 'done', reply: '写好了' }] };
+    assert.equal(await alerts.chatFinished({ ...live, origin: 'device' }), 0);
+    assert.equal(await alerts.chatFinished({ ...live, stopRequested: true }), 0);
+    assert.equal(await alerts.chatFinished({ ...live, startedAt: Date.now() }), 0);
+    assert.ok(await alerts.chatFinished(live));
+    assert.equal((await line())[2], '对话完成：写周报');
+
+    await alerts.checkStatus('alert-user', { agents: [{ name: 'Codex', five: 5, week: 60, reset: '18:00' }], meters: [{ name: '内存', used: 99 }, { name: '512G', used: 97 }] });
+    await alerts.checkStatus('alert-user', { agents: [{ name: 'Codex', five: 4, week: 60, reset: '18:00' }], meters: [{ name: '512G', used: 97 }] });
+    assert.equal((await line())[1], '3', 'one for the disk, one for the quota');
+
+    // 停用：立刻不能用，也不再收提醒；恢复后照常。
+    const manage = express();
+    manage.use(express.json(), (req, res, next) => { req.user = { username: req.get('x-user') }; next(); }, createKeysRouter());
+    const manageBase = await listen(manage);
+    const toggle = async (disabled, user = 'alert-user') => (await fetch(`${manageBase}/${device.id}/disabled`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-user': user }, body: JSON.stringify({ disabled }) })).status;
+    assert.equal(await toggle(true, 'someone'), 404);
+    assert.equal(await toggle(true), 200);
+    assert.equal((await fetch(`${base}/status`, { headers })).status, 401);
+    assert.ok(!(await keys.activeKeyHashes()).includes(require('node:crypto').createHash('sha256').update(key).digest('hex')));
+    assert.equal((await keys.listKeys('alert-user'))[0].disabled, true);
+    assert.equal((await fetch(`${manageBase}/test-alert`, { method: 'POST', headers: { 'x-user': 'alert-user' } })).status, 409);
+    assert.equal(await toggle(false), 200);
+    assert.equal((await fetch(`${base}/status`, { headers })).status, 200);
+});
+
+test('a quick command is sent as text, and a muted turn makes no sound', async () => {
+    await users.createUser({ username: 'text-user', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const { key } = await keys.createKey({ username: 'text-user' });
+    const asked = [];
+    let synthesized = 0;
+    const app = express();
+    app.use('/api/device', createVoiceRouter({
+        speech: { recognize: async () => { throw new Error('not needed'); }, synthesize: async () => { synthesized++; throw new Error('no'); } },
+        chat: async options => { asked.push(options.text); return { sessionId: '', reply: '今天没有安排。' }; },
+        streamTts: async ({ onPcm }) => { synthesized++; onPcm(tone(0.5)); return 16000; }
+    }));
+    const base = await listen(app) + '/api/device/voice-turn';
+    const ask = async (body, query = '') => fetch(base + query, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'text/plain; charset=utf-8' }, body });
+    const parse = async response => voice.parseFrames(Buffer.from(await response.arrayBuffer())).frames;
+    let frames = await parse(await ask('今天有什么安排？'));
+    assert.deepEqual(asked, ['今天有什么安排？']);
+    assert.equal(frames.find(item => item.type === 'T').payload.toString(), '今天有什么安排？');
+    assert.equal(frames.filter(item => item.type === 'A').reduce((sum, item) => sum + item.payload.length, 0), 4000, 'ADPCM');
+    assert.equal(synthesized, 1);
+    frames = await parse(await ask('再问一次', '?mute=1'));
+    assert.equal(frames.some(item => item.type === 'A'), false);
+    assert.equal(frames.find(item => item.type === 'R').payload.toString(), '今天没有安排。');
+    assert.equal(JSON.parse(frames.at(-1).payload).ok, true);
+    assert.equal(synthesized, 1);
+    assert.equal((await ask('长'.repeat(300))).status, 413);
 });

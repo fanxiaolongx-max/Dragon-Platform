@@ -48,6 +48,7 @@ function finish(run) {
     run.done = true;
     run.finishedAt = Date.now();
     run.emitter.emit('end');
+    if (!run.origin) require('./device-alerts').quiet(() => require('./device-alerts').chatFinished(run)); // 跑了很久的对话：通知硬件设备
     setTimeout(() => {
         runs.delete(run.id);
         if (run.sessionId && bySession.get(sessionKey(run.tenant, run.sessionId)) === run) bySession.delete(sessionKey(run.tenant, run.sessionId));
