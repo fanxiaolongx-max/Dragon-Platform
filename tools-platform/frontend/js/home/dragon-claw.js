@@ -3949,7 +3949,7 @@
                 deviceLive.syncedAt = Date.now();
                 if (fresh.length) attachLive(sessionId);
             }
-            return runs.filter(run => !run.done).map(run => run.sessionId);
+            return runs.map(run => ({ sessionId: run.sessionId, done: Boolean(run.done) })).filter(run => run.sessionId);
         } catch { return []; /* 下次再试 */ }
         finally { deviceLive.inflight = false; }
     }
@@ -4714,55 +4714,88 @@
             }
         });
         window.addEventListener('home:desktop-agents-updated', () => renderChatList());
-        // 核对其他标签页、定时任务、后台并行对话的生成状态：有对话在转圈时每 3 秒查一次，空闲时每 20 秒查一次。
-        // 后台对话回复完：提示一下并刷新列表（标题、排序）；出现列表里还没有的进行中对话也刷新。
+        // 核对硬件设备、其他标签页、定时任务、后台并行对话的新增与状态变化：
+        // 有对话在转圈时每 3 秒查一次，空闲时每 10 秒查一次；切回标签页/窗口聚焦时节流后立即同步。
+        // 无论新对话还在生成还是已快速答完（如 1 秒内完成的语音设备提问），都直接合入左侧列表并保持分页内容。
         let busyPollAt = Date.now();
         let busyPollInflight = false;
-        setInterval(async () => {
+        const IDLE_SYNC_MS = 10000;
+        const FOCUS_SYNC_GAP_MS = 3000;
+        function chatListRowsDiffer(prev, next) {
+            if (prev.length !== next.length) return true;
+            for (let i = 0; i < prev.length; i++) {
+                const a = prev[i], b = next[i];
+                if (!a || !b || a.id !== b.id) return true;
+                if (Boolean(a.busy) !== Boolean(b.busy)) return true;
+                if ((a.title || '') !== (b.title || '') || (a.firstQuestion || '') !== (b.firstQuestion || '') || (a.lastQuestion || '') !== (b.lastQuestion || '')) return true;
+                if ((a.origin || '') !== (b.origin || '')) return true;
+                if (a.lastUserAt !== b.lastUserAt || a.lastReplyAt !== b.lastReplyAt || a.updatedAt !== b.updatedAt) return true;
+                if (sidebarChatDate(a) !== sidebarChatDate(b)) return true;
+            }
+            return false;
+        }
+        async function syncChatList({ force = false } = {}) {
             if (document.visibilityState !== 'visible' || busyPollInflight) return;
             if (chatList.identity && chatList.identity !== chatIdentity()) return resetChatListForIdentity();
             if (!chatList.loaded) {
                 if (!chatList.loading) loadChatList();
                 return;
             }
-            if (chatList.query) return;
+            if (chatList.query || chatList.deleting.size) return;
             const anyBusy = chatList.items.some(item => item.busy);
-            if (!anyBusy && window.HomeToolFrame?.isOpen?.()) return;
-            if (!anyBusy && Date.now() - busyPollAt < 20000) return;
+            if (!force && !anyBusy && window.HomeToolFrame?.isOpen?.()) return;
+            if (!force && !anyBusy && Date.now() - busyPollAt < IDLE_SYNC_MS) return;
             busyPollAt = Date.now();
             busyPollInflight = true;
             const seq = chatList.seq;
+            const isArchived = Boolean(chatList.archivedView);
+            const limit = Math.min(100, Math.max(CHAT_PAGE, chatList.serverCount));
             try {
-                const res = await fetch(`/api/ai/sessions?mine=1&pagePath=%2F&limit=${Math.min(100, Math.max(CHAT_PAGE, chatList.serverCount))}`, { cache: 'no-store', credentials: 'same-origin', headers: authHeaders() });
-                if (!res.ok || seq !== chatList.seq) return;
+                const res = await fetch(`/api/ai/sessions?mine=1&pagePath=%2F&archived=${isArchived ? '1' : '0'}&limit=${limit}`, { cache: 'no-store', credentials: 'same-origin', headers: authHeaders() });
+                if (!res.ok || seq !== chatList.seq || isArchived !== Boolean(chatList.archivedView)) return;
                 const data = await res.json();
-                if (seq !== chatList.seq) return;
-                const latest = new Map((data.items || []).map(item => [item.id, item]));
-                let changed = false;
-                let reload = [...latest.values()].some(item => item.busy && !chatList.items.some(row => row.id === item.id));
+                if (seq !== chatList.seq || isArchived !== Boolean(chatList.archivedView) || chatList.deleting.size) return;
+                const fetched = (Array.isArray(data.items) ? data.items : []).filter(item => !chatList.deleting.has(item.id));
+                const latest = new Map(fetched.map(item => [item.id, item]));
                 for (const item of chatList.items) {
                     const next = latest.get(item.id);
-                    if (!next) { if (item.busy) reload = true; continue; }
-                    if (Boolean(item.busy) === Boolean(next.busy) && item.lastUserAt === next.lastUserAt
-                        && item.lastReplyAt === next.lastReplyAt && item.updatedAt === next.updatedAt) continue;
-                    if (item.busy && !next.busy) {
-                        reload = true;
-                        if (item.id !== state.sessionId) showToast(tx('chatBgDone', { title: String(item.title || item.firstQuestion || '').replace(/\s+/g, ' ').trim().slice(0, 40) || '…' }));
+                    if (item.busy && next && !next.busy && item.id !== state.sessionId) {
+                        showToast(tx('chatBgDone', { title: String(next.title || item.title || next.firstQuestion || item.firstQuestion || '').replace(/\s+/g, ' ').trim().slice(0, 40) || '…' }));
                     }
-                    const wasBusy = isItemRunning(item);
-                    const previousDate = sidebarChatDate(item);
-                    Object.assign(item, { busy: Boolean(next.busy), lastUserAt: next.lastUserAt, lastReplyAt: next.lastReplyAt, updatedAt: next.updatedAt });
-                    if (wasBusy !== isItemRunning(item) || previousDate !== sidebarChatDate(item)) changed = true;
                 }
-                if (changed) renderChatList();
-                if (reload) scheduleChatListRefresh(0);
+                const seen = new Set(fetched.map(item => item.id));
+                const merged = fetched.length === limit && chatList.serverCount > limit
+                    ? [...fetched, ...chatList.items.slice(limit).filter(item => !seen.has(item.id) && !chatList.deleting.has(item.id))]
+                    : fetched;
+                if (chatListRowsDiffer(chatList.items, merged)) {
+                    chatList.items = merged;
+                    chatList.serverCount = merged.length;
+                    chatList.hasMore = fetched.length >= limit && (chatList.serverCount <= limit || chatList.hasMore);
+                    if (!isArchived && !chatList.query) chatList.cached = merged;
+                    renderChatList();
+                }
             } catch { /* 下次再试 */ }
             finally { busyPollInflight = false; }
-        }, 3000);
+        }
+        setInterval(() => { syncChatList(); }, 3000);
         setInterval(async () => {
-            const running = await pollDeviceLive();
-            if (running.some(id => !chatList.items.find(row => row.id === id)?.busy)) busyPollAt = 0; // 让上面的核对马上跑一次
+            const recentRuns = await pollDeviceLive();
+            if (recentRuns.some(run => {
+                const row = chatList.items.find(item => item.id === run.sessionId);
+                return !row || (!run.done && !row.busy);
+            })) {
+                busyPollAt = 0; // 设备产生新对话（含已快速答完的）或新运行中轮次：立刻同步左侧列表
+                syncChatList({ force: true });
+            }
         }, 2000);
+        const syncOnReturn = () => {
+            if (document.visibilityState !== 'visible') return;
+            if (window.HomeToolFrame?.isOpen?.()) return;
+            if (Date.now() - busyPollAt < FOCUS_SYNC_GAP_MS) return;
+            syncChatList({ force: true });
+        };
+        document.addEventListener('visibilitychange', syncOnReturn);
+        window.addEventListener('focus', syncOnReturn);
         window.addEventListener('home:channel-threads-updated', () => renderChatList());
         // ↑↓ 在列表中移动焦点
         el.chatList.addEventListener('keydown', event => {

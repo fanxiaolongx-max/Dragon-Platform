@@ -1,12 +1,12 @@
 {
   "zh": [
-    "Claude Code 额度改为至少每 5 分钟查询一次（手动刷新也遵守该间隔），接口限流时自动退避并保留上次成功读数与缓存时间，避免额度栏频繁显示不可用。",
-    "服务重启后若 Claude Code 额度处于限流状态，网页额度栏会自动从历史采样恢复最近一次完整读数并标注缓存时间。",
-    "Kindle 额度补采改为仅对数据过期的服务商单独补采，不再重复请求仍新鲜的 Claude Code 接口。"
+    "硬件设备设置新增「添加智能眼镜 / AI Passport」一次性配对码与二维码（10 分钟有效、用后即失效），支持删除已停用设备，并在左侧列表用眼镜图标区分智能眼镜发起的对话。",
+    "优化语音设备回答策略：回复更简短自然，不再夹带内部实现细节。",
+    "修复新对话不会自动刷到左侧列表的问题：设备语音（含 1 秒内快速答完的对话）、其他标签页或后台产生的新对话与标题/排序变化都会自动同步到左侧，切回页面时立即刷新，无需手动刷新网页。"
   ],
   "en": [
-    "Claude Code quota checks now wait at least 5 minutes between requests (including manual refresh), back off automatically on rate limits, and keep showing the last successful reading with its cached timestamp.",
-    "After a service restart during a Claude Code rate limit, the web quota bar now restores the latest complete reading from saved history with its cached time.",
-    "Kindle quota fallback now refreshes only stale providers instead of re-querying Claude Code while its data is still fresh."
+    "Device settings now support adding AI Passport and smart glasses with a 10-minute one-time pairing code and QR code, deleting disabled devices, and marking glasses chats with a glasses icon.",
+    "Voice device replies are now shorter, clearer, and free of internal implementation details.",
+    "Fixed sidebar conversation auto-refresh: new chats from voice devices (including fast replies finished within a second), other tabs, or background tasks now appear and reorder automatically without manually reloading the page."
   ]
 }
