@@ -8600,3 +8600,20 @@ html.is-desktop-app .nav-settings-modal > .nav-settings-window {height:100%}
 :is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .logo-preview-box.neutral-bg { background: var(--nsw-chip, #1b1f26); }
 :is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .logo-preview-box.neutral-bg .logo-preview-img-row div { color: var(--v2-ink2); }
 :is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nav-settings-window .nav-ai-profile-toolbar label > span { color: var(--v2-ink3); }
+
+/* Markdown 代码块的复制按钮（js/shared/ai-assistant.js renderMarkdownLike）：固定在右上角，代码横向滚动时不跟着走 */
+.ai-code { position: relative; min-width: 0; }
+.dc-msg-body > .ai-code:first-child > pre { margin-top: 0; }
+.dc-msg-body > .ai-code:last-child > pre { margin-bottom: 0; }
+.ai-code > pre:not(:last-child) { padding-right: 46px; }
+.ai-code-copy { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 8px; background: #111c2e; color: #a9b8ca; cursor: pointer; user-select: none; transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease; }
+.ai-code-copy:hover { color: #fff; background: #1b2a42; border-color: rgba(148, 163, 184, 0.5); }
+.ai-code-copy:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+.ai-code-copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ai-code-copy.is-done svg, .ai-code-copy.is-failed svg { display: none; }
+.ai-code-copy.is-done::before { content: ''; width: 5px; height: 10px; margin-top: -3px; border: solid #34d399; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ai-code-copy.is-failed::before { content: '!'; color: #f87171; font: 700 14px/1 system-ui, sans-serif; }
+html.platform-home:not([data-theme="dark"]) .ai-code-copy { background: #fff; color: #57606a; border-color: #d0d7de; }
+html.platform-home:not([data-theme="dark"]) .ai-code-copy:hover { background: #f3f4f6; color: #1f2328; }
+html.platform-home:not([data-theme="dark"]) .ai-code-copy.is-done::before { border-color: #1a7f37; }
+@media (hover: none) { .ai-code-copy { width: 36px; height: 36px; top: 4px; right: 4px; } .ai-code > pre:not(:last-child) { padding-right: 50px; } }

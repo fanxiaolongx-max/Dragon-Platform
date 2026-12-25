@@ -1,18 +1,10 @@
 {
   "zh": [
-    "数据导入页新增「规则中心」：整改、CPT 专项风险、常规风险、SR、漏洞五类规则集中在一个界面，按整句话填写，时间轴可拖动，右侧实时试算有多少行会变；支持撤销、复制、拖动排序、历史版本恢复。",
-    "修复规则编辑的四个问题：保存后取值列的先后顺序被打乱、按 Esc 或点空白处直接丢失修改、规则读取失败时显示默认值并可能覆盖原配置、大小写不同被误报为「表内未发现」。",
-    "数据导入页大表只绘制可见的行，滚动更流畅，预警状态和首列固定不动；导入后显示一句话总结（今天到期、新增紧急、共多少紧急），点击即可筛选；常用筛选可以存为视图。",
-    "统一数据导入页的配色、字号和图标，并优化全平台多处按钮与卡片的过渡动画，减少卡顿。",
-    "外观新增「跟随系统」：在账号菜单里可选浅色、深色或跟随系统，系统切换深浅色时，首页、登录页和知识图谱会立即跟着变。",
-    "聊天记录中心里的网址和分享的网页卡片可以直接点开；知识图谱的聊天视图可以在团队数据和「我的微信」之间切换。"
+    "聊天里的命令和代码块右上角新增复制按钮，点一下就能复制原文，长命令左右滚动时按钮不动；共享对话、悬浮助手和文件预览同样可用。",
+    "桌面 Agent 的一次回答由多段组成时，不再每段都显示复制按钮：中间段落鼠标移上去才出现，完整操作栏只留在末尾。"
   ],
   "en": [
-    "Added a Rule Center to the Data Import page: rectification, CPT special risk, general risk, SR, and vulnerability rules now share one editor with sentence-style rules, a draggable timeline, a live preview of affected rows, undo, copy, drag sorting, and version history.",
-    "Fixed four rule editor problems: column priority order scrambled on save, edits lost when pressing Esc or clicking outside, defaults shown (and possibly saved over your settings) when loading failed, and false \"not found in table\" warnings caused by letter case.",
-    "Large tables on the Data Import page now draw only visible rows for smoother scrolling and keep the alert status and first column frozen; a one-line summary after each import filters the table on click, and common filters can be saved as views.",
-    "Unified colors, font sizes, and icons on the Data Import page, and made button and card transitions lighter across the platform.",
-    "Added a Follow System appearance option: choose light, dark, or system in the account menu, and the home page, sign-in page, and knowledge graph switch instantly with your system.",
-    "Web addresses and shared page cards in the Chat History Center now open with a click, and the knowledge graph chat view can switch between team data and My WeChat."
+    "Commands and code blocks in chat now have a copy button in the top-right corner that copies the exact text and stays in place while long lines scroll; it also works in shared conversations, the floating assistant, and file previews.",
+    "When a desktop agent's answer has several parts, the copy button no longer repeats on every part: it appears on hover for the middle parts, and the full toolbar stays at the end."
   ]
 }

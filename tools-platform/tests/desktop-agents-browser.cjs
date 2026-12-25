@@ -37,15 +37,20 @@ async function assertProgressLayout(expectedText) {
         const copy = first.querySelector('[data-dc-copy]');
         const button = copy.getBoundingClientRect();
         const next = first.nextElementSibling.querySelector('.dc-msg-body').getBoundingClientRect();
+        const tools = copy.closest('.dc-msg-tools');
+        tools.style.transition = 'none';
+        const idleOpacity = getComputedStyle(tools).opacity;
         copy.focus({ preventScroll: true });
-        const copyFocusable = document.activeElement === copy;
+        const copyFocusable = document.activeElement === copy, focusOpacity = getComputedStyle(tools).opacity;
         copy.blur();
         return { gap: Math.round(next.top - body.bottom), copyAlongside: button.top < body.bottom && button.left >= body.right,
-            copyFocusable, text: copy.dataset.dcCopy };
+            copyFocusable, idleOpacity, focusOpacity, text: copy.dataset.dcCopy };
     })()`);
     assert.ok(layout.gap >= 0 && layout.gap <= 12, `consecutive replies have a compact gap, got ${layout.gap}px`);
     assert.equal(layout.copyAlongside, true, 'copy stays beside the reply text');
     assert.equal(layout.copyFocusable, true, 'the copy button is still keyboard accessible');
+    assert.equal(layout.idleOpacity, '0', 'intermediate replies do not repeat a visible copy button');
+    assert.equal(layout.focusOpacity, '1', 'keyboard focus reveals the copy button');
     assert.equal(layout.text, expectedText);
 }
 app.whenReady().then(async () => {

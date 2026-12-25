@@ -31,6 +31,9 @@ app.whenReady().then(async()=>{
     const move=(x,y)=>win.webContents.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
     await new Promise(resolve=>setTimeout(resolve,700)); // let the message entrance animation settle
     await evaluate(`document.querySelector('#dcThread').scrollTop=0;document.querySelector('#m1').scrollIntoView({block:'start'});void 0`);
+    await move(2,2);await new Promise(resolve=>setTimeout(resolve,250));
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('#m1 .dc-msg-tools')).opacity`),'0','intermediate controls stay hidden until hover');
+    assert.ok(await evaluate(`+getComputedStyle(document.querySelector('#m2 .dc-msg-tools')).opacity`)>0.5,'final controls are always visible');
     // Hover the second visual line of the paragraph.
     const lines=await evaluate(`(()=>{const r=document.createRange();r.selectNodeContents(document.getElementById('para'));const rows=[];for(const rect of r.getClientRects()){if(!rows.length||Math.abs(rows.at(-1).top-rect.top)>2)rows.push({top:rect.top,bottom:rect.bottom,left:rect.left,right:rect.right});}return rows})()`);
     assert.ok(lines.length >= 3, 'paragraph wraps onto several lines: '+lines.length);
