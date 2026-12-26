@@ -89,6 +89,8 @@ test('a remote desktop joins with the link token, syncs both ways through the ho
     assert.equal((await call('GET', `/api/lan-peer/${shareId}/preview?t=${token}`)).body.title, '内网评审');
     // 发起者改名：主持节点下一次心跳把共享标题换成新名字，随状态分发给成员
     await runWithTenant('alice', () => require('../backend/models/conversation-list-repository').save('alice', { source: 'mine', id: sessionId, title: 'Juniper 配置' }));
+    // 后台心跳正在跑时 _tick 会直接返回（排到它后面），所以先等它结束
+    for (let i = 0; i < 1000 && lanShare._nodes.get(shareId).busy; i++) await new Promise(resolve => setTimeout(resolve, 5));
     await lanShare._tick(shareId);
     assert.equal((await call('GET', `/api/lan-peer/${shareId}/preview?t=${token}`)).body.title, 'Juniper 配置');
 
