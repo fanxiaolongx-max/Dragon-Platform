@@ -34,7 +34,7 @@
             askHow: '「{name}」（{href}）应该怎么上手使用？请给出具体操作步骤和注意事项。',
             promptLogic: '解释「{name}」的代码逻辑', promptMetrics: '本月哪些指标还没达标？',
             promptMail: '帮我写一封礼貌的催办提醒邮件', promptCode: '用 Python 写一个 Excel 去重脚本',
-            stopped: '已停止生成', copy: '复制', copied: '已复制', fork: '从此分支新对话', forking: '正在创建分支对话…', forked: '已从此处分支出新对话', forkFailed: '创建分支对话失败', voteUp: '赞同这条回答', voteDown: '踩一下这条回答', votedUp: '已赞同', votedDown: '已记录你的反馈', voteReasonPrompt: '哪方面不满意？', voteReasonSaved: '已记录原因', voteReasonReport: '附日志提交问题', voteReasonClose: '收起', reasonOffTopic: '答非所问', reasonInaccurate: '数据/事实不准', reasonToolFailed: '执行/工具失败', reasonIncomplete: '回答不完整', reasonSlowFormat: '太慢/格式乱', justNow: '刚刚', minAgo: '{n}分钟前', hourAgo: '{n}小时前', dayAgo: '{n}天前', monthAgo: '{n}个月前', yearAgo: '{n}年前', sidebarNow: '刚刚', feedback: '问题反馈', feedbackCollecting: '正在收集本对话的研发日志…', feedbackNoLog: '研发日志没有收集到（{error}），描述问题后仍可提交', feedbackUnavailable: '意见反馈组件还没加载好，请刷新页面后重试', feedbackPlaceholder: '描述你遇到的问题，例如哪里答错了、期望是什么（本对话的研发日志已自动附上）', retry: '重新发送', skillPickDir: '选择工作目录', usageText: '输入 {input} · 输出 {output} tokens', speedTitle: '生成速度（每秒 token）：最低 {min} / 平均 {avg} / 最高 {max}，共 {rounds} 轮模型调用，首字 {ttft} 秒', speedEstimated: '（部分轮次的 token 数为估算）', speedRounds: '{n} 轮', usageTitle: '本次回复消耗：输入 {input} tokens，输出 {output} tokens', historyMore: '加载更早的消息', historyLoading: '正在加载更早的消息…', historyFailed: '加载失败，点击重试', unavailable: '智能体组件尚未加载，请稍后重试或刷新页面。',
+            stopped: '已停止生成', copy: '复制', copied: '已复制', speak: '朗读', speakTitle: '朗读（右键切换音色）', speakLoading: '正在合成语音…', speakStop: '停止朗读', speakEmpty: '这条消息没有可朗读的文本', speakFailed: '语音朗读失败，请稍后重试', speakVoiceTitle: 'Fish Audio 朗读音色', speakVoiceSwitched: '朗读音色已切换为「{name}」', fork: '从此分支新对话', forking: '正在创建分支对话…', forked: '已从此处分支出新对话', forkFailed: '创建分支对话失败', voteUp: '赞同这条回答', voteDown: '踩一下这条回答', votedUp: '已赞同', votedDown: '已记录你的反馈', voteReasonPrompt: '哪方面不满意？', voteReasonSaved: '已记录原因', voteReasonReport: '附日志提交问题', voteReasonClose: '收起', reasonOffTopic: '答非所问', reasonInaccurate: '数据/事实不准', reasonToolFailed: '执行/工具失败', reasonIncomplete: '回答不完整', reasonSlowFormat: '太慢/格式乱', justNow: '刚刚', minAgo: '{n}分钟前', hourAgo: '{n}小时前', dayAgo: '{n}天前', monthAgo: '{n}个月前', yearAgo: '{n}年前', sidebarNow: '刚刚', feedback: '问题反馈', feedbackCollecting: '正在收集本对话的研发日志…', feedbackNoLog: '研发日志没有收集到（{error}），描述问题后仍可提交', feedbackUnavailable: '意见反馈组件还没加载好，请刷新页面后重试', feedbackPlaceholder: '描述你遇到的问题，例如哪里答错了、期望是什么（本对话的研发日志已自动附上）', retry: '重新发送', skillPickDir: '选择工作目录', usageText: '输入 {input} · 输出 {output} tokens', speedTitle: '生成速度（每秒 token）：最低 {min} / 平均 {avg} / 最高 {max}，共 {rounds} 轮模型调用，首字 {ttft} 秒', speedEstimated: '（部分轮次的 token 数为估算）', speedRounds: '{n} 轮', usageTitle: '本次回复消耗：输入 {input} tokens，输出 {output} tokens', historyMore: '加载更早的消息', historyLoading: '正在加载更早的消息…', historyFailed: '加载失败，点击重试', unavailable: '智能体组件尚未加载，请稍后重试或刷新页面。',
             modelLabel: '选择模型', modelMenuTitle: '模型', modelMenuHint: '切换后从下一条消息开始生效',
             modelDefault: '默认模型', modelNextMessage: '已切换到 {name}，从下一条消息开始生效',
             modelSwitched: '已切换到 {name}', modelCurrent: '当前模型：{name}',
@@ -108,7 +108,7 @@
             askHow: 'How do I get started with “{name}” ({href})? Give concrete steps and caveats.',
             promptLogic: 'Explain the code behind “{name}”', promptMetrics: 'Which metrics missed target this month?',
             promptMail: 'Draft a polite follow-up reminder email', promptCode: 'Write a Python script to dedupe an Excel file',
-            stopped: 'Generation stopped', copy: 'Copy', copied: 'Copied', fork: 'Branch from here', forking: 'Creating branch…', forked: 'Branched into a new conversation', forkFailed: 'Could not branch conversation', voteUp: 'Good response', voteDown: 'Bad response', votedUp: 'Marked helpful', votedDown: 'Feedback noted', voteReasonPrompt: 'What went wrong?', voteReasonSaved: 'Reason saved', voteReasonReport: 'Report with log', voteReasonClose: 'Dismiss', reasonOffTopic: 'Off-topic', reasonInaccurate: 'Inaccurate data', reasonToolFailed: 'Tool / run failed', reasonIncomplete: 'Incomplete', reasonSlowFormat: 'Slow / messy', justNow: 'just now', minAgo: '{n}m ago', hourAgo: '{n}h ago', dayAgo: '{n}d ago', monthAgo: '{n}mo ago', yearAgo: '{n}y ago', sidebarNow: 'now', feedback: 'Report a problem', feedbackCollecting: 'Collecting this chat\'s developer log…', feedbackNoLog: 'Could not collect the developer log ({error}); you can still describe the problem and submit', feedbackUnavailable: 'Feedback is still loading. Refresh the page and try again', feedbackPlaceholder: 'Describe the problem, e.g. what was wrong and what you expected (this chat\'s developer log is attached)', retry: 'Send again', skillPickDir: 'Choose a folder', usageText: 'In {input} · Out {output} tokens', speedTitle: 'Generation speed (tokens/s): min {min} / avg {avg} / max {max} over {rounds} model calls; first token {ttft}s', speedEstimated: ' (some token counts are estimated)', speedRounds: '{n} calls', usageTitle: 'This reply used {input} input tokens and {output} output tokens', historyMore: 'Load earlier messages', historyLoading: 'Loading earlier messages…', historyFailed: 'Could not load. Click to retry', unavailable: 'The agent is still loading. Please retry in a moment or refresh the page.',
+            stopped: 'Generation stopped', copy: 'Copy', copied: 'Copied', speak: 'Read aloud', speakTitle: 'Read aloud (right-click to switch voice)', speakLoading: 'Synthesizing voice…', speakStop: 'Stop reading', speakEmpty: 'No readable text in this message', speakFailed: 'Could not read aloud, please try again', speakVoiceTitle: 'Fish Audio voice', speakVoiceSwitched: 'Reading voice switched to "{name}"', fork: 'Branch from here', forking: 'Creating branch…', forked: 'Branched into a new conversation', forkFailed: 'Could not branch conversation', voteUp: 'Good response', voteDown: 'Bad response', votedUp: 'Marked helpful', votedDown: 'Feedback noted', voteReasonPrompt: 'What went wrong?', voteReasonSaved: 'Reason saved', voteReasonReport: 'Report with log', voteReasonClose: 'Dismiss', reasonOffTopic: 'Off-topic', reasonInaccurate: 'Inaccurate data', reasonToolFailed: 'Tool / run failed', reasonIncomplete: 'Incomplete', reasonSlowFormat: 'Slow / messy', justNow: 'just now', minAgo: '{n}m ago', hourAgo: '{n}h ago', dayAgo: '{n}d ago', monthAgo: '{n}mo ago', yearAgo: '{n}y ago', sidebarNow: 'now', feedback: 'Report a problem', feedbackCollecting: 'Collecting this chat\'s developer log…', feedbackNoLog: 'Could not collect the developer log ({error}); you can still describe the problem and submit', feedbackUnavailable: 'Feedback is still loading. Refresh the page and try again', feedbackPlaceholder: 'Describe the problem, e.g. what was wrong and what you expected (this chat\'s developer log is attached)', retry: 'Send again', skillPickDir: 'Choose a folder', usageText: 'In {input} · Out {output} tokens', speedTitle: 'Generation speed (tokens/s): min {min} / avg {avg} / max {max} over {rounds} model calls; first token {ttft}s', speedEstimated: ' (some token counts are estimated)', speedRounds: '{n} calls', usageTitle: 'This reply used {input} input tokens and {output} output tokens', historyMore: 'Load earlier messages', historyLoading: 'Loading earlier messages…', historyFailed: 'Could not load. Click to retry', unavailable: 'The agent is still loading. Please retry in a moment or refresh the page.',
             modelLabel: 'Choose model', modelMenuTitle: 'Model', modelMenuHint: 'Changes apply from your next message',
             modelDefault: 'Default model', modelNextMessage: 'Switched to {name}. Applies from your next message.',
             modelSwitched: 'Switched to {name}', modelCurrent: 'Current model: {name}',
@@ -1285,6 +1285,8 @@
     const ICONS = {
         copy: `<svg ${ICON_ATTRS}><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
         check: `<svg ${ICON_ATTRS}><path d="M20 6 9 17l-5-5"/></svg>`,
+        speak: `<svg ${ICON_ATTRS}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+        stopSpeak: `<svg ${ICON_ATTRS}><rect x="6" y="6" width="12" height="12" rx="2"/></svg>`,
         retry: `<svg ${ICON_ATTRS}><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg>`,
         fork: `<svg ${ICON_ATTRS}><path d="M12 20V5"/><path d="m8 9 4-4 4 4"/><path d="M12 16a5 5 0 0 0-5-5H5"/><path d="m8 8-3 3 3 3"/></svg>`,
         thumbUp: `<svg ${ICON_ATTRS}><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>`,
@@ -1531,7 +1533,7 @@
         else delete message.dataset.feedbackReason;
         const upActive = savedVote === 'up' ? ' is-active' : '';
         const downActive = savedVote === 'down' ? ' is-active' : '';
-        bar.innerHTML = `${iconButton('copy', tx('copy'), 'data-dc-copy')}${allowFork ? iconButton('fork', tx('fork'), 'data-dc-fork') : ''}<button type="button" class="dc-msg-tool dc-msg-icon${upActive}" data-dc-vote="up" aria-pressed="${savedVote === 'up'}" title="${escapeHtml(tx('voteUp'))}" aria-label="${escapeHtml(tx('voteUp'))}">${ICONS.thumbUp}</button><button type="button" class="dc-msg-tool dc-msg-icon${downActive}" data-dc-vote="down" aria-pressed="${savedVote === 'down'}" title="${escapeHtml(tx('voteDown'))}" aria-label="${escapeHtml(tx('voteDown'))}">${ICONS.thumbDown}</button>${relTime ? `<span class="dc-msg-time" data-dc-rel-time="${msgMs}" title="${escapeHtml(fullTime)}">${escapeHtml(relTime)}</span>` : ''}${iconButton('feedback', tx('feedback'), 'data-dc-feedback')}
+        bar.innerHTML = `${iconButton('copy', tx('copy'), 'data-dc-copy')}${iconButton('speak', tx('speakTitle'), 'data-dc-speak')}${allowFork ? iconButton('fork', tx('fork'), 'data-dc-fork') : ''}<button type="button" class="dc-msg-tool dc-msg-icon${upActive}" data-dc-vote="up" aria-pressed="${savedVote === 'up'}" title="${escapeHtml(tx('voteUp'))}" aria-label="${escapeHtml(tx('voteUp'))}">${ICONS.thumbUp}</button><button type="button" class="dc-msg-tool dc-msg-icon${downActive}" data-dc-vote="down" aria-pressed="${savedVote === 'down'}" title="${escapeHtml(tx('voteDown'))}" aria-label="${escapeHtml(tx('voteDown'))}">${ICONS.thumbDown}</button>${relTime ? `<span class="dc-msg-time" data-dc-rel-time="${msgMs}" title="${escapeHtml(fullTime)}">${escapeHtml(relTime)}</span>` : ''}${iconButton('feedback', tx('feedback'), 'data-dc-feedback')}
             ${modelName ? `<span class="dc-msg-model" title="${escapeHtml(tx('modelCurrent', { name: modelName }))}">${escapeHtml(modelName)}</span>` : ''}`;
         if (records.length || modelName || input || output) {
             const disclosure = document.createElement('div');
@@ -1563,17 +1565,413 @@
         message.querySelector('.dc-msg-main').appendChild(bar);
     }
 
-    // 用户消息：时间 + 复制 + 重新发送（右对齐常显，与 AI 底栏视觉统一）
+    // 用户消息：时间 + 复制 + 朗读 + 重新发送（右对齐常显，与 AI 底栏视觉统一）
     function addUserTools(message, content, displayText = content, { createdAt = null, allowRetry = true } = {}) {
         const bar = document.createElement('div');
         bar.className = 'dc-msg-tools';
         const msgMs = resolveMessageMs(message, createdAt);
         const relTime = formatRelativeMsgTime(msgMs);
         const fullTime = formatFullDateTime(msgMs);
-        bar.innerHTML = `${relTime ? `<span class="dc-msg-time" data-dc-rel-time="${msgMs}" title="${escapeHtml(fullTime)}">${escapeHtml(relTime)}</span>` : ''}${iconButton('copy', tx('copy'), 'data-dc-copy')}${allowRetry ? iconButton('retry', tx('retry'), 'data-dc-retry') : ''}`;
+        bar.innerHTML = `${relTime ? `<span class="dc-msg-time" data-dc-rel-time="${msgMs}" title="${escapeHtml(fullTime)}">${escapeHtml(relTime)}</span>` : ''}${iconButton('copy', tx('copy'), 'data-dc-copy')}${iconButton('speak', tx('speakTitle'), 'data-dc-speak')}${allowRetry ? iconButton('retry', tx('retry'), 'data-dc-retry') : ''}`;
         bar.querySelector('[data-dc-copy]').dataset.dcCopy = displayText;
         if (allowRetry) retryPayloads.set(message, { content, displayText });
         message.querySelector('.dc-msg-main').appendChild(bar);
+    }
+
+    // ── Fish Audio 快速朗读（任意消息一键朗读 + 右键切音色 + 长文分句预取 + LRU 缓存）──
+    const READ_ALOUD_VOICE_KEY = 'dragon_claw_tts_voice_v1';
+    const READ_ALOUD_CACHE_MAX = 24;
+    const readAloud = {
+        enabled: false,
+        voices: [],
+        defaultVoiceId: '',
+        identity: '',
+        statusSeq: 0,
+        seq: 0,
+        activeButton: null,
+        controller: null,
+        audio: null,
+        cancelPlay: null,
+        menu: null,
+        menuButton: null,
+        cache: new Map()
+    };
+
+    function selectedReadAloudVoiceId() {
+        let saved = '';
+        try { saved = localStorage.getItem(READ_ALOUD_VOICE_KEY) || ''; } catch { /* ignore */ }
+        if (saved && (!readAloud.voices.length || readAloud.voices.some(v => v.id === saved))) return saved;
+        return readAloud.defaultVoiceId || readAloud.voices[0]?.id || '';
+    }
+
+    function saveReadAloudVoiceId(voiceId) {
+        try {
+            if (voiceId) localStorage.setItem(READ_ALOUD_VOICE_KEY, voiceId);
+            else localStorage.removeItem(READ_ALOUD_VOICE_KEY);
+        } catch { /* ignore */ }
+    }
+
+    function applyReadAloudVisibility(enabled) {
+        readAloud.enabled = Boolean(enabled);
+        el.root?.classList.toggle('dc-has-read-aloud', readAloud.enabled);
+        if (!readAloud.enabled) {
+            closeSpeakVoiceMenu();
+            stopReadAloud();
+        }
+    }
+
+    async function refreshReadAloudCapability(force = false) {
+        const identity = chatIdentity();
+        if (!authHeaders().Authorization) {
+            readAloud.identity = identity;
+            readAloud.voices = [];
+            readAloud.defaultVoiceId = '';
+            applyReadAloudVisibility(false);
+            return false;
+        }
+        if (!force && readAloud.identity === identity && readAloud.statusSeq > 0) return readAloud.enabled;
+        readAloud.identity = identity;
+        const seq = ++readAloud.statusSeq;
+        try {
+            const res = await fetch('/api/ai/speech/read-aloud', {
+                credentials: 'same-origin',
+                headers: authHeaders(),
+                cache: 'no-store'
+            });
+            if (seq !== readAloud.statusSeq) return readAloud.enabled;
+            const data = res.ok ? await res.json().catch(() => null) : null;
+            if (seq !== readAloud.statusSeq) return readAloud.enabled;
+            if (data?.enabled) {
+                readAloud.voices = Array.isArray(data.voices) ? data.voices : [];
+                readAloud.defaultVoiceId = String(data.defaultVoiceId || readAloud.voices[0]?.id || '');
+                applyReadAloudVisibility(true);
+                return true;
+            }
+        } catch { /* 保持隐藏 */ }
+        if (seq === readAloud.statusSeq) {
+            readAloud.voices = [];
+            readAloud.defaultVoiceId = '';
+            applyReadAloudVisibility(false);
+        }
+        return false;
+    }
+
+    function cleanSpeakPlainText(raw) {
+        return String(raw || '')
+            .replace(/\s*（\s*本轮调用工具\s*\d+\s*次[^）]*）\s*$/u, '')
+            .replace(/```[\s\S]*?```/g, ' ')
+            .replace(/`([^`]+)`/g, '$1')
+            .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+            .replace(/https?:\/\/\S+/g, ' ')
+            .replace(/^#{1,6}\s+/gm, '')
+            .replace(/^>\s?/gm, '')
+            .replace(/[*_~]+/g, '')
+            .replace(/\|/g, ' ')
+            .replace(/\r\n?/g, '\n')
+            .replace(/[ \t]+/g, ' ')
+            .replace(/\n{2,}/g, '\n')
+            .trim();
+    }
+
+    function splitLongSentence(sentence, limit) {
+        const out = [];
+        let rest = String(sentence || '').trim();
+        while (rest.length > limit) {
+            const head = rest.slice(0, limit);
+            let cut = -1;
+            for (const sep of ['，', '、', ',', '：', ':', '؛', '،', ' ']) {
+                const idx = head.lastIndexOf(sep);
+                if (idx >= Math.floor(limit * 0.45)) { cut = Math.max(cut, idx + 1); }
+            }
+            if (cut <= 0) cut = limit;
+            const piece = rest.slice(0, cut).trim();
+            if (piece) out.push(piece);
+            rest = rest.slice(cut).trim();
+        }
+        if (rest) out.push(rest);
+        return out;
+    }
+
+    function splitReadAloudChunks(raw) {
+        const cleaned = cleanSpeakPlainText(raw);
+        if (!cleaned) return [];
+        const flat = cleaned.replace(/\n+/g, ' ').replace(/\s+/g, ' ').trim();
+        if (flat.length <= 180) return [flat];
+        const sentences = [];
+        for (const line of cleaned.split('\n')) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const parts = trimmed.match(/[^。！？!?；;…؟؛.]+(?:[。！？!?；;…؟؛]+|\.(?=\s|$))?|\S+/gu) || [trimmed];
+            for (const part of parts) {
+                const p = part.trim();
+                if (p) sentences.push(p);
+            }
+        }
+        const chunks = [];
+        let current = '';
+        const pushCurrent = () => {
+            if (current.trim()) chunks.push(current.trim());
+            current = '';
+        };
+        for (const sentence of sentences) {
+            const limit = chunks.length === 0 ? 110 : 260;
+            if (sentence.length > limit) {
+                pushCurrent();
+                for (const piece of splitLongSentence(sentence, limit)) {
+                    if (chunks.length < 16) chunks.push(piece);
+                }
+                continue;
+            }
+            const candidate = current ? `${current} ${sentence}` : sentence;
+            if (candidate.length > limit && current) {
+                pushCurrent();
+                current = sentence;
+            } else {
+                current = candidate;
+            }
+            if (chunks.length >= 16) break;
+        }
+        if (chunks.length < 16) pushCurrent();
+        return chunks.slice(0, 16);
+    }
+
+    function setSpeakButtonState(button, mode) {
+        if (!button) return;
+        button.classList.toggle('is-loading', mode === 'loading');
+        button.classList.toggle('is-speaking', mode === 'speaking');
+        if (mode === 'loading') {
+            button.innerHTML = ICONS.speak;
+            button.setAttribute('aria-busy', 'true');
+            button.setAttribute('aria-pressed', 'true');
+            button.title = tx('speakLoading');
+            button.setAttribute('aria-label', tx('speakLoading'));
+        } else if (mode === 'speaking') {
+            button.innerHTML = ICONS.stopSpeak;
+            button.removeAttribute('aria-busy');
+            button.setAttribute('aria-pressed', 'true');
+            button.title = tx('speakStop');
+            button.setAttribute('aria-label', tx('speakStop'));
+        } else {
+            button.innerHTML = ICONS.speak;
+            button.removeAttribute('aria-busy');
+            button.setAttribute('aria-pressed', 'false');
+            button.title = tx('speakTitle');
+            button.setAttribute('aria-label', tx('speakTitle'));
+        }
+    }
+
+    function closeSpeakVoiceMenu() {
+        if (readAloud.menu) {
+            readAloud.menu.remove();
+            readAloud.menu = null;
+            readAloud.menuButton = null;
+        }
+    }
+
+    function stopReadAloud() {
+        readAloud.seq += 1;
+        if (readAloud.controller) {
+            try { readAloud.controller.abort(); } catch { /* ignore */ }
+            readAloud.controller = null;
+        }
+        if (readAloud.cancelPlay) {
+            try { readAloud.cancelPlay(); } catch { /* ignore */ }
+            readAloud.cancelPlay = null;
+        }
+        if (readAloud.audio) {
+            try {
+                readAloud.audio.pause();
+                readAloud.audio.removeAttribute('src');
+                readAloud.audio.load();
+            } catch { /* ignore */ }
+            readAloud.audio = null;
+        }
+        if (readAloud.activeButton) {
+            setSpeakButtonState(readAloud.activeButton, 'idle');
+            readAloud.activeButton = null;
+        }
+    }
+
+    function cacheReadAloudUrl(key, url) {
+        if (readAloud.cache.has(key)) {
+            const old = readAloud.cache.get(key);
+            readAloud.cache.delete(key);
+            if (old && old !== url) try { URL.revokeObjectURL(old); } catch { /* ignore */ }
+        }
+        readAloud.cache.set(key, url);
+        while (readAloud.cache.size > READ_ALOUD_CACHE_MAX) {
+            const oldestKey = readAloud.cache.keys().next().value;
+            const oldestUrl = readAloud.cache.get(oldestKey);
+            readAloud.cache.delete(oldestKey);
+            if (oldestUrl) try { URL.revokeObjectURL(oldestUrl); } catch { /* ignore */ }
+        }
+    }
+
+    async function fetchReadAloudChunkUrl(chunkText, voiceId, turnId, signal) {
+        const cacheKey = `${voiceId || 'default'}::${chunkText}`;
+        if (readAloud.cache.has(cacheKey)) {
+            const cached = readAloud.cache.get(cacheKey);
+            readAloud.cache.delete(cacheKey);
+            readAloud.cache.set(cacheKey, cached);
+            return cached;
+        }
+        const res = await fetch('/api/ai/speech/read-aloud', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', ...authHeaders() },
+            body: JSON.stringify({ text: chunkText, voice: voiceId || undefined, turnId }),
+            signal
+        });
+        if (!res.ok) {
+            const payload = await res.json().catch(() => ({}));
+            const err = new Error(payload?.error || tx('speakFailed'));
+            err.status = res.status;
+            err.code = payload?.code || '';
+            throw err;
+        }
+        const blob = await res.blob();
+        if (!blob || blob.size === 0) throw new Error(tx('speakFailed'));
+        const url = URL.createObjectURL(blob);
+        cacheReadAloudUrl(cacheKey, url);
+        return url;
+    }
+
+    function playAudioUrl(audio, url, seq) {
+        return new Promise((resolve, reject) => {
+            if (readAloud.seq !== seq) return resolve();
+            let settled = false;
+            const finish = err => {
+                if (settled) return;
+                settled = true;
+                audio.onended = null;
+                audio.onerror = null;
+                if (readAloud.cancelPlay === cancel) readAloud.cancelPlay = null;
+                if (err) reject(err);
+                else resolve();
+            };
+            const cancel = () => finish();
+            readAloud.cancelPlay = cancel;
+            audio.onended = () => finish();
+            audio.onerror = () => finish(new Error(tx('speakFailed')));
+            audio.src = url;
+            const playPromise = audio.play();
+            if (playPromise && typeof playPromise.then === 'function') {
+                playPromise.catch(err => {
+                    if (readAloud.seq !== seq || err?.name === 'AbortError') finish();
+                    else finish(err);
+                });
+            }
+        });
+    }
+
+    function readMessageSpeakText(button) {
+        const bar = button?.closest?.('.dc-msg-tools');
+        const raw = bar?.querySelector('[data-dc-copy]')?.dataset.dcCopy;
+        if (raw && String(raw).trim()) return raw;
+        return button?.closest?.('.dc-msg')?.querySelector('.dc-msg-body')?.textContent || '';
+    }
+
+    async function toggleSpeakMessage(button) {
+        if (!button) return;
+        closeSpeakVoiceMenu();
+        if (readAloud.activeButton === button) {
+            stopReadAloud();
+            return;
+        }
+        stopReadAloud();
+        if (!readAloud.enabled) return;
+        const chunks = splitReadAloudChunks(readMessageSpeakText(button));
+        if (!chunks.length) {
+            showToast(tx('speakEmpty'));
+            return;
+        }
+        const seq = ++readAloud.seq;
+        const controller = new AbortController();
+        const turnId = `ra-${Date.now()}-${seq}`;
+        const voiceId = selectedReadAloudVoiceId();
+        const audio = new Audio();
+        audio.preload = 'auto';
+        readAloud.activeButton = button;
+        readAloud.controller = controller;
+        readAloud.audio = audio;
+        setSpeakButtonState(button, 'loading');
+        try {
+            let nextPromise = fetchReadAloudChunkUrl(chunks[0], voiceId, turnId, controller.signal);
+            nextPromise.catch(() => {});
+            for (let i = 0; i < chunks.length; i += 1) {
+                const url = await nextPromise;
+                if (readAloud.seq !== seq || controller.signal.aborted) return;
+                if (i + 1 < chunks.length) {
+                    nextPromise = fetchReadAloudChunkUrl(chunks[i + 1], voiceId, turnId, controller.signal);
+                    nextPromise.catch(() => {});
+                }
+                setSpeakButtonState(button, 'speaking');
+                await playAudioUrl(audio, url, seq);
+                if (readAloud.seq !== seq || controller.signal.aborted) return;
+            }
+            if (readAloud.seq === seq) stopReadAloud();
+        } catch (err) {
+            if (readAloud.seq !== seq || controller.signal.aborted || err?.name === 'AbortError') return;
+            if (err?.status === 403 || err?.code === 'VOICE_CREATOR_FORBIDDEN') {
+                readAloud.voices = [];
+                readAloud.defaultVoiceId = '';
+                applyReadAloudVisibility(false);
+            } else {
+                stopReadAloud();
+            }
+            showToast(err?.message || tx('speakFailed'));
+        }
+    }
+
+    function openSpeakVoiceMenu(button) {
+        if (!button || !readAloud.enabled || !readAloud.voices.length) return;
+        closeSpeakVoiceMenu();
+        const currentId = selectedReadAloudVoiceId();
+        const en = lang() === 'en-US';
+        const menu = document.createElement('div');
+        menu.className = 'dc-voice-menu';
+        menu.setAttribute('role', 'menu');
+        const head = document.createElement('div');
+        head.className = 'dc-voice-menu-head';
+        head.textContent = tx('speakVoiceTitle');
+        const list = document.createElement('div');
+        list.className = 'dc-voice-menu-list';
+        for (const v of readAloud.voices) {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = `dc-voice-menu-item${v.id === currentId ? ' is-active' : ''}`;
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', String(v.id === currentId));
+            item.dataset.dcVoiceId = v.id;
+            const displayName = en ? (v.nameEn || v.name) : v.name;
+            const meta = [v.gender, v.accent].filter(Boolean).join(' · ');
+            item.innerHTML = `<span class="dc-voice-name">${escapeHtml(displayName)}</span>${meta ? `<span class="dc-voice-meta">${escapeHtml(meta)}</span>` : ''}${v.id === currentId ? '<span class="dc-voice-check" aria-hidden="true">✓</span>' : ''}`;
+            item.addEventListener('click', () => {
+                saveReadAloudVoiceId(v.id);
+                const restartBtn = readAloud.activeButton === button ? button : null;
+                closeSpeakVoiceMenu();
+                showToast(tx('speakVoiceSwitched', { name: displayName }));
+                if (restartBtn) {
+                    stopReadAloud();
+                    toggleSpeakMessage(restartBtn);
+                }
+            });
+            list.appendChild(item);
+        }
+        menu.append(head, list);
+        document.body.appendChild(menu);
+        const rect = button.getBoundingClientRect();
+        const menuW = menu.offsetWidth || 228;
+        const menuH = menu.offsetHeight || 260;
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuW - 8));
+        const top = rect.bottom + 6 + menuH <= window.innerHeight
+            ? rect.bottom + 6
+            : Math.max(8, rect.top - menuH - 6);
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+        readAloud.menu = menu;
+        readAloud.menuButton = button;
     }
 
     async function forkFromMessage(button) {
@@ -3809,6 +4207,8 @@
         const epoch = ++resumeEpoch;
         resetSharedLive();
         window.DragonHtmlSwarm?.deactivate?.();
+        stopReadAloud();
+        closeSpeakVoiceMenu();
         const retryCount = Math.max(0, Number(options?.retryCount || 0));
         if (typeof item === 'string') {
             const found = chatList.items?.find(row => row.id === item) || chatList.cached?.find(row => row.id === item);
@@ -4837,12 +5237,14 @@
             }
         });
         window.addEventListener('tools:authchange', () => {
+            refreshReadAloudCapability(true);
             if (chatIdentity() !== chatList.identity || chatList.failed || !chatList.loaded) {
                 resetChatListForIdentity({ forceReload: chatList.failed });
             }
         });
         window.addEventListener('storage', event => {
             if (!event.key || ['tools_user', 'tools_tenant_id', 'tools_token'].includes(event.key)) {
+                refreshReadAloudCapability(true);
                 resetChatListForIdentity();
             }
         });
@@ -4887,6 +5289,8 @@
     function newChat({ clearWorkspace = true, root = null } = {}) {
         chatList.latestSeq++;
         resetSharedLive();
+        stopReadAloud();
+        closeSpeakVoiceMenu();
         state.attachments = [];
         renderAttachments();
         window.HomeDesktopModels?.resetDraft?.();
@@ -4931,6 +5335,8 @@
             showToast(tx('chatBusy'));
             return null;
         }
+        stopReadAloud();
+        closeSpeakVoiceMenu();
         window.DragonHtmlSwarm?.deactivate?.();
         window.HomeAgentDiscussion?.activateSession?.(null);
         el.form.querySelector('[data-external-send-status]')?.remove();
@@ -5327,6 +5733,8 @@
             if (forkButton) return forkFromMessage(forkButton);
             const voteButton = target.closest('[data-dc-vote]');
             if (voteButton) return toggleMessageVote(voteButton);
+            const speakButton = target.closest('[data-dc-speak]');
+            if (speakButton) return toggleSpeakMessage(speakButton);
             const copy = target.closest('[data-dc-copy]');
             if (copy) {
                 if (!(await copyText(copy.dataset.dcCopy || ''))) return;
@@ -5358,6 +5766,21 @@
             }
         });
 
+        el.root.addEventListener('contextmenu', event => {
+            const speakButton = event.target.closest?.('[data-dc-speak]');
+            if (!speakButton || !readAloud.enabled || !readAloud.voices.length) return;
+            event.preventDefault();
+            openSpeakVoiceMenu(speakButton);
+        });
+        document.addEventListener('pointerdown', event => {
+            if (!readAloud.menu) return;
+            if (readAloud.menu.contains(event.target) || readAloud.menuButton?.contains?.(event.target)) return;
+            closeSpeakVoiceMenu();
+        });
+        window.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && readAloud.menu) closeSpeakVoiceMenu();
+        });
+
         el.newChat.addEventListener('click', newChat);
         bindExportMenu();
         bindActionsMore();
@@ -5372,6 +5795,14 @@
         });
         window.addEventListener('tools:languagechange', () => {
             applyTexts();
+            closeSpeakVoiceMenu();
+            el.thread?.querySelectorAll('[data-dc-speak]').forEach(btn => {
+                if (btn === readAloud.activeButton) {
+                    setSpeakButtonState(btn, btn.classList.contains('is-loading') ? 'loading' : 'speaking');
+                } else {
+                    setSpeakButtonState(btn, 'idle');
+                }
+            });
             const loading = el.thread.querySelector('.dc-history-loading');
             if (loading) loading.setAttribute('aria-label', tx('sessionLoading'));
             if (!state.messages.length && !state.restoring && !external.active) refreshResumeCard();
@@ -5536,7 +5967,7 @@
             }
             return composePrompt(lines, { send: false, append: true });
         }
-        window.DragonClaw = { dismissPanel, panelDismissed, refreshModelPicker: renderModelPicker, startWithSkill, showTourLanding, startTourDemo, enterExternal, exitExternal, newChat, openSchedules: openSchedulePanel, openChat: openChatFromList, appendSharedMessages, handleSharedLiveEvent, openLatest:openLatestChat, currentSessionId:()=>state.sessionId, lang, isExternal: () => external.active, composePrompt, attachPickedElement, getRunStatus: () => ({ generating: Boolean(state.controller), sessionId: state.sessionId, external: external.active }), markActiveChat };
+        window.DragonClaw = { dismissPanel, panelDismissed, refreshModelPicker: renderModelPicker, startWithSkill, showTourLanding, startTourDemo, enterExternal, exitExternal, newChat, openSchedules: openSchedulePanel, openChat: openChatFromList, appendSharedMessages, handleSharedLiveEvent, openLatest:openLatestChat, currentSessionId:()=>state.sessionId, lang, isExternal: () => external.active, composePrompt, attachPickedElement, getRunStatus: () => ({ generating: Boolean(state.controller), sessionId: state.sessionId, external: external.active }), markActiveChat, readAloud: { refresh: () => refreshReadAloudCapability(true), stop: stopReadAloud, splitChunks: splitReadAloudChunks, getState: () => ({ enabled: readAloud.enabled, speaking: Boolean(readAloud.activeButton), voiceId: selectedReadAloudVoiceId(), voices: readAloud.voices }) } };
         // 其他页面或新标签打开的 /?skill=<id>：直接进入该技能的新对话
         const linkedSkill = new URLSearchParams(location.search).get('skill');
         if (linkedSkill) {
@@ -5548,6 +5979,7 @@
         bindModelPicker();
         window.addEventListener('tools:ai-models-changed', loadModels);
         loadModels();
+        refreshReadAloudCapability(true);
         applyTexts();
         refreshResumeCard();
     }

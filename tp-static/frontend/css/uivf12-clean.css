@@ -143,6 +143,8 @@ body#uiv-page .page-content .response-sample-guide-popover .guide-head { display
 body#uiv-page .page-content .response-sample-guide-popover .guide-close { width: 28px; height: 28px; margin: -4px -6px -4px 0; border: 0; border-radius: 6px; background: var(--c-raised); color: var(--c-ink-2); font-size: 18px; line-height: 1; cursor: pointer; }
 body#uiv-page .page-content .response-sample-guide-popover .guide-close:hover { background: var(--c-accent-soft); color: var(--c-accent); }
 body#uiv-page .page-content .response-sample-guide-popover :is(.guide-note, .guide-keep) { color: var(--c-ink-3); font-size: 12px; }
+body#uiv-page .page-content .response-sample-guide-popover .guide-sample { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+body#uiv-page .page-content .response-sample-guide-popover .guide-sample code { min-width: 0; padding: 3px 8px; border-radius: 6px; background: var(--c-raised); color: var(--c-ink); font-size: 12px; overflow-wrap: anywhere; }
 body#uiv-page .page-content .response-sample-guide-popover .guide-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px solid var(--c-line); }
 body#uiv-page .page-content .response-sample-guide-popover .guide-example-btn { min-height: 28px; padding: 0 12px; border: 1px solid var(--c-btn-line); border-radius: 7px; background: var(--c-surface); color: var(--c-ink); font-size: 12px; cursor: pointer; }
 body#uiv-page .page-content .response-sample-guide-popover .guide-example-btn:hover:not(:disabled) { border-color: var(--c-accent); color: var(--c-accent); }
@@ -152,6 +154,8 @@ body#uiv-page .page-content .file-name-row { align-items: center; }
 body#uiv-page .page-content .file-name-glow #fileName { height: 38px; border: 1px solid var(--c-btn-line); }
 body#uiv-page .page-content .file-name-glow::after { display: none; }
 body#uiv-page .page-content .file-name-guide { border: 0; background: none; box-shadow: none; }
+body#uiv-page .page-content :is(.response-focus-badge, .response-focus-badge span, .response-focus-summary, .response-focus-selected-info, .response-focus-selected-info *) { font-size: 12px; }
+body#uiv-page .page-content .response-focus-clear-btn { min-width: 28px; min-height: 28px; border: 1px solid var(--c-btn-line); border-radius: 7px; background: var(--c-surface); color: var(--c-ink-2); }
 body#uiv-page .page-content .file-name-guide-badge { padding: 2px 8px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-accent-soft); box-shadow: none; color: var(--c-accent); font-size: 12px; animation: none; }
 body#uiv-page .page-content .file-name-guide-title { color: var(--c-ink-2); font-size: 12px; font-weight: 600; }
 body#uiv-page .page-content .file-name-guide-text { color: var(--c-ink-3); font-size: 12px; line-height: 1.4; }
