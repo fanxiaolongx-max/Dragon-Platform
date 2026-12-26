@@ -442,6 +442,8 @@ app.use('/api/motion-journal', (req, res, next) => {
 
 // 硬件设备语音对话：设备没有登录会话，路由内用设备钥匙鉴权并切到钥匙所属账号的团队（docs/device-voice.md）
 const deviceRoutes = require('./routes/device');
+const deviceRecordingRoutes = require('./routes/device-recordings');
+app.use('/api/device/recording', deviceRecordingRoutes.createDeviceRouter());
 app.use('/api/device', deviceRoutes.createVoiceRouter());
 
 app.use('/api', checkAuth); // Protect all /api/* (except login, which is handled inside checkAuth)
@@ -575,6 +577,7 @@ app.use('/api/requirements', requirementsRoutes); // 需求管理 API
 app.use('/api/ai/schedules', require('./routes/dragon-claw-schedules')); // Dragon Claw /schedule 定时指令
 app.use('/api/ai', aiRoutes); // AI 服务 API
 app.use('/api/device-keys', deviceRoutes.createKeysRouter()); // 登录用户管理本人的设备钥匙
+app.use('/api/device-recordings', deviceRecordingRoutes.createPlayRouter()); // 登录用户播放本人设备的录音
 app.use('/api/terminal', require('./routes/terminal')); // Dragon Claw 右侧终端面板（仅管理员）
 app.use('/api/distribution', require('./routes/distribution'));
 app.use('/api/agent-skills', require('./routes/agent-skills')); // Skill 管理：内置 + 租户自定义（对话 @create-skill 创建或导入 SKILL 压缩包）
@@ -939,6 +942,7 @@ async function startServer() {
     }
 
     const server = app.listen(PORT, () => {
+        require('./models/device-recordings').resume().catch(error => console.error('[device] recordings not resumed:', error.message));
         // 先尽快监听端口，内置工具同步与资源包检查放至后台（Worker 线程）并行推进，不阻塞启动与首屏登录
         initializeTenantBuiltinTools(DEFAULT_TENANT_ID, { offMainThread: true })
             .catch(error => {

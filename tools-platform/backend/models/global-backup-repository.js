@@ -46,7 +46,7 @@ const CHAT_HISTORY_FILES = ['chat-history.db', 'chat-history.db-wal', 'chat-hist
 const CONTROL_PLANE_TABLES = ['auth_users', 'tenants', 'user_tenants', 'auth_sessions'];
 // `tenants` is a sibling workspace collection when operating on the legacy
 // default tenant. A backup/restore for one tenant must never absorb or replace it.
-const PRIMARY_PRESERVED_DIRS = ['images', 'slide-library', 'tenants'];
+const PRIMARY_PRESERVED_DIRS = ['images', 'slide-library', 'tenants', 'device-recordings'];
 // Operational history, caches, browser runtime profiles and temporary imports are
 // not business source data. Excluding these also prevents a backup from recursively
 // carrying older backup copies, large promo-video caches, and live Chromium profiles.

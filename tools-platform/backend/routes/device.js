@@ -72,7 +72,7 @@ function readPcmBody(req, limit, tooLong = `录音超过 ${voice.MAX_INPUT_SECON
 }
 
 /** 以钥匙所属账号的身份走首页同一条对话链路；返回 { sessionId, reply }。 */
-async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device' }) {
+async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device', speakerName = '' }) {
     const aiRouter = require('./ai');
     const chatLiveRuns = require('../models/chat-live-runs');
     let streamed = '';
@@ -98,7 +98,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'devi
         get: () => '',
         body: {
             messages: [{ role: 'user', content: text }],
-            context: voice.VOICE_CONTEXT,
+            context: voice.voiceContext(speakerName),
             pageTitle: origin === 'glasses' ? '智能眼镜语音' : 'AI Passport 语音',
             pagePath: '/',
             sessionId: sessionId || undefined,
@@ -190,7 +190,7 @@ function voicesText(voiceId, voices = require('../models/voice-creator-agent').O
     }).join('');
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing'), shorten = shortenReply } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing'), shorten = shortenReply, voiceprints = require('../models/voiceprints') } = {}) {
     const router = express.Router();
     // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
     router.get('/pair', async (req, res) => {
@@ -310,6 +310,42 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             if (!res.writableEnded && res.headersSent) res.end();
         }
     });
+    // 声纹名单（models/voiceprints.js），账号名下所有设备共用。每个接口都回答最新的名单：
+    // 第一行“组件可用 0/1、共要几句、提示”，之后每人一行“ID、名字、能否提问 0/1、已录好 0/1、这次录了几句”，制表符分隔。
+    const { sourceOf } = require('../models/voiceprints');
+    const peopleRoute = work => async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const identity = await keys.authenticate(bearer(req));
+            if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+            const { username } = identity.user;
+            const source = sourceOf(identity.device);
+            let message = '';
+            try {
+                message = await work(req, { username, source, personId: String(req.query.person || '') }) || '';
+            } catch (error) {
+                if (![422, 503].includes(error.statusCode)) throw error;
+                message = error.message;
+            }
+            const book = await voiceprints.list(username, source);
+            res.type('text/plain').send([[book.available ? 1 : 0, book.need, message],
+                ...book.people.map(person => [person.id, person.name, person.canAsk ? 1 : 0, person.recorded ? 1 : 0, person.clips])].map(row => `${row.join('\t')}\n`).join(''));
+        } catch (error) {
+            if (!error.statusCode) console.error('[device] voiceprint failed:', error.message);
+            if (!res.headersSent) res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_VOICEPRINT_ERROR', error: error.statusCode ? error.message : '声纹处理失败' });
+        }
+    };
+    const nameOf = async req => (await readPcmBody(req, 200, '名字太长')).toString('utf8');
+    router.get('/voice-people', peopleRoute(async () => {}));
+    router.post('/voice-people', peopleRoute(async (req, { username }) => { await voiceprints.addPerson(username, await nameOf(req)); }));
+    router.post('/voice-people/rename', peopleRoute(async (req, { username, personId }) => voiceprints.rename(username, personId, await nameOf(req))));
+    router.post('/voice-people/can-ask', peopleRoute(async (req, { username, personId }) => { req.resume(); await voiceprints.setCanAsk(username, personId, req.query.on === '1'); }));
+    router.post('/voice-people/delete', peopleRoute(async (req, { username, personId }) => { req.resume(); await voiceprints.removePerson(username, personId); }));
+    router.post('/voice-people/clip', peopleRoute(async (req, { username, source, personId }) => {
+        if (!String(req.headers['content-type'] || '').startsWith('audio/x-ima-adpcm')) throw Object.assign(new Error('请上传 IMA ADPCM（audio/x-ima-adpcm）'), { statusCode: 415, code: 'DEVICE_AUDIO_FORMAT' });
+        const pcm = adpcm.decode(adpcm.createState(), await readPcmBody(req, voice.MAX_INPUT_BYTES / 4));
+        return voiceprints.addClip({ username, personId, source, pcm, restart: req.query.restart === '1' });
+    }));
     // 念一条提醒：T 标题、R 正文、A 声音（ADPCM）。显示过就算看过。
     router.post('/alert', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -408,6 +444,34 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 console.log(`[device] no speech: ${(pcm.length / 2 / voice.DEVICE_SAMPLE_RATE).toFixed(1)}s, noise ${heard.noise}, peak ${heard.peak}, voiced ${heard.voicedMs}ms`);
                 return endWithoutSpeech();
             }
+            // 认出是谁在说。only：只回答名单里允许提问的人，别人说的录音不送识别；认不了时直说，不悄悄放行。
+            // name：只标名字，不拦（单击说话）。
+            const wanted = !typed && /^(only|name)([123])$/.exec(req.headers['x-device-speaker'] || '');
+            let speakerName = '';
+            if (wanted) {
+                const who = await voiceprints.identify({ username: user.username, source: sourceOf(device), pcm, level: Number(wanted[2]) }).catch(error => {
+                    console.error('[device] voiceprint check failed:', error.message);
+                    return { ready: false, person: null };
+                });
+                const only = wanted[1] === 'only';
+                if (!who.ready && only) {
+                    send('E', '声纹还不能用，请重新录入，或关掉“只听名单里的人”');
+                    send('D', JSON.stringify({ ok: false, reason: 'voiceprint' }));
+                    return;
+                }
+                if (who.ready) {
+                    const detail = `${who.score.toFixed(2)}/${who.limit.toFixed(2)} ${who.db}dB`;
+                    const allowed = !only || Boolean(who.person?.canAsk);
+                    // 日志不写名字
+                    console.log(`[device] voiceprint ${who.person ? who.person.canAsk ? 'match' : 'not-allowed' : who.unsure ? 'unsure' : 'other'}: ${detail}`);
+                    speakerName = who.person?.name || '';
+                    send('S', [allowed ? 'speaker' : 'stranger', speakerName, who.unsure ? 'unsure' : '', detail].join('\t'));
+                    if (!allowed) {
+                        send('D', JSON.stringify({ ok: false, reason: 'stranger' }));
+                        return;
+                    }
+                }
+            }
             await runWithTenant(user.tenantId, async () => {
                 if (!typed) send('S', 'recognizing');
                 if (!typed) try {
@@ -451,7 +515,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 let answer;
                 try {
                     answer = await chat({
-                        user, text: transcript, sessionId, origin, signal: controller.signal,
+                        user, text: transcript, sessionId, origin, speakerName, signal: controller.signal,
                         onDelta: delta => { if (!streaming) return; speaker.push(delta); showStreamed(); }
                     });
                 } catch (error) {

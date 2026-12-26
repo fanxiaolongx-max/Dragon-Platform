@@ -1,0 +1,212 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'voiceprints-'));
+process.env.TOOLS_DATA_DIR = path.join(temp, 'tools');
+process.env.TOOLS_REPORT_DATA_DIR = path.join(temp, 'reports');
+const express = require('../backend/node_modules/express');
+const voice = require('../backend/models/device-voice');
+const adpcm = require('../backend/models/device-adpcm');
+const keys = require('../backend/models/device-keys-repository');
+const users = require('../backend/models/auth-users-repository');
+const controlDb = require('../backend/models/control-db');
+const { createVoiceprints, speechOnly } = require('../backend/models/voiceprints');
+const { createVoiceRouter } = require('../backend/routes/device');
+
+const servers = [];
+test.after(async () => {
+    servers.forEach(server => server.close());
+    await controlDb.closeDatabase().catch(() => {});
+    fs.rmSync(temp, { recursive: true, force: true });
+});
+
+// 假模型：每个“人”是一个音高，过零率决定特征方向
+function tone(seconds, step, amp = 8000) {
+    const pcm = Buffer.alloc(Math.round(seconds * 16000) * 2);
+    for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(Math.sin(i / step) * amp), i * 2);
+    return pcm;
+}
+const ME = 10;
+const OTHER = 3;
+const TWIN = 5; // 和 ME 很像
+const embed = samples => {
+    let crossings = 0;
+    for (let i = 1; i < samples.length; i++) if (samples[i - 1] < 0 !== samples[i] < 0) crossings++;
+    const rate = crossings / samples.length;
+    return rate > 0.08 ? [0, 1] : rate > 0.045 ? [0.999, 0.0447] : [1, 0];
+};
+async function enroll(vp, username, name, step, source = 'glasses') {
+    const book = await vp.list(username, source);
+    const personId = book.people.find(person => person.name === name)?.id || await vp.addPerson(username, name);
+    let message;
+    for (let i = 0; i < 3; i++) message = await vp.addClip({ username, personId, source, pcm: tone(2, step), restart: i === 0 });
+    return { personId, message };
+}
+
+test('only speech is compared, without the quiet around it', () => {
+    const speech = speechOnly(Buffer.concat([Buffer.alloc(32000), tone(1, ME), Buffer.alloc(48000)]));
+    assert.ok(Math.abs(speech.ms - 1000) <= 40, `${speech.ms}`);
+    assert.ok(speech.samples.length < 16000 * 1.3);
+    assert.ok(speechOnly(tone(1, ME)).ms >= 980, 'continuous speech is not mistaken for noise');
+    assert.equal(speechOnly(Buffer.alloc(32000)).ms, 0);
+});
+
+test('the single-owner voiceprint of the first version becomes the first person', async () => {
+    await keys.ensureReady();
+    await controlDb.run('CREATE TABLE device_voiceprints (device_id TEXT PRIMARY KEY, username TEXT NOT NULL, model TEXT NOT NULL, print TEXT NOT NULL, db REAL NOT NULL, likeness REAL NOT NULL, created_at INTEGER NOT NULL)');
+    await users.createUser({ username: 'olga', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const { device } = await keys.createKey({ username: 'olga', name: 'RayNeo', kind: 'glasses' });
+    const { MODEL } = require('../backend/models/voiceprints');
+    await controlDb.run('INSERT INTO device_voiceprints VALUES (?, ?, ?, ?, ?, ?, ?)', [device.id, 'olga', MODEL, '[1,0]', 70, 1, 5]);
+    const vp = createVoiceprints({ embed, available: () => true });
+    const [me] = (await vp.list('olga', 'glasses')).people;
+    assert.deepEqual([me.name, me.canAsk, me.recorded], ['我', true, true]);
+    assert.equal((await vp.identify({ username: 'olga', source: 'glasses', pcm: tone(2, ME) })).person.name, '我');
+    assert.equal(await controlDb.get("SELECT name FROM sqlite_master WHERE name = 'device_voiceprints'"), undefined);
+    assert.equal((await createVoiceprints({ embed, available: () => true }).list('olga', 'glasses')).people.length, 1, 'runs once');
+});
+
+test('three clips of one person make a voiceprint; the old one stays until then', async () => {
+    let clock = 1000;
+    const vp = createVoiceprints({ embed, available: () => true, now: () => clock });
+    const who = step => vp.identify({ username: 'u', source: 'glasses', pcm: tone(2, step) });
+    assert.equal((await who(ME)).ready, false);
+    const personId = await vp.addPerson('u', ' 我\t ');
+    const add = (step, options = {}) => vp.addClip({ username: 'u', personId, source: 'glasses', pcm: tone(2, step), ...options });
+    await add(ME);
+    await assert.rejects(add(OTHER), error => error.code === 'VOICEPRINT_MISMATCH');
+    await assert.rejects(add(ME, { pcm: tone(1, ME) }), error => error.code === 'VOICEPRINT_SHORT');
+    await assert.rejects(add(ME, { username: 'someone-else' }), error => error.code === 'VOICE_PERSON_UNKNOWN');
+    assert.equal((await vp.list('u', 'glasses')).people[0].clips, 1);
+    await add(ME);
+    await add(ME);
+    assert.deepEqual(await vp.list('u', 'glasses'), { available: true, need: 3, people: [{ id: personId, name: '我', canAsk: true, recorded: true, clips: 0 }] });
+    assert.equal((await who(ME)).person.id, personId);
+    assert.equal((await who(OTHER)).person, null);
+
+    await add(OTHER, { restart: true });
+    assert.equal((await who(ME)).person.id, personId, 'unfinished re-recording changes nothing');
+    clock += 11 * 60 * 1000;
+    assert.equal((await vp.list('u', 'glasses')).people[0].clips, 0, 'unfinished recording expires');
+    const saved = await controlDb.get('SELECT print FROM voice_prints WHERE person_id = ?', [personId]);
+    assert.ok(saved.print.length < 100, 'no audio is stored');
+    await vp.removePerson('u', personId);
+    assert.equal((await who(ME)).ready, false);
+    assert.equal((await controlDb.get('SELECT COUNT(*) AS count FROM voice_prints WHERE person_id = ?', [personId])).count, 0);
+});
+
+test('several people: names, permission to ask, too similar voices, and accounts kept apart', async () => {
+    const vp = createVoiceprints({ embed, available: () => true });
+    const who = async (step, username = 'fam') => vp.identify({ username, source: 'glasses', pcm: tone(2, step) });
+    const me = await enroll(vp, 'fam', '我', ME);
+    const wang = await enroll(vp, 'fam', '小王', OTHER);
+    assert.equal(wang.message, '');
+    assert.deepEqual((await vp.list('fam', 'glasses')).people.map(person => [person.name, person.canAsk]), [['我', true], ['小王', false]], 'only the first may ask');
+    assert.deepEqual([(await who(ME)).person.name, (await who(OTHER)).person.name], ['我', '小王']);
+    await vp.setCanAsk('fam', wang.personId, true);
+    assert.equal((await who(OTHER)).person.canAsk, true);
+    await vp.rename('fam', wang.personId, '王先生');
+    assert.equal((await who(OTHER)).person.name, '王先生');
+    await assert.rejects(vp.rename('fam', wang.personId, '我'), /同名/);
+    await assert.rejects(vp.addPerson('fam', ' \n '), /请填名字/);
+    for (const work of [() => vp.rename('other', me.personId, 'x'), () => vp.setCanAsk('other', me.personId, true), () => vp.removePerson('other', me.personId)]) {
+        await assert.rejects(work(), error => error.code === 'VOICE_PERSON_UNKNOWN');
+    }
+    assert.equal((await who(ME, 'other')).ready, false);
+
+    assert.match((await enroll(vp, 'fam', '双胞胎', TWIN)).message, /和“我”的声音很像/);
+    const twin = await who(ME);
+    assert.deepEqual([twin.ready, twin.person, twin.unsure], [true, null, true], 'does not guess');
+
+    for (let i = 3; i < 8; i++) await vp.addPerson('fam', `人${i}`);
+    await assert.rejects(vp.addPerson('fam', '第九'), /最多 8 个人/);
+    await vp.removeForUser('fam');
+    assert.equal((await vp.list('fam', 'glasses')).people.length, 0);
+});
+
+test('strictness, short sentences, distance and another device move the limit', async () => {
+    const vp = createVoiceprints({ embed, available: () => true });
+    await enroll(vp, 'lim', '我', ME);
+    const limit = async (seconds, amp, level, source = 'glasses') => (await vp.identify({ username: 'lim', source, pcm: tone(seconds, ME, amp), level })).limit.toFixed(2);
+    assert.equal(await limit(2, 8000, 1), '0.65');
+    assert.equal(await limit(2, 8000, 3), '0.85');
+    assert.equal(await limit(0.8, 8000, 2), '0.67');
+    assert.equal(await limit(2, 1500, 2), '0.83');
+    assert.equal(await limit(2, 1500, 2, 'device'), '0.65', 'a print from the glasses also works on the handheld, more loosely');
+    await enroll(vp, 'lim', '我', ME, 'device');
+    assert.equal(await limit(2, 8000, 2, 'device'), '0.75');
+    assert.equal((await vp.list('lim', 'glasses')).people.length, 1);
+});
+
+test('only people allowed to ask reach recognition; clicks are named but never blocked', async () => {
+    await users.createUser({ username: 'vera', role: 'user', tenantId: 'default', passwordHash: 'fixture' });
+    const { key, device } = await keys.createKey({ username: 'vera', name: 'RayNeo', kind: 'glasses' });
+    let recognized = 0;
+    let working = true;
+    const asked = [];
+    const voiceprints = createVoiceprints({ embed, available: () => working });
+    const app = express();
+    app.use('/api/device', createVoiceRouter({
+        voiceprints, keys,
+        speech: { recognize: async () => { recognized++; return { text: '你好' }; }, synthesizeSpeech: async () => { throw new Error('x'); } },
+        chat: async ({ speakerName }) => { asked.push(speakerName); return { sessionId: '', reply: '好' }; }, streamTts: async () => { throw new Error('x'); }, shorten: async ({ reply }) => reply
+    }));
+    const server = app.listen(0, '127.0.0.1');
+    servers.push(server);
+    await new Promise(resolve => server.once('listening', resolve));
+    const call = (route, { method = 'POST', body, headers = {} } = {}) => fetch(`http://127.0.0.1:${server.address().port}/api/device/${route}`, {
+        method, headers: { Authorization: `Bearer ${key}`, ...(body ? { 'Content-Type': typeof body === 'string' ? 'text/plain' : 'audio/x-ima-adpcm' } : {}), ...headers }, body
+    });
+    const book = async (route, options) => (await (await call(route, options)).text()).split('\n').slice(0, -1).map(line => line.split('\t'));
+    const packed = step => adpcm.encode(adpcm.createState(), tone(2, step));
+    const turn = async (step, speaker) => voice.parseFrames(Buffer.from(await (await call('voice-turn', { body: packed(step), headers: speaker ? { 'X-Device-Speaker': speaker } : {} })).arrayBuffer())).frames;
+    const end = frames => JSON.parse(frames.at(-1).payload);
+
+    assert.equal((await call('voice-people', { method: 'GET', headers: { Authorization: 'Bearer dck_wrong_wrong_wrong_wrong' } })).status, 401);
+    assert.deepEqual(await book('voice-people', { method: 'GET' }), [['1', '3', '']]);
+    assert.equal(end(await turn(ME, 'only2')).reason, 'voiceprint', 'an empty list is reported, not let through');
+    assert.equal(recognized, 0);
+    assert.equal(end(await turn(ME, 'name2')).ok, true, 'a click still works');
+
+    const me = (await book('voice-people', { body: '我' }))[1][0];
+    assert.equal((await call(`voice-people/clip?person=${me}`, { body: 'x' })).status, 415);
+    assert.match((await book('voice-people/clip?person=nobody', { body: packed(ME) }))[0][2], /没有这个人/);
+    assert.deepEqual((await book(`voice-people/clip?person=${me}&restart=1`, { body: packed(ME) }))[1], [me, '我', '1', '0', '1']);
+    assert.match((await book(`voice-people/clip?person=${me}`, { body: packed(OTHER) }))[0][2], /^和前面/);
+    await book(`voice-people/clip?person=${me}`, { body: packed(ME) });
+    assert.deepEqual((await book(`voice-people/clip?person=${me}`, { body: packed(ME) }))[1], [me, '我', '1', '1', '0']);
+    const wang = (await book('voice-people', { body: '小王' }))[2][0];
+    for (let i = 0; i < 3; i++) await book(`voice-people/clip?person=${wang}`, { body: packed(OTHER) });
+
+    recognized = 0;
+    const other = await turn(OTHER, 'only2');
+    assert.deepEqual(other.map(item => item.type), ['S', 'D']);
+    assert.match(other[0].payload.toString(), /^stranger\t小王\t\t1\.00\/0\.75 /);
+    assert.equal(end(other).reason, 'stranger');
+    assert.equal(recognized, 0, 'known but not allowed to ask');
+    const mine = await turn(ME, 'only2');
+    assert.match(mine[0].payload.toString(), /^speaker\t我\t\t1\.00/);
+    assert.deepEqual([end(mine).ok, asked.at(-1)], [true, '我']);
+    assert.equal(end(await turn(OTHER, 'name2')).ok, true);
+    assert.equal(asked.at(-1), '小王');
+    assert.equal(end(await turn(OTHER)).ok, true, 'older devices send no header');
+    assert.equal(asked.at(-1), '');
+    assert.equal((await book(`voice-people/can-ask?person=${wang}&on=1`))[2][2], '1');
+    assert.equal(end(await turn(OTHER, 'only2')).ok, true);
+    assert.equal((await book(`voice-people/rename?person=${wang}`, { body: '王先生' }))[2][1], '王先生');
+    working = false;
+    assert.equal(end(await turn(ME, 'only2')).reason, 'voiceprint');
+    assert.match((await book(`voice-people/clip?person=${me}`, { body: packed(ME) }))[0][2], /^电脑上还没装好/);
+    assert.equal((await book(`voice-people/delete?person=${wang}`)).length, 2);
+
+    assert.equal(await keys.revokeKey({ id: device.id, username: 'vera' }), true);
+    assert.equal((await voiceprints.list('vera', 'glasses')).people.length, 1, 'the list belongs to the account, not the key');
+});
+
+test('a name is passed to the assistant as data', () => {
+    assert.equal(voice.voiceContext(''), voice.VOICE_CONTEXT);
+    assert.ok(voice.voiceContext('a"b').endsWith('："a\\"b"'));
+});

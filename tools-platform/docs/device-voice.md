@@ -113,6 +113,33 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 
 **合成模型**：依次用 `s2.1-pro-free`、`s3-pro-free`。2026-12-24 实测第一声分别约 0.4 秒和 3 秒，所以后者只作备用：前者报错或 6 秒没出声时换用后者，并在 10 分钟内不再尝试前者。两个都不行才回退到平台默认合成（音色不同）。
 
+## /api/device/voice-people（声纹名单）
+
+认出是谁在说话（`models/voiceprints.js`）。名单跟账号走，名下所有设备共用，每人有名字和“可以提问”开关。**不是身份验证**：录音或很像的声音能骗过它。
+
+- 完全在本机计算。可选组件不随应用捆绑、不自动下载，放在数据目录的 `voiceprint/`：`npm install --ignore-scripts --save-exact sherpa-onnx-node@2.0.4`，以及模型 `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`（[sherpa-onnx 的 speaker-recongition-models 发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models)，SHA-256 `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`）。
+- 存控制库（`backend/data/platform/control.db`）：`voice_people`（名字、能否提问）和 `voice_prints`（声纹特征、平均音量、录入时几句话的相似度），不存录音。眼镜和手持设备的麦克风不同，同一个人可以各录一份；没有同类设备的声纹时用另一类的，下限降 0.1。账号删除时一起删除；作废钥匙不影响名单。第一版的 `device_voiceprints` 会自动转成名单里的“我”。
+- 最多 8 人。第一个人默认可以提问，之后加的默认不能：能提问就等于能用说话操作这台电脑。
+- 接口都回答最新的名单，制表符分隔。第一行：组件可用 0/1、共要几句、提示；之后每人一行：ID、名字、能否提问 0/1、在这类设备上已录好 0/1、这次录了几句。
+  - `GET /voice-people`；`POST /voice-people`（正文为名字，加人）；`POST /voice-people/rename?person=`（正文为新名字）；`POST /voice-people/can-ask?person=&on=1|0`；`POST /voice-people/delete?person=`
+  - `POST /voice-people/clip?person=[&restart=1]`：正文为 ADPCM 录音，录入一句。录满 3 句才替换旧的，中途 10 分钟没继续就作废。
+- `voice-turn` 带 `X-Device-Speaker: only1|only2|only3`（宽松、适中、严格）时先比对，只有能提问的人才继续；`name1|name2|name3` 只标名字，不拦。结果是一个 `S` 帧，制表符分隔：`speaker` 或 `stranger`、名字（可空）、`unsure`（像两个人以上，分不清）或空、`<相似度>/<下限> <音量差>dB`。`stranger` 之后只有 `D`（`reason: stranger`）。`only` 时名单没录过或组件不可用，发 `E` 和 `D`（`reason: voiceprint`），不会悄悄放行。
+- 相似度下限 = 录入的几句话两两之间的平均相似度减 0.35、0.25、0.15，最低 0.35。不到 1.2 秒的话降 0.08，音量比录入时小 12 dB 以上升 0.08。前两名相差不到 0.08 算分不清。
+- 认出的名字会作为称呼告诉对话模型。日志 `[device] voiceprint match|not-allowed|unsure|other` 只记相似度和音量差，不记名字。
+
+## /api/device/recording（长录音）
+
+设备边录边传，结束后转文字、写总结，放进首页的新对话（`models/device-recordings.js`、`routes/device-recordings.js`）。
+
+- `POST /api/device/recording?id=<16 位十六进制，设备随机生成>&at=<这一小段在整段录音里的位置，采样数>`，`Content-Type: audio/x-ima-adpcm`。正文 = 4 字节编码器状态（s16le 当前值、u8 步长序号、0）+ ADPCM，16 kHz 单声道，设备每段 1 秒，上限 64 KB。第一段到达时建立录音。重传已收到的位置会跳过；位置跳跃时中间补静音并记为缺失。
+- `POST /api/device/recording/finish?id=…&samples=<一共录了多少>`（正文为空）：回答 `done`，或 `short`（不到 1 秒，已丢弃）。转文字在后台进行，不用等。
+- 401 钥匙无效；404 没有这个录音（或不是这台设备的）；409 已经结束，设备应换一个新编号接着传；413 超过 61 分钟。
+- 2 分钟没有新数据（没电、断网）自动结束。服务重启后，没录完的继续等，没转完的接着转（最多 3 次）。
+
+处理：按 70–90 秒在最安静处切段，没人说话的段落不送识别，其余依次试平台已配置的语音识别，最后用本机 Whisper；总结是一次**不带任何工具**的模型调用，录音里的话只当素材，不会被执行。网页打开着这个对话时能看到进度，也能停止。完成后给这台设备发一条提醒，正文是总结。
+
+录音存在账号团队数据目录的 `device-recordings/`（有 ffmpeg 时为 m4a，一小时约 15 MB，否则为 WAV），不进平台备份。网页用 `GET /api/device-recordings/<id>` 播放，需要登录且只给本人。对话删除后，录音在下次整理录音或服务启动时清理。
+
 ## GET /api/device/firmware（在线更新）
 
 在服务器上发布，设备菜单里选「在线更新」安装，不用插 USB：
@@ -132,7 +159,7 @@ node scripts/device-firmware.js show
 ## 验证
 
 ```sh
-node --test tests/device-voice.test.js
+node --test tests/device-voice.test.js tests/device-recordings.test.js
 ```
 
 端到端：用 macOS `say` 生成中文问句，`afconvert -f WAVE -d LEI16@16000 -c 1` 转成 16 kHz，去掉 WAV 头后 POST 到接口，逐帧解析输出。已在 Gemini 识别 + Gemini 合成下验证：识别约 2.5 秒、对话约 1 秒、合成约 10 秒（合成为主要延迟）。改用 Fish Audio 流式 PCM 后，单独测量首个音频字节约 1 秒。

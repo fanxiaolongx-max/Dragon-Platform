@@ -463,6 +463,7 @@ router.delete('/users/:username', checkAuth, requireSuperAdmin, async (req, res)
         if (user.isSuper) return res.status(403).json({ error: '超级管理员不能删除' });
         await authUsersRepo.deleteUser(username);
         await authSessionsRepo.deleteSessionsForUser(username);
+        await require('../models/voiceprints').removeForUser(username).catch(error => console.error('[auth] voiceprint cleanup failed:', error.message));
         // 账号自己的团队空间：别人仍绑定在这个团队上时保留，不归档
         const tenantId = user.ownTenantId || user.tenantId;
         const sharedWithOthers = Object.values((await authUsersRepo.listUsers()).items).some(other => other.tenantId === tenantId);

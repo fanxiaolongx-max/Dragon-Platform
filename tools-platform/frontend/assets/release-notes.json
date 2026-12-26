@@ -1,10 +1,12 @@
 {
   "zh": [
-    "语音设备（智能眼镜、AI Passport）回复自动精简：去掉结尾客套话，超过 80 字的回答会自动压成一两句口语并保留关键数字，只影响设备端显示与播报，对话记录保留完整原文；明确要求详细说明时不做精简。",
-    "设备管理页支持按单台设备发送「测试提醒」并支持直接「删除」（带行内二次确认，无需先停用）。"
+    "AI Passport 设备新增长录音：最长 60 分钟，边录边传；结束后自动转文字、写总结和待办，生成一个新对话，可在网页播放录音，设备收到提醒后可听总结。",
+    "录音只有本人登录后能播放，不进平台备份；删除对话后录音会随后自动清理。",
+    "新增声纹名单：语音设备能在本机认出是谁在说话，最多 8 人、名下设备共用，可逐个设置谁能提问；只存声纹特征、不存录音，需自行安装可选组件。它只减少误触发，不是身份验证。"
   ],
   "en": [
-    "Voice devices (smart glasses and AI Passport) now automatically shorten overly long replies over 80 characters into one or two spoken sentences while keeping key numbers and leaving the full reply intact in chat history; asking for details skips shortening.",
-    "Device settings now let you send a targeted Test alert to an individual device and Delete any device directly with inline confirmation."
+    "AI Passport devices can now record long memos of up to 60 minutes, uploading as they go. Each one is transcribed and summarized with to-dos in a new chat where you can play the recording, and the device alerts you when the summary is ready.",
+    "Recordings can only be played by their signed-in owner, are not included in platform backups, and are cleaned up after their chat is deleted.",
+    "New voice list: voice devices can recognize who is speaking, computed entirely on this computer. Up to 8 people are shared across your devices, with a per-person switch for who may ask. Only voice features are stored, never recordings, and an optional component must be installed. It reduces accidental triggers and is not identity verification."
   ]
 }
