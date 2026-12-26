@@ -726,7 +726,9 @@ async function handleChatRequest(req, res) {
     let sensitiveValues = [];
     // 频道对话（WeLink 等）由桥接层在虚拟请求上挂 channelTurn；HTTP 请求无法设置该属性
     const channelTurn = req.channelTurn && typeof req.channelTurn === 'object' && req.channelTurn.conversation?.kind && req.channelTurn.conversation?.id ? req.channelTurn : null;
-    const channelUserEvents = channelTurn ? [{ type: 'channel', channel: channelTurn.channel, kind: channelTurn.conversation.kind, sender: channelTurn.actor || '' }] : null;
+    const turnUserEvents = channelTurn ? [{ type: 'channel', channel: channelTurn.channel, kind: channelTurn.conversation.kind, sender: channelTurn.actor || '' }]
+        // 硬件设备按声纹认出的说话人（routes/device.js 内部挂上，HTTP 请求无法设置）
+        : req.deviceClient === true && req.deviceSpeaker ? [{ type: 'speaker', name: String(req.deviceSpeaker) }] : null;
     // model_round：每次模型调用的用量 / 缓存 / 速度，刷新后回答底部的 TPS 与缓存命中靠它还原
     const RECORDED_EVENT_TYPES = new Set(['tool_start', 'tool_result', 'approval', 'approval_result', 'plan', 'question', 'followup', 'subagent', 'model_round']);
     const recordEvent = payload => {
@@ -749,11 +751,11 @@ async function handleChatRequest(req, res) {
             if (agentRunId && agentSession) {
                 const wsRoot = (agentSession.scratch || aiChatRepo.isScratchDirectory?.(agentSession.root)) ? '' : agentSession.root;
                 await aiChatRepo.upsertAgentTurn({ ...historyContext, runId: agentRunId, agentSessionId: agentSession.id, root: wsRoot,
-                    userEvents: channelUserEvents, transcript: [{ role: 'user', content: historyContext.question }],
+                    userEvents: turnUserEvents, transcript: [{ role: 'user', content: historyContext.question }],
                     content: `${streamedText.trim()}${streamedText.trim() ? '\n\n' : ''}> ${redactText(note, { secrets: sensitiveValues })}`, events: recordedEvents, final: true });
                 return;
             }
-            await aiChatRepo.addMessage({ ...historyContext, messageId: memoryMessageId, role: 'user', content: historyContext.question, events: channelUserEvents });
+            await aiChatRepo.addMessage({ ...historyContext, messageId: memoryMessageId, role: 'user', content: historyContext.question, events: turnUserEvents });
             await aiChatRepo.addMessage({ ...historyContext, role: 'model', content: `${streamedText.trim()}${streamedText.trim() ? '\n\n' : ''}> ${redactText(note, { secrets: sensitiveValues })}`, events: recordedEvents });
         } catch (saveErr) {
             console.warn('[AI] failed to persist interrupted turn:', saveErr.message || saveErr);
@@ -1172,7 +1174,7 @@ async function handleChatRequest(req, res) {
                     ? '等待选择工作区超时，本次未执行。请在输入框下方选择工作区后重新发送。'
                     : '已取消选择工作区，本次未执行。';
                 if (persist !== false && savedSessionId) {
-                    await aiChatRepo.addMessage({ sessionId: savedSessionId, pagePath: normalizedPath, pageTitle, owner: req.user?.username || '', role: 'user', content: lastMessage.content, events: channelUserEvents }).catch(() => {});
+                    await aiChatRepo.addMessage({ sessionId: savedSessionId, pagePath: normalizedPath, pageTitle, owner: req.user?.username || '', role: 'user', content: lastMessage.content, events: turnUserEvents }).catch(() => {});
                     await aiChatRepo.addMessage({ sessionId: savedSessionId, pagePath: normalizedPath, pageTitle, owner: req.user?.username || '', role: 'model', content: cancelMsg, events: recordedEvents, modelName: modelChoice?.name || aiSettings.model || '' }).catch(() => {});
                     historySaved = true;
                 }
@@ -1527,7 +1529,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
             chatSessionId: persist !== false ? savedSessionId : '',
             // 交互式命令只给浏览器里正在看的对话（定时任务、频道桥接是内部构造的请求，没有 socket）
             interactiveTerminal: Boolean(req.socket) && !channelTurn && streamRequested,
-            userEvents: channelUserEvents,
+            userEvents: turnUserEvents,
             sharedMemoryTurn: isSharedConversation || Boolean(channelTurn),
             onRunStarted: runId => {
                 agentRunId = runId;
@@ -1943,7 +1945,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
                 if (agentRunId && agentSession) {
                     const wsRoot = (agentSession.scratch || aiChatRepo.isScratchDirectory?.(agentSession.root)) ? '' : agentSession.root;
                     await aiChatRepo.upsertAgentTurn({ sessionId: savedSessionId, owner: req.user.username, runId: agentRunId,
-                        agentSessionId: agentSession.id, root: wsRoot, userEvents: channelUserEvents, transcript: [{ role: 'user', content: persistedQuestion }],
+                        agentSessionId: agentSession.id, root: wsRoot, userEvents: turnUserEvents, transcript: [{ role: 'user', content: persistedQuestion }],
                         content: responseText, events: recordedEvents, tokens: totalTokens, cost: costMao, final: true,
                         inputTokens, outputTokens, modelName: replyModelName });
                 } else {
@@ -1955,7 +1957,7 @@ ${aiSettings.systemPrompt ? `\n**管理员补充要求**：\n${aiSettings.system
                         role: 'user',
                         messageId: memoryMessageId,
                         content: persistedQuestion,
-                        events: channelUserEvents
+                        events: turnUserEvents
                     });
                     await aiChatRepo.addMessage({
                         sessionId: savedSessionId,

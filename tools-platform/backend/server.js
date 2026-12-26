@@ -577,7 +577,8 @@ app.use('/api/requirements', requirementsRoutes); // 需求管理 API
 app.use('/api/ai/schedules', require('./routes/dragon-claw-schedules')); // Dragon Claw /schedule 定时指令
 app.use('/api/ai', aiRoutes); // AI 服务 API
 app.use('/api/device-keys', deviceRoutes.createKeysRouter()); // 登录用户管理本人的设备钥匙
-app.use('/api/device-recordings', deviceRecordingRoutes.createPlayRouter()); // 登录用户播放本人设备的录音
+app.use('/api/device-recordings', deviceRecordingRoutes.createPlayRouter()); // 登录用户播放本人设备的录音、给说话人改名
+app.use('/api/voice-people', deviceRecordingRoutes.createPeopleRouter()); // 登录用户管理本人的声纹名单
 app.use('/api/terminal', require('./routes/terminal')); // Dragon Claw 右侧终端面板（仅管理员）
 app.use('/api/distribution', require('./routes/distribution'));
 app.use('/api/agent-skills', require('./routes/agent-skills')); // Skill 管理：内置 + 租户自定义（对话 @create-skill 创建或导入 SKILL 压缩包）

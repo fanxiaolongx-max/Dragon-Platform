@@ -121,10 +121,77 @@ test('several people: names, permission to ask, too similar voices, and accounts
     const twin = await who(ME);
     assert.deepEqual([twin.ready, twin.person, twin.unsure], [true, null, true], 'does not guess');
 
-    for (let i = 3; i < 8; i++) await vp.addPerson('fam', `人${i}`);
-    await assert.rejects(vp.addPerson('fam', '第九'), /最多 8 个人/);
+    for (let i = 3; i < 20; i++) await vp.addPerson('fam', `人${i}`);
+    await assert.rejects(vp.addPerson('fam', '第二十一'), /最多 20 个人/);
     await vp.removeForUser('fam');
     assert.equal((await vp.list('fam', 'glasses')).people.length, 0);
+});
+
+test('a voice from a recording is remembered only when it is clear, long enough and nobody else', async () => {
+    const vp = createVoiceprints({ embed, available: () => true });
+    const me = await enroll(vp, 'learner', '我', ME);
+    assert.ok(fs.existsSync(await vp.sample('learner', me.personId, 'glasses')), 'enrolling keeps a short sample to listen to');
+    assert.equal(await vp.sample('other', me.personId, 'glasses'), null);
+    assert.equal(await vp.sample('learner', me.personId, '../x'), null);
+    const learn = (name, clips, source = 'glasses') => vp.learn({ username: 'learner', name, source, clips });
+    const clips = (step, count = 4) => Array.from({ length: count }, () => tone(4, step));
+    assert.match((await learn('小李', clips(OTHER, 2))).message, /太短/);
+    assert.match((await learn('小李', clips(ME))).message, /和“我”很像/);
+    assert.match((await learn('我', clips(ME))).message, /已经录过/);
+    assert.match((await learn('我', clips(OTHER), 'device')).message, /不太像/, 'a wrong name cannot get the rights of a person on the list');
+    assert.equal((await vp.list('learner', 'glasses')).people.length, 1, 'nobody is added without a voice');
+    const done = await learn('小李', clips(OTHER));
+    assert.equal(done.learned, true);
+    const li = (await vp.overview('learner')).people[1];
+    assert.deepEqual([li.name, li.canAsk, li.named, li.prints], ['小李', false, true, [{ source: 'glasses', sample: true }]]);
+    const heard = await vp.identify({ username: 'learner', source: 'glasses', pcm: tone(2, OTHER) });
+    assert.deepEqual([heard.person.name, heard.person.canAsk], ['小李', false]);
+    const file = await vp.sample('learner', li.id, 'glasses');
+    await vp.removePerson('learner', li.id);
+    assert.ok(!fs.existsSync(file), 'the sample goes with the person');
+});
+
+test('strangers get a number that stays the same, and become a person when named', async () => {
+    const vp = createVoiceprints({ embed, available: () => true });
+    const me = await enroll(vp, 'st', '我', ME);
+    const clips = step => Array.from({ length: 4 }, () => tone(4, step));
+    const auto = (step, username = 'st') => vp.learn({ username, source: 'device', clips: clips(step), auto: true, canAsk: true });
+    assert.equal((await auto(ME)).learned, false, 'someone on the list is not a stranger');
+    const first = await auto(OTHER);
+    assert.deepEqual([first.learned, first.name], [true, '陌生人 1']);
+    assert.equal((await auto(OTHER)).learned, false, 'the same voice is not stored twice');
+    const match = () => vp.matchSpeakers({ username: 'st', source: 'device', speakers: [[[0, 1]], [[1, 0]]] });
+    assert.deepEqual(await match(), ['陌生人 1', '我']);
+    assert.equal((await vp.list('st', 'device')).people.length, 1, 'the glasses only see named people');
+    assert.equal((await vp.identify({ username: 'st', source: 'device', pcm: tone(2, OTHER) })).person, null);
+    const stranger = await vp.stranger('st', '陌生人 1');
+    await assert.rejects(vp.setCanAsk('st', stranger.id, true), /先起名字/);
+    await assert.rejects(vp.rename('st', me.personId, '陌生人 9'), /不认识的人/);
+    assert.equal(await vp.nameStranger({ username: 'other', name: '陌生人 1', to: '小王' }), null);
+
+    assert.equal((await vp.nameStranger({ username: 'st', name: '陌生人 1', to: '小王', canAsk: true })).learned, true);
+    assert.deepEqual((await vp.list('st', 'device')).people.map(item => [item.name, item.canAsk]), [['我', true], ['小王', true]]);
+    await vp.removePerson('st', stranger.id);
+    assert.equal((await auto(OTHER)).name, '陌生人 2', 'numbers are not reused');
+    assert.match((await vp.nameStranger({ username: 'st', name: '陌生人 2', to: '我', canAsk: true })).message, /不太像/, 'not merged into a different voice');
+    assert.equal(await vp.stranger('st', '陌生人 2'), null);
+    await auto(OTHER);
+    assert.equal((await vp.nameStranger({ username: 'st', name: '陌生人 3', to: '小赵', keep: false })).learned, false);
+    assert.equal((await vp.overview('st')).people.length, 1, 'not kept when the user does not want it');
+});
+
+test('people in a recording: names only for clear matches, one name per voice', async () => {
+    const vp = createVoiceprints({ embed, available: () => true });
+    const names = (...speakers) => vp.matchSpeakers({ username: 'rec', source: 'glasses', speakers });
+    assert.deepEqual(await names([[1, 0]]), [''], 'nobody enrolled');
+    await enroll(vp, 'rec', '我', ME);
+    await enroll(vp, 'rec', '小王', OTHER);
+    const at = degrees => [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+    assert.deepEqual(await names([at(0), at(10)], [at(90)], []), ['我', '小王', '']);
+    assert.deepEqual(await names([at(45)]), [''], 'between two people: does not guess');
+    assert.deepEqual(await names([at(5)], [at(-30)]), ['我', '我'], 'one person split in two');
+    assert.deepEqual(await names([at(20)], [at(-38)]), ['我', ''], 'a different voice does not share the name');
+    await vp.removeForUser('rec');
 });
 
 test('strictness, short sentences, distance and another device move the limit', async () => {

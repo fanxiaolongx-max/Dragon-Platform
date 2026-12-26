@@ -406,6 +406,20 @@ test('disabling sends keeps history readable; disconnect releases the desktop an
     await runWithTenant('other', async () => assert.equal((await repo.settings()).owner, 'bob'));
 });
 
+test('Codex interface directives are not shown as message text', async () => {
+    const file = path.join(path.dirname(transcript), 'directive-fixture.jsonl');
+    const say = text => ({ type: 'response_item', timestamp: '2026-11-07T10:00:00.000Z', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text }] } });
+    const code = '```\n::browser-complete{title="sample"}\n```\n\n\n\nstd::map{a=1}  ';
+    fs.writeFileSync(file, [
+        say('::browser-complete{title="Sent pickup confirmation"}'),
+        say('已回复。\n\n::created-thread{threadId="t-1"}'),
+        say('::code-comment{title="[P2] 越界" body="长度为 0 时 \\"越界\\"。" file="/a/b.ts" start=10 end=11}'),
+        say(code)
+    ].map(JSON.stringify).join('\n'));
+    const { items } = await catalog.transcript({ provider: 'codex', id: ID, file });
+    assert.deepEqual(items.map(item => item.content), ['已回复。', '- **[P2] 越界** `/a/b.ts:10`：长度为 0 时 "越界"。', code]);
+});
+
 test('Codex performance preserves explicit cache and turn timings without inventing decode durations',async()=>{
  const file=path.join(path.dirname(transcript),'performance-fixture.jsonl');
  fs.writeFileSync(file,[

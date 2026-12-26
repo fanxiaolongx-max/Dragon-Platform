@@ -670,6 +670,7 @@ test('a device turn is registered as a live run the web page can follow and stop
     try {
         aiRouter.handleChatRequest = async (req, res) => {
             assert.equal(req.deviceClient, true);
+            assert.ok(['小王', ''].includes(req.deviceSpeaker));
             res.on('close', () => { aborted = true; });
             res.flushHeaders();
             res.write('{"type":"start","sessionId":"chat-live"}\n{"type":"delta","delta":"你"}\n');
@@ -677,11 +678,12 @@ test('a device turn is registered as a live run the web page can follow and stop
             res.end('{"type":"delta","delta":"好"}\n{"type":"done","sessionId":"chat-live","reply":"你好"}\n');
         };
         const deltas = [];
-        const turn = runWithTenant('team-a', () => chatTurn({ user, text: '在吗', sessionId: '', signal: new AbortController().signal, onDelta: d => deltas.push(d) }));
+        const turn = runWithTenant('team-a', () => chatTurn({ user, text: '在吗', speakerName: '小王', sessionId: '', signal: new AbortController().signal, onDelta: d => deltas.push(d) }));
         await new Promise(resolve => setImmediate(resolve));
         runWithTenant('team-a', () => {
             const run = live.findBySession('chat-live', { owner: 'alice' });
             assert.equal(run.question, '在吗');
+            assert.equal(run.speaker, '小王');
             assert.deepEqual(live.deviceRuns('alice'), [{ runId: run.id, sessionId: 'chat-live', done: false }]);
             assert.deepEqual(live.deviceRuns('bob'), [], 'other accounts cannot see it');
         });

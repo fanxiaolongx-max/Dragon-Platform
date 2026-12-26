@@ -118,14 +118,14 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 认出是谁在说话（`models/voiceprints.js`）。名单跟账号走，名下所有设备共用，每人有名字和“可以提问”开关。**不是身份验证**：录音或很像的声音能骗过它。
 
 - 完全在本机计算。可选组件不随应用捆绑、不自动下载，放在数据目录的 `voiceprint/`：`npm install --ignore-scripts --save-exact sherpa-onnx-node@2.0.4`，以及模型 `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`（[sherpa-onnx 的 speaker-recongition-models 发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models)，SHA-256 `53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b`）。
-- 存控制库（`backend/data/platform/control.db`）：`voice_people`（名字、能否提问）和 `voice_prints`（声纹特征、平均音量、录入时几句话的相似度），不存录音。眼镜和手持设备的麦克风不同，同一个人可以各录一份；没有同类设备的声纹时用另一类的，下限降 0.1。账号删除时一起删除；作废钥匙不影响名单。第一版的 `device_voiceprints` 会自动转成名单里的“我”。
-- 最多 8 人。第一个人默认可以提问，之后加的默认不能：能提问就等于能用说话操作这台电脑。
+- 存控制库（`backend/data/platform/control.db`）：`voice_people`（名字、能否提问）和 `voice_prints`（声纹特征、平均音量、录入时几句话的相似度）。每份声纹另存一小段样音（`voiceprint/samples/`，最多 10 秒），只给本人在网页上试听，删人时一起删。眼镜和手持设备的麦克风不同，同一个人可以各录一份；没有同类设备的声纹时用另一类的，下限降 0.1。账号删除时一起删除；作废钥匙不影响名单。第一版的 `device_voiceprints` 会自动转成名单里的“我”。
+- 最多 20 人。第一个人默认可以提问，之后加的默认不能：能提问就等于能用说话操作这台电脑。
 - 接口都回答最新的名单，制表符分隔。第一行：组件可用 0/1、共要几句、提示；之后每人一行：ID、名字、能否提问 0/1、在这类设备上已录好 0/1、这次录了几句。
   - `GET /voice-people`；`POST /voice-people`（正文为名字，加人）；`POST /voice-people/rename?person=`（正文为新名字）；`POST /voice-people/can-ask?person=&on=1|0`；`POST /voice-people/delete?person=`
   - `POST /voice-people/clip?person=[&restart=1]`：正文为 ADPCM 录音，录入一句。录满 3 句才替换旧的，中途 10 分钟没继续就作废。
 - `voice-turn` 带 `X-Device-Speaker: only1|only2|only3`（宽松、适中、严格）时先比对，只有能提问的人才继续；`name1|name2|name3` 只标名字，不拦。结果是一个 `S` 帧，制表符分隔：`speaker` 或 `stranger`、名字（可空）、`unsure`（像两个人以上，分不清）或空、`<相似度>/<下限> <音量差>dB`。`stranger` 之后只有 `D`（`reason: stranger`）。`only` 时名单没录过或组件不可用，发 `E` 和 `D`（`reason: voiceprint`），不会悄悄放行。
 - 相似度下限 = 录入的几句话两两之间的平均相似度减 0.35、0.25、0.15，最低 0.35。不到 1.2 秒的话降 0.08，音量比录入时小 12 dB 以上升 0.08。前两名相差不到 0.08 算分不清。
-- 认出的名字会作为称呼告诉对话模型。日志 `[device] voiceprint match|not-allowed|unsure|other` 只记相似度和音量差，不记名字。
+- 认出的名字会作为称呼告诉对话模型，并存进提问消息的 `events`（`{type:'speaker',name}`），网页显示在气泡上方；提问正文不变。日志 `[device] voiceprint match|not-allowed|unsure|other` 只记相似度和音量差，不记名字。
 
 ## /api/device/recording（长录音）
 
@@ -136,9 +136,15 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 - 401 钥匙无效；404 没有这个录音（或不是这台设备的）；409 已经结束，设备应换一个新编号接着传；413 超过 61 分钟。
 - 2 分钟没有新数据（没电、断网）自动结束。服务重启后，没录完的继续等，没转完的接着转（最多 3 次）。
 
-处理：按 70–90 秒在最安静处切段，没人说话的段落不送识别，其余依次试平台已配置的语音识别，最后用本机 Whisper；总结是一次**不带任何工具**的模型调用，录音里的话只当素材，不会被执行。网页打开着这个对话时能看到进度，也能停止。完成后给这台设备发一条提醒，正文是总结。
+改名（`models/recording-voices.js`）：在对话的文字稿里点人名，或在 全局设置 › 硬件设备 的声纹管理里改。`POST /api/device-recordings/<id>/speaker`（`{from,to,index?,learn?}`）改文字稿并重写总结；`index` 只改第几段；`learn` 从录音里取这个人的声音加进名单，`canAsk` 同时允许提问（默认不允许）。说话声不到 10 秒、混了别人、或像名单里另一个人时只改名、不记声音；`GET /api/device-recordings/<id>/speaker?name=` 先查能不能记，网页据此禁用选项。`GET /api/device-recordings` 列出最近录音里的人；`/api/voice-people` 管理名单和试听样音。
 
-录音存在账号团队数据目录的 `device-recordings/`（有 ffmpeg 时为 m4a，一小时约 15 MB，否则为 WAV），不进平台备份。网页用 `GET /api/device-recordings/<id>` 播放，需要登录且只给本人。对话删除后，录音在下次整理录音或服务启动时清理。
+不认识但说得够多的人自动记成“陌生人 N”（`voice_people.named = 0`，编号只增不减，最多留 50 个，太久没出现的先删），以后的录音里能对上同一个人，永远不能提问，也不参与提问时的声纹比对。起名后所有录音的文字稿和总结一起改，声纹转进名单。说得太短的仍叫“说话人 N”，只在那段录音里有效。
+
+分人（`models/speaker-segments.js`，全部在本机算）：先分出谁在什么时候说话，再对照声纹名单写上名字，不认识的按开口先后叫“说话人 1、2”。文字稿按人分段，总结也知道是谁说的。需要在声纹目录 `voiceprint/` 里再放一个可选模型 `pyannote-segmentation-3-0.onnx`（[sherpa-onnx 的 speaker-segmentation-models 发布页](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models) `sherpa-onnx-pyannote-segmentation-3-0.tar.bz2` 里的 `model.onnx`，SHA-256 `220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079`）；没装或出错时照旧只按时间分段。在单独的进程里算，不影响其他请求。认人要求比单句提问高（相似度至少 0.5，用另一类设备录的声纹时 0.4）；几个人同时说话、离得远、只说一两个字时容易认错。
+
+处理：按说话人切段，太长的再按 70–90 秒在最安静处切开，没人说话的段落不送识别，其余依次试平台已配置的语音识别，最后用本机 Whisper；回复里写明实际用了哪个识别模型和总结模型；总结是一次**不带任何工具**的模型调用，录音里的话只当素材，不会被执行。网页打开着这个对话时能看到进度，也能停止。完成后给这台设备发一条提醒，正文是总结。
+
+录音存在账号团队数据目录的 `device-recordings/`（有 ffmpeg 时为 m4a，一小时约 15 MB，否则为 WAV），不进平台备份。录音挂在那条用户消息的 `events` 里（`{type:'recording',id}`），消息文字仍是“录音 + 时间，时长”；网页在用户气泡里显示播放器，对话一出现就能播放，不等总结。回复里只有总结、说话的人、缺失说明和完整文字（早先的录音对话播放器还在回复里，照常能用）。共享对话的其他成员没有权限，不显示播放器。网页用 `GET /api/device-recordings/<id>` 播放，需要登录且只给本人。对话删除后，录音在下次整理录音或服务启动时清理。
 
 ## GET /api/device/firmware（在线更新）
 
@@ -159,7 +165,7 @@ node scripts/device-firmware.js show
 ## 验证
 
 ```sh
-node --test tests/device-voice.test.js tests/device-recordings.test.js
+node --test tests/device-voice.test.js tests/device-recordings.test.js tests/voiceprints.test.js tests/speaker-segments.test.js
 ```
 
 端到端：用 macOS `say` 生成中文问句，`afconvert -f WAVE -d LEI16@16000 -c 1` 转成 16 kHz，去掉 WAV 头后 POST 到接口，逐帧解析输出。已在 Gemini 识别 + Gemini 合成下验证：识别约 2.5 秒、对话约 1 秒、合成约 10 秒（合成为主要延迟）。改用 Fish Audio 流式 PCM 后，单独测量首个音频字节约 1 秒。

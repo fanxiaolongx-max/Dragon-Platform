@@ -26,14 +26,15 @@ const people = {
     dck_bob: { device: { id: 'dev-1', kind: '' }, user: { username: 'bob', role: 'user', tenantId: 'team-b' } },
     dck_eve: { device: { id: 'dev-2', kind: '' }, user: { username: 'eve', role: 'user', tenantId: 'team-b' } }
 };
-async function listen() {
+async function listen(play) {
     const app = express();
+    app.use(express.json());
     app.use('/api/device/recording', createDeviceRouter({ keys: { authenticate: async key => people[key] || null } }));
     app.use('/api/device-recordings', (req, _res, next) => {
         const username = req.headers['x-user'];
         if (username) req.user = { username };
         runWithTenant('team-b', next);
-    }, createPlayRouter());
+    }, createPlayRouter(play));
     const server = app.listen(0, '127.0.0.1');
     servers.push(server);
     await new Promise(resolve => server.once('listening', resolve));
@@ -98,8 +99,8 @@ test('a finished recording becomes a conversation with player, summary and text'
     let prompt;
     let calls = 0;
     const deps = {
-        transcribe: async wav => { calls++; return wav.length > 60 * RATE * 2 ? '我们周五发布 <audio src="/x">' : '小王负责测试'; },
-        getClient: async () => ({ generateText: async options => { prompt = options; return { text: '```json\n{"title":"发布安排","summary":"周五发布，小王负责测试。","points":["周五发布"],"todos":["小王：测试"]}\n```' }; } }),
+        transcribe: async wav => { calls++; return wav.length > 60 * RATE * 2 ? { text: '我们周五发布 <audio src="/x">', model: 'asr-1' } : { text: '小王负责测试', model: '本机 Whisper' }; },
+        getClient: async () => ({ model: 'first', generateText: async options => { prompt = options; return { autoSwitch: { used: true, from: 'x/first', to: 'x/second' }, text: '```json\n{"title":"发布安排","summary":"周五发布，小王负责测试。","points":["周五发布"],"todos":["小王：测试"]}\n```' }; } }),
         alerts: { add: async alert => { alerts.push(alert); return 1; } }
     };
     await runWithTenant('team-b', () => recordings.finish({ id, deviceId: 'dev-1', samples: 102 * RATE }, deps));
@@ -116,12 +117,13 @@ test('a finished recording becomes a conversation with player, summary and text'
     const messages = await runWithTenant('team-b', () => chats.listMessages(rec.sessionId, { owner: 'bob' }));
     const [question, answer] = messages.items || messages;
     assert.match(question.content, /^录音 \d+月\d+日 \d\d:\d\d，1 分 40 秒$/);
-    assert.ok(answer.content.startsWith(`<audio controls src="/api/device-recordings/${id}"></audio>`));
+    assert.deepEqual(question.events, [{ type: 'recording', id }], 'the page plays it in the question');
+    assert.match(answer.content, /使用的模型：语音识别 asr-1、本机 Whisper · 总结 second\n/, 'names the models that really answered');
     assert.match(answer.content, /01:40 起缺了 2 秒/);
     assert.match(answer.content, /\*\*总结\*\*：周五发布，小王负责测试。/);
     assert.match(answer.content, /### 待办\n- 小王：测试/);
     assert.match(answer.content, /\*\*01:1[45]\*\* 小王负责测试/, 'cut in the pause');
-    assert.equal(answer.content.match(/<audio/g).length, 1, 'recognized text cannot add tags');
+    assert.ok(!answer.content.includes('<audio'), 'no player in the reply, and recognized text cannot add one');
 
     const play = (user, headers = {}) => fetch(`${base}/api/device-recordings/${id}`, { headers: { ...(user ? { 'x-user': user } : {}), ...headers } });
     const whole = await play('bob');
@@ -146,6 +148,128 @@ test('a finished recording becomes a conversation with player, summary and text'
     assert.deepEqual(fs.readdirSync(dir).filter(name => name.startsWith(id)), []);
 });
 
+test('people are named in the text and for the summary; without them the recording still works', async () => {
+    const base = await listen();
+    const run = async (id, whoSpoke, note = '好') => {
+        for (const part of blocks(sound(8))) await send(base, id, part);
+        const alerts = [];
+        let prompt;
+        await runWithTenant('team-b', () => recordings.finish({ id, deviceId: 'dev-1' }, {
+            whoSpoke, transcribe: async wav => ({ text: wav.length > 5 * RATE * 2 ? '周五发布' : '我来测试' }),
+            getClient: async () => ({ generateText: async options => { prompt = options; return { text: JSON.stringify({ title: note, summary: note, points: [], todos: [] }) }; } }),
+            alerts: { add: async alert => { alerts.push(alert); } }
+        }));
+        for (let i = 0; i < 200 && !alerts.length; i++) await new Promise(resolve => setTimeout(resolve, 50));
+        const messages = await runWithTenant('team-b', () => chats.listMessages(meta(id).sessionId, { owner: 'bob' }));
+        return { text: (messages.items || messages).at(-1).content, prompt };
+    };
+    let asked;
+    const named = await run('17'.repeat(8), async options => { asked = options; return { cuts: [{ start: 0, end: 5.5, name: '我' }, { start: 5.5, end: 8, name: '说话人 1' }], known: ['我'], unknown: 1 }; });
+    assert.deepEqual([asked.username, asked.source, asked.total, fs.existsSync(asked.pcm)], ['bob', 'device', 8, false]);
+    assert.match(named.text, /说话的人（按声纹辨认，可能认错）：我、1 个不认识的人/);
+    assert.match(named.text, /\*\*00:00 我\*\* 周五发布\n\n\*\*00:05 说话人 1\*\* 我来测试/);
+    assert.match(named.prompt.messages[0].content, /\[00:00 我\] 周五发布\\n\[00:05 说话人 1\] 我来测试/);
+    const plain = await run('28'.repeat(8), async () => { throw new Error('crashed'); });
+    assert.match(plain.text, /\*\*00:00\*\* 周五发布/);
+    assert.ok(!plain.text.includes('说话的人') && !plain.text.includes('使用的模型'));
+});
+
+test('renaming a speaker changes the text and summary, and can remember the voice', async () => {
+    const { createRecordingVoices, parseReply } = require('../backend/models/recording-voices');
+    const learned = [];
+    let broken = false;
+    const voices = createRecordingVoices({
+        people: { learn: async options => { learned.push(options); return { learned: true, message: '记住了' }; } },
+        summarize: async transcript => { if (broken) throw new Error('down'); return { title: '', summary: `新总结 ${transcript.split('\n').length} 段`, points: [], todos: [], model: 'm' }; }
+    });
+    const base = await listen({ voices });
+    const id = '39'.repeat(8);
+    for (const part of blocks(sound(30))) await send(base, id, part);
+    let done = false;
+    let n = 0;
+    await runWithTenant('team-b', () => recordings.finish({ id, deviceId: 'dev-1' }, {
+        whoSpoke: async () => ({ cuts: [{ start: 0, end: 12, name: '说话人 1' }, { start: 12, end: 20, name: '我' }, { start: 20, end: 30, name: '说话人 1' }] }),
+        transcribe: async () => ({ text: `第${++n}句` }), getClient: async () => ({ generateText: async () => ({ text: '{"title":"","summary":"说话人 1 会来，说话人 12 不来","points":[],"todos":["说话人 1：订票"]}' }) }),
+        alerts: { add: async () => { done = true; } }
+    }));
+    for (let i = 0; i < 200 && !done; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    const call = (body, user = 'bob') => fetch(`${base}/api/device-recordings/${id}/speaker`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-user': user }, body: JSON.stringify(body) });
+    const reply = async () => (await runWithTenant('team-b', () => chats.listMessages(meta(id).sessionId, { owner: 'bob' }))).at(-1).content;
+
+    const listed = await (await fetch(`${base}/api/device-recordings`, { headers: { 'x-user': 'bob' } })).json();
+    const row = listed.recordings.find(item => item.id === id);
+    assert.deepEqual(row.speakers.map(item => [item.name, item.unknown, item.count, item.at, item.end]), [['说话人 1', true, 2, 0, 12], ['我', false, 1, 12, 20]]);
+    assert.ok(!(await (await fetch(`${base}/api/device-recordings`, { headers: { 'x-user': 'eve' } })).json()).recordings.length);
+    assert.equal((await fetch(`${base}/api/device-recordings`)).status, 401);
+    assert.equal((await call({ from: '说话人 1', to: '小王' }, 'eve')).status, 404);
+    assert.equal((await call({ from: '说话人 1', to: ' ** ' })).status, 422);
+    assert.equal((await call({ from: '谁', to: '小王' })).status, 409);
+
+    broken = true;
+    await call({ from: '说话人 1', to: '小<b>王*', learn: true });
+    let text = await reply();
+    assert.match(text, /说话的人（按声纹辨认，可能认错）：小b王、我/);
+    assert.match(text, /\*\*总结\*\*：小b王 会来，说话人 12 不来/, 'without a model the number is replaced, others are not touched');
+    assert.match(text, /- 小b王：订票/);
+    assert.equal(text.match(/小b王\*\*/g).length, 2);
+    assert.deepEqual([learned.length, learned[0].name, learned[0].source, learned[0].clips.length], [1, '小b王', 'device', 5]);
+    assert.equal(learned[0].clips[0].length, 5 * RATE * 2);
+
+    broken = false;
+    const one = await (await call({ from: '小b王', to: '我', index: 2, learn: true })).json();
+    text = await reply();
+    assert.equal(one.content, text);
+    assert.match(text, /新总结 3 段/);
+    assert.match(text, /\*\*00:00 小b王\*\* 第.句\n\n\*\*00:12 我\*\* 第.句\n\n\*\*00:20 我\*\*/, 'only one line changed');
+    assert.equal(learned.length, 1, 'a single line is not learned');
+
+    // 早先的录音没有存分段：从回复里读回来，读出来的和存的一样
+    const saved = meta(id);
+    const read = parseReply(text, 30);
+    assert.deepEqual(read.segments.map(item => [item.at, item.end, item.name, item.text]), saved.segments.map(item => [item.at, item.end, item.name, item.text]));
+    assert.equal(read.notes.summary, '新总结 3 段');
+});
+
+test('a stranger is remembered while processing; naming them updates every recording', async () => {
+    const { createRecordingVoices } = require('../backend/models/recording-voices');
+    let stored = false;
+    const calls = [];
+    const voices = createRecordingVoices({
+        summarize: async () => null,
+        people: {
+            learn: async options => { calls.push(options); if (options.dry) return { can: false, message: '太短' }; stored = true; return { learned: true, name: '陌生人 7' }; },
+            stranger: async () => stored || null,
+            nameStranger: async options => { calls.push(options); stored = false; return { learned: true, message: '记住了' }; }
+        }
+    });
+    const base = await listen({ voices });
+    const make = async (id, name) => {
+        for (const part of blocks(sound(6))) await send(base, id, part);
+        let done = false;
+        await runWithTenant('team-b', () => recordings.finish({ id, deviceId: 'dev-1' }, {
+            whoSpoke: async () => ({ cuts: [{ start: 0, end: 6, name }] }), keepStrangers: voices.keepStrangers, transcribe: async () => ({ text: '你好' }),
+            getClient: async () => ({ generateText: async () => ({ text: '{"summary":"陌生人 7 打招呼"}' }) }), alerts: { add: async () => { done = true; } }
+        }));
+        for (let i = 0; i < 200 && !done; i++) await new Promise(resolve => setTimeout(resolve, 50));
+        return id;
+    };
+    const one = await make('4a'.repeat(8), '说话人 1');
+    const two = await make('5b'.repeat(8), '陌生人 7');
+    assert.deepEqual([calls.length, calls[0].auto, calls[0].clips.length], [1, true, 2]);
+    const reply = async id => (await runWithTenant('team-b', () => chats.listMessages(meta(id).sessionId, { owner: 'bob' }))).at(-1).content;
+    for (const id of [one, two]) assert.match(await reply(id), /\*\*00:00 陌生人 7\*\* 你好/);
+    const headers = { 'Content-Type': 'application/json', 'x-user': 'bob' };
+    const check = name => fetch(`${base}/api/device-recordings/${one}/speaker?name=${encodeURIComponent(name)}`, { headers }).then(res => res.json());
+    assert.deepEqual(await check('陌生人 7'), { can: true, message: '' });
+    stored = false;
+    assert.deepEqual(await check('陌生人 7'), { can: false, message: '太短' });
+    stored = true;
+    const done = await (await fetch(`${base}/api/device-recordings/${one}/speaker`, { method: 'POST', headers, body: JSON.stringify({ from: '陌生人 7', to: '小周', learn: true, canAsk: true }) })).json();
+    assert.deepEqual([done.learned, done.message], [true, '记住了']);
+    assert.deepEqual([calls.at(-1).to, calls.at(-1).canAsk, calls.at(-1).keep], ['小周', true, true]);
+    for (const id of [one, two]) assert.match(await reply(id), /\*\*总结\*\*：小周 打招呼[\s\S]*\*\*00:00 小周\*\* 你好/);
+});
+
 test('short, silent and failed recordings end cleanly', async () => {
     const base = await listen();
     const short = 'c3'.repeat(8);
@@ -166,7 +290,7 @@ test('short, silent and failed recordings end cleanly', async () => {
     assert.match(await finish('d4'.repeat(8), Buffer.alloc(3 * RATE * 2), async () => { asked++; return 'x'; }), /没有听到说话的声音/);
     assert.equal(asked, 0, 'silence is not sent anywhere');
     assert.match(await finish('e5'.repeat(8), sound(3), async () => { throw new Error('down'); }), /00:00\*\* （这一段没有识别出来）/);
-    assert.match(await finish('f6'.repeat(8), sound(3), async () => '你好'), /总结没有写成[\s\S]*你好/);
+    assert.match(await finish('f6'.repeat(8), sound(3), async () => ({ text: '你好' })), /总结没有写成[\s\S]*你好/);
 });
 
 test('after a restart unfinished work continues', async () => {

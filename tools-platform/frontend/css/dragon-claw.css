@@ -984,6 +984,9 @@ body.dc-chatting .dc-composer {
 @keyframes dc-msg-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .dc-msg--user { justify-content: flex-end; }
 .dc-msg--user .dc-msg-main { max-width: min(78%, max(620px, calc(var(--dc-col, 760px) * 0.72))); }
+.dc-msg-recording { display: block; width: 320px; max-width: 100%; height: 40px; margin: 0 0 6px auto; }
+.dc-speaker-name { padding: 0; border: 0; border-bottom: 1px dashed currentColor; background: none; color: inherit; font: inherit; cursor: pointer; }
+.dc-msg-speaker { margin: 0 4px 5px; color: #8fa3bd; font-size: 12px; line-height: 1.4; text-align: right; overflow-wrap: anywhere; }
 .dc-msg--user .dc-msg-body {
     padding: 10px 14px;
     border-radius: 16px 16px 4px 16px;

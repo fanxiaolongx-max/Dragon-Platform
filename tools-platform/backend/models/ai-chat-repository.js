@@ -934,6 +934,13 @@ function normalizeFeedbackReason(value) {
     return clean.slice(0, 120);
 }
 
+/** 改一条回答的正文（录音里给说话人改名）。 */
+async function setMessageContent({ sessionId, messageId, owner, content }) {
+    await ensureReady();
+    await assertSessionOwner(sessionId, owner);
+    await run("UPDATE ai_chat_messages SET content = ? WHERE session_id = ? AND id = ? AND role = 'model'", [String(content), sessionId, messageId]);
+}
+
 async function setMessageFeedback({ sessionId, messageId, owner, rating = '', reason = '' }) {
     await ensureReady();
     if (!sessionId || !messageId) return null;
@@ -1324,6 +1331,7 @@ async function forkFromMessages({ owner = '', pagePath = '/', title = '', messag
 
 module.exports = {
     FEEDBACK_REASON_CODES,
+    setMessageContent,
     setMessageFeedback,
     getFeedbackAnalytics,
     forkSession,

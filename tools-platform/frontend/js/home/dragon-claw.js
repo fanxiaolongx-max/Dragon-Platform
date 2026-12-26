@@ -1489,6 +1489,7 @@
 
     function addMessageTools(message, text, { modelName = '', usage = null, rounds = null, createdAt = null, feedback = '', feedbackReason = '', allowFork = true } = {}) {
         if (!external.active) workspace()?.performance?.(message, rounds || []);
+        nameSpeakers(message);
         const bar = document.createElement('div');
         bar.className = 'dc-msg-tools';
         const records = (Array.isArray(rounds) ? rounds : []).filter(Boolean);
@@ -3642,6 +3643,70 @@
         }
     }
 
+    // 智能眼镜等设备按声纹认出的说话人，显示在提问气泡上方
+    function addSpeaker(message, name) {
+        if (!name || message.querySelector('.dc-msg-speaker')) return;
+        const node = document.createElement('div');
+        node.className = 'dc-msg-speaker';
+        node.textContent = name;
+        message.querySelector('.dc-msg-main')?.prepend(node);
+    }
+
+    // 设备的长录音：在用户气泡里直接播放。录音只有本人能取，取不到（共享成员、录音已清理）就不显示播放器
+    function addRecording(message, id) {
+        if (!/^[0-9a-f]{16}$/.test(String(id || '')) || message.dataset.recording) return;
+        message.dataset.recording = id;
+        const player = document.createElement('audio');
+        player.className = 'dc-msg-recording';
+        player.controls = true;
+        player.preload = 'metadata';
+        player.addEventListener('error', () => player.remove(), { once: true });
+        player.src = `/api/device-recordings/${id}`;
+        message.querySelector('.dc-msg-body')?.before(player);
+        const reply = message.nextElementSibling;
+        if (reply?.classList.contains('dc-msg--ai')) nameSpeakers(reply); // 往上翻页时回答先上屏
+    }
+
+    // 录音整理出的文字稿（“00:12 说话人 1”开头的段落）：人名可以点开改
+    function nameSpeakers(reply) {
+        const recording = reply.previousElementSibling?.dataset?.recording;
+        const body = reply.querySelector('.dc-msg-body');
+        if (!recording || !body || body.querySelector('.dc-speaker-name')) return;
+        const seconds = text => text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
+        const lines = [...body.querySelectorAll('p > strong:first-child')].flatMap(node => {
+            const match = /^((?:\d+:)?\d\d:\d\d)(?: (.+))?$/.exec(node.textContent);
+            return match ? [{ node, time: match[1], at: seconds(match[1]), name: match[2] || '' }] : [];
+        });
+        lines.forEach((line, index) => {
+            if (!line.name) return;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'dc-speaker-name';
+            button.textContent = line.name;
+            button.title = lang() === 'en-US' ? 'Change who this is' : '点一下改成别人';
+            button.onclick = () => renameSpeaker({
+                recording, name: line.name, index, at: line.at, end: lines[index + 1]?.at,
+                count: lines.filter(item => item.name === line.name).length
+            }, button);
+            line.node.replaceChildren(`${line.time} `, button);
+        });
+    }
+
+    async function renameSpeaker(options, button) {
+        const sessionId = state.sessionId;
+        try {
+            if (!window.ToolsVoiceNames) await loadNavLazyScript('/js/shared/voice-names.js', '');
+            const done = await window.ToolsVoiceNames.rename(options);
+            if (!done) return button.focus();
+            if (done.message) showToast(done.message);
+            if (state.sessionId !== sessionId || state.controller || state.restoring) return;
+            const top = el.thread.scrollTop;
+            await openSession({ id: sessionId });
+            const back = () => { if (state.sessionId === sessionId) el.thread.scrollTop = top; };
+            requestAnimationFrame(() => { back(); setTimeout(back, 120); });
+        } catch (error) { showToast(error.message); }
+    }
+
     function addHistoryMessage(role, text, events = [], item = {}, before = null) {
         const message = addMessage(role === 'model' ? 'ai' : 'user', text, { before });
         message.classList.add('dc-msg--history');
@@ -3664,6 +3729,9 @@
             window.DragonClawSkills?.offerSave?.(message, text);
         } else {
             addUserTools(message, text, text, { createdAt: item.created_at });
+            const list = Array.isArray(events) ? events : [];
+            addSpeaker(message, list.find(event => event?.type === 'speaker')?.name);
+            if (!list.some(event => event?.type === 'shared_author')) addRecording(message, list.find(event => event?.type === 'recording')?.id);
             window.DragonClawSkills?.decorateUser?.(message);
         }
         // 共享对话：别人发的消息标注发送账号（shared-conversations.js）
@@ -4313,9 +4381,13 @@
                 if (meta.type !== 'live' || question || !reply.isConnected) return;
                 question = String(meta.question || '');
                 if (!question) return;
+                // 录音的提问在开始整理前就已入库，历史里有了就不再补一条
+                if (meta.recording && [...el.thread.querySelectorAll('[data-recording]')].some(node => node.dataset.recording === meta.recording)) return;
                 const userMessage = addMessage('user', question);
                 reply.before(userMessage);
                 addUserTools(userMessage, question, question);
+                addSpeaker(userMessage, meta.speaker);
+                addRecording(userMessage, meta.recording);
                 window.DragonClawSkills?.decorateUser?.(userMessage);
                 state.messages.push({ role: 'user', content: question });
                 scrollThread(true);

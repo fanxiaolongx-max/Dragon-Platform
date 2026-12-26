@@ -1,12 +1,14 @@
 {
   "zh": [
-    "AI Passport 设备新增长录音：最长 60 分钟，边录边传；结束后自动转文字、写总结和待办，生成一个新对话，可在网页播放录音，设备收到提醒后可听总结。",
-    "录音只有本人登录后能播放，不进平台备份；删除对话后录音会随后自动清理。",
-    "新增声纹名单：语音设备能在本机认出是谁在说话，最多 8 人、名下设备共用，可逐个设置谁能提问；只存声纹特征、不存录音，需自行安装可选组件。它只减少误触发，不是身份验证。"
+    "长录音整理时会区分不同的人：录过声纹的显示名字，其他人显示“说话人 1、2”；总结和待办也会写明是谁说的。辨认可能出错，请以录音为准。",
+    "点录音文字稿里的人名就能改成真名，总结一起更新，还可以记住这个声音，以后自动认出。不认识但说得够多的人会自动记成“陌生人”，起名后所有录音一起改；可以在设置里删除。硬件设备设置里新增声纹管理，可以听声音、改名字。",
+    "录音播放器移到提问气泡里，录音一存好就能播放，不用等总结；设备提问的气泡会显示识别到的人名。",
+    "Codex 对话里不再出现 ::browser-complete 这类界面标记；代码审查意见会显示成正常的列表。"
   ],
   "en": [
-    "AI Passport devices can now record long memos of up to 60 minutes, uploading as they go. Each one is transcribed and summarized with to-dos in a new chat where you can play the recording, and the device alerts you when the summary is ready.",
-    "Recordings can only be played by their signed-in owner, are not included in platform backups, and are cleaned up after their chat is deleted.",
-    "New voice list: voice devices can recognize who is speaking, computed entirely on this computer. Up to 8 people are shared across your devices, with a per-person switch for who may ask. Only voice features are stored, never recordings, and an optional component must be installed. It reduces accidental triggers and is not identity verification."
+    "Long recordings now separate speakers: people with a saved voiceprint appear by name and others as numbered speakers, and summaries and to-dos say who said what. Recognition can be wrong, so check the recording.",
+    "Click a name in a recording transcript to change it: the summary is updated too, and the voice can be remembered for next time. Unknown people who speak long enough are remembered as numbered strangers; naming one updates every recording, and you can delete them in settings. Device settings now include voice management, where you can listen and rename.",
+    "The recording player now sits in the question bubble and works as soon as the audio is saved, without waiting for the summary. Questions asked from a device show the recognized speaker's name.",
+    "Codex chats no longer show interface markers such as ::browser-complete, and code review comments appear as a normal list."
   ]
 }

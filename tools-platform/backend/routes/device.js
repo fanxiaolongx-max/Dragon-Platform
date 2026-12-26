@@ -95,6 +95,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'devi
         headers: {},
         user,
         deviceClient: true, // 设备对话完全访问（见 agent-run-manager.applyDeviceAccess）
+        deviceSpeaker: speakerName, // 声纹认出的名字：跟提问一起保存，网页显示在气泡上
         get: () => '',
         body: {
             messages: [{ role: 'user', content: text }],
@@ -107,7 +108,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'devi
             agent: 'dragon-claw-home',
             uiLanguage: 'zh-CN'
         }
-    }, aiRouter.handleChatRequest, { origin, onEvent, signal });
+    }, aiRouter.handleChatRequest, { origin, onEvent, signal, speaker: speakerName });
     if (run.jsonResult?.status >= 400) failure = String(run.jsonResult.body?.error || `AI 回答失败（HTTP ${run.jsonResult.status}）`);
     if (failure) throw Object.assign(new Error(failure), { code: 'DEVICE_CHAT_FAILED' });
     if (signal.aborted && !finalPayload) throw Object.assign(new Error('回答超时'), { code: 'DEVICE_CHAT_TIMEOUT' });

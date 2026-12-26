@@ -152,6 +152,22 @@ async function transcriptFile(session) {
     }
     return file || null;
 }
+// Codex 写给自己桌面端的界面指令（独占一行的 ::browser-complete{title="…"}、::created-thread{…} 等）不是正文，不显示；
+// ::code-comment 带着审查意见，改写成列表项。代码块里的原样保留。
+function withoutDirectives(text) {
+    let fenced = false, found = false;
+    const shown = text.split('\n').flatMap(line => {
+        if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+        const match = !fenced && /^\s*::([a-z][a-z-]*)\{(\s*[\w-]+=.*)\}\s*$/.exec(line);
+        if (!match) return [line];
+        found = true;
+        if (match[1] !== 'code-comment') return [];
+        const attrs = Object.fromEntries([...match[2].matchAll(/([\w-]+)=(?:"((?:[^"\\]|\\.)*)"|([^\s"]+))/g)].map(m => [m[1], (m[2] ?? m[3]).replace(/\\(["\\])/g, '$1')]));
+        const where = attrs.file ? ` \`${attrs.file}${attrs.start ? `:${attrs.start}` : ''}\`` : '';
+        return [`- **${attrs.title || '审查意见'}**${where}${attrs.body ? `：${attrs.body}` : ''}`];
+    }).join('\n');
+    return found ? shown.replace(/\n{3,}/g, '\n\n').trim() : text;
+}
 async function transcript(session) {
     const file = await transcriptFile(session);
     if (!file)
@@ -286,7 +302,7 @@ async function transcript(session) {
         if (message.role === 'assistant' && message.channel && !['final', 'commentary'].includes(message.channel))
             continue;
         const raw = typeof message.content === 'string' ? message.content : (message.content || []).filter(x => ['text', 'input_text', 'output_text'].includes(x.type)).map(x => x.text).join('\n');
-        let content = message.role === 'user' ? userText(raw) : raw;
+        let content = message.role === 'user' ? userText(raw) : session.provider === 'codex' ? withoutDirectives(raw) : raw;
         const attachments = await messageAttachments(message, raw, session.provider === 'claudecode');
         if (attachments.length && content) content = content.replace(/\[图片(?: #\d+)?\]/g, '').trim();
         if ((!content && !attachments.length) || (!content && raw && !userText(raw)) || /^\[Request interrupted/.test(content))

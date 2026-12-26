@@ -142,10 +142,10 @@ function watch(run, res, { prelude = null } = {}) {
     run.emitter.on('end', onEnd);
 }
 
-function createRun({ id, tenant, owner, body, origin = '' }) {
+function createRun({ id, tenant, owner, body, origin = '', speaker = '', recording = '' }) {
     const last = Array.isArray(body?.messages) ? body.messages.at(-1) : null;
     const run = {
-        id, tenant, owner, origin, sessionId: '', agentRunId: '', events: [], bytes: 0, done: false, stopRequested: false,
+        id, tenant, owner, origin, speaker, recording, sessionId: '', agentRunId: '', events: [], bytes: 0, done: false, stopRequested: false,
         startedAt: Date.now(), emitter: new EventEmitter(), jsonResult: null,
         question: last?.role === 'user' ? String(last.content || '') : ''
     };
@@ -159,8 +159,8 @@ function createRun({ id, tenant, owner, body, origin = '' }) {
  * 服务端内部发起的一轮（没有网页连接）：登记后网页可以用 /live 接上、也能停止。
  * onEvent 收到每个事件；signal 中止时停止回复。处理函数结束后返回 run（出错的 JSON 响应在 run.jsonResult）。
  */
-async function startDetached(req, handler, { origin, onEvent, signal } = {}) {
-    const run = createRun({ id: crypto.randomUUID(), tenant: tenantKey(), owner: String(req.user?.username || ''), body: req.body, origin });
+async function startDetached(req, handler, { origin, onEvent, signal, speaker = '', recording = '' } = {}) {
+    const run = createRun({ id: crypto.randomUUID(), tenant: tenantKey(), owner: String(req.user?.username || ''), body: req.body, origin, speaker, recording });
     if (onEvent) run.emitter.on('event', onEvent);
     const abort = () => run.res.abort();
     if (signal?.aborted) abort();
@@ -246,7 +246,7 @@ function activeAgentRunIds() {
 function attachLive(req, res) {
     const run = findBySession(req.params.sessionId, { owner: req.user?.username, includeDone: true });
     if (!run) return res.status(204).end();
-    watch(run, res, { prelude: { type: 'live', runId: run.id, sessionId: run.sessionId, question: run.question, startedAt: run.startedAt, done: run.done } });
+    watch(run, res, { prelude: { type: 'live', runId: run.id, sessionId: run.sessionId, question: run.question, ...(run.speaker ? { speaker: run.speaker } : {}), ...(run.recording ? { recording: run.recording } : {}), startedAt: run.startedAt, done: run.done } });
 }
 
 /** 停止：按 runId（新对话还没拿到会话号时）或会话号 */

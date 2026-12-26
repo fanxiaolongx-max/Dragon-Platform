@@ -1,4 +1,5 @@
 // 全局设置 › 硬件设备：本人的语音设备（设备钥匙），丢了可以停用，找回来再恢复。
+// 有设备后还有声纹管理：名单里的人（/api/voice-people）和最近录音里的说话人（/api/device-recordings），可以试听、改名。
 // 切换到该页签时按需加载；数据来自 /api/device-keys（backend/routes/device.js），只返回当前账号自己的设备，不含钥匙明文。
 (function () {
     'use strict';
@@ -6,7 +7,7 @@
 
     const L = (zh, en) => (window.ToolsI18n?.getLanguage?.() === 'en-US' ? en : zh);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-    const view = { content: null, devices: [], notice: null, error: '', busy: false, seq: 0, pairing: null, timer: 0 };
+    const view = { content: null, devices: [], notice: null, error: '', busy: false, seq: 0, pairing: null, timer: 0, people: [], recordings: [], engine: true, voiceError: '', voice: null };
     const PAIR_PAGE = 'http://192.168.4.1/#pair='; // 设备配网热点里的网页，见 docs/device-voice.md
 
     async function api(method, path = '', body) {
@@ -41,6 +42,8 @@
 .nds-qr{background:#fff;border-radius:10px;padding:6px;line-height:0;border:1px solid var(--nsw-line,#e2e8f0)}.nds-qr svg{width:190px;height:190px}
 .nds-steps{flex:1 1 240px;min-width:0}.nds-steps ol{margin:6px 0 10px;padding-left:20px;line-height:1.9}
 .nds-code{display:block;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;padding:8px 10px;margin-bottom:8px;border-radius:8px;background:var(--nsw-bg,#f1f5f9);user-select:all}
+.nds-title{margin:0 0 4px;font-size:14px;font-weight:800}
+.nds-speaker{display:inline-flex;gap:6px;align-items:center;margin:6px 8px 0 0}
 .nds-notice{padding:8px 12px;border-radius:8px;font-size:12px;background:#ecfdf5;color:#047857}
 .nds-notice.is-error{background:#fef2f2;color:#b91c1c}`;
         document.head.appendChild(style);
@@ -150,11 +153,97 @@
             ${view.notice ? `<div class="nds-notice ${view.notice.ok ? '' : 'is-error'}" role="status">${esc(view.notice.text)}</div>` : ''}
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
             ${pairingCard()}
+            ${voiceCard()}
             <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。不再用的可以删除。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed. Delete the ones you no longer use.')}</p>
         </div>`;
     }
 
+    // —— 声纹管理 ——
+    const btn = (action, text, extra = '') => `<button type="button" class="nds-btn ${extra}" data-voice="${action}" ${view.busy ? 'disabled' : ''}>${text}</button>`;
+
+    /** 有样音就放样音；没有时放最近一段认出是这个人的录音。 */
+    function sampleOf(person) {
+        const print = person.prints.find(item => item.sample);
+        if (print) return { src: `/api/voice-people/${encodeURIComponent(person.id)}/sample/${print.source}` };
+        for (const row of view.recordings) {
+            const heard = row.speakers.find(item => item.name === person.name);
+            if (heard) return { src: `/api/device-recordings/${row.id}`, at: heard.at, end: heard.end };
+        }
+        return null;
+    }
+
+    function personRow(person) {
+        const doing = view.voice?.id === person.id ? view.voice.action : '';
+        const made = person.prints.map(item => item.source === 'glasses' ? L('眼镜', 'glasses') : 'AI Passport').join(L('、', ', '));
+        const actions = doing === 'rename'
+            ? `<form class="nds-actions" data-form="voice-name"><input class="nds-input" name="name" maxlength="12" autocomplete="off" value="${person.named === false ? '' : esc(person.name)}" placeholder="${L('名字', 'Name')}" aria-label="${L('名字', 'Name')}"><button type="submit" class="nds-btn is-main" ${view.busy ? 'disabled' : ''}>${L('保存', 'Save')}</button>${btn('cancel', L('取消', 'Cancel'))}</form>`
+            : doing === 'remove' ? `<span class="nds-meta">${L('声纹会一起删掉，不能恢复', 'The voiceprint is deleted too and cannot be restored')}</span>${btn('cancel', L('取消', 'Cancel'))}${btn('remove', L('确定删除', 'Delete'), 'is-danger')}`
+            : doing === 'ask' ? `<span class="nds-meta">${L('打开后，这个人对眼镜说话就能让 Dragon Claw 操作你的电脑。声纹可能认错。', 'This person will be able to control your computer through the glasses. Voices can be mistaken.')}</span>${btn('cancel', L('取消', 'Cancel'))}${btn('ask', L('确定允许', 'Allow'), 'is-danger')}`
+            : `${sampleOf(person) ? btn('play', L('▶ 听声音', '▶ Listen')) : ''}${btn('rename', person.named === false ? L('起名字', 'Name') : L('改名', 'Rename'))}${person.named === false ? '' : btn('ask', person.canAsk ? L('不让提问', 'Stop questions') : L('允许提问', 'Allow questions'))}${btn('remove', L('删除', 'Delete'), 'is-danger')}`;
+        return `<div class="nds-row" data-person="${esc(person.id)}"><div><div class="nds-name">${esc(person.name)}</div>
+            <p class="nds-meta">${made ? L(`声纹来自：${made}`, `Voiceprint from: ${made}`) : L('还没录声纹', 'No voiceprint yet')} · ${person.named === false ? L('还没起名，起名后所有录音一起改', 'not named yet; naming updates every recording') : person.canAsk ? L('可以提问', 'can ask questions') : L('只认名字，不能提问', 'recognized only, cannot ask')}</p></div>
+            <div class="nds-actions">${actions}</div></div>`;
+    }
+
+    function voiceCard() {
+        if (!view.devices.some(item => !item.revoked) && !view.people.length && !view.recordings.length) return '';
+        const heard = view.recordings.map(row => `<div class="nds-row" data-recording="${esc(row.id)}"><div><div class="nds-name">${row.origin === 'glasses' ? '👓' : '📟'} ${esc(row.title)}</div>
+            ${row.speakers.map((item, i) => `<span class="nds-speaker" data-speaker="${i}"><b>${esc(item.name)}</b><span class="nds-meta">${L(`${item.count} 段`, `${item.count} lines`)}</span>${btn('play', L('▶ 听一段', '▶ Listen'))}${btn('name', item.unknown ? L('起名字', 'Name') : L('改名', 'Rename'))}</span>`).join('')}</div></div>`).join('');
+        return `<div class="nds-card"><h3 class="nds-title">${L('声纹管理', 'Voices')}</h3>
+            <p class="nds-desc">${L('录音里认得出名单上的人。不认识但说得够多的人会自动记成“陌生人”，下次还能对上。声音特征和一小段样音只存在这台电脑上，不想留的可以删除。', 'People on this list are recognized in recordings. Unknown people who speak long enough are remembered as numbered strangers. Voice features and a short sample stay on this computer; delete any you do not want.')}${view.engine ? '' : ` <span class="nds-off">${L('这台电脑还没装声纹组件，暂时认不出人。', 'The voiceprint engine is not installed, so nobody can be recognized yet.')}</span>`}</p>
+            ${view.voiceError ? `<p class="nds-desc nds-off">${esc(view.voiceError)}</p>` : [...view.people].sort((a, b) => (a.named === false) - (b.named === false)).map(personRow).join('') || `<p class="nds-desc">${L('名单还是空的。可以在眼镜的手机页面里录，也可以给下面录音里的人起名字。', 'The list is empty. Record a voice from the glasses app, or name someone in a recording below.')}</p>`}
+            </div>${heard ? `<div class="nds-card"><h3 class="nds-title">${L('最近录音里的人', 'People in recent recordings')}</h3>
+            <p class="nds-desc">${L('听一段，认出是谁就起名字，文字稿和总结会一起改。改错了可以再改。', 'Listen, then name the person: the transcript and summary are updated. You can change it again.')}</p>${heard}</div>` : ''}`;
+    }
+
+    async function loadVoices() {
+        try {
+            if (!window.ToolsVoiceNames) await loadNavLazyScript('/js/shared/voice-names.js', L('声纹管理加载失败', 'Could not load voices'));
+            const get = path => window.ToolsVoiceNames.api('GET', path);
+            const [book, heard] = await Promise.all([get('/api/voice-people'), get('/api/device-recordings')]);
+            Object.assign(view, { people: book.people, engine: book.available, recordings: heard.recordings, voiceError: '' });
+        } catch (error) { view.voiceError = error.message; }
+    }
+
+    async function onVoice(button) {
+        const action = button.dataset.voice;
+        const person = view.people.find(item => item.id === button.closest('[data-person]')?.dataset.person);
+        const row = view.recordings.find(item => item.id === button.closest('[data-recording]')?.dataset.recording);
+        if (action === 'cancel') { view.voice = null; return render(); }
+        if (row) {
+            const speaker = row.speakers[Number(button.closest('[data-speaker]').dataset.speaker)];
+            if (action === 'play') return window.ToolsVoiceNames.play(`/api/device-recordings/${row.id}`, button, speaker.at, speaker.end);
+            const done = await window.ToolsVoiceNames.rename({ recording: row.id, name: speaker.name, count: speaker.count, at: speaker.at, end: speaker.end });
+            if (!done) return;
+            view.notice = { ok: true, text: L('名字改好了。', 'Renamed. ') + (done.message ? `${done.message}${L('。', '.')}` : '') };
+            await loadVoices();
+            return render();
+        }
+        if (!person) return;
+        if (action === 'play') {
+            const sample = sampleOf(person);
+            return sample && window.ToolsVoiceNames.play(sample.src, button, sample.at, sample.end);
+        }
+        const path = `/api/voice-people/${encodeURIComponent(person.id)}`;
+        const confirmed = view.voice?.id === person.id && view.voice.action === action;
+        if (action === 'ask' && (person.canAsk || confirmed)) {
+            view.voice = null;
+            return act(() => window.ToolsVoiceNames.api('POST', path, { canAsk: !person.canAsk }), person.canAsk ? L(`“${person.name}”不能提问了。`, `"${person.name}" can no longer ask.`) : L(`“${person.name}”可以提问了。`, `"${person.name}" can now ask.`));
+        }
+        if (action === 'remove' && confirmed) {
+            view.voice = null;
+            return act(() => window.ToolsVoiceNames.api('DELETE', path), L('已删除。', 'Deleted.'));
+        }
+        view.voice = { id: person.id, action };
+        render();
+        if (action === 'rename') view.content.querySelector('[data-form="voice-name"] input')?.select();
+    }
+
     async function load() {
+        await Promise.all([loadDevices(), loadVoices()]);
+    }
+
+    async function loadDevices() {
         try { view.devices = (await api('GET')).devices || []; view.error = ''; } catch (error) { view.error = error.message; }
     }
 
@@ -166,6 +255,8 @@
     }
 
     async function onClick(event) {
+        const voice = event.target.closest?.('[data-voice]');
+        if (voice) return view.busy ? undefined : onVoice(voice);
         const action = event.target.closest?.('[data-device]')?.dataset.device;
         if (!action || view.busy) return;
         if (action === 'copy') return copyCode(event.target);
@@ -188,6 +279,14 @@
     }
 
     function onSubmit(event) {
+        if (event.target.dataset?.form === 'voice-name') {
+            event.preventDefault();
+            const { id } = view.voice || {};
+            const name = event.target.elements.name.value.trim();
+            if (view.busy || !id || !name) return;
+            view.voice = null;
+            return act(() => window.ToolsVoiceNames.api('POST', `/api/voice-people/${encodeURIComponent(id)}`, { name }), L('名字改好了，之后的录音用新名字。', 'Renamed. New recordings use the new name.'));
+        }
         if (event.target.dataset?.form !== 'pair') return;
         event.preventDefault();
         if (!view.busy) startPairing(event.target.elements.name.value.trim(), event.submitter?.value === 'glasses' ? 'glasses' : 'passport');
@@ -198,6 +297,7 @@
         if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); }
         view.notice = null;
         view.deleting = '';
+        view.voice = null;
         if (view.pairing) watchPairing();
         const seq = ++view.seq;
         content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载…', 'Loading…'))}</div>`;
