@@ -154,7 +154,13 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
     };
     async function store(rec, reply, segments, notes) {
         const content = recordings.compose({ rec, segments, notes, stopped: rec.stopped === true });
-        await chats.setMessageContent({ sessionId: rec.sessionId, messageId: reply.id, owner: rec.username, content });
+        const modelName = recordings.replyModel(segments, notes);
+        const usage = recordings.summaryUsage(notes?.usage);
+        await chats.setMessageContent({
+            sessionId: rec.sessionId, messageId: reply.id, owner: rec.username, content,
+            ...(modelName ? { modelName } : {}),
+            ...(usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, tokens: usage.totalTokens } : {})
+        });
         Object.assign(rec, { segments, notes });
         await recordings.save(rec);
         return content;

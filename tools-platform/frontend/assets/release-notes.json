@@ -1,26 +1,10 @@
 {
   "zh": [
-    "网页可以发系统通知了：离开页面时，对话答完、出错或有操作等你审批，电脑会弹出通知，点它回到那个对话。在左下角账号菜单打开“完成时通知我”即可；手机浏览器不支持。",
-    "Windows 绿色版更新时断网会自动重连，从断开的地方接着下载；关掉程序后再更新也不用从头来。",
-    "手机版设置更完整：可以处理待审批的操作、管理硬件设备和声纹、查看桌面 Agent 额度、修改密码和选择默认音色；超级管理员还能管理账号和登录安全。没有的设置可以打开网页完整版。回复下方新增“朗读”按钮。",
-    "AI Passport 固件 1.6.0 新功能：对它说“十分钟后提醒我关火”就能定好提醒，休眠时也会到点醒来响铃；可以再听一遍上一条回答；信息屏第二页显示接下来的定时任务和最近的录音；有操作等你批准时会提醒。异常重启的记录会自动传回，在“设置 › 硬件设备”里查看。",
-    "眼镜上可以直接翻看最近录音的总结；录音时转一下旋钮就能标记重点，总结里会单独列出来。需要更新眼镜应用。",
-    "眼镜和 AI Passport 回答更快：默认只说一两句，想听更多就说“详细一点”；眼镜在你说完话后更早开始回答。",
-    "手机设置又补齐了一大块：换 AI 模型、改密钥、测试能不能用，管理保险箱，开关技能、工具和 MCP，查看微信和 WeLink 是否在线，选择把审批推送给谁。硬件设备页可以扫码配对、听录音片段、看总结、给说话人起名字；额度页可以看 24 小时、7 天和 30 天的趋势。",
-    "单个 AI 模型、技能和 MCP 工具都可以单独停用，停用后不会再出现在对话里，随时能重新打开。",
-    "修好几处问题：手机里打开的网页会跟随应用语言；部分账号第一次打开历史对话会出错；iPhone 登录和服务器设置等页面在较窄的屏幕上会超出边缘。",
-    "安卓版可以在应用里直接更新：每天自动检查一次，也可以在设置里点“检查更新”。这次需要先卸载旧版再安装一次，对话保存在服务器上，不会丢。"
+    "修复桌面端与网页端打开 Python 版 AiOps-Report 后关闭或切换任意菜单仍停留在 AiOps-Report 的问题：切换、关闭或刷新工具容器时改为替换全新 iframe，避免子页面 beforeunload 静默拦截导航；桌面端独立工具弹窗也补齐了关闭离开确认。",
+    "设备录音总结消息底部同步记录并展示所用模型名与 Token 用量。"
   ],
   "en": [
-    "The web app can now send system notifications: while you are away, you are told when a reply finishes, fails, or needs your approval, and clicking the notification returns to that chat. Turn on \"Notify me when done\" in the account menu at the bottom left. Mobile browsers are not supported.",
-    "Portable Windows updates reconnect automatically and continue where the download stopped, even after closing the app.",
-    "Mobile settings now cover much more: handle pending approvals, manage hardware devices and voiceprints, see desktop agent quotas, change your password and pick a default voice. Super admins can also manage accounts and login security, and anything else opens in the full web settings. Replies now have a Read button.",
-    "New with AI Passport firmware 1.6.0: say \"remind me in ten minutes\" (in Chinese) to set a reminder, which rings even if the device is asleep; hear the last answer again; see upcoming schedules and recent recordings on a second info page; and get a chime when something needs your approval. Crash reports are sent back automatically and shown in Settings › Hardware devices.",
-    "On the glasses you can read summaries of recent recordings, and turn the dial while recording to mark a key moment; marked moments are listed separately in the summary. Needs the updated glasses app.",
-    "The glasses and AI Passport answer faster: replies are one or two sentences unless you ask for details, and the glasses start answering sooner after you stop talking.",
-    "Mobile settings go further: switch AI models, change and test their keys, manage the vault, turn skills, tools and MCP on or off, see whether WeChat and WeLink are online, and choose who receives approval requests. The hardware page pairs devices by QR code, plays recording clips, shows summaries and lets you name speakers; the quota page shows 24-hour, 7-day and 30-day trends.",
-    "Individual AI models, skills and MCP tools can be turned off. They no longer appear in chats, and you can turn them back on at any time.",
-    "Fixes: web pages opened in the mobile app follow the app language; opening chat history for the first time no longer fails for some accounts; sign-in, server settings and other iPhone pages no longer run past the edges of narrower screens.",
-    "The Android app can now update itself: it checks once a day, and you can tap Check for updates in Settings. This time, uninstall the old version and install once more; your conversations are kept on the server."
+    "Fixed an issue on desktop and web where opening the Python AiOps-Report app caused closing or switching to any other menu item to stay stuck on AiOps-Report: the tool container now swaps in a fresh iframe on switch, close, and reload so nested beforeunload handlers cannot silently block navigation, and standalone desktop windows now prompt cleanly on close.",
+    "Device recording summary messages now record and display the model name and token usage."
   ]
 }

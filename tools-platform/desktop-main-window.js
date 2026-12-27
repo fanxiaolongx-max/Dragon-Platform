@@ -10,7 +10,7 @@
 //   手动缩放（标题栏右上角的百分比按钮或 Ctrl + = / - ，Ctrl + 0 回到自动）会记住，直到改回自动。
 // · 点关闭只是隐藏到托盘（本机服务继续运行），从托盘「退出」才真正退出。
 'use strict';
-const { BrowserView, BrowserWindow, Menu, ipcMain, screen, shell, app } = require('electron');
+const { BrowserView, BrowserWindow, Menu, dialog, ipcMain, screen, shell, app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const DATACOM_TOOL_PATH = '/tools/datacom-protocol-expert';
@@ -163,6 +163,25 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
         contents.on('context-menu', (_event, params) => contextMenu(contents, params));
         contents.on('before-input-event', blockBrowserKeys);
         contents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+        // 子页面或独立弹窗（如 AiOps-Report 新窗口）注册了 beforeunload 时，Electron 默认既不弹框又静默拦截关闭/跳转；
+        // 退出应用时直接放行，其余场景弹出原生确认框，避免独立工具窗口点关闭毫无反应。
+        contents.on('will-prevent-unload', event => {
+            if (isQuitting()) {
+                event.preventDefault();
+                return;
+            }
+            const owner = BrowserWindow.fromWebContents(contents);
+            const choice = dialog.showMessageBoxSync(owner || undefined, {
+                type: 'question',
+                buttons: ['离开', '留在此页'],
+                defaultId: 0,
+                cancelId: 1,
+                noLink: true,
+                title: '确认离开',
+                message: '当前页面有未保存的更改，确定要离开或关闭吗？'
+            });
+            if (choice === 0) event.preventDefault();
+        });
         // 站外跳转交给系统浏览器；本机页面在窗口内打开
         contents.on('will-navigate', (event, url) => {
             if (isAppUrl(url) || url.startsWith('about:') || url.startsWith('data:') || url.startsWith('blob:')) return;

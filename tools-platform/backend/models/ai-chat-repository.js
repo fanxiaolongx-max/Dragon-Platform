@@ -936,11 +936,18 @@ function normalizeFeedbackReason(value) {
     return clean.slice(0, 120);
 }
 
-/** 改一条回答的正文（录音里给说话人改名）。 */
-async function setMessageContent({ sessionId, messageId, owner, content }) {
+/** 改一条回答的正文（录音里给说话人改名），可选同步更新模型名与 Token 用量。 */
+async function setMessageContent({ sessionId, messageId, owner, content, modelName, inputTokens, outputTokens, tokens }) {
     await ensureReady();
     await assertSessionOwner(sessionId, owner);
-    await run("UPDATE ai_chat_messages SET content = ? WHERE session_id = ? AND id = ? AND role = 'model'", [String(content), sessionId, messageId]);
+    const sets = ['content = ?'];
+    const params = [String(content)];
+    if (modelName !== undefined) { sets.push('model_name = ?'); params.push(String(modelName || '').slice(0, 120)); }
+    if (inputTokens !== undefined) { sets.push('input_tokens = ?'); params.push(tokenCount(inputTokens)); }
+    if (outputTokens !== undefined) { sets.push('output_tokens = ?'); params.push(tokenCount(outputTokens)); }
+    if (tokens !== undefined) { sets.push('tokens = ?'); params.push(tokenCount(tokens)); }
+    params.push(sessionId, messageId);
+    await run(`UPDATE ai_chat_messages SET ${sets.join(', ')} WHERE session_id = ? AND id = ? AND role = 'model'`, params);
 }
 
 async function setMessageFeedback({ sessionId, messageId, owner, rating = '', reason = '' }) {

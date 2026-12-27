@@ -268,7 +268,15 @@ function markedMoments(rec, segments) {
     });
 }
 
-/** 总结。moments 是标的重点。返回 { title, summary, points, todos, marks?: [{ at, text }], model }；模型不可用或结果不对时返回 null。 */
+function summaryUsage(usage) {
+    if (!usage || typeof usage !== 'object') return null;
+    const inputTokens = Math.max(0, Math.round(Number(usage.promptTokens ?? usage.inputTokens ?? 0) || 0));
+    const outputTokens = Math.max(0, Math.round(Number(usage.outputTokens ?? 0) || 0));
+    const totalTokens = Math.max(0, Math.round(Number(usage.totalTokens ?? 0) || 0)) || inputTokens + outputTokens;
+    return inputTokens || outputTokens || totalTokens ? { inputTokens, outputTokens, totalTokens } : null;
+}
+
+/** 总结。moments 是标的重点。返回 { title, summary, points, todos, marks?: [{ at, text }], model, usage? }；模型不可用或结果不对时返回 null。 */
 async function summarize(transcript, { signal, getClient = defaultClient, moments = [] }) {
     const client = await getClient();
     if (!client) return null;
@@ -284,12 +292,14 @@ marks 是录音的人当场标“重点”的时刻，near 是那一刻前后的
         signal: AbortSignal.any([signal, AbortSignal.timeout(SUMMARY_TIMEOUT_MS)])
     });
     const model = String(result.autoSwitch?.to || '').replace(/^[^/]+\//, '') || client.model || ''; // 首选模型不可用时会自动换一个
+    const usage = summaryUsage(result.usage);
     const parsed = JSON.parse(String(result.text || '').trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'));
     const summary = String(parsed.summary || '').replace(/\s+/g, ' ').trim();
     if (!summary) return null;
     return {
         title: String(parsed.title || '').replace(/\s+/g, ' ').trim().slice(0, 30), summary, points: lines(parsed.points, 12), todos: lines(parsed.todos, 20),
-        ...(moments.length ? { marks: moments.map(({ at, near }, i) => ({ at, text: String(parsed.marks?.[i] || '').replace(/\s+/g, ' ').trim() || near })) } : {}), model
+        ...(moments.length ? { marks: moments.map(({ at, near }, i) => ({ at, text: String(parsed.marks?.[i] || '').replace(/\s+/g, ' ').trim() || near })) } : {}), model,
+        ...(usage ? { usage } : {})
     };
 }
 
@@ -323,6 +333,13 @@ const marksOf = (rec, segments, notes) => notes?.marks || markedMoments(rec, seg
 
 /** 给总结用的文字稿。 */
 const script = segments => segments.map(item => `[${label(item)}] ${item.text}`).join('\n');
+
+/** 消息底部展示用的模型名：优先总结模型（与 Token 用量对应），未生成总结时退回语音识别模型。 */
+function replyModel(segments, notes) {
+    const summaryModel = String(notes?.model || '').trim();
+    if (summaryModel) return summaryModel;
+    return [...new Set((segments || []).filter(item => item?.text).map(item => item.model).filter(Boolean))].join('、');
+}
 
 function compose({ rec, segments, notes, stopped }) {
     const parts = [];
@@ -410,12 +427,22 @@ async function handle(rec, deps = {}) {
                 // 分段和总结跟录音存在一起：以后改说话人的名字时重新排出文字（recording-voices.js）
                 Object.assign(rec, { segments: segments.filter(item => item.text || item.failed), notes, stopped: controller.signal.aborted });
                 content = compose({ rec, segments, notes, stopped: rec.stopped });
-                await chats.addMessage({ sessionId: rec.sessionId, pagePath: '/', pageTitle, role: 'model', content, owner: rec.username });
+                const modelName = replyModel(segments, notes);
+                const usage = summaryUsage(notes?.usage);
+                await chats.addMessage({
+                    sessionId: rec.sessionId, pagePath: '/', pageTitle, role: 'model', content, owner: rec.username,
+                    modelName,
+                    ...(usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, tokens: usage.totalTokens } : {})
+                });
                 if (notes?.title) await chats.setAiTitle({ sessionId: rec.sessionId, owner: rec.username, title: notes.title });
                 rec.status = 'done';
                 await save(rec);
                 send({ type: 'delta', delta: content });
-                send({ type: 'done', sessionId: rec.sessionId, reply: content });
+                send({
+                    type: 'done', sessionId: rec.sessionId, reply: content,
+                    ...(modelName ? { model: { name: modelName } } : {}),
+                    ...(usage ? { tokens: usage.totalTokens, usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } } : {})
+                });
                 res.end();
             }, { origin: rec.origin, recording: rec.id });
             await fsp.rm(file(rec.id, 'pcm'), { force: true });
@@ -470,4 +497,4 @@ async function playable({ id, username }) {
     return { path: file(id, rec.ext), type: TYPES[rec.ext] };
 }
 
-module.exports = { UNKNOWN, load, save, file, exclusive, heading, script, markedMoments, marksOf, append, finish, handle, resume, sweep, list, stateOf, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };
+module.exports = { UNKNOWN, load, save, file, exclusive, heading, script, markedMoments, marksOf, replyModel, summaryUsage, append, finish, handle, resume, sweep, list, stateOf, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };

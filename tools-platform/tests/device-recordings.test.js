@@ -96,11 +96,14 @@ test('a finished recording becomes a conversation with player, summary and text'
     const id = 'b2'.repeat(8);
     for (const part of blocks(sound(100, 75))) assert.equal((await send(base, id, part)).status, 200);
     const alerts = [];
+    const liveEvents = [];
     let prompt;
     let calls = 0;
+    const live = require('../backend/models/chat-live-runs');
     const deps = {
         transcribe: async wav => { calls++; return wav.length > 60 * RATE * 2 ? { text: '我们周五发布 <audio src="/x">', model: 'asr-1' } : { text: '小王负责测试', model: '本机 Whisper' }; },
-        getClient: async () => ({ model: 'first', generateText: async options => { prompt = options; return { autoSwitch: { used: true, from: 'x/first', to: 'x/second' }, text: '```json\n{"title":"发布安排","summary":"周五发布，小王负责测试。","points":["周五发布"],"todos":["小王：测试"]}\n```' }; } }),
+        getClient: async () => ({ model: 'first', generateText: async options => { prompt = options; return { autoSwitch: { used: true, from: 'x/first', to: 'x/second' }, usage: { promptTokens: 320, outputTokens: 85, totalTokens: 405 }, text: '```json\n{"title":"发布安排","summary":"周五发布，小王负责测试。","points":["周五发布"],"todos":["小王：测试"]}\n```' }; } }),
+        live: { startDetached: (req, handler, options) => live.startDetached(req, handler, { ...options, onEvent: event => liveEvents.push(event) }) },
         alerts: { add: async alert => { alerts.push(alert); return 1; } }
     };
     await runWithTenant('team-b', () => recordings.finish({ id, deviceId: 'dev-1', samples: 102 * RATE }, deps));
@@ -119,6 +122,14 @@ test('a finished recording becomes a conversation with player, summary and text'
     assert.match(question.content, /^录音 \d+月\d+日 \d\d:\d\d，1 分 40 秒$/);
     assert.deepEqual(question.events, [{ type: 'recording', id }], 'the page plays it in the question');
     assert.match(answer.content, /使用的模型：语音识别 asr-1、本机 Whisper · 总结 second\n/, 'names the models that really answered');
+    assert.equal(answer.model_name, 'second', 'bottom badge uses the summary model');
+    assert.equal(answer.input_tokens, 320);
+    assert.equal(answer.output_tokens, 85);
+    assert.equal(answer.tokens, 405);
+    const doneEvent = liveEvents.find(event => event.type === 'done');
+    assert.deepEqual(doneEvent?.model, { name: 'second' }, 'live stream done event includes model');
+    assert.deepEqual(doneEvent?.usage, { inputTokens: 320, outputTokens: 85 });
+    assert.equal(doneEvent?.tokens, 405);
     assert.match(answer.content, /01:40 起缺了 2 秒/);
     assert.match(answer.content, /\*\*总结\*\*：周五发布，小王负责测试。/);
     assert.match(answer.content, /### 待办\n- 小王：测试/);
@@ -180,7 +191,7 @@ test('renaming a speaker changes the text and summary, and can remember the voic
     let broken = false;
     const voices = createRecordingVoices({
         people: { learn: async options => { learned.push(options); return { learned: true, message: '记住了' }; } },
-        summarize: async transcript => { if (broken) throw new Error('down'); return { title: '', summary: `新总结 ${transcript.split('\n').length} 段`, points: [], todos: [], model: 'm' }; }
+        summarize: async transcript => { if (broken) throw new Error('down'); return { title: '', summary: `新总结 ${transcript.split('\n').length} 段`, points: [], todos: [], model: 'm', usage: { inputTokens: 150, outputTokens: 40, totalTokens: 190 } }; }
     });
     const base = await listen({ voices });
     const id = '39'.repeat(8);
@@ -221,8 +232,12 @@ test('renaming a speaker changes the text and summary, and can remember the voic
 
     broken = false;
     const one = await (await call({ from: '小b王', to: '我', index: 2, learn: true })).json();
-    text = await reply();
+    const updatedMessage = (await runWithTenant('team-b', () => chats.listMessages(meta(id).sessionId, { owner: 'bob' }))).at(-1);
+    text = updatedMessage.content;
     assert.equal(one.content, text);
+    assert.equal(updatedMessage.model_name, 'm');
+    assert.equal(updatedMessage.input_tokens, 150);
+    assert.equal(updatedMessage.output_tokens, 40);
     assert.match(text, /新总结 3 段/);
     assert.match(text, /\*\*00:00 小b王\*\* 第.句\n\n\*\*00:12 我\*\* 第.句\n\n\*\*00:20 我\*\*/, 'only one line changed');
     assert.equal(learned.length, 1, 'a single line is not learned');
@@ -344,13 +359,19 @@ test('short, silent and failed recordings end cleanly', async () => {
         await runWithTenant('team-b', () => recordings.finish({ id, deviceId: 'dev-1' }, { transcribe, getClient: async () => { throw new Error('no model'); }, alerts: { add: async alert => { alerts.push(alert); } } }));
         for (let i = 0; i < 200 && !alerts.length; i++) await new Promise(resolve => setTimeout(resolve, 50));
         const messages = await runWithTenant('team-b', () => chats.listMessages(meta(id).sessionId, { owner: 'bob' }));
-        return (messages.items || messages).at(-1).content;
+        return (messages.items || messages).at(-1);
     };
     let asked = 0;
-    assert.match(await finish('d4'.repeat(8), Buffer.alloc(3 * RATE * 2), async () => { asked++; return 'x'; }), /没有听到说话的声音/);
+    const silentMsg = await finish('d4'.repeat(8), Buffer.alloc(3 * RATE * 2), async () => { asked++; return 'x'; });
+    assert.match(silentMsg.content, /没有听到说话的声音/);
+    assert.equal(silentMsg.model_name, '');
     assert.equal(asked, 0, 'silence is not sent anywhere');
-    assert.match(await finish('e5'.repeat(8), sound(3), async () => { throw new Error('down'); }), /00:00\*\* （这一段没有识别出来）/);
-    assert.match(await finish('f6'.repeat(8), sound(3), async () => ({ text: '你好' })), /总结没有写成[\s\S]*你好/);
+    assert.match((await finish('e5'.repeat(8), sound(3), async () => { throw new Error('down'); })).content, /00:00\*\* （这一段没有识别出来）/);
+    const noSummaryMsg = await finish('f6'.repeat(8), sound(3), async () => ({ text: '你好', model: '本机 Whisper' }));
+    assert.match(noSummaryMsg.content, /总结没有写成[\s\S]*你好/);
+    assert.equal(noSummaryMsg.model_name, '本机 Whisper', 'falls back to ASR model when summary is unavailable');
+    assert.equal(noSummaryMsg.input_tokens, 0);
+    assert.equal(noSummaryMsg.output_tokens, 0);
 });
 
 test('after a restart unfinished work continues', async () => {

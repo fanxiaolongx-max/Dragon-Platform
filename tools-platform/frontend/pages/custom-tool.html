@@ -589,10 +589,8 @@
         window.addEventListener('pagehide', event => { if (!event.persisted) snapshotMenuEvents.abort(); });
         document.getElementById('refreshToolButton')?.addEventListener('click', (e) => {
             e.preventDefault();
-            const frame = document.querySelector('.custom-tool-frame');
-            if (frame && currentCustomTool) {
-                const path = currentCustomTool.filePath || '';
-                frame.src = path.includes('?') ? `${path}&_t=${Date.now()}` : `${path}?_t=${Date.now()}`;
+            if (currentCustomTool) {
+                loadCustomTool();
             } else {
                 location.reload();
             }
