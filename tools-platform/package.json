@@ -1,6 +1,6 @@
 {
   "name": "tools-platform",
-  "version": "1.0.803",
+  "version": "1.0.804",
   "description": "Dragon Claw Desktop App",
   "repository": "github:fanxiaolongx-max/Dragon-Platform",
   "main": "electron-main.js",
