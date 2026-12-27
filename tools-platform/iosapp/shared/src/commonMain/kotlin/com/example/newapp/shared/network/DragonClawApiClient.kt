@@ -1,5 +1,7 @@
 package com.example.newapp.shared.network
 
+import kotlinx.serialization.SerializationException
+import io.ktor.serialization.ContentConvertException
 import com.example.newapp.shared.SettingsManager
 import com.example.newapp.shared.model.*
 import com.example.newapp.shared.util.DragonClawHelpers
@@ -105,7 +107,17 @@ class DragonClawApiClient(
                 DragonClawHelpers.parseErrorMessage(response.status.value, raw, fallback)
             )
         }
-        return response.body()
+        return try {
+            response.body()
+        } catch (error: Exception) {
+            // The parser's own words mean nothing to the reader; any other error keeps its message.
+            if (error !is SerializationException && error !is ContentConvertException) throw error
+            throw IllegalStateException(
+                if (settings.getString("app_language", "zh") == "en") "This version of the app cannot read the server's answer. Please update the app."
+                else "这个版本的应用读不懂服务器返回的内容，请更新应用后再试。",
+                error
+            )
+        }
     }
 
     // --- Auth & Platform Identity ---

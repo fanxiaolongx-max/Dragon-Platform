@@ -113,6 +113,13 @@ async function find({ username, deviceId = '', id }) {
     return await get(`SELECT id, title, body FROM device_alerts WHERE username = ? AND device_id IN ('', ?) AND id = ?`, [username, deviceId, Number(id) || 0]) || null;
 }
 
+/** 最近的提醒，新的在前；seen 是这副眼镜看过没有。 */
+async function recent({ username, deviceId = '', limit = 20 }) {
+    await ensureReady();
+    const rows = await all(`SELECT id, title, body, seen_by, created_at FROM device_alerts WHERE username = ? AND device_id IN ('', ?) ORDER BY id DESC LIMIT ?`, [username, deviceId, limit]);
+    return rows.map(row => ({ id: row.id, at: row.created_at, title: row.title, body: row.body || row.title, seen: row.seen_by.includes(`,${deviceId},`) }));
+}
+
 /** 设备读待机信息时顺便检查：磁盘将满每天最多一次，额度将尽每 5 小时（每周额度每天）最多一次。 */
 async function checkStatus(username, { agents = [], meters = [] }) {
     for (const { name, used } of meters) {
@@ -145,4 +152,4 @@ async function chatFinished(live, now = Date.now()) {
 
 const quiet = work => Promise.resolve().then(work).catch(error => console.warn('[device] alert failed:', error.message));
 
-module.exports = { REMINDER, add, withdraw, next, markSeen, find, checkStatus, chatFinished, quiet, clip, LONG_CHAT_MS };
+module.exports = { REMINDER, add, withdraw, next, recent, markSeen, find, checkStatus, chatFinished, quiet, clip, LONG_CHAT_MS };

@@ -61,6 +61,17 @@ node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢
 
 **权限**：设备没有审批界面，设备发起的每一轮都以**完全访问**执行，包括读取密钥、改系统设置、删除工作目录之外的内容等危险类别，全部不弹审批卡（`agent-run-manager.applyDeviceAccess`，只读账号仍只读）。工作目录与网页首页未选目录时相同：账号的隐藏临时目录（系统临时目录下 `dragon-claw-scratch/<账号哈希>`，跨对话保留）。同一对话之后在网页里继续时恢复原来的权限模式，照常审批。`deviceClient` 标记只由 `routes/device.js` 在服务端内部设置，不能经请求体伪造；但拿到设备钥匙就等于拿到该账号在这台主机上的完全访问权，钥匙丢失时立即 `node scripts/device-key.js revoke`。
 
+## 跟踪对话
+
+智能眼镜和 AI Passport 可以盯着一个对话看进度，并把说的话发进去（`models/device-threads.js`）。对话包括平台自己的（`claw:<会话编号>`）和「桌面 Agent」里的 Codex、Claude Code、Antigravity、WorkBuddy（`codex:<编号>` 等）。后者沿用桌面 Agent 的限制：只有超级管理员、绑定的账号，且要在全局设置里启用；读取用被动方式，不会切换电脑上的窗口。同一把设备钥匙鉴权，都返回 JSON：
+
+- `GET /api/device/threads?limit=<几个，默认 10，最多 50>`：`{ threads: [{ id, from, title, at, busy, canSend }], more }`，新的在前。`from` 是显示用的来源名，`at` 是毫秒时间戳。
+- `GET /api/device/thread?id=…&rev=…`：`{ rev, id, busy, canSend, question, text, doing, queued, problem }`。`text` 是最近一次提问之后最新的一段回复（纯文字，最多约 6000 字；还在写时给结尾）；`doing` 是正在做什么；`queued` 是排着队的那句话。`rev` 和设备手上的一样时最多等 8 秒，有变化马上回答，设备收到后接着问。工具名、参数和输出不会给设备。
+- `POST /api/device/voice-turn` 加头 `X-Device-Thread: <id>`：识别出的话发进这个对话，回 `T`、`S`（`sent` 已发出，`queued` 对方还在忙，说完自动发）、`D`，不等回答，也不朗读；声纹限制和抢先识别照常。平台自己的对话在后台跑，设备断开不影响；排队的一句服务重启后会丢。
+- AI Passport 用简短文字：`/threads?format=text` 每行一个对话（编号、来源、多久之前、是否正忙、标题）；`/thread?format=text&hold=0` 不等待，依次是 `V` 版本、`S` 是否正忙（排着队也算）/能不能发/状态文字、`Q` 问题、单独一行 `R` 之后全是正文（最多约 2000 字节），没有变化时只有 `V` 一行。发话时把对话编号写在 `voice-turn?thread=<id>` 里。
+- `POST /api/device/thread-read?id=…`：念这个对话最新的回复，太长时先精简；只有 `A` 和 `D`。
+- `GET /api/device/alerts`（只给眼镜）：`{ alerts: [{ id, at, title, body, seen }] }`，最近 20 条提醒。
+
 ## GET /api/device/hello（在家走局域网，出门走公网）
 
 设备配置里是局域网地址（`http://`）。每次连上 Wi-Fi，设备先向它提问 `?id=<设备标识>&nonce=<32 位十六进制随机数>`，答案对得上才走局域网；对不上或连不通就改用公网 HTTPS 地址。两边都不发送钥匙，因此陌生网络里碰巧占用同一 IP 的机器拿不到钥匙。
@@ -84,7 +95,7 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 | `T` | 当天已过秒数（服务器时区）、日期文字 |
 | `A` | 三方 Agent 名称、5 小时窗口剩余 %、本周剩余 %、恢复时间（20 小时内写时间，更久写日期；本周用完时写本周的）；-1 表示读不到 |
 | `M` | 本机占用：名称、已用 %（CPU、内存、系统盘、服务数据所在的外接盘） |
-| `X` | 服务器支持的可选功能，空格分隔，目前只有 `draft`（抢先识别）；只发给眼镜 |
+| `X` | 服务器支持的可选功能，空格分隔：`draft`（抢先识别）、`threads`（跟踪对话）；只发给眼镜 |
 | `F` | 已发布固件的构建标识前 16 位（没发布过就没有这一行）；和设备自己的不同，设备菜单就提示有新版本 |
 | `N` | 下一条没看过的提醒：编号、共几条没看、标题（最多 90 字节）；没有就没有这一行。第四个字段为 `1` 表示是用户在设备上定的提醒，夜里也要响 |
 | `W` | （`v=2`）离下一次该响的提醒还有几秒；设备休眠时到点自己醒来。没有就没有这一行 |

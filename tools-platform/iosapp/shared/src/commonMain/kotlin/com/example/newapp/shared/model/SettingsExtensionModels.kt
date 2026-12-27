@@ -1,6 +1,12 @@
 package com.example.newapp.shared.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 // --- Hardware Devices & Pairing (/api/device-keys) ---
 
@@ -175,10 +181,17 @@ data class DesktopExtraUsage(
     val remainingPercent: Double? = null
 )
 
+/** The server sends a plan as {tier, label, premium}; only its name is shown. */
+internal object QuotaMembershipSerializer : JsonTransformingSerializer<String>(String.serializer()) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        if (element is JsonObject) element["label"]?.takeIf { it !is JsonNull } ?: JsonPrimitive("") else element
+}
+
 @Serializable
 data class DesktopProviderQuota(
     val status: String = "unavailable",
     val cacheReason: String? = null,
+    @Serializable(with = QuotaMembershipSerializer::class)
     val membership: String? = null,
     val updatedAt: String? = null,
     val creditsBalance: Double? = null,

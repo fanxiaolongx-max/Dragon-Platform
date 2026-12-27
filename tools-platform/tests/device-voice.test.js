@@ -963,7 +963,7 @@ test('early recognition waits until the device confirms the user has finished', 
     const framesOf = async response => voice.parseFrames(Buffer.from(await response.arrayBuffer())).frames;
     const last = frames => JSON.parse(frames.at(-1).payload);
 
-    assert.equal(await (await fetch(`${base}/status`, { headers: auth })).text(), 'T\t1\tx\nX\tdraft\n', 'glasses are told it is supported');
+    assert.equal(await (await fetch(`${base}/status`, { headers: auth })).text(), 'T\t1\tx\nX\tdraft threads\n', 'glasses are told it is supported');
     assert.equal((await commit(id(1), {})).status, 401);
     assert.equal((await commit('nope')).status, 400);
 

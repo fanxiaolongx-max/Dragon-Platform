@@ -1,8 +1,14 @@
 {
   "zh": [
-    "核心页面与自定义工具常用前端库全面内置本地离线保障：大屏看板、旧月报、报表看板、数据导入与 FRT 核算直接加载本地静态库，平台在线服务还会将 Tailwind、Bootstrap、XLSX、ExcelJS、ECharts、Chart.js、JSZip、FileSaver、Sortable、PptxGenJS、html2canvas、jsPDF 等常见公共 CDN 自动映射到本地哈希缓存副本，弱网与纯内网环境首屏更稳更快（独立导出 HTML 仍保持原有外链可用）。"
+    "智能眼镜可以跟踪电脑上最近的任意一个对话：Dragon Claw 自己的对话，以及 Codex、Claude Code、Antigravity、WorkBuddy 的对话，回答和进度实时显示在眼镜上，单击说话就在那个对话里接着问；对方还在忙时自动排队（第三方 Agent 的对话只对主账号开放）。",
+    "AI Passport 也能跟踪这些对话：长按上键选「跟踪对话」，实时看回复，按住 OK 接着问，短按 OK 念出最新回复（需要固件 1.7.0）。",
+    "修好手机上桌面 Agent 额度看板打不开、显示一串英文报错的问题。",
+    "iPhone 设置里的默认音色名字不再折成两行。"
   ],
   "en": [
-    "Common frontend libraries now ship with local offline mirrors: Big Screen, Legacy Monthly Report, Report Dashboard, Data Import, and FRT now load local vendor assets directly, and served pages automatically map popular public CDNs (Tailwind, Bootstrap, XLSX, ExcelJS, ECharts, Chart.js, JSZip, FileSaver, Sortable, PptxGenJS, html2canvas, jsPDF) to hashed local copies for reliable intranet and offline loading while keeping standalone HTML exports intact."
+    "Smart glasses can now follow any recent conversation on the computer, including Dragon Claw chats and Codex, Claude Code, Antigravity and WorkBuddy sessions: replies and progress appear live on the glasses, and speaking continues that conversation, queueing automatically while it is busy (third-party agent sessions are limited to the main account).",
+    "AI Passport can follow the same conversations: hold the up key and choose the new menu item to watch replies live, hold OK to continue the conversation, or tap OK to hear the latest reply (requires firmware 1.7.0).",
+    "Fixed the desktop agent quota board on phones, which showed a technical error instead of your quotas.",
+    "The default voice name in iPhone settings now stays on one line."
   ]
 }

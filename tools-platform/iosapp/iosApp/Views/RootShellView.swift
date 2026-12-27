@@ -1291,6 +1291,7 @@ struct RootShellView: View {
                         }
                         .pickerStyle(.menu)
                         .tint(palette.accentStrong)
+                        .fixedSize()
                     }
 
                     NavigationLink {

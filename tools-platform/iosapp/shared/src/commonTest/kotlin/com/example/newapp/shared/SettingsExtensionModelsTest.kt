@@ -87,7 +87,7 @@ class SettingsExtensionModelsTest {
               "quotas": {
                 "codex": {
                   "status": "live",
-                  "membership": "Plus",
+                  "membership": {"tier": "plus", "label": "Plus", "premium": true},
                   "updatedAt": 1770000499000,
                   "creditsBalance": 12.5,
                   "groups": [
@@ -103,6 +103,7 @@ class SettingsExtensionModelsTest {
                 "claudecode": {
                   "status": "cached",
                   "cacheReason": "rate_limited",
+                  "membership": null,
                   "updatedAt": "2026-12-26T20:00:00.000Z",
                   "extraUsage": {"enabled": true, "used": 4.2, "limit": 20.0, "currency": "USD", "percent": 21.0, "remainingPercent": 79.0},
                   "groups": []
@@ -116,11 +117,13 @@ class SettingsExtensionModelsTest {
         val codex = res.quotas["codex"]
         assertNotNull(codex)
         assertTrue(codex.isUsable)
+        assertEquals("Plus", codex.membership)
         assertEquals("1770000499000", codex.updatedAt)
         assertEquals(88.4, codex.groups[0].windows[0].remainingPercent)
         val claude = res.quotas["claudecode"]
         assertNotNull(claude)
         assertEquals("rate_limited", claude.cacheReason)
+        assertNull(claude.membership)
         assertEquals(4.2, claude.extraUsage?.used)
         assertNull(res.quotas["antigravity"])
     }
