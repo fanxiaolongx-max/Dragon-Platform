@@ -20,7 +20,7 @@
             rollbackSuccess: '技能已成功回退',
             resetToDefault: '恢复内置初始版本',
             resetConfirm: '确定清除自定义修改，恢复为内置初始版本吗？当前版本会自动备份。',
-            resetSuccess: '已恢复为内置初始版本',
+            resetSuccess: '已恢复为内置初始版本', enabled: '已启用技能', disabled: '已停用，可在「已停用」分类里重新启用',
             viewContent: '查看正文', hideContent: '收起正文',
             noBackups: '暂无历史备份版本（修改或完善技能时会自动备份）',
             close: '关闭'
@@ -39,14 +39,14 @@
             rollbackSuccess: 'Skill rolled back successfully',
             resetToDefault: 'Reset to Built-in Default',
             resetConfirm: 'Clear customizations and reset to built-in default? Current version will be backed up.',
-            resetSuccess: 'Reset to built-in default',
+            resetSuccess: 'Reset to built-in default', enabled: 'Skill turned on', disabled: 'Turned off. Find it under “Turned off” to use it again',
             viewContent: 'View Content', hideContent: 'Hide Content',
             noBackups: 'No backups yet (auto-created on update)',
             close: 'Close'
         }
     };
 
-    const state = { items: [], hidden: 0 };
+    const state = { items: [], disabled: [], hidden: 0 };
     let grid;
 
     function lang() {
@@ -130,9 +130,11 @@
             const data = await window.API.get(`/api/agent-skills${isAdmin() ? '?includeHidden=1' : ''}`);
             const items = Array.isArray(data.items) ? data.items : [];
             state.items = items.filter(item => !item.hidden);
-            state.hidden = items.filter(item => item.hidden).length;
+            state.disabled = items.filter(item => item.hidden);
+            state.hidden = state.disabled.length;
         } catch {
             state.items = []; // 技能目录读取失败时只是不显示技能分类
+            state.disabled = [];
             state.hidden = 0;
         }
         hasLoaded = true;
@@ -188,6 +190,17 @@
             await window.API.delete(`/api/agent-skills/${encodeURIComponent(item.id)}`);
             toast(tx(reset ? 'resetSuccess' : item.builtIn ? 'hiddenBuiltin' : 'deleted'));
             window.dispatchEvent(new CustomEvent('skills:changed', { detail: { id: item.id } }));
+        } catch (error) {
+            window.AppDialog.alert(tx('failed', { message: error.message }), { tone: 'error' });
+        }
+    }
+
+    // 停用后对话里选不到这个技能，内容保留；与手机端「设置 › 智能体工具」是同一个开关
+    async function setEnabled(id, enabled) {
+        try {
+            await window.API.patch(`/api/agent-skills/${encodeURIComponent(id)}/enabled`, { enabled });
+            toast(tx(enabled ? 'enabled' : 'disabled'));
+            window.dispatchEvent(new CustomEvent('skills:changed', { detail: { id } }));
         } catch (error) {
             window.AppDialog.alert(tx('failed', { message: error.message }), { tone: 'error' });
         }
@@ -397,7 +410,7 @@
             return clause > cut * 0.55 ? head.slice(0, clause) : `${head.trim()}…`;
         }
     };
-    window.HomeSkills = { reload: load, items: () => state.items.slice(), ready: () => hasLoaded, isLoaded: () => hasLoaded, improve, showHistory, download, rename, remove };
+    window.HomeSkills = { reload: load, items: () => state.items.slice(), disabled: () => state.disabled.slice(), setEnabled, ready: () => hasLoaded, isLoaded: () => hasLoaded, improve, showHistory, download, rename, remove };
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
     else init();

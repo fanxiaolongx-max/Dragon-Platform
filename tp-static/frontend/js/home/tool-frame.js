@@ -11,27 +11,59 @@
     const datacom = '/tools/datacom-protocol-expert';
     const desktop = window.DragonEmbeddedTool;
     const staticNav = window.ToolsStaticNavigation;
+    const FRAME_ALLOW = 'clipboard-read; clipboard-write; fullscreen; microphone; camera; display-capture';
     let root, frame, titleEl, iconEl, surface, skeleton, surfaceMessage, retry;
     let assistantObserver, surfaceObserver, resizeObserver, surfaceFrame, surfaceId = 0, activeSurface = 0;
     let syncBrowserButton = () => {};
+    let syncFrameLanguage = () => {};
     // 桌面端用原生浏览器，网页端用账号共享的浏览器；静态门户没有后端，不提供
     const browserAvailable = () => Boolean(window.DragonBrowser || (!staticNav && window.DragonBrowserPip && document.getElementById('dcBrowserToggle')));
     let leaveConfirming = false, leaveBypass = false;
 
+    function onFrameLoad(loadedFrame) {
+        if (loadedFrame !== frame || activeSurface) return;
+        assistantObserver?.disconnect();
+        syncAssistant();
+        if (root.hidden) return;
+        let doc;
+        try { doc = frame.contentDocument; } catch { doc = null; }
+        if (doc?.body) {
+            assistantObserver = new MutationObserver(syncAssistant);
+            assistantObserver.observe(doc.body, { childList: true, subtree: true });
+        }
+        const href = currentHref();
+        // 快速切换工具时忽略上一个工具滞后触发的 load 事件，同时不拦合法重定向（如 /python-updater → /tools/python-updater）。
+        if (state.previousHref && href === state.previousHref && state.previousHref !== state.href) return;
+        state.previousHref = '';
+        if (staticNav && !staticNav.resolveTool(href)) return;
+        if (doc?.title && !toolInfo(new URL(href, location.origin)).title) titleEl.textContent = doc.title.replace(/\s*[-|]\s*Dragon.*$/i, '');
+        // 工具页里点回首页（Logo 等）：关掉内嵌而不是在框里再套一个首页
+        try { if (new URL(href, location.origin).pathname === '/') { close(); return; } } catch { /* ignore */ }
+        if (state.syncUrl) writeUrl(href, true);
+        syncFrameLanguage();
+    }
+
+    function createFrame(target = '') {
+        const next = document.createElement('iframe');
+        next.className = 'v2-tool-frame-view';
+        next.title = titleEl?.textContent || '';
+        next.allow = FRAME_ALLOW;
+        next.addEventListener('load', () => onFrameLoad(next));
+        if (target && target !== 'about:blank') next.src = target;
+        return next;
+    }
+
+    // 每次切换、刷新或关闭都替换成全新的 iframe 节点：
+    // 1) 卸载旧 iframe 不会触发子页面（含多层沙箱中的托管 Python 应用如 AiOps-Report）的 beforeunload，
+    //    彻底避免 Electron 静默拦截导航导致「关掉后打开任何菜单仍是上一个应用」，也避免 Web 端弹出失同步的原生离开提示；
+    // 2) 全新 iframe 首次加载不会额外污染宿主页的浏览器历史栈，前进/后退仍完全交由 ?app= 管理；
+    // 3) 立即释放上一个工具的定时器、WebSocket 与离屏 DOM。
     function navigateFrame(target) {
         if (!frame) return;
-        if (!frame.hasAttribute('src')) {
-            frame.src = target;
-            return;
-        }
-        try {
-            const win = frame.contentWindow;
-            if (win && win.location && win.location.origin === location.origin) {
-                win.location.replace(target);
-                return;
-            }
-        } catch { /* 跨源 / 沙箱页面无法访问 contentWindow.location，回退到直接设置 src */ }
-        frame.src = target;
+        const fresh = createFrame(target);
+        fresh.hidden = frame.hidden;
+        frame.replaceWith(fresh);
+        frame = fresh;
     }
 
     function toolConfirmLeaveHook() {
@@ -73,7 +105,7 @@
         const href = currentHref();
         if (!await confirmLeaveTool()) return;
         if (activeSurface) open(href, { push: false });
-        else frame.src = href;
+        else navigateFrame(href);
     }
 
     function toolAssistant() {
@@ -208,7 +240,7 @@
             browserButton.title = L('显示或收起 Dragon 浏览器', 'Show or hide Dragon Browser');
             browserButton.setAttribute('aria-pressed', String(document.body.classList.contains('dc-browser-open')));
         };
-        const syncFrameLanguage = () => {
+        syncFrameLanguage = () => {
             syncBrowserButton();
             if (moreButton) {
                 const label = L('更多操作', 'More options');
@@ -296,28 +328,8 @@
             });
         });
         // 工具内部跳转后同步标题与地址
-        frame.addEventListener('load', () => {
-            if (activeSurface) return;
-            assistantObserver?.disconnect();
-            syncAssistant();
-            if (root.hidden) return;
-            let doc;
-            try { doc = frame.contentDocument; } catch { doc = null; }
-            if (doc?.body) {
-                assistantObserver = new MutationObserver(syncAssistant);
-                assistantObserver.observe(doc.body, { childList: true, subtree: true });
-            }
-            const href = currentHref();
-            // 快速切换工具时忽略上一个工具滞后触发的 load 事件，同时不拦合法重定向（如 /python-updater → /tools/python-updater）。
-            if (state.previousHref && href === state.previousHref && state.previousHref !== state.href) return;
-            state.previousHref = '';
-            if (staticNav && !staticNav.resolveTool(href)) return;
-            if (doc?.title && !toolInfo(new URL(href, location.origin)).title) titleEl.textContent = doc.title.replace(/\s*[-|]\s*Dragon.*$/i, '');
-            // 工具页里点回首页（Logo 等）：关掉内嵌而不是在框里再套一个首页
-            try { if (new URL(href, location.origin).pathname === '/') { close(); return; } } catch { /* ignore */ }
-            if (state.syncUrl) writeUrl(href, true);
-            syncFrameLanguage();
-        });
+        const initialFrame = frame;
+        initialFrame.addEventListener('load', () => onFrameLoad(initialFrame));
     }
 
     function currentHref() {

@@ -218,6 +218,9 @@ html[data-theme="dark"] .v2-hub-card.is-shared-access:hover {
     box-shadow: 0 0 0 1px color-mix(in srgb, #0ea5e9 40%, transparent),
                 0 6px 22px color-mix(in srgb, #0ea5e9 30%, transparent);
 }
+.v2-hub-card.is-off { cursor: default; }
+.v2-hub-card.is-off .v2-hub-icon, .v2-hub-card.is-off small { opacity: .55; }
+.v2-hub-card.is-off .v2-hub-link { padding: 4px 11px; border: 1px solid var(--v2-line-strong); border-radius: 999px; color: var(--v2-ink); }
 .v2-hub-cards.is-featured .v2-hub-card { min-height: 112px; }
 .v2-hub-icon {
     flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; font-size: 22px; overflow: hidden;

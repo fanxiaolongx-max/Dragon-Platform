@@ -44,6 +44,8 @@
 .nds-code{display:block;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;padding:8px 10px;margin-bottom:8px;border-radius:8px;background:var(--nsw-bg,#f1f5f9);user-select:all}
 .nds-title{margin:0 0 4px;font-size:14px;font-weight:800}
 .nds-speaker{display:inline-flex;gap:6px;align-items:center;margin:6px 8px 0 0}
+.nds-reports{flex:1 1 100%;min-width:0;font-size:12px}.nds-reports summary{cursor:pointer;padding:4px 0}
+.nds-reports pre{margin:0 0 8px;padding:8px 10px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;background:var(--nsw-bg,#f1f5f9);font-size:11px}
 .nds-notice{padding:8px 12px;border-radius:8px;font-size:12px;background:#ecfdf5;color:#047857}
 .nds-notice.is-error{background:#fef2f2;color:#b91c1c}`;
         document.head.appendChild(style);
@@ -66,7 +68,7 @@
             L('点「扫码添加」，扫这里的二维码。手机自带相机扫了没用。', 'Tap 扫码添加 (Scan to add) and scan this code. The phone\'s own camera app will not work.'),
             L('不方便扫码就复制配对码，粘贴到「配对码或设备钥匙」里，点「保存并连接」。', 'Cannot scan? Copy the pairing code, paste it into 配对码或设备钥匙 and tap 保存并连接 (Save and connect).')
         ] : [
-            L('新设备开机会显示二维码，用手机扫它，连上设备的热点。用过的设备：长按上键 → 设置 → 配网和配对。', 'A new device shows a QR code. Scan it with your phone to join its hotspot. On a device already in use: hold Up → Settings → Wi-Fi and pairing.'),
+            L('新设备开机会显示二维码，用手机扫它，连上设备的热点。用过的设备：长按上键 → 设置 → 更多 → 配网和配对。', 'A new device shows a QR code. Scan it with your phone to join its hotspot. On a device already in use: hold Up → Settings → More → Wi-Fi and pairing.'),
             L('用手机相机再扫这里的二维码，打开填好的配网页。打不开就复制配对码，粘贴到手机弹出的网页里。', 'Scan this code with the phone camera to open the prefilled setup page. If it does not open, copy the pairing code and paste it there.'),
             L('选 Wi-Fi、填密码，保存。', 'Choose the Wi-Fi, enter its password and save.')
         ];
@@ -137,6 +139,12 @@
         button.textContent = ok ? L('已复制', 'Copied') : L('请手动复制上面的文字', 'Copy the text above by hand');
     }
 
+    // 设备异常重启后传上来的记录，只有本人能看
+    function reportList() {
+        return `<div class="nds-reports">${view.reports.items.map((item, i) => `<details ${i ? '' : 'open'}><summary>${esc(when(item.at))} · ${esc(item.kind)} · v${esc(item.version)}${item.uptimeS ? ` · ${L(`运行了 ${Math.max(1, Math.round(item.uptimeS / 60))} 分钟`, `after ${Math.max(1, Math.round(item.uptimeS / 60))} min`)}` : ''}</summary>
+            <pre>${esc([item.reason, item.trace && `${item.build} ${item.trace}`, item.log].filter(Boolean).join('\n'))}</pre></details>`).join('')}</div>`;
+    }
+
     function render() {
         if (!view.content?.isConnected) return;
         const active = view.devices.filter(item => !item.revoked);
@@ -147,8 +155,9 @@
                 <div class="nds-actions">${view.deleting === item.id ? `<span class="nds-meta">${L('删除后不能恢复，要再用得重新配对', 'This cannot be undone; pair again to reuse')}</span>
                 <button type="button" class="nds-btn" data-device="keep" ${off}>${L('取消', 'Cancel')}</button><button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('确定删除', 'Delete')}</button>`
                 : `${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
+                ${item.reports ? `<button type="button" class="nds-btn" data-device="reports" aria-expanded="${view.reports?.id === item.id}" ${off}>${L('出错记录', 'Crash reports')} ${item.reports}</button>` : ''}
                 <button type="button" class="nds-btn" data-device="toggle" ${off}>${item.disabled ? L('恢复使用', 'Enable') : L('停用', 'Disable')}</button>
-                <button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('删除', 'Delete')}</button>`}</div></div>`).join('');
+                <button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('删除', 'Delete')}</button>`}</div>${view.reports?.id === item.id ? reportList() : ''}</div>`).join('');
         view.content.innerHTML = `<div class="nds">
             ${view.notice ? `<div class="nds-notice ${view.notice.ok ? '' : 'is-error'}" role="status">${esc(view.notice.text)}</div>` : ''}
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
@@ -269,6 +278,11 @@
         const item = view.devices.find(device => device.id === event.target.closest('[data-id]')?.dataset.id);
         if (!item) return;
         if (action === 'keep') { view.deleting = ''; return render(); }
+        if (action === 'reports') {
+            if (view.reports?.id === item.id) { view.reports = null; return render(); }
+            try { view.reports = { id: item.id, items: (await api('GET', `/${encodeURIComponent(item.id)}/reports`)).reports }; } catch (error) { view.notice = { ok: false, text: error.message }; }
+            return render();
+        }
         if (action === 'test') return act(() => api('POST', `/${encodeURIComponent(item.id)}/test-alert`), L(`已发给「${item.name}」，开着并联网的话一分钟内会响。`, `Sent to "${item.name}". It will chime within a minute if it is on and online.`));
         if (action === 'delete') {
             if (view.deleting !== item.id) { view.deleting = item.id; return render(); }
@@ -297,6 +311,7 @@
         if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); }
         view.notice = null;
         view.deleting = '';
+        view.reports = null;
         view.voice = null;
         if (view.pairing) watchPairing();
         const seq = ++view.seq;
