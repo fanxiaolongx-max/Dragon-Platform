@@ -1,5 +1,6 @@
 // 全局设置 › 硬件设备：本人的语音设备（设备钥匙），丢了可以停用，找回来再恢复。
 // 有设备后还有声纹管理：名单里的人（/api/voice-people）和最近录音里的说话人（/api/device-recordings），可以试听、改名。
+// 有 AI Passport 时还有书架和音乐（shared/device-library.js）。
 // 切换到该页签时按需加载；数据来自 /api/device-keys（backend/routes/device.js），只返回当前账号自己的设备，不含钥匙明文。
 (function () {
     'use strict';
@@ -162,9 +163,23 @@
             ${view.notice ? `<div class="nds-notice ${view.notice.ok ? '' : 'is-error'}" role="status">${esc(view.notice.text)}</div>` : ''}
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
             ${pairingCard()}
+            ${active.some(item => item.kind !== 'glasses') ? '<div class="nds" data-device-library></div>' : ''}
             ${voiceCard()}
             <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。不再用的可以删除。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed. Delete the ones you no longer use.')}</p>
         </div>`;
+        mountLibrary();
+    }
+
+    // 书架和音乐自成一块，这一页重画时把它放回去（shared/device-library.js）
+    async function mountLibrary() {
+        const slot = view.content.querySelector('[data-device-library]');
+        if (!slot) return;
+        try {
+            if (!window.ToolsDeviceLibrary) await loadNavLazyScript('./tp-static/frontend/js/shared/device-library.js', L('书架加载失败', 'Could not load books and music'));
+            const refresh = view.libraryStale;
+            view.libraryStale = false;
+            if (slot.isConnected) await window.ToolsDeviceLibrary.render(slot, { refresh });
+        } catch (error) { slot.innerHTML = `<p class="nds-desc nds-off">${esc(error.message)}</p>`; }
     }
 
     // —— 声纹管理 ——
@@ -313,6 +328,7 @@
         view.deleting = '';
         view.reports = null;
         view.voice = null;
+        view.libraryStale = true;
         if (view.pairing) watchPairing();
         const seq = ++view.seq;
         content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载…', 'Loading…'))}</div>`;

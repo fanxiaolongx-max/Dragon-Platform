@@ -7,7 +7,7 @@
 
     const TEXT = {
         'zh-CN': {
-            skills: '技能', plugins: '插件与脚本', tools: '工具', search: '搜索{tab}', all: '全部',
+            skills: '技能', plugins: '插件与脚本', tools: '工具', search: '搜索{tab}', clearSearch: '清除搜索', all: '全部',
             sortMixed: '综合', sortNewest: '最新', sortName: '名称',
             featuredSkills: '精选技能', featuredTools: '最近使用', featuredPlugins: '常用插件', shuffle: '换一批',
             builtin: '内置', nonBuiltin: '非内置', custom: '自定义', imported: '导入', external: '外部', workspace: '需工作目录', customized: '已自定义', disabled: '已停用', enable: '启用',
@@ -22,7 +22,7 @@
             defaultSkillDesc: '在对话里 @ 使用这个技能', where: '位于 {where}', close: '返回'
         },
         'en-US': {
-            skills: 'Skills', plugins: 'Plugins & scripts', tools: 'Tools', search: 'Search {tab}', all: 'All',
+            skills: 'Skills', plugins: 'Plugins & scripts', tools: 'Tools', search: 'Search {tab}', clearSearch: 'Clear search', all: 'All',
             sortMixed: 'Default', sortNewest: 'Newest', sortName: 'Name',
             featuredSkills: 'Featured skills', featuredTools: 'Recently used', featuredPlugins: 'Popular plugins', shuffle: 'Shuffle',
             builtin: 'Built-in', nonBuiltin: 'Non-builtin', custom: 'Custom', imported: 'Imported', external: 'External', workspace: 'Needs a folder', customized: 'Customized', disabled: 'Turned off', enable: 'Turn on',
@@ -323,7 +323,7 @@
             <header class="v2-hub-top">
                 <nav class="v2-hub-tabs" role="tablist">${TABS.map(id => `<button type="button" role="tab" data-hub-tab="${id}" aria-selected="${state.tab === id}">${ico(id === 'skills' ? 'sparkles' : id === 'plugins' ? 'plug' : 'grid')}<span>${esc(t(id))}</span></button>`).join('')}</nav>
                 <div class="v2-hub-actions">
-                    <label class="v2-hub-search">${ico('search')}<input type="search" autocomplete="off" spellcheck="false" placeholder="${esc(t('search', { tab: t(state.tab) }))}" value="${esc(state.query)}"></label>
+                    <label class="v2-hub-search">${ico('search')}<input type="search" name="hub-search" role="searchbox" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other" aria-label="${esc(t('search', { tab: t(state.tab) }))}" placeholder="${esc(t('search', { tab: t(state.tab) }))}" value="${esc(state.query)}"><button type="button" class="v2-hub-search-clear" data-hub-do="clearSearch" aria-label="${esc(t('clearSearch'))}" title="${esc(t('clearSearch'))}"${state.query ? '' : ' hidden'}>×</button></label>
                     ${actions}
                 </div>
             </header>
@@ -470,6 +470,8 @@
         render();
         const input = root.querySelector('.v2-hub-search input');
         if (input) input.value = state.query;
+        const clearBtn = root.querySelector('.v2-hub-search-clear');
+        if (clearBtn) clearBtn.hidden = !state.query;
         document.querySelector('.home-main')?.scrollTo?.({ top: 0 });
         window.scrollTo({ top: 0 });
         remember();
@@ -531,6 +533,14 @@
             if (what === 'shuffle') { state.seed += 1; renderList(); }
             else if (what === 'addMenu') toggleMenu();
             else if (what === 'mine') { state.mine = !state.mine; render(); }
+            else if (what === 'clearSearch') {
+                state.query = '';
+                const input = root.querySelector('.v2-hub-search input');
+                const clearBtn = root.querySelector('.v2-hub-search-clear');
+                if (input) { input.value = ''; input.focus(); }
+                if (clearBtn) clearBtn.hidden = true;
+                renderList();
+            }
             else if (what === 'find') { toggleMenu(false); state.mine = false; state.cat = 'all'; renderList(); root.querySelector('.v2-hub-search input')?.focus(); }
             else if (what === 'createSkill') { close(); window.HomeMode?.set?.('chat'); window.DragonClaw?.startWithSkill?.('create-skill'); }
             return;
@@ -603,6 +613,8 @@
         root.addEventListener('input', event => {
             if (!event.target.matches('.v2-hub-search input')) return;
             state.query = event.target.value;
+            const clearBtn = root.querySelector('.v2-hub-search-clear');
+            if (clearBtn) clearBtn.hidden = !state.query;
             ensurePinyin();
             renderList();
         });
