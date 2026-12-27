@@ -11,6 +11,26 @@ const moduleImportCache = new Map();
 
 // <script src="..."> / <link href="...">，仅匹配无查询串或只带 ?v= 的本地 js/css。
 const ASSET_REF_RE = /(<(?:script|link)\b[^>]*?\s(?:src|href)=)(["'])([^"'?#\s]+\.(?:m?js|css))(?:\?v=[^"'#&\s]*)?\2/gi;
+const EXTERNAL_TAG_RE = /<(script|link)\b[^>]*?\s(?:src|href)=(["'])(https?:\/\/[^"'#\s]+)\2[^>]*>/gi;
+
+// 常见公共 CDN 库本地镜像：在线服务返回页面时优先切到本地静态副本（消除内网限流/断网首屏报错），
+// 仅当本地文件存在时生效，且自动剥离外网 SRI integrity 以免小版本差异被浏览器拦截；独立下载导出不经此路径。
+const CDN_LOCAL_MIRRORS = [
+    { re: /^https?:\/\/cdn\.tailwindcss\.com(?:\/(?:3(?:\.\d+){0,2})?)?(?:\/|\?[^"'#]*)?$/i, local: '/js/vendor/tailwindcss-3.4.17.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/bootstrap\/5\.[^/]+\/css\/bootstrap\.min\.css|cdn\.jsdelivr\.net\/npm\/bootstrap@5[^/]*\/dist\/css\/bootstrap\.min\.css|unpkg\.com\/bootstrap@5[^/]*\/dist\/css\/bootstrap\.min\.css)$/i, local: '/js/vendor/bootstrap-5.3.0.min.css' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/bootstrap\/5\.[^/]+\/js\/bootstrap\.bundle\.min\.js|cdn\.jsdelivr\.net\/npm\/bootstrap@5[^/]*\/dist\/js\/bootstrap\.bundle\.min\.js|unpkg\.com\/bootstrap@5[^/]*\/dist\/js\/bootstrap\.bundle\.min\.js)$/i, local: '/js/vendor/bootstrap-5.3.0.bundle.min.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/echarts\/5\.[^/]+\/echarts\.min\.js|cdn\.jsdelivr\.net\/npm\/echarts@5[^/]*\/dist\/echarts\.min\.js|unpkg\.com\/echarts@5[^/]*\/dist\/echarts\.min\.js)$/i, local: '/js/vendor/echarts.min.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/xlsx\/[^/]+\/xlsx\.full\.min\.js|cdn\.sheetjs\.com\/xlsx-[^/]+\/package\/dist\/xlsx\.full\.min\.js|cdn\.jsdelivr\.net\/npm\/xlsx@[^/]+\/dist\/xlsx\.full\.min\.js|unpkg\.com\/xlsx@[^/]+\/dist\/xlsx\.full\.min\.js)$/i, local: '/js/shared/xlsx.full.min.js' },
+    { re: /^https?:\/\/(?:cdn\.jsdelivr\.net\/npm\/xlsx-js-style@[^/]+\/dist\/xlsx\.bundle\.js|unpkg\.com\/xlsx-js-style@[^/]+\/dist\/xlsx\.bundle\.js)$/i, local: '/js/vendor/xlsx-js-style.bundle.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/exceljs\/4\.[^/]+\/exceljs\.min\.js|cdn\.jsdelivr\.net\/npm\/exceljs@4[^/]*\/dist\/exceljs\.min\.js|unpkg\.com\/exceljs@4[^/]*\/dist\/exceljs\.min\.js)$/i, local: '/js/shared/exceljs.min.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/jszip\/3\.[^/]+\/jszip\.min\.js|cdn\.jsdelivr\.net\/npm\/jszip@3[^/]*\/dist\/jszip\.min\.js|unpkg\.com\/jszip@3[^/]*\/dist\/jszip\.min\.js)$/i, local: '/js/shared/jszip.min.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/FileSaver\.js\/2\.[^/]+\/FileSaver\.min\.js|cdn\.jsdelivr\.net\/npm\/file-saver@2[^/]*\/dist\/FileSaver\.min\.js|unpkg\.com\/file-saver@2[^/]*\/dist\/FileSaver\.min\.js)$/i, local: '/js/vendor/FileSaver.min.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/html2canvas\/1\.[^/]+\/html2canvas\.min\.js|cdn\.jsdelivr\.net\/npm\/html2canvas@1[^/]*\/dist\/html2canvas\.min\.js|unpkg\.com\/html2canvas@1[^/]*\/dist\/html2canvas\.min\.js)$/i, local: '/js/shared/html2canvas.min.js' },
+    { re: /^https?:\/\/(?:cdnjs\.cloudflare\.com\/ajax\/libs\/jspdf\/2\.[^/]+\/jspdf\.umd\.min\.js|cdn\.jsdelivr\.net\/npm\/jspdf@2[^/]*\/dist\/jspdf\.umd\.min\.js|unpkg\.com\/jspdf@2[^/]*\/dist\/jspdf\.umd\.min\.js)$/i, local: '/js/shared/jspdf.umd.min.js' },
+    { re: /^https?:\/\/(?:cdn\.jsdelivr\.net\/npm\/chart\.js@4[^/]*\/dist\/chart\.umd\.min\.js|cdnjs\.cloudflare\.com\/ajax\/libs\/Chart\.js\/4\.[^/]+\/chart\.umd\.min\.js|unpkg\.com\/chart\.js@4[^/]*\/dist\/chart\.umd\.min\.js)$/i, local: '/js/vendor/chart.umd.min.js' },
+    { re: /^https?:\/\/(?:cdn\.jsdelivr\.net\/npm\/sortablejs@[^/]+\/Sortable\.min\.js|cdnjs\.cloudflare\.com\/ajax\/libs\/Sortable\/1\.[^/]+\/Sortable\.min\.js|unpkg\.com\/sortablejs@[^/]+\/Sortable\.min\.js)$/i, local: '/js/vendor/Sortable.min.js' },
+    { re: /^https?:\/\/(?:cdn\.jsdelivr\.net\/npm\/pptxgenjs@3[^/]*\/dist\/pptxgen\.bundle\.js|unpkg\.com\/pptxgenjs@3[^/]*\/dist\/pptxgen\.bundle\.js)$/i, local: '/js/vendor/pptxgen.bundle.js' }
+];
 
 function isInside(dir, filePath) {
     const rel = path.relative(dir, filePath);
@@ -118,8 +138,31 @@ function versionModuleDependencies(html, { publicDir, baseDir }) {
     return html.slice(0, index) + `<script type="importmap">${json}</script>\n` + html.slice(index);
 }
 
+function matchLocalVendorMirror(url, publicDir) {
+    if (!publicDir) return null;
+    for (const entry of CDN_LOCAL_MIRRORS) {
+        if (!entry.re.test(url)) continue;
+        const absPath = resolveAssetPath(entry.local, { publicDir });
+        if (absPath && fileHash(absPath)) return entry.local;
+    }
+    return null;
+}
+
+function rewriteExternalVendorUrls(html, { publicDir } = {}) {
+    if (!publicDir) return String(html);
+    return String(html).replace(EXTERNAL_TAG_RE, (tag, _name, quote, url) => {
+        const local = matchLocalVendorMirror(url, publicDir);
+        if (!local) return tag;
+        return tag
+            .replace(`${quote}${url}${quote}`, `${quote}${local}${quote}`)
+            .replace(/\s+integrity=(["'])[^"']*\1/gi, '')
+            .replace(/\s+crossorigin(?:=(["'])[^"']*\1)?/gi, '');
+    });
+}
+
 function versionAssetUrls(html, { publicDir, baseDir } = {}) {
-    const versioned = String(html).replace(ASSET_REF_RE, (match, prefix, quote, url) => {
+    const localized = rewriteExternalVendorUrls(html, { publicDir });
+    const versioned = localized.replace(ASSET_REF_RE, (match, prefix, quote, url) => {
         const absPath = resolveAssetPath(url, { publicDir, baseDir });
         const hash = absPath && fileHash(absPath);
         return hash ? `${prefix}${quote}${url}?v=${hash}${quote}` : match;
@@ -218,5 +261,6 @@ module.exports = {
     createFrontendHtmlSender,
     createImmutableAssetMiddleware,
     fileHash,
+    rewriteExternalVendorUrls,
     versionAssetUrls
 };

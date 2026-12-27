@@ -1,10 +1,8 @@
 {
   "zh": [
-    "修复桌面端与网页端打开 Python 版 AiOps-Report 后关闭或切换任意菜单仍停留在 AiOps-Report 的问题：切换、关闭或刷新工具容器时改为替换全新 iframe，避免子页面 beforeunload 静默拦截导航；桌面端独立工具弹窗也补齐了关闭离开确认。",
-    "设备录音总结消息底部同步记录并展示所用模型名与 Token 用量。"
+    "核心页面与自定义工具常用前端库全面内置本地离线保障：大屏看板、旧月报、报表看板、数据导入与 FRT 核算直接加载本地静态库，平台在线服务还会将 Tailwind、Bootstrap、XLSX、ExcelJS、ECharts、Chart.js、JSZip、FileSaver、Sortable、PptxGenJS、html2canvas、jsPDF 等常见公共 CDN 自动映射到本地哈希缓存副本，弱网与纯内网环境首屏更稳更快（独立导出 HTML 仍保持原有外链可用）。"
   ],
   "en": [
-    "Fixed an issue on desktop and web where opening the Python AiOps-Report app caused closing or switching to any other menu item to stay stuck on AiOps-Report: the tool container now swaps in a fresh iframe on switch, close, and reload so nested beforeunload handlers cannot silently block navigation, and standalone desktop windows now prompt cleanly on close.",
-    "Device recording summary messages now record and display the model name and token usage."
+    "Common frontend libraries now ship with local offline mirrors: Big Screen, Legacy Monthly Report, Report Dashboard, Data Import, and FRT now load local vendor assets directly, and served pages automatically map popular public CDNs (Tailwind, Bootstrap, XLSX, ExcelJS, ECharts, Chart.js, JSZip, FileSaver, Sortable, PptxGenJS, html2canvas, jsPDF) to hashed local copies for reliable intranet and offline loading while keeping standalone HTML exports intact."
   ]
 }

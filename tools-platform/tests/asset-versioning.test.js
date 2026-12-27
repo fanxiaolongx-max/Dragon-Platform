@@ -190,3 +190,56 @@ test('F12 built-in catalog points at existing scripts without hand-maintained ve
     }
     assert.match(fs.readFileSync(path.join(f12ToolDir, 'index.html'), 'utf8'), /fetch\(preset\.file \+ '\?t=' \+ Date\.now\(\)\)/);
 });
+
+test('versionAssetUrls mirrors common CDN vendor libraries to local copies with hashes and strips SRI', () => {
+    const publicDir = path.join(root, 'frontend');
+    const html = [
+        '<script src="https://cdn.tailwindcss.com"></script>',
+        '<link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-fake" crossorigin="anonymous">',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js" integrity="sha384-fake" crossorigin="anonymous"></script>',
+        '<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>',
+        '<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>',
+        '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>',
+        '<script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>',
+        '<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>',
+        '<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>',
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.4.3/echarts.min.js"></script>',
+        '<script src="https://example.invalid/custom-unmapped.js"></script>'
+    ].join('\n');
+
+    const served = versionAssetUrls(html, { publicDir });
+    const expectedPaths = [
+        '/js/vendor/tailwindcss-3.4.17.js',
+        '/js/vendor/bootstrap-5.3.0.min.css',
+        '/js/vendor/bootstrap-5.3.0.bundle.min.js',
+        '/js/shared/xlsx.full.min.js',
+        '/js/vendor/xlsx-js-style.bundle.js',
+        '/js/shared/exceljs.min.js',
+        '/js/shared/jszip.min.js',
+        '/js/vendor/FileSaver.min.js',
+        '/js/vendor/chart.umd.min.js',
+        '/js/vendor/Sortable.min.js',
+        '/js/vendor/pptxgen.bundle.js',
+        '/js/shared/html2canvas.min.js',
+        '/js/shared/jspdf.umd.min.js',
+        '/js/vendor/echarts.min.js'
+    ];
+    for (const rel of expectedPaths) {
+        const hash = fileHash(path.join(publicDir, rel));
+        assert.ok(hash, `local vendor file must exist: ${rel}`);
+        assert.ok(served.includes(`${rel}?v=${hash}`), `expected rewritten & versioned URL for ${rel}`);
+    }
+    assert.doesNotMatch(served, /integrity=|crossorigin=/);
+    assert.match(served, /https:\/\/example\.invalid\/custom-unmapped\.js/);
+    assert.equal(versionAssetUrls(served, { publicDir }), served, 'local mirror rewrite must be idempotent');
+
+    // Core platform pages must reference local vendor assets directly
+    for (const page of ['bigscreen.html', 'monthly.html', 'report.html', 'sla.html', 'frt.html']) {
+        const content = fs.readFileSync(path.join(publicDir, 'pages', page), 'utf8');
+        assert.doesNotMatch(content, /cdnjs\.cloudflare\.com/, `${page} should not depend on external cdnjs`);
+    }
+});
