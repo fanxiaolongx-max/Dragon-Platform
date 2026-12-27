@@ -936,3 +936,81 @@ test('a quick command is sent as text, and a muted turn makes no sound', async (
     assert.equal(synthesized, 1);
     assert.equal((await ask('长'.repeat(300))).status, 413);
 });
+
+test('early recognition waits until the device confirms the user has finished', async () => {
+    const id = n => String(n).repeat(16);
+    const asked = [];
+    let recognized = 0;
+    let stopped = 0;
+    let text = '明天天气怎么样';
+    const app = express();
+    const router = (device, draftWaitMs) => createVoiceRouter({
+        speech: { recognize: ({ signal }) => { recognized++; signal.addEventListener('abort', () => stopped++); return text === '说得慢' ? new Promise((_ok, no) => signal.addEventListener('abort', () => no(new Error('stopped')))) : Promise.resolve({ text }); } },
+        chat: async options => { asked.push(options.text); return { sessionId: 's', reply: '晴天。' }; },
+        keys: {
+            authenticate: async key => key === 'dck_ok' ? { device: { id: device, kind: 'glasses', chatSessionId: '' }, user: { username: 'bob', role: 'user', tenantId: 'team-b' } } : null,
+            setChatSession: async () => {}
+        },
+        streamTts: async ({ onPcm }) => { onPcm(Buffer.alloc(64)); return 64; }, status: async () => 'T\t1\tx\n', draftWaitMs
+    });
+    app.use('/api/device', router('dev-draft', 60 * 1000));
+    app.use('/impatient', router('dev-impatient', 30));
+    const root = await listen(app);
+    const base = `${root}/api/device`;
+    const auth = { Authorization: 'Bearer dck_ok' };
+    const turn = (draft, signal, at = base) => fetch(`${at}/voice-turn`, { method: 'POST', headers: { ...auth, 'Content-Type': 'audio/L16', ...(draft ? { 'X-Device-Draft': draft } : {}) }, body: tone(1), signal });
+    const commit = (draft, headers = auth, at = base) => fetch(`${at}/voice-turn/commit?draft=${draft}`, { method: 'POST', headers });
+    const framesOf = async response => voice.parseFrames(Buffer.from(await response.arrayBuffer())).frames;
+    const last = frames => JSON.parse(frames.at(-1).payload);
+
+    assert.equal(await (await fetch(`${base}/status`, { headers: auth })).text(), 'T\t1\tx\nX\tdraft\n', 'glasses are told it is supported');
+    assert.equal((await commit(id(1), {})).status, 401);
+    assert.equal((await commit('nope')).status, 400);
+
+    // 先转好文字等着，确认之后才回答
+    const first = await turn(id(1));
+    while (!recognized) await new Promise(resolve => setTimeout(resolve, 5));
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.equal(asked.length, 0, 'heard, but not answered yet');
+    assert.equal((await commit(id(1))).status, 200);
+    const frames = await framesOf(first);
+    assert.equal(last(frames).ok, true);
+    assert.deepEqual(asked, ['明天天气怎么样']);
+
+    // 确认比录音先到
+    await commit(id(2));
+    assert.equal(last(await framesOf(await turn(id(2)))).ok, true);
+    assert.equal(asked.length, 2);
+
+    // 一直没确认：不回答
+    const impatient = `${root}/impatient`;
+    assert.deepEqual(last(await framesOf(await turn(id(3), undefined, impatient))), { ok: false, reason: 'draft' });
+    await commit(id(9), auth, impatient);
+    assert.deepEqual(last(await framesOf(await turn(id(4), undefined, impatient))), { ok: false, reason: 'draft' }, 'only the matching number counts');
+
+    // 人还在说：设备断开，或直接传来更长的一段，旧的都不会被回答
+    text = '说得慢';
+    const stop = new AbortController();
+    const cut = turn(id(5), stop.signal).then(response => response.arrayBuffer()).catch(() => 'stopped');
+    while (recognized < 5) await new Promise(resolve => setTimeout(resolve, 5));
+    stop.abort();
+    assert.equal(await cut, 'stopped');
+    while (!stopped) await new Promise(resolve => setTimeout(resolve, 5));
+    const old = turn(id(6)).then(framesOf);
+    while (recognized < 6) await new Promise(resolve => setTimeout(resolve, 5));
+    text = '说完了';
+    const longer = await turn(id(7));
+    assert.equal(longer.status, 200, 'the unconfirmed one gives way at once');
+    await commit(id(7));
+    assert.equal(last(await framesOf(longer)).ok, true);
+    assert.equal(last(await old).ok, false);
+    assert.deepEqual(asked, ['明天天气怎么样', '明天天气怎么样', '说完了']);
+    text = '普通的一轮';
+    assert.equal(last(await framesOf(await turn(''))).ok, true, 'without the header nothing changes');
+});
+
+test('the assistant is asked for short answers, unless the user wants details', () => {
+    assert.match(voice.voiceContext(''), /不超过 50 个字/);
+    assert.doesNotMatch(voice.voiceContext('小王', true), /不超过/);
+    assert.ok(voice.voiceContext('小王', true).endsWith('："小王"'));
+});

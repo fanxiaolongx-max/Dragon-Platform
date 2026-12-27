@@ -10,6 +10,8 @@ const { createSpeaker } = require('../models/device-speaker');
 const { shortenReply, wantsDetail } = require('../models/device-reply-shortener');
 
 const TURN_TIMEOUT_MS = 150 * 1000;
+// 听得出时间的提醒由 models/device-reminders.js 直接定好，走到 AI 这里的都是没听出时间的。
+const REMINDER_HINT = '你自己不能定时提醒。用户想定提醒时，只回答：请把时间放在前面再说一遍，比如“十分钟后提醒我关火”。';
 const FISH_TTS_URL = 'https://api.fish.audio/v1/tts';
 // 距上一轮超过这么久就自动开新对话；同一段时间内的问答归入同一个对话。
 const SESSION_GAP_MS = 30 * 60 * 1000;
@@ -38,6 +40,30 @@ async function claimDevice(id, controller) {
     const finished = new Promise(resolve => { release = resolve; });
     activeDevices.set(id, { controller, finished });
     return () => { activeDevices.delete(id); release(); };
+}
+
+// 抢先识别：设备听到一小段安静就先把录音传来（X-Device-Draft: 随机编号），这边先认人、转成文字，
+// 等设备确认人真的说完了（POST /voice-turn/commit?draft=）才去回答。人还在说时设备会断开，这一轮就当没发生过。
+const DRAFT_WAIT_MS = 10 * 1000;
+const drafts = new Map();                    // 设备 ID → { id, decide }：还没确认的录音
+const committed = new Map();                 // 设备 ID → 最近确认过的编号：确认可能比录音先到
+
+/** confirmed()：等设备确认，断开或太久没确认时为 false；end()：这一轮结束时调用。 */
+function openDraft(deviceId, id, signal, waitMs) {
+    let decide;
+    const answer = new Promise(resolve => { decide = resolve; });
+    if (!id || committed.get(deviceId) === id) decide(true);
+    else {
+        drafts.set(deviceId, { id, decide });
+        signal.addEventListener('abort', () => decide(false), { once: true });
+    }
+    return {
+        async confirmed() {
+            const timer = setTimeout(() => decide(false), waitMs);
+            try { return await answer; } finally { clearTimeout(timer); }
+        },
+        end() { if (drafts.get(deviceId)?.decide === decide) drafts.delete(deviceId); }
+    };
 }
 
 function bearer(req) {
@@ -71,6 +97,18 @@ function readPcmBody(req, limit, tooLong = `录音超过 ${voice.MAX_INPUT_SECON
     });
 }
 
+// 设备 ID → 上一轮的 { title, text }，用来再听一遍；服务重启后改从对话记录里取。
+const lastTurns = new Map();
+async function lastTurn({ user, device }, { chats = require('../models/ai-chat-repository') } = {}) {
+    if (lastTurns.has(device.id)) return lastTurns.get(device.id);
+    if (!device.chatSessionId) return null;
+    const messages = await chats.listMessagesPage(device.chatSessionId, { owner: user.username, limit: 20 }).then(page => page.items, () => []);
+    const at = messages.findLastIndex(item => item.role === 'model' && String(item.content || '').trim());
+    if (at < 0) return null;
+    const question = messages.slice(0, at).findLast(item => item.role === 'user');
+    return { title: voice.plainText(question?.content).slice(0, 300) || '上一条回答', text: messages[at].content };
+}
+
 /** 以钥匙所属账号的身份走首页同一条对话链路；返回 { sessionId, reply }。 */
 async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device', speakerName = '' }) {
     const aiRouter = require('./ai');
@@ -99,7 +137,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'devi
         get: () => '',
         body: {
             messages: [{ role: 'user', content: text }],
-            context: voice.voiceContext(speakerName),
+            context: voice.voiceContext(speakerName, wantsDetail(text)) + (origin === 'device' ? `\n${REMINDER_HINT}` : ''),
             pageTitle: origin === 'glasses' ? '智能眼镜语音' : 'AI Passport 语音',
             pagePath: '/',
             sessionId: sessionId || undefined,
@@ -191,7 +229,7 @@ function voicesText(voiceId, voices = require('../models/voice-creator-agent').O
     }).join('');
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing'), shorten = shortenReply, voiceprints = require('../models/voiceprints') } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, voiceprints = require('../models/voiceprints'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
     const router = express.Router();
     // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
     router.get('/pair', async (req, res) => {
@@ -224,12 +262,12 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             const identity = await keys.authenticate(bearer(req));
             if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
             // seen：设备已经看过的最后一条提醒
-            let seen = identity.device.alertSeen;
-            if (/^\d{1,9}$/.test(req.query.seen || '') && Number(req.query.seen) > seen) {
-                seen = Number(req.query.seen);
-                await keys.setAlertSeen(identity.device.id, seen);
-            }
-            res.type('text/plain').send(await runWithTenant(identity.user.tenantId, () => status(identity.user, { seen, deviceId: identity.device.id })));
+            const seen = /^\d{1,9}$/.test(req.query.seen || '')
+                ? await alerts.markSeen({ username: identity.user.username, device: identity.device, id: req.query.seen }) : identity.device.alertSeen;
+            const popped = /^\d{1,9}$/.test(req.query.popped || '') ? Number(req.query.popped) : 0;
+            const text = await runWithTenant(identity.user.tenantId, () => status(identity.user, { seen, popped, deviceId: identity.device.id, full: req.query.v === '2' }));
+            // 眼镜应用据此知道服务器支持抢先识别
+            res.type('text/plain').send(identity.device.kind === 'glasses' ? `${text}X\tdraft\n` : text);
         } catch (error) {
             console.error('[device] status failed:', error.message);
             res.status(500).json({ code: 'DEVICE_STATUS_ERROR', error: '读取信息失败' });
@@ -347,8 +385,8 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         const pcm = adpcm.decode(adpcm.createState(), await readPcmBody(req, voice.MAX_INPUT_BYTES / 4));
         return voiceprints.addClip({ username, personId, source, pcm, restart: req.query.restart === '1' });
     }));
-    // 念一条提醒：T 标题、R 正文、A 声音（ADPCM）。显示过就算看过。
-    router.post('/alert', async (req, res) => {
+    // 念一段现成的文字：T 标题、R 正文、A 声音（ADPCM）。find 返回 { title, text, shown? }，没有时返回 null。
+    const readAloud = (code, missing, find) => async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         req.resume();
         const controller = new AbortController();
@@ -358,35 +396,77 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             const identity = await keys.authenticate(bearer(req));
             if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
             const { device, user } = identity;
-            const alert = await alerts.find({ username: user.username, deviceId: device.id, id: req.query.id });
-            if (!alert) return res.status(404).json({ code: 'DEVICE_ALERT_UNKNOWN', error: '没有这条提醒' });
+            const found = await find(req, identity);
+            if (!found) return res.status(404).json({ code: `${code}_UNKNOWN`, error: missing });
             release = await claimDevice(device.id, controller);
             if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
             res.status(200).type('application/x-device-voice-frames');
             res.setHeader('X-Accel-Buffering', 'no');
             res.flushHeaders();
             const send = (type, payload) => { if (!res.destroyed && !res.writableEnded) res.write(voice.frame(type, payload)); };
-            const text = alert.body || alert.title;
-            send('T', alert.title);
-            send('R', text);
-            await keys.setAlertSeen(device.id, alert.id);
+            send('T', found.title);
+            send('R', voice.plainText(found.text));
+            await found.shown?.();
             if (req.query.mute !== '1') {
                 const outState = adpcm.createState();
                 const speaker = createSpeaker({
                     synth: ({ text: part, signal, onPcm }) => runWithTenant(user.tenantId, () => streamTts({ text: part, user, signal, onPcm, voiceId: device.voiceId })),
                     sendAudio: data => send('A', adpcm.encode(outState, data)),
                     signal: controller.signal,
-                    onError: error => console.warn('[device] alert speech failed:', error.message)
+                    onError: error => console.warn('[device] speech failed:', error.message)
                 });
-                await speaker.finish(voice.spokenText(text));
+                await speaker.finish(voice.spokenText(found.text));
             }
             send('D', JSON.stringify({ ok: true }));
         } catch (error) {
-            console.error('[device] alert failed:', error.message);
-            if (!res.headersSent) res.status(500).json({ code: 'DEVICE_ALERT_ERROR', error: '读取提醒失败' });
+            console.error(`[device] ${code} failed:`, error.message);
+            if (!res.headersSent) res.status(500).json({ code: `${code}_ERROR`, error: '读取失败' });
         } finally {
             release?.();
             if (!res.writableEnded && res.headersSent) res.end();
+        }
+    };
+    // 念一条提醒，显示过就算看过。
+    router.post('/alert', readAloud('DEVICE_ALERT', '没有这条提醒', async (req, { user, device }) => {
+        const alert = await alerts.find({ username: user.username, deviceId: device.id, id: req.query.id });
+        return alert && { title: alert.title, text: alert.body || alert.title, shown: () => alerts.markSeen({ username: user.username, device, id: alert.id }) };
+    }));
+    // 再听一遍上一条回答；不产生新的对话记录。
+    router.post('/replay', readAloud('DEVICE_REPLAY', '没有可以再听的回答', (req, identity) => runWithTenant(identity.user.tenantId, () => lastTurn(identity))));
+    // 异常重启后的出错记录（models/device-reports.js）。
+    router.post('/report', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        try {
+            const identity = await keys.authenticate(bearer(req));
+            if (!identity) { req.resume(); return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' }); }
+            const id = await reports.add({ device: identity.device, username: identity.user.username, bytes: await readPcmBody(req, reports.MAX_BYTES, '出错记录太长') });
+            if (!id) return res.status(400).json({ code: 'DEVICE_REPORT_FORMAT', error: '看不懂的出错记录' });
+            console.warn(`[device] crash report ${id} from device ${identity.device.id}`);
+            res.type('text/plain').send('');
+        } catch (error) {
+            if (!error.statusCode) console.error('[device] report failed:', error.message);
+            if (!res.headersSent) res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_REPORT_ERROR', error: error.statusCode ? error.message : '保存失败' });
+        }
+    });
+    // 设备确认人说完了：抢先识别的那段录音可以回答了
+    router.post('/voice-turn/commit', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        req.resume();
+        try {
+            const identity = await keys.authenticate(bearer(req));
+            if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+            const id = String(req.query.draft || '');
+            if (!/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ code: 'DEVICE_DRAFT_INVALID', error: '录音编号不对' });
+            committed.set(identity.device.id, id);
+            const waiting = drafts.get(identity.device.id);
+            if (waiting?.id === id) {
+                drafts.delete(identity.device.id);
+                waiting.decide(true);
+            }
+            res.type('text/plain').send('ok');
+        } catch (error) {
+            console.error('[device] draft commit failed:', error.message);
+            res.status(500).json({ code: 'DEVICE_DRAFT_ERROR', error: '确认失败' });
         }
     });
     router.post('/voice-turn', async (req, res) => {
@@ -412,8 +492,14 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         const controller = new AbortController();
         const onClose = () => { if (!res.writableEnded) controller.abort(); };
         res.on('close', onClose);
+        if (drafts.has(device.id)) activeDevices.get(device.id)?.controller.abort();   // 又开始了新的一轮：没确认的旧录音作废
         const release = await claimDevice(device.id, controller);
         if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
+        const draft = openDraft(device.id, /^[0-9a-f]{16}$/.test(req.headers['x-device-draft'] || '') ? req.headers['x-device-draft'] : '', controller.signal, draftWaitMs);
+        // 每一步花了多久，只记时间，用来找慢在哪里
+        const laps = [];
+        let lapAt = Date.now();
+        const lap = name => { const now = Date.now(); laps.push([name, now - lapAt]); lapAt = now; };
         const timer = setTimeout(() => controller.abort(), TURN_TIMEOUT_MS);
         const send = (type, payload) => { if (!res.destroyed && !res.writableEnded) res.write(voice.frame(type, payload)); };
         const outState = adpcm.createState();
@@ -435,6 +521,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             } catch (error) {
                 return res.status(error.statusCode || 400).json({ code: error.code || 'DEVICE_UPLOAD_FAILED', error: error.message });
             }
+            lap('upload');
             res.status(200);
             res.setHeader('Content-Type', 'application/x-device-voice-frames');
             res.setHeader('X-Accel-Buffering', 'no');
@@ -484,7 +571,13 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     return;
                 }
                 if (!voice.hasWords(transcript)) return endWithoutSpeech();
+                lap('recognize');
                 send('T', transcript);
+                if (!await draft.confirmed()) {
+                    send('D', JSON.stringify({ ok: false, reason: 'draft' }));
+                    return;
+                }
+                lap('wait');
                 send('S', 'thinking');
                 const sessionId = pickChatSession(device, { forceNew: req.headers['x-device-new-session'] === '1' });
                 // 用户要详细内容时边想边念：逐句合成下发，第一句出声不用等整段写完。
@@ -497,7 +590,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     synth: ({ text, signal, onPcm }) => muted ? 0 : streamTts({ text, user, signal, onPcm, voiceId: device.voiceId }),
                     sendAudio,
                     signal: speech$.signal,
-                    onFirstAudio: () => send('S', 'speaking'),
+                    onFirstAudio: () => { lap('sound'); send('S', 'speaking'); },
                     onError: error => console.warn('[device] Fish Audio TTS failed for a sentence:', error.message)
                 });
                 // 屏幕上的回答跟着流式文本更新（节流，免得小屏频繁重排）。
@@ -513,9 +606,11 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     send('R', text);
                 };
                 const origin = device.kind === 'glasses' ? 'glasses' : 'device';
+                // “十分钟后提醒我关火”：直接定好，不经过 AI。眼镜不会响铃，照常对话。
+                const reminded = origin === 'device' ? await reminders.take({ text: transcript, user }).catch(error => { console.error('[device] reminder failed:', error.message); return ''; }) : '';
                 let answer;
                 try {
-                    answer = await chat({
+                    answer = reminded ? { sessionId: '', reply: reminded } : await chat({
                         user, text: transcript, sessionId, origin, speakerName, signal: controller.signal,
                         onDelta: delta => { if (!streaming) return; speaker.push(delta); showStreamed(); }
                     });
@@ -532,9 +627,12 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     await require('../models/ai-chat-repository').markOrigin(answer.sessionId, user.username, origin)
                         .catch(error => console.warn('[device] mark origin failed:', error.message));
                 }
-                const reply = streaming ? answer.reply : await shorten({ question: transcript, reply: answer.reply, signal: controller.signal });
+                if (!streaming) lap('answer');
+                const reply = streaming || reminded ? answer.reply : await shorten({ question: transcript, reply: answer.reply, signal: controller.signal });
+                if (!streaming) lap('shorten');
                 const shown = voice.plainText(reply) || '（没有回答）';
                 if (shown !== shownText) send('R', shown);
+                if (reply) lastTurns.set(device.id, { title: transcript, text: reply });
                 if (controller.signal.aborted) speech$.abort();
                 const result = await speaker.finish(reply);
                 let spoken = result.audioBytes > 0;
@@ -560,10 +658,12 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     }
                 }
                 send('D', JSON.stringify({ ok: true, sessionId: answer.sessionId || '', spoken }));
+                console.log(`[device] turn ${origin}: ${laps.map(([name, ms]) => `${name} ${(ms / 1000).toFixed(2)}s`).join(', ')}`);
             });
         } finally {
             clearTimeout(timer);
             res.off('close', onClose);
+            draft.end();
             release();
             if (!res.writableEnded && res.headersSent) res.end();
         }
@@ -571,7 +671,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
     return router;
 }
 
-function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-alerts'), pairing = require('../models/device-pairing') } = {}) {
+function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), pairing = require('../models/device-pairing') } = {}) {
     const router = express.Router();
     router.use((req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -579,7 +679,12 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
         next();
     });
     router.get('/', async (req, res) => {
-        res.json({ devices: await keys.listKeys(req.user.username) });
+        const [devices, counts] = await Promise.all([keys.listKeys(req.user.username), reports.counts(req.user.username).catch(() => new Map())]);
+        res.json({ devices: devices.map(item => ({ ...item, reports: counts.get(item.id) || 0 })) });
+    });
+    // 这台设备的出错记录，只有本人能看。
+    router.get('/:id/reports', async (req, res) => {
+        res.json({ reports: await reports.list({ username: req.user.username, deviceId: req.params.id }) });
     });
     router.post('/', async (req, res) => {
         try {
@@ -613,10 +718,14 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
     });
     router.delete('/:id', async (req, res) => {
         const revoked = await keys.revokeKey({ id: req.params.id, username: req.user.username });
-        if (revoked) activeDevices.get(req.params.id)?.controller.abort();
+        if (revoked) {
+            activeDevices.get(req.params.id)?.controller.abort();
+            lastTurns.delete(req.params.id);
+            await reports.removeDevice(req.params.id).catch(error => console.warn('[device] reports not removed:', error.message));
+        }
         res.status(revoked ? 200 : 404).json({ revoked });
     });
     return router;
 }
 
-module.exports = { fishStreamPcm, voicesText, createVoiceRouter, createKeysRouter, chatTurn, readPcmBody, pickChatSession, SESSION_GAP_MS };
+module.exports = { REMINDER_HINT, fishStreamPcm, voicesText, createVoiceRouter, createKeysRouter, chatTurn, readPcmBody, pickChatSession, SESSION_GAP_MS };

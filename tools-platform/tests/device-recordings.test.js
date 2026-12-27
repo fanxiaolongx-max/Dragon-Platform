@@ -199,6 +199,10 @@ test('renaming a speaker changes the text and summary, and can remember the voic
     const listed = await (await fetch(`${base}/api/device-recordings`, { headers: { 'x-user': 'bob' } })).json();
     const row = listed.recordings.find(item => item.id === id);
     assert.deepEqual(row.speakers.map(item => [item.name, item.unknown, item.count, item.at, item.end]), [['说话人 1', true, 2, 0, 12], ['我', false, 1, 12, 20]]);
+    assert.deepEqual([row.summary, row.points, row.todos], ['说话人 1 会来，说话人 12 不来', [], ['说话人 1：订票']]);
+    const all = await (await fetch(`${base}/api/device-recordings?all=1`, { headers: { 'x-user': 'bob' } })).json();
+    assert.ok(all.recordings.length > listed.recordings.length, 'recordings without speakers are listed on request');
+    assert.ok(all.recordings.some(item => !item.speakers.length && item.summary));
     assert.ok(!(await (await fetch(`${base}/api/device-recordings`, { headers: { 'x-user': 'eve' } })).json()).recordings.length);
     assert.equal((await fetch(`${base}/api/device-recordings`)).status, 401);
     assert.equal((await call({ from: '说话人 1', to: '小王' }, 'eve')).status, 404);
@@ -268,6 +272,62 @@ test('a stranger is remembered while processing; naming them updates every recor
     assert.deepEqual([done.learned, done.message], [true, '记住了']);
     assert.deepEqual([calls.at(-1).to, calls.at(-1).canAsk, calls.at(-1).keep], ['小周', true, true]);
     for (const id of [one, two]) assert.match(await reply(id), /\*\*总结\*\*：小周 打招呼[\s\S]*\*\*00:00 小周\*\* 你好/);
+});
+
+test('marked moments are listed in the summary, and devices can read recent recordings', async () => {
+    const base = await listen();
+    const id = '4c'.repeat(8);
+    const parts = blocks(sound(8));
+    const upload = (part, mark) => fetch(`${base}/api/device/recording?id=${id}&at=${part.at}&mark=${mark}`, { method: 'POST', headers: { Authorization: 'Bearer dck_bob' }, body: part.body });
+    const read = async (route, key = 'dck_bob') => { const response = await fetch(`${base}/api/device/recording/${route}`, { headers: { Authorization: `Bearer ${key}` } }); return { status: response.status, text: await response.text() }; };
+    for (const part of parts.slice(0, 7)) assert.equal((await send(base, id, part)).status, 200);
+    for (let i = 0; i < 2; i++) assert.equal((await upload(parts[7], `${7 * RATE},x,-1,${3 * RATE}`)).status, 200, 'resending is fine');
+    assert.deepEqual(meta(id).marks, [3 * RATE, 7 * RATE], 'sorted, no doubles, nonsense ignored');
+    const row = async (query = '') => (await read(`recent${query}`)).text.split('\n').map(line => line.split('\t')).find(item => item[0] === id);
+    assert.deepEqual([(await row())[1], (await row())[3], (await row())[4]], ['busy', '8 秒', '还在录']);
+    assert.equal((await read(`notes?id=${id}`)).text, '这段录音还在整理，过一会儿再看。');
+
+    let prompt;
+    let done = false;
+    await runWithTenant('team-b', () => recordings.finish({ id, deviceId: 'dev-1', marks: [7 * RATE] }, {
+        whoSpoke: async () => ({ cuts: [{ start: 0, end: 5.5, name: '小王' }, { start: 5.5, end: 8, name: '说话人 1' }] }),
+        transcribe: async wav => ({ text: wav.length > 5 * RATE * 2 ? '周五发布' : '我来测试' }),
+        getClient: async () => ({ generateText: async options => { prompt = options; return { text: '{"title":"发布安排","summary":"周五发布。","points":["周五发布"],"todos":["说话人 1：测试"],"marks":["周五要发布",""]}' }; } }),
+        alerts: { add: async () => { done = true; } }
+    }));
+    for (let i = 0; i < 200 && !done; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.deepEqual(JSON.parse(prompt.messages[0].content).marks, [{ time: '00:03', near: '小王：周五发布 说话人 1：我…' }, { time: '00:07', near: '小王：周五发布 说话人 1：我来测试' }]);
+    assert.match(prompt.systemInstruction, /"marks" 数组/);
+    const reply = (await runWithTenant('team-b', () => chats.listMessages(meta(id).sessionId, { owner: 'bob' }))).at(-1).content;
+    assert.match(reply, /周五发布。\n\n### 标记的重点\n- \*\*00:03\*\* 周五要发布\n- \*\*00:07\*\* 小王：周五发布 说话人 1：我来测试\n\n### 要点/, 'the words around it when the model has nothing');
+
+    const [, state, time, length, title] = await row('?limit=1');
+    assert.deepEqual([state, length, title], ['done', '8 秒', '发布安排']);
+    assert.match(time, /^(今天|昨天) \d\d:\d\d$/);
+    assert.equal((await read('recent?limit=1')).text.trim().split('\n').length, 1);
+    assert.equal((await read(`notes?id=${id}`)).text, '周五发布。\n\n标记的重点\n00:03 周五要发布\n00:07 小王：周五发布 说话人 1：我来测试\n\n要点\n1. 周五发布\n\n待办\n1. 说话人 1：测试\n\n说话的人：小王、1 个不认识的人');
+    assert.deepEqual(await read('recent', 'dck_eve'), { status: 200, text: '' });
+    assert.equal((await read(`notes?id=${id}`, 'dck_eve')).status, 404);
+    assert.equal((await read('recent', 'dck_nobody')).status, 401);
+
+    // 早先的录音没有存分段和总结；对话删掉的不再列出
+    const file = path.join(getDataDir('team-b'), 'device-recordings', `${id}.json`);
+    const { segments, notes, ...old } = meta(id);
+    fs.writeFileSync(file, JSON.stringify(old));
+    assert.equal((await row())[4], '周五发布。');
+    assert.match((await read(`notes?id=${id}`)).text, /^周五发布。\n\n标记的重点\n00:03 小王：周五发布/);
+    fs.writeFileSync(file, JSON.stringify({ ...old, segments, notes, status: 'processing', attempts: 3 }));
+    assert.deepEqual([(await row())[1], (await row())[4]], ['done', '没有整理成功']);
+    fs.writeFileSync(file, JSON.stringify({ ...old, segments, notes, sessionId: 'deleted-session' }));
+    assert.equal(await row(), undefined);
+});
+
+test('recording times read naturally on a small screen', () => {
+    const { when } = require('../backend/models/device-recording-text');
+    const now = new Date(2026, 11, 27, 8, 5).getTime();
+    assert.equal(when(new Date(2026, 11, 27, 0, 1).getTime(), now), '今天 00:01');
+    assert.equal(when(new Date(2026, 11, 26, 23, 59).getTime(), now), '昨天 23:59');
+    assert.equal(when(new Date(2026, 11, 25, 9, 3).getTime(), now), '12月25日 09:03');
 });
 
 test('short, silent and failed recordings end cleanly', async () => {

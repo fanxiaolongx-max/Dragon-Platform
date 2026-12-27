@@ -258,7 +258,8 @@ private fun buildStorageSeedScript(
 ): String {
     if (token.isBlank()) return ""
     val cleanTenant = tenantId.ifBlank { "default" }
-    val cleanLang = language.ifBlank { "zh" }
+    // The web pages know these two codes; anything else falls back to the phone's own language.
+    val cleanLang = if (language.startsWith("en")) "en-US" else "zh-CN"
     val originCheck = if (!expectedOrigin.isNullOrBlank()) {
         "if (window.location && window.location.origin !== ${JSONObject.quote(expectedOrigin)}) return;"
     } else {

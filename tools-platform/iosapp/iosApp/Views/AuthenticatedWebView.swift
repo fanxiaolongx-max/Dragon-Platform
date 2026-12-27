@@ -151,7 +151,8 @@ private struct AuthenticatedWKWebView: UIViewRepresentable {
         language: String
     ) -> String {
         let cleanTenant = tenantId.isEmpty ? "default" : tenantId
-        let cleanLang = language.isEmpty ? "zh" : language
+        // The web pages know these two codes; anything else falls back to the phone's own language.
+        let cleanLang = language.hasPrefix("en") ? "en-US" : "zh-CN"
         return """
         (function() {
             try {

@@ -87,12 +87,12 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
         ? { segments: rec.segments, notes: rec.notes || null }
         : parseReply((reply || await replyOf(rec)).content, rec.samples / RATE);
 
-    /** 最近的录音和里面的人；at、end 是这个人最长的一段，拿来试听。 */
-    async function list(username) {
+    /** 最近的录音、总结和里面的人；at、end 是这个人最长的一段，拿来试听。没分出说话人的录音只在 all 时列出。 */
+    async function list(username, { all = false } = {}) {
         const mine = (await recordings.list()).filter(rec => rec.username === username && rec.status === 'done' && rec.ext && rec.sessionId)
             .sort((a, b) => b.startedAt - a.startedAt).slice(0, LIST_MAX);
         const rows = await Promise.all(mine.map(async rec => {
-            const { segments } = await partsOf(rec).catch(() => ({ segments: [] }));
+            const { segments, notes } = await partsOf(rec).catch(() => ({ segments: [], notes: null }));
             const speakers = new Map();
             for (const item of segments) {
                 if (!item.name) continue;
@@ -102,9 +102,12 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
                 entry.count++;
                 speakers.set(item.name, entry);
             }
-            return { id: rec.id, sessionId: rec.sessionId, title: recordings.heading(rec), startedAt: rec.startedAt, origin: rec.origin, speakers: [...speakers.values()] };
+            return {
+                id: rec.id, sessionId: rec.sessionId, title: recordings.heading(rec), startedAt: rec.startedAt, origin: rec.origin,
+                summary: notes?.summary || '', points: notes?.points || [], todos: notes?.todos || [], speakers: [...speakers.values()]
+            };
         }));
-        return rows.filter(row => row.speakers.length);
+        return all ? rows : rows.filter(row => row.speakers.length);
     }
 
     const clipsOf = async (rec, segments) => {
@@ -144,7 +147,10 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
 
     const swapNotes = (notes, from, to) => {
         const swap = text => text.replace(new RegExp(`${from}(?!\\d)`, 'g'), () => to);
-        return notes && { ...notes, summary: swap(notes.summary), points: notes.points.map(swap), todos: notes.todos.map(swap) };
+        return notes && {
+            ...notes, summary: swap(notes.summary), points: notes.points.map(swap), todos: notes.todos.map(swap),
+            ...(notes.marks ? { marks: notes.marks.map(item => ({ ...item, text: swap(item.text) })) } : {})
+        };
     };
     async function store(rec, reply, segments, notes) {
         const content = recordings.compose({ rec, segments, notes, stopped: rec.stopped === true });
@@ -189,7 +195,7 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
             targets.forEach(item => { item.name = name; });
             // 总结里谁说了什么也要跟着变：重写一次；写不成时，“说话人 1”这种独特的名字直接替换，其余保持原样并说明
             const spoken = segments.filter(item => item.text);
-            let notes = spoken.length ? await summarize(recordings.script(spoken), { signal: AbortSignal.timeout(80 * 1000) }).catch(error => {
+            let notes = spoken.length ? await summarize(recordings.script(spoken), { signal: AbortSignal.timeout(80 * 1000), moments: recordings.markedMoments(rec, segments) }).catch(error => {
                 console.warn('[device] recording summary not refreshed:', error.message);
                 return null;
             }) : null;
@@ -207,7 +213,7 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
         return { ...result, learned: Boolean(kept?.learned), message: [kept?.message, result.message].filter(Boolean).join('；') };
     }
 
-    return { list, rename, check, nameStranger, keepStrangers };
+    return { list, parts: partsOf, rename, check, nameStranger, keepStrangers };
 }
 
 module.exports = { createRecordingVoices, parseReply, readClip, pieces, safeName };

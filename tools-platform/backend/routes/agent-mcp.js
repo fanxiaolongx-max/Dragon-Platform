@@ -16,6 +16,11 @@ router.put('/servers', requireSuperAdmin, async (req, res) => {
     try { res.json({ servers: await mcp.saveServers(req.body?.servers) }); } catch (error) { fail(res, error); }
 });
 
+router.patch('/servers/:id', requireSuperAdmin, async (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ code: 'MCP_CONFIG', error: '缺少 enabled' });
+    try { res.json({ server: await mcp.setServerEnabled(req.params.id, req.body.enabled) }); } catch (error) { fail(res, error); }
+});
+
 router.post('/servers/:id/test', requireSuperAdmin, async (req, res) => {
     try { res.json({ server: await mcp.testServer(req.params.id) }); } catch (error) { fail(res, error); }
 });

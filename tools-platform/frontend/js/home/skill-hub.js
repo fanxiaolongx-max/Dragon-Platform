@@ -10,7 +10,7 @@
             skills: '技能', plugins: '插件与脚本', tools: '工具', search: '搜索{tab}', all: '全部',
             sortMixed: '综合', sortNewest: '最新', sortName: '名称',
             featuredSkills: '精选技能', featuredTools: '最近使用', featuredPlugins: '常用插件', shuffle: '换一批',
-            builtin: '内置', nonBuiltin: '非内置', custom: '自定义', imported: '导入', external: '外部', workspace: '需工作目录', customized: '已自定义',
+            builtin: '内置', nonBuiltin: '非内置', custom: '自定义', imported: '导入', external: '外部', workspace: '需工作目录', customized: '已自定义', disabled: '已停用', enable: '启用',
             cardLegend: '外框标识', sharedFrame: '卡片外框', iconRing: '图标内圈', sharedWithAll: '全员开放', unsharedOnly: '未全员开放', shared: '全员共享',
             skillSource: '技能来源', createdInChat: '对话创建', externalCommand: '外部命令',
             pluginSource: '插件与脚本标识', toolSource: '工具来源', floatingScripts: '浮窗脚本',
@@ -25,7 +25,7 @@
             skills: 'Skills', plugins: 'Plugins & scripts', tools: 'Tools', search: 'Search {tab}', all: 'All',
             sortMixed: 'Default', sortNewest: 'Newest', sortName: 'Name',
             featuredSkills: 'Featured skills', featuredTools: 'Recently used', featuredPlugins: 'Popular plugins', shuffle: 'Shuffle',
-            builtin: 'Built-in', nonBuiltin: 'Non-builtin', custom: 'Custom', imported: 'Imported', external: 'External', workspace: 'Needs a folder', customized: 'Customized',
+            builtin: 'Built-in', nonBuiltin: 'Non-builtin', custom: 'Custom', imported: 'Imported', external: 'External', workspace: 'Needs a folder', customized: 'Customized', disabled: 'Turned off', enable: 'Turn on',
             cardLegend: 'Border style', sharedFrame: 'Card border', iconRing: 'Icon ring', sharedWithAll: 'Shared with all', unsharedOnly: 'Not shared', shared: 'Shared',
             skillSource: 'Skill source', createdInChat: 'Created in chat', externalCommand: 'External command',
             pluginSource: 'Plugin & script indicators', toolSource: 'Tool source', floatingScripts: 'Floating scripts',
@@ -72,10 +72,10 @@
     const remember = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify({ tab: state.tab, sort: state.sort })); } catch { /* 无痕模式 */ } };
 
     // ── 三类条目统一成 { key, title, desc, icon, color, cat, catLabel, badges, updatedAt, href, kind } ──
-    function skillEntries() {
+    function skillEntries(source = window.HomeSkills?.items?.() || []) {
         const en = lang() === 'en-US';
         const superAdmin = isSuperAdmin();
-        return (window.HomeSkills?.items?.() || []).filter(item => !item.hidden).map(item => {
+        return source.map(item => {
             const isBuiltIn = item.builtIn === true;
             const source = isBuiltIn ? 'builtin' : (window.SkillSource?.kind(item) === 'builtin' ? 'chat' : (window.SkillSource?.kind(item) || 'chat'));
             const cat = isBuiltIn ? 'builtin' : ({ import: 'imported', external: 'external' }[source] || 'custom');
@@ -88,7 +88,7 @@
             if (item.customized) badges.push(t('customized'));
             if (item.workspace) badges.push(t('workspace'));
             return {
-                key: `skill:${item.id}`, kind: 'skill', shared: item.shared, personal: item.personal, id: item.id, src: item, source,
+                key: `skill:${item.id}`, kind: 'skill', off: item.hidden === true, shared: item.shared, personal: item.personal, id: item.id, src: item, source,
                 sharedAccess: isShared, builtIn: isBuiltIn,
                 title: (en ? item.nameEn : '') || item.name || item.id,
                 desc: (en ? item.descriptionEn : '') || item.description || t('defaultSkillDesc'),
@@ -202,6 +202,8 @@
             })
             .filter(entry => entry && (superAdmin || !entry.pageId || entry.sharedAccess));
     }
+    // 停用的技能单独成一类，不计入「全部」
+    const disabledSkills = () => (state.tab === 'skills' ? skillEntries(window.HomeSkills?.disabled?.() || []) : []);
     const entries = () => (state.tab === 'skills' ? skillEntries() : state.tab === 'plugins' ? pluginEntries() : toolEntries());
 
     function categories(list) {
@@ -276,6 +278,14 @@
     }
 
     function card(item) {
+        if (item.off) return `<div class="v2-hub-card is-off" data-src="${esc(item.source)}" data-hub-key="${esc(item.key)}" style="--hub-c:${esc(item.color)}" title="${esc(item.title)}">
+            <span class="v2-hub-icon">${iconHtml(item.icon)}</span>
+            <span class="v2-hub-body">
+                <span class="v2-hub-card-title"><strong>${esc(item.title)}</strong><button type="button" class="v2-hub-link" data-hub-enable="${esc(item.id)}">${esc(t('enable'))}</button></span>
+                <small>${esc(item.desc)}</small>
+                <span class="v2-hub-meta"><span>${esc(t('disabled'))}</span><span>@${esc(item.id)}</span></span>
+            </span>
+        </div>`;
         const action = item.kind === 'skill' ? `<span class="v2-hub-use">@ ${esc(t('use'))}</span>` : `<span class="v2-hub-use">${ico('arrowUpRight')}</span>`;
         const skillButtons = item.kind === 'skill' ? `
             <button type="button" class="v2-hub-quick-btn" data-hub-act="improve" ${window.HomeToolMenu?.canManage?.() ? '' : 'hidden'} title="${esc(t('improve'))}">${ico('sparkles')}</button>
@@ -376,7 +386,9 @@
         const query = state.query.trim().toLowerCase();
         const scoped = all.filter(item => (!state.mine || item.mine) && matches(item, query));
         const counts = new Map(categories(scoped).map(cat => [cat.id, cat.n]));
+        const off = disabledSkills().filter(item => matches(item, query));
         const cats = categories(all);
+        if (disabledSkills().length) { cats.push({ id: 'disabled', label: t('disabled'), n: off.length }); counts.set('disabled', off.length); }
         if (!cats.some(c => c.id === state.cat)) state.cat = 'all';
         root.querySelector('.v2-hub-chips').innerHTML = cats.map(c => `<button type="button" data-hub-cat="${esc(c.id)}" aria-selected="${state.cat === c.id}">${esc(c.label)}<em>${counts.get(c.id) || 0}</em></button>`).join('');
 
@@ -391,7 +403,7 @@
                 <div class="v2-hub-cards is-featured">${featured(all).map(card).join('')}</div>`;
         }
 
-        let list = scoped.filter(item => {
+        let list = state.cat === 'disabled' ? off : scoped.filter(item => {
             if (state.cat !== 'all' && item.cat !== state.cat && !(item.extraCats || []).includes(state.cat)) {
                 return false;
             }
@@ -523,8 +535,10 @@
             else if (what === 'createSkill') { close(); window.HomeMode?.set?.('chat'); window.DragonClaw?.startWithSkill?.('create-skill'); }
             return;
         }
+        const enableBtn = event.target.closest('[data-hub-enable]');
+        if (enableBtn) { enableBtn.disabled = true; window.HomeSkills?.setEnabled?.(enableBtn.dataset.hubEnable, true)?.finally?.(() => { enableBtn.disabled = false; }); return; }
         const cardEl = event.target.closest('.v2-hub-card');
-        if (!cardEl) return;
+        if (!cardEl || cardEl.classList.contains('is-off')) return;
         const actBtn = event.target.closest('[data-hub-act]');
         const isMoreArea = Boolean(event.target.closest('.v2-hub-more'));
         if (actBtn || isMoreArea) {

@@ -23,6 +23,9 @@ const PARALLEL = 2;
 const TRANSCRIBE_TIMEOUT_MS = 60 * 1000;
 const SUMMARY_TIMEOUT_MS = 2 * 60 * 1000;
 const SUMMARY_MAX_CHARS = 60000;
+const MAX_MARKS = 100;                       // 一段录音里最多标这么多个重点
+const MARK_BEFORE = 15;                      // 标重点总比说的话晚一点：往前看 15 秒，往后看 3 秒
+const MARK_AFTER = 3;
 const TYPES = { m4a: 'audio/mp4', wav: 'audio/wav' };
 
 const idle = new Map();        // 正在接收的录音 → 自动收尾的定时器
@@ -70,8 +73,17 @@ function watchIdle(rec, ms = IDLE_MS) {
     idle.set(rec.id, timer);
 }
 
-/** 收一小段：at 是它在整段录音里的位置（采样数），body = 编码器状态（s16le 值、u8 步长、0）+ ADPCM。在账号的团队里调用。 */
-function append({ id, at, body, device, user }) {
+/** 用户当场标的重点（采样数）：排好序、去重，重传不会多出来。有新的返回 true。 */
+function addMarks(rec, marks) {
+    const before = rec.marks || [];
+    const next = [...new Set([...before, ...marks.filter(mark => Number.isSafeInteger(mark) && mark >= 0 && mark <= MAX_SAMPLES)])].sort((a, b) => a - b).slice(0, MAX_MARKS);
+    if (next.length === before.length) return false;
+    rec.marks = next;
+    return true;
+}
+
+/** 收一小段：at 是它在整段录音里的位置（采样数），body = 编码器状态（s16le 值、u8 步长、0）+ ADPCM，marks 是这时标的重点（采样数）。在账号的团队里调用。 */
+function append({ id, at, body, device, user, marks = [] }) {
     if (!validId(id) || !Number.isSafeInteger(at) || at < 0) throw failure(400, 'DEVICE_RECORDING_INVALID', '录音编号或位置不对');
     if (body.length < 5 || body[2] > 88) throw failure(400, 'DEVICE_RECORDING_INVALID', '录音数据不对');
     return exclusive(id, async () => {
@@ -89,6 +101,7 @@ function append({ id, at, body, device, user }) {
         let pcm = adpcm.decode({ value: body.readInt16LE(0), index: body[2] }, body.subarray(4));
         const have = await pcmSamples(id);
         if (at + pcm.length / 2 > MAX_SAMPLES) throw failure(413, 'DEVICE_RECORDING_TOO_LONG', '录音太长了');
+        if (addMarks(rec, marks)) await save(rec);
         if (at < have) pcm = pcm.subarray((have - at) * 2);       // 重传：已经有的部分跳过
         if (at > have) {
             rec.gaps.push([have, at - have]);
@@ -102,7 +115,7 @@ function append({ id, at, body, device, user }) {
 }
 
 /** 录完了。立即返回，转文字和总结在后台做。samples：设备一共录了多少（比收到的多，说明结尾没传上来）。 */
-async function finish({ id, deviceId, samples = 0 }, deps) {
+async function finish({ id, deviceId, samples = 0, marks = [] }, deps) {
     const rec = await exclusive(id, async () => {
         const found = await load(id);
         if (!found || found.deviceId !== deviceId) throw failure(404, 'DEVICE_RECORDING_UNKNOWN', '没有这个录音');
@@ -116,6 +129,7 @@ async function finish({ id, deviceId, samples = 0 }, deps) {
         }
         if (samples > have && samples <= MAX_SAMPLES) found.gaps.push([have, samples - have]);
         found.samples = have;
+        addMarks(found, marks);
         found.status = 'processing';
         await save(found);
         return found;
@@ -234,8 +248,28 @@ async function defaultClient() {
 
 const lines = (value, max) => (Array.isArray(value) ? value : []).map(item => String(item || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, max);
 
-/** 总结。返回 { title, summary, points, todos, model }；模型不可用或结果不对时返回 null。 */
-async function summarize(transcript, { signal, getClient = defaultClient }) {
+/**
+ * 标的每个重点前后在说什么：[{ at: 秒, near: 文字 }]。识别结果一段只有一个时间，段内按说话时长的比例估算，可能差几句。
+ */
+function markedMoments(rec, segments) {
+    return (rec.marks || []).map(mark => {
+        const at = mark / RATE;
+        const from = at - MARK_BEFORE;
+        const to = at + MARK_AFTER;
+        const near = segments.filter(item => item.text && item.end > from && item.at < to).map(item => {
+            const chars = [...item.text];
+            const rate = chars.length / Math.max(0.5, item.end - item.at);
+            const start = Math.max(0, Math.floor((from - item.at) * rate));
+            const end = Math.min(chars.length, Math.ceil((to - item.at) * rate));
+            const text = `${start ? '…' : ''}${chars.slice(start, end).join('')}${end < chars.length ? '…' : ''}`;
+            return item.name ? `${item.name}：${text}` : text;
+        });
+        return { at, near: near.join(' ') };
+    });
+}
+
+/** 总结。moments 是标的重点。返回 { title, summary, points, todos, marks?: [{ at, text }], model }；模型不可用或结果不对时返回 null。 */
+async function summarize(transcript, { signal, getClient = defaultClient, moments = [] }) {
     const client = await getClient();
     if (!client) return null;
     const result = await client.generateText({
@@ -243,16 +277,20 @@ async function summarize(transcript, { signal, getClient = defaultClient }) {
 文字稿由语音识别得到，可能有同音错字，按上下文理解；拿不准的人名、数字照原样写，不要猜，不要补充录音里没有的内容。
 方括号里时间后面的是说话的人，按声纹辨认，可能认错；“说话人 1”“陌生人 2”这类是不认识的人，不要猜他是谁。有名字时，要点和待办写清楚是谁说的、谁要做。
 用录音的主要语言，返回 JSON：
-{"title":"不超过 14 个字的标题","summary":"一两句话说清楚这段录音讲了什么、结论是什么，不超过 80 个字","points":["要点，每条一句，按重要程度排，最多 12 条；内容很短时可以少"],"todos":["录音里明确说到要做的事，写上谁、什么时候（说了才写）；没有就给空数组"]}`,
-        messages: [{ role: 'user', content: JSON.stringify({ transcript: transcript.slice(0, SUMMARY_MAX_CHARS) }) }],
-        maxOutputTokens: 3000, temperature: 0.2, responseMimeType: 'application/json', json: true,
+{"title":"不超过 14 个字的标题","summary":"一两句话说清楚这段录音讲了什么、结论是什么，不超过 80 个字","points":["要点，每条一句，按重要程度排，最多 12 条；内容很短时可以少"],"todos":["录音里明确说到要做的事，写上谁、什么时候（说了才写）；没有就给空数组"]}${moments.length ? `
+marks 是录音的人当场标“重点”的时刻，near 是那一刻前后的话，时间是估算的，可能差几句。JSON 里再加一个 "marks" 数组，和输入的 marks 一一对应、顺序相同，每条一句话，不超过 40 个字，写清楚那一刻说的重点是什么、谁说的；看不出来就给空字符串。` : ''}`,
+        messages: [{ role: 'user', content: JSON.stringify({ transcript: transcript.slice(0, SUMMARY_MAX_CHARS), ...(moments.length ? { marks: moments.map(item => ({ time: clock(item.at), near: item.near })) } : {}) }) }],
+        maxOutputTokens: 3000 + moments.length * 60, temperature: 0.2, responseMimeType: 'application/json', json: true,
         signal: AbortSignal.any([signal, AbortSignal.timeout(SUMMARY_TIMEOUT_MS)])
     });
     const model = String(result.autoSwitch?.to || '').replace(/^[^/]+\//, '') || client.model || ''; // 首选模型不可用时会自动换一个
     const parsed = JSON.parse(String(result.text || '').trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, '$1'));
     const summary = String(parsed.summary || '').replace(/\s+/g, ' ').trim();
     if (!summary) return null;
-    return { title: String(parsed.title || '').replace(/\s+/g, ' ').trim().slice(0, 30), summary, points: lines(parsed.points, 12), todos: lines(parsed.todos, 20), model };
+    return {
+        title: String(parsed.title || '').replace(/\s+/g, ' ').trim().slice(0, 30), summary, points: lines(parsed.points, 12), todos: lines(parsed.todos, 20),
+        ...(moments.length ? { marks: moments.map(({ at, near }, i) => ({ at, text: String(parsed.marks?.[i] || '').replace(/\s+/g, ' ').trim() || near })) } : {}), model
+    };
 }
 
 /** 转成网页能直接播放的 m4a（一小时约 15 MB）；没有 ffmpeg 时存 WAV。返回扩展名。 */
@@ -280,6 +318,9 @@ const escapeText = text => text.replace(/</g, '＜');    // 识别出来的字�
 
 const label = item => [clock(item.at), escapeText(item.name || '')].filter(Boolean).join(' ');
 
+/** 标的重点和对应的话；总结没写成时直接用那一刻前后的原话。 */
+const marksOf = (rec, segments, notes) => notes?.marks || markedMoments(rec, segments).map(({ at, near }) => ({ at, text: near }));
+
 /** 给总结用的文字稿。 */
 const script = segments => segments.map(item => `[${label(item)}] ${item.text}`).join('\n');
 
@@ -299,8 +340,12 @@ function compose({ rec, segments, notes, stopped }) {
     const heardBy = [...new Set(spoken.map(item => item.model).filter(Boolean))];
     const models = [heardBy.length ? `语音识别 ${heardBy.join('、')}` : '', notes?.model ? `总结 ${notes.model}` : ''].filter(Boolean);
     if (models.length) parts.push(`使用的模型：${escapeText(models.join(' · '))}`);
+    const marks = marksOf(rec, segments, notes);
+    const marked = marks.length ? `### 标记的重点\n${marks.map(item => `- **${clock(item.at)}** ${escapeText(item.text) || '（这时没有人说话）'}`).join('\n')}` : '';
+    if (!notes && marked) parts.push(marked);
     if (notes) {
         parts.push(`**总结**：${escapeText(notes.summary)}`);
+        if (marked) parts.push(marked);
         if (notes.points.length) parts.push(`### 要点\n${notes.points.map(item => `- ${escapeText(item)}`).join('\n')}`);
         if (notes.todos.length) parts.push(`### 待办\n${notes.todos.map(item => `- ${escapeText(item)}`).join('\n')}`);
     } else if (spoken.length && !stopped) {
@@ -357,7 +402,7 @@ async function handle(rec, deps = {}) {
                 const spoken = segments.filter(item => item.text);
                 if (spoken.length && !controller.signal.aborted) {
                     send({ type: 'thinking', delta: '正在写总结…\n' });
-                    notes = await summarize(script(spoken), { signal: controller.signal, getClient }).catch(error => {
+                    notes = await summarize(script(spoken), { signal: controller.signal, getClient, moments: markedMoments(rec, segments) }).catch(error => {
                         console.warn('[device] recording summary failed:', error.message);
                         return null;
                     });
@@ -399,6 +444,9 @@ async function list() {
     return (await Promise.all(names.filter(name => name.endsWith('.json')).map(name => load(name.slice(0, -5)).catch(() => null)))).filter(Boolean);
 }
 
+/** done 整理好了；busy 还在录或在整理；failed 整理出了错，没人在处理（服务重启时会再试）。 */
+const stateOf = rec => rec.status === 'done' ? 'done' : rec.status === 'processing' && !working.has(rec.id) ? 'failed' : 'busy';
+
 /** 服务启动时：没录完的等设备接着传，没转完的接着转。 */
 async function resume() {
     const base = path.join(getDataDir(DEFAULT_TENANT_ID), 'tenants');
@@ -422,4 +470,4 @@ async function playable({ id, username }) {
     return { path: file(id, rec.ext), type: TYPES[rec.ext] };
 }
 
-module.exports = { UNKNOWN, load, save, file, exclusive, heading, script, append, finish, handle, resume, sweep, list, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };
+module.exports = { UNKNOWN, load, save, file, exclusive, heading, script, markedMoments, marksOf, append, finish, handle, resume, sweep, list, stateOf, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };

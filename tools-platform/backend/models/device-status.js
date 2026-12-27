@@ -114,29 +114,33 @@ async function quotaFor(username, read, waitMs = QUOTA_WAIT_MS) {
     return entry.value && Date.now() - entry.at < QUOTA_STALE_MS ? entry.value : null;
 }
 
-function format({ now, agents, meters, build = '', alert = null }) {
+function format({ now, agents, meters, build = '', alert = null, agenda = null }) {
     const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
     return [
         ['T', seconds, `${now.getMonth() + 1}月${now.getDate()}日 周${WEEKDAYS[now.getDay()]}`],
         ...agents.map(row => ['A', clean(row.name), row.five, row.week, row.reset]),
         ...meters.map(row => ['M', clean(row.name), row.used]),
         ...(build ? [['F', build.slice(0, 16)]] : []),
-        ...(alert ? [['N', alert.id, alert.waiting, clean(alert.title)]] : [])
+        ...(alert ? [['N', alert.id, alert.waiting, clean(alert.title), ...(alert.loud ? [1] : [])]] : []),
+        ...(Number.isFinite(agenda?.next) && agenda.next !== null ? [['W', agenda.next]] : []),
+        ...(agenda?.plans || []).map(row => ['S', row.at, clean(row.text)]),
+        ...(agenda?.memos || []).map(row => ['R', row.at, clean(row.text)])
     ].map(fields => fields.join('\t')).join('\n') + '\n';
 }
 
 /** 本机占用只给管理员账号的设备；额度沿用桌面 Agent 的本人绑定校验。 */
-async function statusText(user, { readQuota = name => require('./desktop-agents/quota').read(name), readHost = hostMeters, readFirmware = require('./device-firmware').current, alerts = require('./device-alerts'), seen = 0, deviceId = '', quotaWaitMs } = {}) {
-    const [quota, meters, firmware] = await Promise.all([
+async function statusText(user, { readQuota = name => require('./desktop-agents/quota').read(name), readHost = hostMeters, readFirmware = require('./device-firmware').current, alerts = require('./device-alerts'), readAgenda = name => require('./device-agenda').agenda(name), seen = 0, popped = 0, deviceId = '', full = false, quotaWaitMs } = {}) {
+    const [quota, meters, firmware, agenda] = await Promise.all([
         quotaFor(user.username, readQuota, quotaWaitMs),
         user.role === 'admin' ? readHost().catch(() => []) : [],
-        readFirmware().catch(() => null)
+        readFirmware().catch(() => null),
+        full ? readAgenda(user.username).catch(error => { console.warn('[device] agenda failed:', error.message); return null; }) : null
     ]);
     const now = new Date();
     const agents = agentRows(quota, now);
     await alerts.quiet(() => alerts.checkStatus(user.username, { agents, meters }));
-    const alert = await alerts.next({ username: user.username, deviceId, seen }).catch(() => null);
-    return format({ now, agents, meters, build: firmware?.build, alert });
+    const alert = await alerts.next({ username: user.username, deviceId, seen, popped }).catch(() => null);
+    return format({ now, agents, meters, build: firmware?.build, alert, agenda });
 }
 
 module.exports = { statusText, agentRows, parseVmStat, resetText, format, hostMeters };

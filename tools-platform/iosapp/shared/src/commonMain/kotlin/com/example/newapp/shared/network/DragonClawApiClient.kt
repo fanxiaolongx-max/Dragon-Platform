@@ -21,15 +21,18 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.put
+import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.util.AttributeKey
 
 class ApiHttpException(val statusCode: Int, override val message: String) : Exception(message)
 
@@ -38,6 +41,9 @@ object DragonClawNetworkConfig {
     /** Debug builds only. Even when on, credentials are redacted from the log output. */
     var verboseLogging: Boolean = false
 }
+
+/** The server answers with the model provider's own status here, so a 401 does not mean the session ended. */
+private val ForwardedStatus = AttributeKey<Boolean>("ForwardedStatus")
 
 /** Unified Ktor client for DragonClaw Auth, AI Chat NDJSON Streaming, Tool Hub & External Metrics. */
 class DragonClawApiClient(
@@ -64,7 +70,8 @@ class DragonClawApiClient(
         HttpResponseValidator {
             validateResponse { response ->
                 if (response.status.value == 401 &&
-                    response.call.request.headers.contains(HttpHeaders.Authorization)
+                    response.call.request.headers.contains(HttpHeaders.Authorization) &&
+                    !response.call.request.attributes.contains(ForwardedStatus)
                 ) {
                     notifyUnauthorized()
                 }
@@ -984,6 +991,8 @@ class DragonClawApiClient(
         val response = client.post("$baseUrl/api/voice-people/${personId.encodeUrlPathSegment()}") {
             header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
             contentType(ContentType.Application.Json)
+            // Naming a stranger rewrites the summary of every recording they are in.
+            if (name != null) timeout { requestTimeoutMillis = SLOW_REQUEST_MS; socketTimeoutMillis = SLOW_REQUEST_MS }
             setBody(VoicePersonUpdateRequest(name = name, canAsk = canAsk))
         }
         return decodeOrThrow(response, "Failed to update voiceprint")
@@ -999,11 +1008,26 @@ class DragonClawApiClient(
         return decodeOrThrow(response, "Failed to delete voiceprint")
     }
 
+    /** Every recording of the account, also those where the speakers were not told apart. */
     suspend fun getDeviceRecordings(token: String): DeviceRecordingsResponse {
         val response = client.get("$baseUrl/api/device-recordings") {
             header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            url { parameters.append("all", "1") }
         }
         return decodeOrThrow(response, "Failed to load device recordings")
+    }
+
+    /** Whether this speaker's voice is clear enough to be remembered. */
+    suspend fun checkRecordingSpeaker(
+        token: String,
+        recordingId: String,
+        name: String
+    ): SpeakerCheckResponse {
+        val response = client.get("$baseUrl/api/device-recordings/${recordingId.encodeUrlPathSegment()}/speaker") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            url { parameters.append("name", name) }
+        }
+        return decodeOrThrow(response, "Failed to check speaker")
     }
 
     suspend fun renameRecordingSpeaker(
@@ -1014,6 +1038,7 @@ class DragonClawApiClient(
         val response = client.post("$baseUrl/api/device-recordings/${recordingId.encodeUrlPathSegment()}/speaker") {
             header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
             contentType(ContentType.Application.Json)
+            timeout { requestTimeoutMillis = SLOW_REQUEST_MS; socketTimeoutMillis = SLOW_REQUEST_MS }
             setBody(request)
         }
         return decodeOrThrow(response, "Failed to rename speaker")
@@ -1036,6 +1061,21 @@ class DragonClawApiClient(
             }
         }
         return decodeOrThrow(response, "Failed to load desktop agent quotas")
+    }
+
+    suspend fun getDesktopQuotaHistory(
+        token: String,
+        provider: String,
+        days: Int
+    ): QuotaHistoryResponse {
+        val response = client.get("$baseUrl/api/desktop-agents/quota/history") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            url {
+                parameters.append("provider", provider)
+                parameters.append("days", days.toString())
+            }
+        }
+        return decodeOrThrow(response, "Failed to load quota history")
     }
 
     suspend fun getDesktopAgentSettings(token: String): DesktopAgentSettingsResponse {
@@ -1161,5 +1201,168 @@ class DragonClawApiClient(
             header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
         }
         return decodeOrThrow(response, "Failed to load approval inbox")
+    }
+
+    suspend fun getApprovalPushSettings(token: String): ApprovalPushOverview =
+        getJson(token, "/api/agent-workspace/inbox/settings", "Failed to load approval push settings")
+
+    suspend fun saveApprovalPushSettings(token: String, settings: ApprovalPushSettings): ApprovalPushSaveResponse =
+        sendJson(token, HttpMethod.Put, "/api/agent-workspace/inbox/settings", settings, "Failed to save approval push settings")
+
+    suspend fun testApprovalPush(token: String, settings: ApprovalPushSettings): ApprovalPushTestResponse =
+        sendJson(token, HttpMethod.Post, "/api/agent-workspace/inbox/test", settings, "Failed to send test message")
+
+    // --- AI Models & Providers ---
+
+    suspend fun getAiSettings(token: String): AiSettingsOverview =
+        getJson(token, "/api/ai-settings", "Failed to load AI models")
+
+    suspend fun saveAiSettings(token: String, patch: AiProfilePatch): AiSettingsOverview =
+        sendJson(token, HttpMethod.Put, "/api/ai-settings", patch, "Failed to save AI models")
+
+    suspend fun saveAiProfile(token: String, profileId: String, patch: AiProfilePatch): AiSettingsOverview =
+        sendJson(token, HttpMethod.Put, "/api/ai-settings/profiles/${profileId.encodeUrlPathSegment()}", patch, "Failed to save provider")
+
+    suspend fun activateAiProfile(token: String, profileId: String): AiSettingsOverview =
+        sendJson(token, HttpMethod.Post, "/api/ai-settings/profiles/${profileId.encodeUrlPathSegment()}/activate", EmptyBody(), "Failed to set default model")
+
+    /** Never throws for a failed test: the reason comes back in the result. */
+    suspend fun testAiProfile(token: String, profileId: String, request: AiConnectionTestRequest): AiConnectionTestResult {
+        val response = client.post("$baseUrl/api/ai-settings/profiles/${profileId.encodeUrlPathSegment()}/test") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            attributes.put(ForwardedStatus, true)
+            setBody(request)
+        }
+        if (response.status.isSuccess()) return response.body()
+        val raw = runCatching { response.bodyAsText() }.getOrDefault("")
+        val failure = runCatching {
+            DragonClawHelpers.lenientJson.decodeFromString(AiConnectionTestResult.serializer(), raw)
+        }.getOrNull()
+        return (failure ?: AiConnectionTestResult()).let {
+            if (it.error.isNotBlank()) it
+            else it.copy(error = DragonClawHelpers.parseErrorMessage(response.status.value, raw, "Test failed"))
+        }
+    }
+
+    // --- Vault ---
+
+    suspend fun getVaultLogins(token: String): VaultLoginsResponse =
+        getJson(token, "/api/vault", "Failed to load vault")
+
+    suspend fun getVaultSecrets(token: String): VaultSecretsResponse =
+        getJson(token, "/api/vault/secrets", "Failed to load secrets")
+
+    suspend fun createVaultLogin(token: String, request: VaultLoginRequest): OkResponse =
+        sendJson(token, HttpMethod.Post, "/api/vault", request, "Failed to save login")
+
+    suspend fun updateVaultLogin(token: String, id: String, request: VaultLoginRequest): OkResponse =
+        sendJson(token, HttpMethod.Put, "/api/vault/${id.encodeUrlPathSegment()}", request, "Failed to save login")
+
+    suspend fun deleteVaultLogin(token: String, id: String): OkResponse =
+        sendJson(token, HttpMethod.Delete, "/api/vault/${id.encodeUrlPathSegment()}", EmptyBody(), "Failed to delete login")
+
+    suspend fun revealVaultLogin(token: String, id: String, accountPassword: String): VaultRevealResponse =
+        sendJson(token, HttpMethod.Post, "/api/vault/${id.encodeUrlPathSegment()}/reveal", VaultRevealRequest(accountPassword), "Failed to show password")
+
+    suspend fun createVaultSecret(token: String, request: VaultSecretRequest): OkResponse =
+        sendJson(token, HttpMethod.Post, "/api/vault/secrets", request, "Failed to save secret")
+
+    suspend fun updateVaultSecret(token: String, id: String, request: VaultSecretRequest): OkResponse =
+        sendJson(token, HttpMethod.Put, "/api/vault/secrets/${id.encodeUrlPathSegment()}", request, "Failed to save secret")
+
+    suspend fun deleteVaultSecret(token: String, id: String): OkResponse =
+        sendJson(token, HttpMethod.Delete, "/api/vault/secrets/${id.encodeUrlPathSegment()}", EmptyBody(), "Failed to delete secret")
+
+    suspend fun revealVaultSecret(token: String, id: String, accountPassword: String): VaultRevealResponse =
+        sendJson(token, HttpMethod.Post, "/api/vault/secrets/${id.encodeUrlPathSegment()}/reveal", VaultRevealRequest(accountPassword), "Failed to show secret")
+
+    suspend fun setVaultNeverSave(token: String, origin: String, never: Boolean): OkResponse =
+        sendJson(token, HttpMethod.Post, "/api/vault/sites/never-save", VaultNeverSaveRequest(origin, never), "Failed to update site")
+
+    // --- Agent tools, Skills & MCP ---
+
+    suspend fun getAgentToolCatalog(token: String): AgentToolCatalog =
+        getJson(token, "/api/agent-mcp/catalog", "Failed to load tools")
+
+    suspend fun setAgentToolAccess(token: String, request: AgentToolAccessRequest): OkResponse =
+        sendJson(token, HttpMethod.Patch, "/api/agent-mcp/catalog/access", request, "Failed to change tool access")
+
+    suspend fun getMcpServers(token: String): McpServersResponse =
+        getJson(token, "/api/agent-mcp/servers", "Failed to load MCP servers")
+
+    suspend fun setMcpServerEnabled(token: String, id: String, enabled: Boolean): McpServerResponse =
+        sendJson(token, HttpMethod.Patch, "/api/agent-mcp/servers/${id.encodeUrlPathSegment()}", EnabledRequest(enabled), "Failed to change MCP server")
+
+    suspend fun testMcpServer(token: String, id: String): McpServerResponse =
+        sendJson(token, HttpMethod.Post, "/api/agent-mcp/servers/${id.encodeUrlPathSegment()}/test", EmptyBody(), "Failed to test MCP server", SLOW_REQUEST_MS)
+
+    suspend fun getManagedSkills(token: String): ManagedSkillsResponse =
+        getJson(token, "/api/agent-skills?includeHidden=1", "Failed to load Skills")
+
+    suspend fun setSkillEnabled(token: String, id: String, enabled: Boolean): SkillEnabledResponse =
+        sendJson(token, HttpMethod.Patch, "/api/agent-skills/${id.encodeUrlPathSegment()}/enabled", EnabledRequest(enabled), "Failed to change Skill")
+
+    // --- Channels ---
+
+    suspend fun getChannelStatus(token: String, channel: String): ChannelStatusItem =
+        getJson(token, "/api/channels/${channel.encodeUrlPathSegment()}/status", "Failed to load channel status")
+
+    suspend fun setChannelEnabled(token: String, channel: String, enabled: Boolean): OkResponse =
+        sendJson(token, HttpMethod.Put, "/api/channels/${channel.encodeUrlPathSegment()}/config", EnabledRequest(enabled), "Failed to change channel", SLOW_REQUEST_MS)
+
+    suspend fun restartChannel(token: String, channel: String): OkResponse =
+        sendJson(token, HttpMethod.Post, "/api/channels/${channel.encodeUrlPathSegment()}/restart", EmptyBody(), "Failed to reconnect", SLOW_REQUEST_MS)
+
+    suspend fun testChannel(token: String, channel: String): ChannelTestResponse =
+        sendJson(token, HttpMethod.Post, "/api/channels/${channel.encodeUrlPathSegment()}/test", EmptyBody(), "Failed to test channel", SLOW_REQUEST_MS)
+
+    suspend fun getChannelTargets(
+        token: String,
+        channel: String,
+        kind: String,
+        query: String,
+        pushableOnly: Boolean
+    ): ChannelTargetsResponse {
+        val response = client.get("$baseUrl/api/channels/${channel.encodeUrlPathSegment()}/targets") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            url {
+                if (kind.isNotBlank()) parameters.append("kind", kind)
+                if (query.isNotBlank()) parameters.append("q", query)
+                if (pushableOnly) parameters.append("pushable", "1")
+                parameters.append("limit", "200")
+            }
+        }
+        return decodeOrThrow(response, "Failed to load contacts")
+    }
+
+    private suspend inline fun <reified T> getJson(token: String, path: String, fallback: String): T {
+        val response = client.get("$baseUrl$path") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, fallback)
+    }
+
+    private suspend inline fun <reified B : Any, reified T> sendJson(
+        token: String,
+        method: HttpMethod,
+        path: String,
+        body: B,
+        fallback: String,
+        timeoutMs: Long? = null
+    ): T {
+        val response = client.request("$baseUrl$path") {
+            this.method = method
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            timeoutMs?.let { timeout { requestTimeoutMillis = it; socketTimeoutMillis = it } }
+            setBody(body)
+        }
+        return decodeOrThrow(response, fallback)
+    }
+
+    private companion object {
+        /** Connecting to WeChat, WeLink or an MCP server can take most of a minute. */
+        const val SLOW_REQUEST_MS = 90_000L
     }
 }

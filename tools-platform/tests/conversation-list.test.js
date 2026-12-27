@@ -225,6 +225,17 @@ test('Antigravity local storage catalog reads conversation list, busy status, an
  assert.equal(messages[3].rounds[0].model, 'Gemini 3.8 Flash (High)');
 });
 
+test('the history list opens on data from before pinned chats could be ordered', async () => {
+ const appDb = require('../backend/models/app-db');
+ await runWithTenant('before-pin-order', async () => {
+  const older = await chat.addMessage({ owner: 'early', role: 'user', content: 'older pinned chat' });
+  const newer = await chat.addMessage({ owner: 'early', role: 'user', content: 'newer chat' });
+  await appDb.run("CREATE TABLE conversation_list_preferences(owner TEXT NOT NULL,source TEXT NOT NULL,item_id TEXT NOT NULL,pinned INTEGER NOT NULL DEFAULT 0,archived INTEGER NOT NULL DEFAULT 0,hidden INTEGER NOT NULL DEFAULT 0,title TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(owner,source,item_id))");
+  await appDb.run("INSERT INTO conversation_list_preferences(owner,source,item_id,pinned) VALUES('early','mine',?,1)", [older]);
+  assert.deepEqual((await chat.listOwnedSessions({ owner: 'early', pagePath: '/' })).map(item => item.id), [older, newer]);
+ });
+});
+
 test('older pinned conversations remain on page 1 when newer unpinned sessions exceed page limit', async t => {
  const localDb = require('../backend/models/app-db');
  const oldPinnedA = await chat.addMessage({ owner: 'pin-pager', role: 'user', content: 'early pinned topic alpha' });

@@ -98,6 +98,19 @@ router.get('/:id', async (req, res) => {
     }
 });
 
+// 启用 / 停用一个技能；停用的技能不在普通列表里，所以放在下面按可见范围拦截的中间件之前
+router.patch('/:id/enabled', requireAdmin, async (req, res) => {
+    try {
+        if (typeof req.body?.enabled !== 'boolean') return res.status(400).json({ error: '缺少 enabled' });
+        if (!require('../middleware/auth').isSuperAdmin(req.user) && require('../models/tenant-context').getTenantId() === 'default') {
+            return res.status(403).json({ error: '不能修改系统空间的技能' });
+        }
+        res.json(await store.setEnabled(req.params.id, req.body.enabled, req.user));
+    } catch (error) {
+        sendError(res, error, '切换技能失败');
+    }
+});
+
 // Shared skill content is usable; its private revision history and mutations stay in the owner space.
 router.use('/:id', async (req, res, next) => {
     if (/^\/export\/?$/i.test(req.path)) return next();

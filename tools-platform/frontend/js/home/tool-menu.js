@@ -21,7 +21,7 @@
             rename: '重命名',
             deleteTool: '删除工具',
             deleteSkill: '删除技能',
-            hideSkill: '隐藏技能', resetSkill: '恢复内置版本',
+            disableSkill: '停用技能', resetSkill: '恢复内置版本',
             promote: '转为内置',
             demote: '取消内置',
             updateTool: '更新工具',
@@ -54,7 +54,7 @@
             rename: 'Rename',
             deleteTool: 'Delete tool',
             deleteSkill: 'Delete Skill',
-            hideSkill: 'Hide Skill', resetSkill: 'Restore built-in version',
+            disableSkill: 'Turn off Skill', resetSkill: 'Restore built-in version',
             promote: 'Make built-in',
             demote: 'Remove from built-ins',
             updateTool: 'Update tool',
@@ -80,6 +80,7 @@
         upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
         download: '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/>',
         edit: '<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 18.5l-4 1 1-4 12.5-12Z"/>',
+        block: '<circle cx="12" cy="12" r="8.5"/><path d="m6.2 6.2 11.6 11.6"/>',
         trash: '<path d="M4 6h16M10 11v6M14 11v6M5 6l1 13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-13M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
         star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
         starFilled: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor"/>',
@@ -559,9 +560,10 @@
                         await window.HomeSkills?.rename?.(skill);
                     }
                 });
-                actions.push({
+                actions.push({ id: 'disable', label: t('disableSkill'), icon: 'block', run: () => window.HomeSkills?.setEnabled?.(target.id, false) });
+                if (!skill.builtIn || skill.customized) actions.push({
                     id: 'delete',
-                    label: t(skill.builtIn ? (skill.customized ? 'resetSkill' : 'hideSkill') : 'deleteSkill'),
+                    label: t(skill.builtIn ? 'resetSkill' : 'deleteSkill'),
                     icon: 'trash',
                     danger: true,
                     run: async () => {

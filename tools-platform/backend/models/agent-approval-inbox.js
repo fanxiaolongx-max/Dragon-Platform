@@ -13,6 +13,7 @@ const DELAYS = [0, 30, 60, 120, 300];
 const DEFAULT_SETTINGS = { enabled: false, channel: 'welink', targets: [], delaySec: 30 };
 const MAX_TARGETS = 20;
 const RESOLVED_KEEP_MS = 30 * 60 * 1000;
+const DEVICE_WAIT_MS = 20 * 1000; // 这么久没人处理，硬件设备上响一声（只提醒，不能在设备上批准）
 
 const entries = new Map();   // approvalId → entry
 const resolved = new Map();  // approvalId → { code, title, decision, via, at, tenantId, targets }
@@ -150,9 +151,19 @@ function add({ id, owner, chatSessionId = '', tool, args, settle, expiresInMs })
     const entry = {
         id, owner, tenantId, username, chatSessionId: String(chatSessionId || ''), tool, label, detail,
         code: pickCode(tenantId), settle, createdAt: Date.now(), expiresAt: Date.now() + (expiresInMs || 0),
-        pushed: null, timer: null
+        pushed: null, timer: null, deviceTimer: null
     };
     entries.set(id, entry);
+    entry.deviceTimer = setTimeout(() => {
+        if (!entries.has(id)) return;
+        entry.onDevice = true;
+        const deviceAlerts = require('./device-alerts');
+        deviceAlerts.quiet(async () => {
+            await deviceAlerts.add({ username, title: `等你批准：${label}${detail ? `，${detail}` : ''}`, body: `有一个操作在等你批准：${label}。请到网页上处理。`, dedupe: `approval:${id}` });
+            if (!entries.has(id)) await deviceAlerts.withdraw(`approval:${id}`);   // 刚好在这时处理了
+        });
+    }, _internal.deviceWaitMs);
+    entry.deviceTimer.unref?.();
     // 网页系统通知；带上对话名称，查不到就只写操作
     sessionTitle(entry.chatSessionId).then(title => { if (entries.has(id)) require('./chat-notices').publish({ tenant: String(tenantId || ''), owner: username, kind: 'approval', sessionId: entry.chatSessionId, runId: id, title, text: `${label}${detail ? `：${detail}` : ''}` }); })
         .catch(error => console.warn('[inbox] notice failed:', error.message || error));
@@ -166,7 +177,12 @@ function remove(id, decision, via = 'web') {
     const entry = entries.get(id);
     if (!entry) return;
     clearTimeout(entry.timer);
+    clearTimeout(entry.deviceTimer);
     entries.delete(id);
+    if (entry.onDevice) {
+        const deviceAlerts = require('./device-alerts');
+        deviceAlerts.quiet(() => deviceAlerts.withdraw(`approval:${id}`));
+    }
     if (entry.pushed) {
         resolved.set(id, { code: entry.code, label: entry.label, detail: entry.detail, decision, via, at: Date.now(), tenantId: entry.tenantId, targets: entry.pushed.targets, channel: entry.pushed.channel });
         for (const [key, item] of resolved) if (Date.now() - item.at > RESOLVED_KEEP_MS) resolved.delete(key);
@@ -313,9 +329,10 @@ async function flushPending() {
     while (pendingSchedules.size) await Promise.allSettled([...pendingSchedules]);
 }
 
+const _internal = { entries, resolved, normalizeSettings, messageText, APPROVE_RE, DENY_RE, deviceWaitMs: DEVICE_WAIT_MS };
 module.exports = {
     CHANNELS, CHANNEL_LABELS, DELAYS,
     add, remove, list, handleReply, flushPending,
     getSettings, saveSettings, listChannels, channelStatus, sendTest, lastPushOf,
-    _internal: { entries, resolved, normalizeSettings, messageText, APPROVE_RE, DENY_RE }
+    _internal
 };

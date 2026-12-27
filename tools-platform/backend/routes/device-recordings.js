@@ -6,8 +6,11 @@ const { readPcmBody } = require('./device');
 
 const MAX_BLOCK = 64 * 1024;
 
+/** 标的重点：采样数，逗号分隔；看不懂的忽略，不影响录音。 */
+const marksIn = req => String(req.query.mark || '').split(',').filter(value => /^\d{1,9}$/.test(value)).map(Number);
+
 /** 挂在登录鉴权之前：/api/device/recording */
-function createDeviceRouter({ keys = require('../models/device-keys-repository'), recordings = require('../models/device-recordings') } = {}) {
+function createDeviceRouter({ keys = require('../models/device-keys-repository'), recordings = require('../models/device-recordings'), text = require('../models/device-recording-text').createRecordingText() } = {}) {
     const router = express.Router();
     const route = work => async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -16,15 +19,18 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
             const header = String(req.headers.authorization || '');
             const identity = await keys.authenticate(header.startsWith('Bearer ') ? header.slice(7).trim() : '');
             if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
-            res.type('text/plain').send(await runWithTenant(identity.user.tenantId, () => work(req, identity, body)) || 'ok');
+            res.type('text/plain').send(await runWithTenant(identity.user.tenantId, () => work(req, identity, body)) ?? 'ok');
         } catch (error) {
             if (error.code === 'DEVICE_UPLOAD_ABORTED') return;
             if (!error.statusCode) console.error('[device] recording failed:', error.message);
             if (!res.headersSent) res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_RECORDING_ERROR', error: error.statusCode ? error.message : '保存录音失败' });
         }
     };
-    router.post('/', route((req, { device, user }, body) => recordings.append({ id: req.query.id, at: /^\d{1,9}$/.test(req.query.at || '') ? Number(req.query.at) : NaN, body, device, user })));
-    router.post('/finish', route((req, { device }) => recordings.finish({ id: req.query.id, deviceId: device.id, samples: Number(req.query.samples) || 0 })));
+    router.post('/', route((req, { device, user }, body) => recordings.append({ id: req.query.id, at: /^\d{1,9}$/.test(req.query.at || '') ? Number(req.query.at) : NaN, body, device, user, marks: marksIn(req) })));
+    router.post('/finish', route((req, { device }) => recordings.finish({ id: req.query.id, deviceId: device.id, samples: Number(req.query.samples) || 0, marks: marksIn(req) })));
+    // 在设备上看：最近的录音（每行一段）和一段录音的总结
+    router.get('/recent', route((req, { user }) => text.recent({ username: user.username, ...(/^\d{1,2}$/.test(req.query.limit || '') ? { limit: Number(req.query.limit) } : {}) })));
+    router.get('/notes', route((req, { user }) => text.notes({ username: user.username, id: req.query.id })));
     return router;
 }
 
@@ -39,8 +45,8 @@ function createPlayRouter({ recordings = require('../models/device-recordings'),
             res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_RECORDING_ERROR', error: error.statusCode ? error.message : '处理录音失败' });
         }
     };
-    // 最近的录音里有谁；给说话人改名：{ from, to, index?（只改第几段）, learn?（记住声音）, canAsk?（允许提问） }
-    router.get('/', answer(async req => ({ recordings: await voices.list(req.user.username) })));
+    // 最近的录音、总结和里面有谁（?all=1 连没分出说话人的也列出）；给说话人改名：{ from, to, index?（只改第几段）, learn?（记住声音）, canAsk?（允许提问） }
+    router.get('/', answer(async req => ({ recordings: await voices.list(req.user.username, { all: req.query.all === '1' }) })));
     router.get('/:id/speaker', answer(req => voices.check({ id: req.params.id, username: req.user.username, name: String(req.query.name || '') })));
     router.post('/:id/speaker', answer(req => {
         const { from, to, index, learn, canAsk } = req.body || {};

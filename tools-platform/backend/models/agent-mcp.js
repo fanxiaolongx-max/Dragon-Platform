@@ -109,6 +109,17 @@ async function saveServers(input) {
     return servers.map(publicServer);
 }
 
+/** 只切换一个服务的启停，不需要提交整份配置（手机端用） */
+async function setServerEnabled(id, enabled) {
+    const servers = await readServers();
+    const server = servers.find(item => item.id === id);
+    if (!server) throw mcpError('MCP_NOT_FOUND', '没有这个 MCP 服务', 404);
+    server.enabled = enabled;
+    await runWithTenant(DEFAULT_TENANT_ID, () => writeKV('sys', CONFIG_KEY, servers));
+    disconnect(id); // 停用时断开；启用后下次使用时重新连接
+    return publicServer(server);
+}
+
 /** 脱敏名单：MCP 服务的环境变量与请求头里的值 */
 function serverSecrets(server) {
     return [...Object.values(server.env || {}), ...Object.values(server.headers || {})].filter(value => String(value).length >= 6);
@@ -262,4 +273,4 @@ function shutdown() {
 }
 process.once('exit', shutdown);
 
-module.exports = { CONFIG_KEY, MASK, hasEnabledServers, listServers, saveServers, testServer, toolsets, secrets, warmup, shutdown, toolName, _internal: { connections, normalizeServer, resultText } };
+module.exports = { CONFIG_KEY, MASK, hasEnabledServers, listServers, saveServers, setServerEnabled, testServer, toolsets, secrets, warmup, shutdown, toolName, _internal: { connections, normalizeServer, resultText } };

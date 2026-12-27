@@ -60,6 +60,12 @@ object DragonClawHelpers {
 
     fun urlEncodeSegment(raw: String): String = raw.encodeURLParameter()
 
+    /** A site address typed on a phone: "example.com/login" means https. */
+    fun normalizeSiteUrl(raw: String): String {
+        val value = raw.trim()
+        return if (value.isEmpty() || "://" in value) value else "https://$value"
+    }
+
     fun normalizeBearerHeader(rawToken: String): String {
         val t = rawToken.trim()
         return if (t.startsWith("Bearer ", ignoreCase = true)) t else "Bearer $t"

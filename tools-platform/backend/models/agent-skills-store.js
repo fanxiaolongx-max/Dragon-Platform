@@ -211,7 +211,7 @@ async function listCustomRows() {
     return all('SELECT * FROM agent_skills ORDER BY updated_at DESC, id ASC');
 }
 
-/** 当前租户的 Skill 目录（不含正文）。includeHidden 用于管理界面显示被删除的内置 Skill */
+/** 当前租户的 Skill 目录（不含正文）。includeHidden 用于管理界面显示被停用（隐藏）的 Skill */
 async function listAll({ includeHidden = false } = {}) {
     const [overrideMap, customRows] = await Promise.all([overrides(), listCustomRows()]);
     const customMap = new Map(customRows.map(row => [row.id, row]));
@@ -242,7 +242,7 @@ async function listAll({ includeHidden = false } = {}) {
     // 非内置的自定义技能
     const customs = customRows.filter(row => !builtinSkills.builtin(row.id)).map(row => {
         const { body, files, ...meta } = rowToSkill(row);
-        return meta;
+        return { ...meta, hidden: Boolean(overrideMap.get(row.id)?.hidden) };
     });
     return [...builtins, ...customs].filter(item => includeHidden || !item.hidden);
 }
@@ -318,7 +318,7 @@ async function listForUser(user, { includeHidden = false } = {}) {
     const grantedScopedIds = new Set(grantedScoped.filter(g => g.mode === 'scoped-builtin' || g.mode === 'scoped-platform').map(g => g.skill_id));
     const grantMetaById = new Map(grantedScoped.map(g => [g.skill_id, g]));
     const shared = await runWithTenant(DEFAULT_TENANT_ID, listAll);
-    return [...own, ...shared.flatMap(item => {
+    return [...own.filter(item => includeHidden || !item.hidden), ...shared.flatMap(item => {
         const prefs = preferences.get(`skill:${item.id}`) || {};
         const hidden = Boolean(prefs.hidden);
         const isPublic = allowed.has(`skill:${item.id}`);
@@ -545,7 +545,6 @@ async function rollback(skillId, backupId, { createdBy = '' } = {}) {
     if (current) {
         await createBackup(cleanId, { createdBy, summary: `回退到备份 #${backupId} 前自动备份` });
     }
-    const isBuiltin = Boolean(builtinSkills.builtin(cleanId));
     const now = new Date().toISOString();
     await run(
         `INSERT INTO agent_skills (id, name, name_en, description, description_en, icon, workspace, body, files_json, source, created_by, created_at, updated_at)
@@ -556,9 +555,7 @@ async function rollback(skillId, backupId, { createdBy = '' } = {}) {
         [cleanId, targetBackup.name, targetBackup.nameEn, targetBackup.description, targetBackup.descriptionEn, targetBackup.icon,
          targetBackup.workspace ? 1 : 0, targetBackup.body, JSON.stringify(targetBackup.files || []), createdBy, targetBackup.createdAt || now, now]
     );
-    if (isBuiltin) {
-        await run('UPDATE agent_skill_overrides SET hidden = 0 WHERE id = ?', [cleanId]);
-    }
+    await run('UPDATE agent_skill_overrides SET hidden = 0 WHERE id = ?', [cleanId]);
     return getSkill(cleanId);
 }
 
@@ -611,9 +608,7 @@ async function saveSkill(skill, { files: incomingFiles, source = 'chat', created
     [skill.id, skill.name, skill.nameEn, skill.description, skill.descriptionEn, skill.icon, skill.workspace ? 1 : 0, skill.body,
         JSON.stringify(files), isBuiltin ? 'override' : source, createdBy, existingCustom?.createdAt || now, now]);
 
-    if (isBuiltin) {
-        await run('UPDATE agent_skill_overrides SET hidden = 0 WHERE id = ?', [cleanId]);
-    }
+    await run('UPDATE agent_skill_overrides SET hidden = 0 WHERE id = ?', [cleanId]); // 重新保存就等于启用
 
     const saved = await getCustom(skill.id);
     const { body, files: savedFiles, ...meta } = saved;
@@ -771,8 +766,21 @@ async function remove(id) {
     }
     const result = await run('DELETE FROM agent_skills WHERE id = ?', [cleanId]);
     if (!result?.changes) throw httpError('技能不存在', 404, 'SKILL_NOT_FOUND');
+    await run('DELETE FROM agent_skill_overrides WHERE id = ?', [cleanId]); // 停用记录一起清掉，免得以后同名技能一建好就是停用的
     skillFiles.remove(cleanId);
     return { builtIn: false };
+}
+
+/** 启用 / 停用一个 Skill：停用后对话里选不到、模型也不会自己加载，内容原样保留。团队里的共享 Skill 只影响本团队。 */
+async function setEnabled(id, enabled, user) {
+    await ensureReady();
+    const cleanId = String(id || '').toLowerCase();
+    const item = (await listForUser(user, { includeHidden: true })).find(entry => entry.id === cleanId);
+    if (!item) throw httpError('技能不存在', 404, 'SKILL_NOT_FOUND');
+    if (item.shared) await require('./tool-distribution').setPersonalEntry(user, `skill:${cleanId}`, { hidden: !enabled });
+    else await run(`INSERT INTO agent_skill_overrides (id, name, hidden, updated_at) VALUES (?, NULL, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET hidden = excluded.hidden, updated_at = excluded.updated_at`, [cleanId, enabled ? 0 : 1, new Date().toISOString()]);
+    return { id: cleanId, enabled };
 }
 
 async function restoreBuiltins() {
@@ -985,6 +993,7 @@ async function loadAll(content, { hasWorkspace = false, language = 'zh', extraId
 
 module.exports = {
     listForUser,
+    setEnabled,
     withSkillForUser,
     publishedSkill,
     publicationSnapshot,

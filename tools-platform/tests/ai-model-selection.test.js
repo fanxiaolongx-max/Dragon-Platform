@@ -43,6 +43,50 @@ test('chat choices always expose real model names, ignoring legacy aliases', () 
     assert.ok(!Object.hasOwn(publicView.models[0], 'apiBaseUrl'));
 });
 
+test('turned-off models leave the chat list, but the default model always stays usable', () => {
+    const profiles = [
+        { id: 'main', name: 'Main', provider: 'openai', model: 'a1', models: ['a1', 'a2', 'a3'], disabledModels: ['a1', 'a2'], apiKey: 'main-token-1234567890' },
+        { id: 'pro', name: 'Pro', provider: 'openai', model: 'b1', models: ['b1', 'b2'], disabledModels: ['b1'], apiKey: 'pro-token-1234567890' },
+        { id: 'off', name: 'Off', provider: 'openai', model: 'c1', models: ['c1'], disabledModels: ['c1'], apiKey: 'off-token-1234567890' }
+    ];
+    const choices = repo.buildModelChoices({ activeProfileId: 'main', profiles });
+    assert.deepEqual(choices.models.map(item => item.name), ['a1', 'a3', 'b2']);
+    assert.equal(choices.defaultId, 'profile:main');
+    // 对话里还记着已停用的模型：换成同一配置里还能用的，整套都停用时回到默认模型
+    assert.equal(repo.pickModelChoice(choices, 'profile:pro').name, 'b2');
+    assert.equal(repo.pickModelChoice(choices, 'profile:main:a2').name, 'a1');
+    assert.equal(repo.pickModelChoice(choices, 'profile:off').name, 'a1');
+});
+
+test('turning a model off is saved, skipped by failover and background work, and undone when it becomes the default', async () => {
+    const { runWithTenant } = require('../backend/models/tenant-context');
+    await runWithTenant('switches', async () => {
+        const key = 'sk-0123456789abcdefghij';
+        const first = await repo.createProfile({ name: 'First', provider: 'openai', model: 'a1', models: ['a1', 'a2'], apiKey: key, activate: true });
+        const second = await repo.createProfile({ name: 'Second', provider: 'openai', model: 'b1', models: ['b1', 'b2'], apiKey: key });
+        const [one, two] = [first.createdProfileId, second.createdProfileId];
+        const find = (settings, id) => settings.profiles.find(item => item.id === id);
+
+        await assert.rejects(repo.saveSettings({ profileId: one, disabledModels: ['a1'] }), { code: 'AI_DEFAULT_MODEL_REQUIRED', statusCode: 409 });
+        let settings = await repo.saveSettings({ profileId: two, disabledModels: ['b1', 'ghost'], autoSwitchEnabled: true });
+        assert.deepEqual(find(settings, two).disabledModels, ['b1'], 'unknown names are dropped');
+        settings = await repo.saveSettings({ profileId: two, temperature: 0.3 });
+        assert.deepEqual(find(settings, two).disabledModels, ['b1'], 'other edits keep the switch');
+        const runtime = await repo.getRuntimeSettings();
+        assert.deepEqual(runtime.fallbackProfiles.filter(item => item.profileId === two).map(item => item.model), ['b2']);
+
+        await repo.saveSettings({ profileId: two, disabledModels: ['b1', 'b2'] });
+        assert.ok(!(await repo.getRuntimeSettings()).fallbackProfiles.some(item => item.profileId === two));
+        assert.ok(!(await repo.getBackgroundRuntimeSettings()).candidates.some(item => item.profileId === two));
+        assert.ok(!(await repo.getModelChoices()).models.some(item => item.profileId === two));
+
+        settings = await repo.activateProfile(two);
+        assert.deepEqual(find(settings, two).disabledModels, ['b2'], 'the default model is on again');
+        assert.equal((await repo.getRuntimeSettings()).model, 'b1');
+        await repo.deleteProfile(one);
+    });
+});
+
 test('channel with multiple models expands choices and resolves individual models cleanly', () => {
     const multiStore = {
         activeProfileId: 'chan1',

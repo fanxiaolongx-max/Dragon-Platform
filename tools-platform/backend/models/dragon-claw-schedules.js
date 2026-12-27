@@ -5,7 +5,7 @@
 // - 每分钟轮询各租户；认领时先推进 next_run_at，同一次不会重复执行；对话正忙时 2 分钟后重试；停机期间错过的只补跑一次。
 const crypto = require('crypto');
 const { run, get, all, getDatabase } = require('./app-db');
-const { runWithTenant } = require('./tenant-context');
+const { runWithTenant, getTenantId } = require('./tenant-context');
 const parser = require('./dragon-claw-schedule-parser');
 
 const TICK_MS = 60 * 1000;
@@ -17,6 +17,7 @@ const MAX_TARGETS = 10;
 const PUSH_MAX_CHARS = 7800;
 const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信' };
 const PAGE_TITLE = 'Dragon Claw · 首页';
+const DEVICE_ORIGIN = 'device';
 const initializations = new WeakMap();
 let timer = null;
 let ticking = false;
@@ -96,7 +97,8 @@ function toSchedule(row) {
         lastPush: parseJson(row.last_push_json, null),
         runCount: Number(row.run_count) || 0,
         createdAt: row.created_at,
-        updatedAt: row.updated_at
+        updatedAt: row.updated_at,
+        origin: row.origin_channel || ''
     };
     schedule.description = parser.describe(schedule);
     return schedule;
@@ -180,7 +182,8 @@ async function create({ owner, role, text, sessionId, timezone, modelId, targets
     const zone = parsed.timezone;
     const active = await get("SELECT COUNT(*) AS count FROM dragon_claw_schedules WHERE owner = ? AND status = 'active'", [owner]);
     if (Number(active?.count) >= MAX_ACTIVE_PER_USER) throw serviceError('SCHEDULE_LIMIT', `最多同时保留 ${MAX_ACTIVE_PER_USER} 个定时任务，请先取消一些`);
-    const pushTargets = origin ? await resolveChannelTarget(origin) : await resolveTargets(targets, role);
+    // 在硬件设备上说好的提醒（device-reminders.js）：到点只在设备上响，没有推送对象
+    const pushTargets = origin?.channel === DEVICE_ORIGIN ? [] : origin ? await resolveChannelTarget(origin) : await resolveTargets(targets, role);
     const nextRun = parsed.kind === 'once' ? parsed.runAt : parser.nextRecurring(parsed.rule, new Date(), zone, await workdays());
     if (!nextRun) throw serviceError('SCHEDULE_NO_NEXT_RUN', '按这个规则找不到下一次执行时间');
     if (sessionId) {
@@ -195,7 +198,16 @@ async function create({ owner, role, text, sessionId, timezone, modelId, targets
     [id, owner, role === 'admin' ? 'admin' : 'user', parsed.instruction.slice(0, 4000), parsed.kind, parsed.rule ? JSON.stringify(parsed.rule) : null,
         zone, sessionId || null, modelId ? String(modelId).slice(0, 120) : null, pushTargets.length ? JSON.stringify(pushTargets) : null, nextRun.toISOString(), at, at,
         origin?.channel || null, origin?.kind || null, origin?.id || null, origin?.actor || null]);
+    if (origin?.channel === DEVICE_ORIGIN && timer) runAt(nextRun);
     return getForOwner(id, owner);
+}
+
+/** 设备上说的“五分钟后”要准时，不等下一次每分钟的检查。只对当天的有用，服务重启后照常按分钟检查。 */
+function runAt(at) {
+    const tenantId = getTenantId();
+    const wait = at.getTime() - Date.now() + 100;
+    if (wait > 24 * 60 * 60 * 1000) return;
+    setTimeout(() => { runTenant(tenantId).catch(error => console.warn('[DragonClaw] 设备提醒处理失败：', error.message)); }, Math.max(0, wait)).unref?.();
 }
 
 async function getForOwner(id, owner) {
@@ -299,6 +311,7 @@ function contextNote(schedule, firedAt) {
 
 /** 以创建者身份跑一轮对话；返回 { sessionId, reply }，失败抛错（busy=true 表示对话正忙，稍后重试）。 */
 async function runTurn(schedule, row, firedAt) {
+    if (row.origin_channel === DEVICE_ORIGIN) return { sessionId: '', reply: `提醒你：${schedule.instruction}。` };
     // 简单频道提醒不依赖模型，避免到点时模型不可用或再次回复“已设置”。
     if (row.origin_channel && /^(?:提醒|叫我|通知)/.test(schedule.instruction)) {
         return { sessionId: schedule.sessionId, reply: `⏰ 提醒：${schedule.instruction.replace(/^(?:提醒(?:我|我们|大家)?|叫我|通知(?:我|我们|大家)?)\s*/, '')}` };
@@ -416,7 +429,7 @@ function noticeRun(row, schedule, { ok, text }) {
         }).catch(() => {});
     } catch (_) { /* ignore */ }
     const deviceAlerts = require('./device-alerts'); // 硬件设备上也响一声
-    deviceAlerts.quiet(() => deviceAlerts.add({ username: row.owner, title: `${ok ? '' : '定时任务失败：'}${schedule.instruction || row.instruction || ''}`, body: text }));
+    deviceAlerts.quiet(() => deviceAlerts.add({ username: row.owner, title: `${ok ? '' : '定时任务失败：'}${schedule.instruction || row.instruction || ''}`, body: text, ...(row.origin_channel === DEVICE_ORIGIN ? { dedupe: `${deviceAlerts.REMINDER}${row.id}` } : {}) }));
 }
 
 async function execute(row, firedAt = new Date(), { push = options => require('./channels').push(options) } = {}) {

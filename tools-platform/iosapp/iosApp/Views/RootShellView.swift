@@ -1057,6 +1057,28 @@ struct RootShellView: View {
         }
     }
 
+    private func settingsLink<Destination: View>(_ icon: String, _ title: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
+        NavigationLink(destination: destination) {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .foregroundStyle(palette.accentStrong)
+                    .frame(width: 22)
+                Text(title)
+                    .foregroundStyle(palette.inkPrimary)
+            }
+        }
+    }
+
+    /// The next page can only come up once the settings sheet has slid away.
+    private func closeSettings(then action: @escaping () -> Void) {
+        showSettingsSheet = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: action)
+    }
+
+    private func openWebSettings(_ tab: String) {
+        closeSettings { store.openWebSettings(tab: tab) }
+    }
+
     private var settingsSheet: some View {
         NavigationStack {
             List {
@@ -1170,44 +1192,35 @@ struct RootShellView: View {
                 .listRowBackground(palette.cardSurface)
                 .listRowSeparatorTint(palette.hairLine)
 
-                // Hardware Devices, Desktop Quotas & Account Security
+                // Devices, agents, channels & account security
                 Section(L10n.tr(lang, zh: "设备与管理", en: "Devices & Management")) {
-                    NavigationLink {
-                        DevicesAndVoicesDestinationView(store: store)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "eyeglasses")
-                                .foregroundStyle(palette.accentStrong)
-                                .frame(width: 22)
-                            Text(L10n.tr(lang, zh: "硬件设备与声纹", en: "Hardware & Voiceprints"))
-                                .foregroundStyle(palette.inkPrimary)
+                    let isAdmin = store.role == "admin" || store.isSuper
+                    settingsLink("eyeglasses", L10n.tr(lang, zh: "硬件设备与声纹", en: "Hardware & Voiceprints")) {
+                        DevicesAndVoicesDestinationView(store: store) { id, title in
+                            closeSettings { store.openSharedSession(sessionId: id, title: title) }
                         }
                     }
-
-                    if store.role == "admin" || store.isSuper {
-                        NavigationLink {
+                    if isAdmin {
+                        settingsLink("gauge.with.dots.needle.67percent", L10n.tr(lang, zh: "桌面 Agent 额度与开关", en: "Desktop Agents & Quotas")) {
                             DesktopQuotaAndSettingsDestinationView(store: store)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "gauge.with.dots.needle.67percent")
-                                    .foregroundStyle(palette.accentStrong)
-                                    .frame(width: 22)
-                                Text(L10n.tr(lang, zh: "桌面 Agent 额度与开关", en: "Desktop Agents & Quotas"))
-                                    .foregroundStyle(palette.inkPrimary)
-                            }
+                        }
+                        settingsLink("sparkles", L10n.tr(lang, zh: "AI 模型", en: "AI Models")) {
+                            AiModelsDestinationView(store: store, openWeb: openWebSettings)
                         }
                     }
-
-                    NavigationLink {
-                        AccountAndSecurityDestinationView(store: store)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "lock.shield")
-                                .foregroundStyle(palette.accentStrong)
-                                .frame(width: 22)
-                            Text(L10n.tr(lang, zh: "账号与登录安全", en: "Account & Security"))
-                                .foregroundStyle(palette.inkPrimary)
+                    settingsLink("puzzlepiece.extension", L10n.tr(lang, zh: "智能体工具", en: "Agent Tools")) {
+                        AgentToolsDestinationView(store: store, openWeb: openWebSettings)
+                    }
+                    if store.isSuper {
+                        settingsLink("bubble.left.and.bubble.right", L10n.tr(lang, zh: "微信与 WeLink", en: "WeChat & WeLink")) {
+                            ChannelsDestinationView(store: store, openWeb: openWebSettings)
                         }
+                    }
+                    settingsLink("key.horizontal", L10n.tr(lang, zh: "保险箱", en: "Vault")) {
+                        VaultDestinationView(store: store)
+                    }
+                    settingsLink("lock.shield", L10n.tr(lang, zh: "账号与登录安全", en: "Account & Security")) {
+                        AccountAndSecurityDestinationView(store: store)
                     }
                 }
                 .listRowBackground(palette.cardSurface)
@@ -1305,10 +1318,7 @@ struct RootShellView: View {
                 // Full Web Settings Fallback
                 Section {
                     Button {
-                        showSettingsSheet = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                            store.openWebSettings()
-                        }
+                        closeSettings { store.openWebSettings() }
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "slider.horizontal.3")

@@ -25,6 +25,11 @@
 		DC020001000000000000000C /* SharedConversationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC010001000000000000000C /* SharedConversationViews.swift */; };
 		DC020001000000000000000B /* SharingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC010001000000000000000B /* SharingStore.swift */; };
 		DC020001000000000000000E /* SettingsExtensionsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC010001000000000000000E /* SettingsExtensionsView.swift */; };
+		DC0200010000000000000020 /* SettingsParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000020 /* SettingsParts.swift */; };
+		DC0200010000000000000021 /* QuotaTrendView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000021 /* QuotaTrendView.swift */; };
+		DC0200010000000000000022 /* PlatformSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000022 /* PlatformSettingsView.swift */; };
+		DC0200010000000000000023 /* ChannelSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000023 /* ChannelSettingsView.swift */; };
+		DC0200010000000000000024 /* DeviceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000024 /* DeviceSettingsView.swift */; };
 		DC0200010000000000000101 /* DragonClawActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000101 /* DragonClawActivityAttributes.swift */; };
 		DC0200010000000000000102 /* ChatLiveActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000102 /* ChatLiveActivityController.swift */; };
 		DC0200010000000000000103 /* DragonClawActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0100010000000000000101 /* DragonClawActivityAttributes.swift */; };
@@ -79,6 +84,11 @@
 		DC010001000000000000000C /* SharedConversationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/SharedConversationViews.swift"; sourceTree = "<group>"; };
 		DC010001000000000000000B /* SharingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "State/SharingStore.swift"; sourceTree = "<group>"; };
 		DC010001000000000000000E /* SettingsExtensionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/SettingsExtensionsView.swift"; sourceTree = "<group>"; };
+		DC0100010000000000000020 /* SettingsParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/SettingsParts.swift"; sourceTree = "<group>"; };
+		DC0100010000000000000021 /* QuotaTrendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/QuotaTrendView.swift"; sourceTree = "<group>"; };
+		DC0100010000000000000022 /* PlatformSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/PlatformSettingsView.swift"; sourceTree = "<group>"; };
+		DC0100010000000000000023 /* ChannelSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/ChannelSettingsView.swift"; sourceTree = "<group>"; };
+		DC0100010000000000000024 /* DeviceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Views/DeviceSettingsView.swift"; sourceTree = "<group>"; };
 		DC0100010000000000000101 /* DragonClawActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragonClawActivityAttributes.swift; sourceTree = "<group>"; };
 		DC0100010000000000000102 /* ChatLiveActivityController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLiveActivityController.swift; sourceTree = "<group>"; };
 		DC0100010000000000000103 /* DragonClawLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragonClawLiveActivityWidget.swift; sourceTree = "<group>"; };
@@ -162,6 +172,11 @@
 				DC010001000000000000000C /* SharedConversationViews.swift */,
 				DC010001000000000000000B /* SharingStore.swift */,
 				DC010001000000000000000E /* SettingsExtensionsView.swift */,
+				DC0100010000000000000020 /* SettingsParts.swift */,
+				DC0100010000000000000021 /* QuotaTrendView.swift */,
+				DC0100010000000000000022 /* PlatformSettingsView.swift */,
+				DC0100010000000000000023 /* ChannelSettingsView.swift */,
+				DC0100010000000000000024 /* DeviceSettingsView.swift */,
 				DC0300010000000000000101 /* LiveActivity */,
 			);
 			path = iosApp;
@@ -334,6 +349,11 @@
 				DC020001000000000000000C /* SharedConversationViews.swift in Sources */,
 				DC020001000000000000000B /* SharingStore.swift in Sources */,
 				DC020001000000000000000E /* SettingsExtensionsView.swift in Sources */,
+				DC0200010000000000000020 /* SettingsParts.swift in Sources */,
+				DC0200010000000000000021 /* QuotaTrendView.swift in Sources */,
+				DC0200010000000000000022 /* PlatformSettingsView.swift in Sources */,
+				DC0200010000000000000023 /* ChannelSettingsView.swift in Sources */,
+				DC0200010000000000000024 /* DeviceSettingsView.swift in Sources */,
 				DC0200010000000000000101 /* DragonClawActivityAttributes.swift in Sources */,
 				DC0200010000000000000102 /* ChatLiveActivityController.swift in Sources */,
 			);

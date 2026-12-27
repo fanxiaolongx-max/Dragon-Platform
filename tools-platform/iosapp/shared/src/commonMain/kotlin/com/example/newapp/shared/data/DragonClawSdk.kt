@@ -12,6 +12,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -1716,6 +1718,311 @@ class DragonClawSdk(
         onSuccess = onSuccess,
         onError = onError
     )
+
+    fun fetchApprovalPushSettings(
+        token: String,
+        onSuccess: (ApprovalPushOverview) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.getApprovalPushSettings(it) } }, onSuccess, onError)
+
+    fun saveApprovalPushSettings(
+        token: String,
+        settings: ApprovalPushSettings,
+        onSuccess: (ApprovalPushSettings) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.saveApprovalPushSettings(it, settings).settings } }, onSuccess, onError)
+
+    fun testApprovalPush(
+        token: String,
+        settings: ApprovalPushSettings,
+        onSuccess: (ApprovalPushTestResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.testApprovalPush(it, settings) } }, onSuccess, onError)
+
+    // --- Recordings & quota history ---
+
+    fun checkRecordingSpeaker(
+        token: String,
+        recordingId: String,
+        name: String,
+        onSuccess: (SpeakerCheckResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.checkRecordingSpeaker(it, recordingId, name) } }, onSuccess, onError)
+
+    fun fetchDesktopQuotaHistory(
+        token: String,
+        provider: String,
+        days: Int,
+        onSuccess: (QuotaHistoryResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.getDesktopQuotaHistory(it, provider, days) } }, onSuccess, onError)
+
+    // --- AI Models & Providers ---
+
+    fun fetchAiSettings(
+        token: String,
+        onSuccess: (AiSettingsOverview) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.getAiSettings(it) } }, onSuccess, onError)
+
+    /** Makes [model] of [profile] the one new conversations (or drawings, or videos) use. */
+    fun setDefaultAiModel(
+        token: String,
+        profile: AiProfileItem,
+        model: String,
+        onSuccess: (AiSettingsOverview) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) {
+            if (!profile.locked && model != profile.model) api.saveAiProfile(it, profile.id, AiProfilePatch(model = model))
+            api.activateAiProfile(it, profile.id)
+        }
+    }, onSuccess, onError)
+
+    fun setAiModelEnabled(
+        token: String,
+        profile: AiProfileItem,
+        model: String,
+        enabled: Boolean,
+        onSuccess: (AiSettingsOverview) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle {
+        val others = profile.disabledModels.filter { it != model }
+        val patch = AiProfilePatch(disabledModels = if (enabled) others else others + model)
+        return runAsync({ withSilentReauth(token) { api.saveAiProfile(it, profile.id, patch) } }, onSuccess, onError)
+    }
+
+    fun updateAiApiKey(
+        token: String,
+        profileId: String,
+        apiKey: String,
+        onSuccess: (AiSettingsOverview) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) { api.saveAiProfile(it, profileId, AiProfilePatch(apiKey = apiKey.trim())) }
+    }, onSuccess, onError)
+
+    fun setAiAutoSwitch(
+        token: String,
+        enabled: Boolean,
+        onSuccess: (AiSettingsOverview) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) { api.saveAiSettings(it, AiProfilePatch(autoSwitchEnabled = enabled)) }
+    }, onSuccess, onError)
+
+    /** A failed test arrives in onSuccess with success = false; onError means it could not be run. */
+    fun testAiModel(
+        token: String,
+        profile: AiProfileItem,
+        model: String,
+        onSuccess: (AiConnectionTestResult) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        api.testAiProfile(token, profile.id, AiConnectionTestRequest(model = model, category = profile.category))
+    }, onSuccess, onError)
+
+    // --- Vault ---
+
+    fun fetchVault(
+        token: String,
+        onSuccess: (VaultOverview) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) {
+            coroutineScope {
+                val logins = async { api.getVaultLogins(it) }
+                val secrets = async { api.getVaultSecrets(it) }
+                VaultOverview(logins.await().entries, secrets.await().secrets, logins.await().neverSave)
+            }
+        }
+    }, onSuccess, onError)
+
+    /** Blank [id] adds a login; otherwise a blank [password] keeps the saved one. */
+    fun saveVaultLogin(
+        token: String,
+        id: String,
+        url: String,
+        username: String,
+        password: String,
+        label: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) {
+            if (id.isBlank()) {
+                api.createVaultLogin(it, VaultLoginRequest(url = DragonClawHelpers.normalizeSiteUrl(url), username = username.trim(), password = password, label = label.trim()))
+            } else {
+                api.updateVaultLogin(it, id, VaultLoginRequest(username = username.trim(), password = password.ifEmpty { null }, label = label.trim()))
+            }
+        }
+    }, { onSuccess() }, onError)
+
+    fun setVaultAutoFill(
+        token: String,
+        id: String,
+        autoFill: Boolean,
+        autoSubmit: Boolean,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) { api.updateVaultLogin(it, id, VaultLoginRequest(autoFill = autoFill, autoSubmit = autoFill && autoSubmit)) }
+    }, { onSuccess() }, onError)
+
+    fun deleteVaultLogin(token: String, id: String, onSuccess: () -> Unit, onError: (String) -> Unit): TaskHandle =
+        runAsync({ withSilentReauth(token) { api.deleteVaultLogin(it, id) } }, { onSuccess() }, onError)
+
+    fun revealVaultLogin(
+        token: String,
+        id: String,
+        accountPassword: String,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.revealVaultLogin(it, id, accountPassword).plainText } }, onSuccess, onError)
+
+    /** Blank [id] adds a secret; otherwise the name stays and a blank [value] keeps the saved one. */
+    fun saveVaultSecret(
+        token: String,
+        id: String,
+        name: String,
+        value: String,
+        category: String,
+        label: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) {
+            if (id.isBlank()) {
+                api.createVaultSecret(it, VaultSecretRequest(name = name.trim(), value = value, category = category, label = label.trim()))
+            } else {
+                api.updateVaultSecret(it, id, VaultSecretRequest(value = value.ifEmpty { null }, category = category, label = label.trim()))
+            }
+        }
+    }, { onSuccess() }, onError)
+
+    fun deleteVaultSecret(token: String, id: String, onSuccess: () -> Unit, onError: (String) -> Unit): TaskHandle =
+        runAsync({ withSilentReauth(token) { api.deleteVaultSecret(it, id) } }, { onSuccess() }, onError)
+
+    fun revealVaultSecret(
+        token: String,
+        id: String,
+        accountPassword: String,
+        onSuccess: (String) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.revealVaultSecret(it, id, accountPassword).plainText } }, onSuccess, onError)
+
+    /** Lets the browser offer to save logins on this site again. */
+    fun allowVaultSite(token: String, origin: String, onSuccess: () -> Unit, onError: (String) -> Unit): TaskHandle =
+        runAsync({ withSilentReauth(token) { api.setVaultNeverSave(it, origin, false) } }, { onSuccess() }, onError)
+
+    // --- Agent tools, Skills & MCP ---
+
+    fun fetchAgentToolCatalog(
+        token: String,
+        onSuccess: (AgentToolCatalog) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.getAgentToolCatalog(it) } }, onSuccess, onError)
+
+    /** [scope] is "group" or "tool". */
+    fun setAgentToolAccess(
+        token: String,
+        scope: String,
+        id: String,
+        enabled: Boolean,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) { api.setAgentToolAccess(it, AgentToolAccessRequest(scope, id, enabled)) }
+    }, { onSuccess() }, onError)
+
+    fun fetchMcpServers(
+        token: String,
+        onSuccess: (McpServersResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.getMcpServers(it) } }, onSuccess, onError)
+
+    fun setMcpServerEnabled(
+        token: String,
+        id: String,
+        enabled: Boolean,
+        onSuccess: (McpServerItem) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.setMcpServerEnabled(it, id, enabled).server } }, onSuccess, onError)
+
+    fun testMcpServer(
+        token: String,
+        id: String,
+        onSuccess: (McpServerItem) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.testMcpServer(it, id).server } }, onSuccess, onError)
+
+    /** Skills of this account including the ones turned off. */
+    fun fetchManagedSkills(
+        token: String,
+        onSuccess: (List<ManagedSkillItem>) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.getManagedSkills(it).items } }, onSuccess, onError)
+
+    fun setSkillEnabled(
+        token: String,
+        id: String,
+        enabled: Boolean,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.setSkillEnabled(it, id, enabled) } }, { onSuccess() }, onError)
+
+    // --- Channels ---
+
+    fun fetchChannelStatus(
+        token: String,
+        channel: String,
+        onSuccess: (ChannelStatusItem) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.getChannelStatus(it, channel) } }, onSuccess, onError)
+
+    fun setChannelEnabled(
+        token: String,
+        channel: String,
+        enabled: Boolean,
+        onSuccess: (ChannelStatusItem) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) {
+            api.setChannelEnabled(it, channel, enabled)
+            api.getChannelStatus(it, channel)
+        }
+    }, onSuccess, onError)
+
+    fun restartChannel(
+        token: String,
+        channel: String,
+        onSuccess: (ChannelStatusItem) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) {
+            api.restartChannel(it, channel)
+            api.getChannelStatus(it, channel)
+        }
+    }, onSuccess, onError)
+
+    fun testChannel(
+        token: String,
+        channel: String,
+        onSuccess: (ChannelTestResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({ withSilentReauth(token) { api.testChannel(it, channel) } }, onSuccess, onError)
+
+    fun fetchChannelTargets(
+        token: String,
+        channel: String,
+        kind: String,
+        query: String,
+        pushableOnly: Boolean,
+        onSuccess: (List<ChannelTargetItem>) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync({
+        withSilentReauth(token) { api.getChannelTargets(it, channel, kind, query, pushableOnly).items }
+    }, onSuccess, onError)
 
     companion object {
         /** UI refresh budget while streaming: ~20 fps instead of one full re-render per token. */

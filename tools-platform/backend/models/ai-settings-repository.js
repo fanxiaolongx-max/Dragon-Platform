@@ -247,6 +247,8 @@ function normalizeSettings(input = {}, previous = {}) {
     const primaryModel = String(input.model || base.model || models[0] || DEFAULT_MODELS[provider] || DEFAULT_SETTINGS.model).trim();
     const remaining = models.filter(m => m !== primaryModel);
     const allModels = [primaryModel, ...remaining].filter(Boolean);
+    const disabledSource = input.disabledModels !== undefined ? input.disabledModels : previous.disabledModels;
+    const disabledModels = [...new Set((Array.isArray(disabledSource) ? disabledSource : []).map(item => String(item || '').trim()))].filter(item => allModels.includes(item));
     const headers = normalizeHeaders(input.headers !== undefined ? input.headers : previous.headers, previous.headers);
     const extraBody = normalizeExtraBody(input.extraBody !== undefined ? input.extraBody : (input.extra_body !== undefined ? input.extra_body : previous.extraBody), previous.extraBody);
     return {
@@ -258,6 +260,7 @@ function normalizeSettings(input = {}, previous = {}) {
         apiBaseUrl: String(base.apiBaseUrl || '').trim().slice(0, 500),
         model: allModels[0] || DEFAULT_MODELS[provider],
         models: allModels,
+        disabledModels,
         apiKey: String(base.apiKey || '').trim(),
         maxOutputTokens: Math.round(clampNumber(base.maxOutputTokens, DEFAULT_SETTINGS.maxOutputTokens, 128, 8192)),
         contextWindowTokens: normalizeContextWindow(base.contextWindowTokens),
@@ -378,6 +381,23 @@ function profileSettings(profile) {
     return normalizeSettings(profile);
 }
 
+function profileModels(profile) {
+    return Array.isArray(profile.models) && profile.models.length
+        ? profile.models
+        : [profile.model || DEFAULT_MODELS[profile.provider] || DEFAULT_SETTINGS.model].filter(Boolean);
+}
+
+/** 停用的模型不出现在对话的模型列表里，也不参与自动切换；正在用的默认模型始终可用。 */
+function disabledModelsOf(profile, activeId) {
+    const list = Array.isArray(profile.disabledModels) ? profile.disabledModels : [];
+    return profile.id === activeId ? list.filter(name => name !== profile.model) : list;
+}
+
+function enabledModelsOf(profile, activeId) {
+    const off = new Set(disabledModelsOf(profile, activeId));
+    return profileModels(profile).filter(name => !off.has(name));
+}
+
 function normalizeProfile(profile, index) {
     const rawHeaders = profile && (profile.headers !== undefined ? profile.headers : (profile.headersCipher ? decryptJson(profile.headersCipher) : {}));
     const rawExtraBody = profile && (profile.extraBody !== undefined ? profile.extraBody : (profile.extraBodyCipher ? decryptJson(profile.extraBodyCipher) : (profile.extra_body !== undefined ? profile.extra_body : {})));
@@ -400,7 +420,12 @@ async function sharedProfiles() {
     const raw = await tenantContext.runWithTenant(tenantContext.DEFAULT_TENANT_ID, () => readKV('sys', PROFILE_STORE_KEY, null)).catch(() => null);
     return (raw && Array.isArray(raw.profiles) ? raw.profiles : [])
         .filter(profile => profile && profile.shared === true)
-        .map((profile, index) => ({ ...normalizeProfile(profile, index + 1), id: `${SHARED_PREFIX}${profile.id}`, shared: true, locked: true }));
+        .map((item, index) => {
+            const profile = normalizeProfile(item, index + 1);
+            const models = enabledModelsOf(profile, raw.activeProfileId); // 超级管理员停用的模型不给其他团队
+            return { ...profile, model: models[0], models, disabledModels: [], id: `${SHARED_PREFIX}${profile.id}`, shared: true, locked: true };
+        })
+        .filter(profile => profile.model);
 }
 
 async function getProfileStore() {
@@ -607,6 +632,7 @@ function publicSettings(runtime) {
         apiBaseUrl: runtime.apiBaseUrl,
         model: runtime.model,
         models,
+        disabledModels: Array.isArray(runtime.disabledModels) ? runtime.disabledModels : [],
         maxOutputTokens: runtime.maxOutputTokens,
         contextWindowTokens: runtime.contextWindowTokens,
         temperature: runtime.temperature,
@@ -637,7 +663,8 @@ function publicProfile(profile, activeProfileId, activeImageProfileId = '', acti
         isActive: profile.id === activeId,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,
-        ...publicSettings(runtimeSettings(profileSettings(profile)))
+        ...publicSettings(runtimeSettings(profileSettings(profile))),
+        disabledModels: disabledModelsOf(profile, activeId)
     };
 }
 
@@ -675,11 +702,12 @@ async function getBackgroundRuntimeSettings() {
     const isCooling = id => (unhealthyProfileUntil.get(`${tenantId}:${id}`) || 0) > nowTs;
     const toRuntime = profile => runtimeSettings({
         ...profileSettings(profile),
+        model: enabledModelsOf(profile, store.activeProfileId)[0] || profile.model,
         profileId: profile.id,
         profileName: profile.name
     });
     const chatProfiles = store.profiles
-        .filter(profile => profileCategory(profile) === 'chat')
+        .filter(profile => profileCategory(profile) === 'chat' && enabledModelsOf(profile, store.activeProfileId).length)
         .map(toRuntime)
         .filter(item => item.hasApiKey && item.keyLooksValid);
     if (!chatProfiles.length) {
@@ -718,7 +746,9 @@ async function getRuntimeSettings(options = {}) {
             profileId: profile.id,
             profileName: profile.name
         });
-        if (options.modelName && profile.id === active.id) {
+        if (profile.id !== active.id) {
+            item.model = enabledModelsOf(profile, store.activeProfileId)[0] || item.model;
+        } else if (options.modelName) {
             item.model = options.modelName;
         }
         return item;
@@ -726,7 +756,7 @@ async function getRuntimeSettings(options = {}) {
     const primary = toRuntime(active);
     // Failover only moves between chat models; an image model never answers a conversation.
     const fallbackProfiles = store.autoSwitchEnabled
-        ? store.profiles.filter(profile => profile.id !== active.id && profileCategory(profile) === 'chat').map(toRuntime).filter(item => item.hasApiKey && item.keyLooksValid)
+        ? store.profiles.filter(profile => profile.id !== active.id && profileCategory(profile) === 'chat' && enabledModelsOf(profile, store.activeProfileId).length).map(toRuntime).filter(item => item.hasApiKey && item.keyLooksValid)
         : [];
     return { ...primary, autoSwitchEnabled: store.autoSwitchEnabled === true, fallbackProfiles };
 }
@@ -820,13 +850,13 @@ function buildModelChoices(store) {
         const runtime = runtimeSettings(profileSettings(profile));
         return runtime.hasApiKey && runtime.keyLooksValid;
     });
-    const visible = ready.length ? ready : store.profiles.filter(profile => profile.id === store.activeProfileId);
+    const usable = ready.filter(profile => enabledModelsOf(profile, store.activeProfileId).length);
+    const visible = usable.length ? usable : store.profiles.filter(profile => profile.id === store.activeProfileId);
     const models = [];
     for (const profile of visible) {
-        const profileModels = Array.isArray(profile.models) && profile.models.length
-            ? profile.models
-            : [profile.model || DEFAULT_MODELS[profile.provider] || DEFAULT_SETTINGS.model].filter(Boolean);
-        profileModels.forEach((modelName, idx) => {
+        const off = new Set(disabledModelsOf(profile, store.activeProfileId));
+        profileModels(profile).forEach((modelName, idx) => {
+            if (off.has(modelName)) return;
             models.push({
                 id: idx === 0 ? `profile:${profile.id}` : `profile:${profile.id}:${modelName}`,
                 aliasId: `profile:${profile.id}:${modelName}`,
@@ -931,6 +961,12 @@ async function saveSettings(payload = {}) {
         name: Object.prototype.hasOwnProperty.call(payload, 'name') ? cleanProfileName(payload.name, profile.name) : profile.name,
         updatedAt: new Date().toISOString()
     });
+    if (profile.id === store[activeKeyForCategory(profileCategory(profile))] && profile.disabledModels.includes(profile.model)) {
+        if (Array.isArray(payload.disabledModels)) {
+            throw Object.assign(new Error('这是正在使用的默认模型，先把别的模型设为默认，再停用它'), { statusCode: 409, code: 'AI_DEFAULT_MODEL_REQUIRED' });
+        }
+        profile.disabledModels = profile.disabledModels.filter(name => name !== profile.model);
+    }
     await writeProfileStore(store);
     return getPublicSettings();
 }
@@ -967,6 +1003,7 @@ async function activateProfile(profileId) {
     const profile = findProfile(store, profileId);
     if (!profile) throw profileNotFoundError();
     store[activeKeyForCategory(profileCategory(profile))] = profile.id;
+    profile.disabledModels = (profile.disabledModels || []).filter(name => name !== profile.model); // 设为默认就等于启用
     await writeProfileStore(store);
     return getPublicSettings();
 }

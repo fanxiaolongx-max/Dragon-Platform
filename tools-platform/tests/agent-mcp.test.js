@@ -41,6 +41,15 @@ test('MCP servers are validated, secrets are masked and kept, and team accounts 
     for (const key of ['env', 'headers', 'cwd', 'command', 'args', 'url', 'error']) assert.equal(shared[key], undefined);
 });
 
+test('one MCP server can be switched on its own and keeps its secrets', async () => {
+    const off = await inDefault(() => mcp.setServerEnabled('echo_server', false));
+    assert.deepEqual([off.enabled, off.status, off.env.ECHO_TOKEN], [false, 'disabled', mcp.MASK]);
+    assert.equal(await mcp.hasEnabledServers(), false);
+    assert.equal((await inDefault(() => mcp.setServerEnabled('echo_server', true))).enabled, true);
+    assert.deepEqual(await inDefault(() => mcp.secrets()), ['tok-123456']);
+    await assert.rejects(inDefault(() => mcp.setServerEnabled('nope', true)), { code: 'MCP_NOT_FOUND', statusCode: 404 });
+});
+
 test('MCP tools join chats as an approval-gated group, pass only their own env, and report tool errors', async () => {
     const tested = await inDefault(() => mcp.testServer('echo_server'));
     assert.equal(tested.status, 'ready');

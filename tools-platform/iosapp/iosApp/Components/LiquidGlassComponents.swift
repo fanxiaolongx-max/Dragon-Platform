@@ -10,36 +10,19 @@ struct DragonClawBackdrop: View {
     let palette: DragonClawPalette
 
     var body: some View {
-        ZStack {
-            palette.background.ignoresSafeArea()
+        // The circles are wider than most phones. As overlays they stay out of the layout;
+        // side by side with the content they stretched every page past the screen edges.
+        palette.background
+            .overlay { glow(palette.ambientGlowPrimary, size: 440, radius: 260).offset(x: 130, y: -220) }
+            .overlay { glow(palette.ambientGlowSecondary, size: 380, radius: 240).offset(x: -140, y: 260) }
+            .ignoresSafeArea()
+    }
 
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [palette.ambientGlowPrimary, .clear],
-                        center: .center,
-                        startRadius: 10,
-                        endRadius: 260
-                    )
-                )
-                .frame(width: 440, height: 440)
-                .offset(x: 130, y: -220)
-                .allowsHitTesting(false)
-
-            Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [palette.ambientGlowSecondary, .clear],
-                        center: .center,
-                        startRadius: 10,
-                        endRadius: 240
-                    )
-                )
-                .frame(width: 380, height: 380)
-                .offset(x: -140, y: 260)
-                .allowsHitTesting(false)
-        }
-        .ignoresSafeArea()
+    private func glow(_ color: Color, size: CGFloat, radius: CGFloat) -> some View {
+        Circle()
+            .fill(RadialGradient(colors: [color, .clear], center: .center, startRadius: 10, endRadius: radius))
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
     }
 }
 

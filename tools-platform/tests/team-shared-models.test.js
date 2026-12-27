@@ -56,6 +56,16 @@ test('teams use shared public models without being able to edit them or read the
         assert.equal((await repo.getPublicSettings()).activeProfileId, sharedId, 'a team that looked earlier still defaults to the shared model');
     });
 
+    // 超级管理员停用的公共模型不再给团队用：主模型停用就换下一个，全部停用则整套收回
+    const listNorth = () => tenant.runWithTenant('north', async () => (await repo.getPublicSettings()).profiles.find(item => item.id === sharedId));
+    const setModels = patch => tenant.runWithTenant('default', () => repo.saveSettings({ profileId: created.createdProfileId, ...patch }));
+    await setModels({ models: ['gpt-4o-mini', 'gpt-4o'], disabledModels: ['gpt-4o-mini'] });
+    assert.deepEqual([(await listNorth()).model, (await listNorth()).models], ['gpt-4o', ['gpt-4o']]);
+    await setModels({ disabledModels: ['gpt-4o-mini', 'gpt-4o'] });
+    assert.equal(await listNorth(), undefined);
+    await setModels({ models: ['gpt-4o-mini'], disabledModels: [] });
+    assert.equal((await listNorth()).model, 'gpt-4o-mini');
+
     await tenant.runWithTenant('default', async () => {
         assert.equal((await repo.getRuntimeSettings({ profileId: created.createdProfileId })).apiKey, PUBLIC_KEY);
         assert.equal((await repo.getPublicSettings()).profiles.find(item => item.id === created.createdProfileId).shared, true);

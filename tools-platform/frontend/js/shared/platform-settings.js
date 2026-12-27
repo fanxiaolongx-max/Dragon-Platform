@@ -1330,7 +1330,7 @@ async function renderAiSettings(content) {
                         <button type="button" class="nav-ai-profile-card ${profile.id === settings.id ? 'selected' : ''} ${profile.isActive ? 'active' : ''}" onclick="selectAiProfile('${navEscape(profile.id)}')">
                             <span class="nav-ai-profile-card-top"><b>${navEscape(profile.name)}</b>${profile.isActive ? `<em>${navEscape(navT('nav.ai.profileActive'))}</em>` : ''}${profile.shared ? `<em title="${navEscape(profile.locked ? navLocaleText('超级管理员提供的公共模型，只读', 'Public model from the super admin (read-only)') : navLocaleText('已分配给所有团队', 'Shared with all teams'))}">${navEscape(profile.locked ? navLocaleText('公共', 'Public') : navLocaleText('已共享', 'Shared'))}</em>` : ''}</span>
                             <span>${navEscape(profile.provider)}${navEscape(countStr)}${profile.authMode && profile.authMode !== 'bearer' ? ` · ${navEscape(profile.authMode)}` : (profile.provider === 'anthropic' || /claude/i.test(profile.model) ? ` · ${profile.anthropicAuthType === 'ANTHROPIC_API_KEY' ? 'x-api-key' : 'bearer'}` : '')}</span>
-                            <div class="nav-ai-card-models">${profileModels.map(m => `<span class="nav-ai-model-tag${m === profile.model ? ' is-primary' : ''}">${navEscape(m)}</span>`).join('')}</div>
+                            <div class="nav-ai-card-models">${profileModels.map(m => `<span class="nav-ai-model-tag${m === profile.model ? ' is-primary' : ''}${(profile.disabledModels || []).includes(m) ? ' is-off' : ''}">${navEscape(m)}</span>`).join('')}</div>
                             <small class="${profile.keyLooksValid ? 'ready' : ''}">${profile.authMode === 'none' && !profile.maskedApiKey ? navEscape(navT('nav.ai.authNoneBadge')) : (profile.keyLooksValid ? navT('nav.ai.tokenReady') : navT('nav.ai.tokenNotReady'))}</small>
                         </button>
                     `;}).join('')}
@@ -1505,6 +1505,7 @@ async function renderAiSettings(content) {
         navState.currentEditingModels = Array.isArray(settings.models) && settings.models.length
             ? [...settings.models]
             : [settings.model].filter(Boolean);
+        navState.currentDisabledModels = [...(settings.disabledModels || [])];
         renderNavAiModelChips(settings);
         if (isUsageExpanded) {
             loadAiUsageDashboard(navState.aiUsageDimension);
@@ -1534,6 +1535,7 @@ function collectAiSettingsPayload(options = {}) {
         apiBaseUrl: document.getElementById('navAiApiBaseUrl')?.value || '',
         model: primaryModel,
         models: models,
+        disabledModels: (navState.currentDisabledModels || []).filter(name => models.includes(name)),
         temperature: document.getElementById('navAiTemperature')?.value || 0.7,
         maxOutputTokens: document.getElementById('navAiMaxTokens')?.value || 2048,
         contextWindowTokens: document.getElementById('navAiContextWindow')?.value || 0,
@@ -1741,16 +1743,21 @@ function renderNavAiModelChips(settings) {
     }
     const mediaTest = ['image', 'video'].includes(settings?.category || currentAiProfile()?.category || navState.aiCategory);
     const testLabel = mediaTest ? navLocaleText('试生成', 'Test generation') : navT('nav.ai.modelTest');
+    // 停用只对对话模型有意义；正在用的默认模型不能停用
+    const inUse = Boolean((settings || currentAiProfile())?.isActive);
+    const off = new Set(navState.currentDisabledModels || []);
     host.innerHTML = models.map(m => {
         const isPrimary = m === primaryModel;
+        const isOff = off.has(m) && !(isPrimary && inUse);
         return `
-            <div class="nav-ai-chip ${isPrimary ? 'is-primary' : ''}" data-model="${navEscape(m)}">
+            <div class="nav-ai-chip ${isPrimary ? 'is-primary' : ''} ${isOff ? 'is-off' : ''}" data-model="${navEscape(m)}">
                 <span class="nav-ai-chip-name">${navEscape(m)}</span>
                 ${isPrimary
                     ? `<span class="nav-ai-chip-star" title="${navEscape(navT('nav.ai.modelPrimary'))}">${navEscape(navT('nav.ai.modelPrimary'))}</span>`
                     : `<button type="button" class="nav-ai-chip-star" onclick="navAiSetPrimaryModel('${navEscape(m)}')" title="${navEscape(navT('nav.ai.modelSetPrimary'))}">☆ ${navEscape(navT('nav.ai.modelSetPrimary'))}</button>`
                 }
                 <button type="button" class="nav-ai-chip-test" onclick="testAiSettingsNow('${navEscape(m)}', ${mediaTest})" title="${navEscape(testLabel)}">⌁ ${navEscape(testLabel)}</button>
+                ${mediaTest || (isPrimary && inUse) ? '' : `<button type="button" class="nav-ai-chip-test" onclick="navAiToggleModel('${navEscape(m)}')" title="${navEscape(navLocaleText('停用后对话里选不到它，也不会自动切换到它', 'When off, it is not offered in chat and never used for automatic switching'))}">${navEscape(isOff ? navLocaleText('启用', 'Turn on') : navLocaleText('停用', 'Turn off'))}</button>`}
                 ${models.length > 1
                     ? `<button type="button" class="nav-ai-chip-del" onclick="navAiRemoveModel('${navEscape(m)}')" title="删除模型">✕</button>`
                     : ''
@@ -1786,7 +1793,16 @@ window.navAiRemoveModel = function (modelName) {
     const primaryInput = document.getElementById('navAiModel');
     if (primaryInput && primaryInput.value === modelName) {
         primaryInput.value = current[0];
+        navState.currentDisabledModels = (navState.currentDisabledModels || []).filter(name => name !== current[0]);
     }
+    renderNavAiModelChips();
+    scheduleAiSettingsSave();
+};
+
+window.navAiToggleModel = function (modelName) {
+    const off = new Set(navState.currentDisabledModels || []);
+    if (!off.delete(modelName)) off.add(modelName);
+    navState.currentDisabledModels = [...off];
     renderNavAiModelChips();
     scheduleAiSettingsSave();
 };
@@ -1794,6 +1810,7 @@ window.navAiRemoveModel = function (modelName) {
 window.navAiSetPrimaryModel = function (modelName) {
     const current = getNavAiEditingModels();
     if (!current.includes(modelName)) return;
+    navState.currentDisabledModels = (navState.currentDisabledModels || []).filter(name => name !== modelName);
     const updated = [modelName, ...current.filter(m => m !== modelName)];
     navState.currentEditingModels = updated;
     const primaryInput = document.getElementById('navAiModel');

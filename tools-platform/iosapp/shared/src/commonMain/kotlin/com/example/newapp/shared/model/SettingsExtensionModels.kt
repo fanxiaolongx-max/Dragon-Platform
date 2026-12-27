@@ -114,6 +114,9 @@ data class DeviceRecordingItem(
     val title: String = "",
     val startedAt: Long = 0L,
     val origin: String = "",
+    val summary: String = "",
+    val points: List<String> = emptyList(),
+    val todos: List<String> = emptyList(),
     val speakers: List<RecordingSpeakerItem> = emptyList()
 )
 
@@ -146,7 +149,14 @@ data class DesktopQuotaWindow(
     val remainingPercent: Double? = null,
     val resetsAt: String? = null,
     val durationMinutes: Int? = null
-)
+) {
+    /** The server only words its labels in Chinese. */
+    fun title(language: String): String = when (id) {
+        "5h", "five" -> if (language == "en") "5 hours" else "5 小时"
+        "weekly", "week", "7d" -> if (language == "en") "This week" else "本周"
+        else -> label.ifBlank { id }
+    }
+}
 
 @Serializable
 data class DesktopQuotaGroup(

@@ -242,6 +242,51 @@ test('built-in skills can be customized with automatic backup of pristine versio
 });
 
 
+test('any skill can be turned off and on again without losing its content', async () => {
+    const admin = { username: 'root', role: 'admin', isSuperAdmin: true, tenantId: 'default' };
+    await runWithTenant('default', async () => {
+        await store.createFromMarkdown(draft('switch-me'));
+        const names = async options => (await store.listAll(options)).map(item => item.id);
+        for (const id of ['switch-me', 'debug']) {
+            await store.setEnabled(id, false);
+            assert.ok(!(await names()).includes(id));
+            assert.ok((await names({ includeHidden: true })).includes(id));
+            assert.equal(await store.loadSection(id), null, 'the model cannot load it either');
+            assert.deepEqual((await store.loadAll(`@${id} 开始`, { hasWorkspace: true })).unknown, [id]);
+            await store.setEnabled(id, true);
+            assert.ok((await names()).includes(id));
+        }
+        assert.match((await store.getSkill('switch-me')).body, /写周报/);
+        await assert.rejects(store.setEnabled('nope', false), { code: 'SKILL_NOT_FOUND' });
+
+        // 停用后删除，再建同名技能时是启用的
+        await store.setEnabled('switch-me', false);
+        await store.remove('switch-me');
+        await store.createFromMarkdown(draft('switch-me'));
+        assert.ok((await names()).includes('switch-me'));
+        await store.remove('switch-me');
+    });
+});
+
+test('a team turns shared skills off for itself only', async () => {
+    const team = { username: 'mia', role: 'admin', tenantId: 'acme' };
+    const { setEntryAccess } = require('../backend/models/tool-distribution');
+    await setEntryAccess('skill:debug', true);
+    await runWithTenant('acme', async () => {
+        const has = async options => (await store.listForUser(team, options)).some(item => item.id === 'debug');
+        assert.equal(await has(), true);
+        await store.setEnabled('debug', false, team);
+        assert.deepEqual([await has(), await has({ includeHidden: true })], [false, true]);
+        await store.setEnabled('debug', true, team);
+        assert.equal(await has(), true);
+        await store.createFromMarkdown(draft('team-own'));
+        await store.setEnabled('team-own', false, team);
+        assert.ok(!(await store.listForUser(team)).some(item => item.id === 'team-own'));
+        assert.equal((await store.listForUser(team, { includeHidden: true })).find(item => item.id === 'team-own').hidden, true);
+    });
+    assert.ok((await store.listAll()).some(item => item.id === 'debug'), 'the platform copy is untouched');
+});
+
 test('NetCare recommendations follow the shared platform configuration without hiding management entries', async () => {
     const config = require('../backend/models/digital-human/config-repository');
     assert.ok((await store.listAll()).some(item => item.id === 'netcare-data'));

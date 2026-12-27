@@ -31,9 +31,9 @@
     }
 
     function getStoredLang() {
-        const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('tools_language');
-        if (SUPPORTED_LANGS.includes(saved)) return saved;
-        return detectBrowserLang();
+        const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('tools_language') || '';
+        // The mobile apps store the short code ("zh", "en").
+        return SUPPORTED_LANGS.find(lang => lang === saved || lang.split('-')[0] === saved) || detectBrowserLang();
     }
 
     function interpolate(template, params = {}) {

@@ -157,7 +157,8 @@ fun RootShellScreen(vm: DragonClawViewModel) {
     var showDevicesSheet by remember { mutableStateOf(false) }
     var showDesktopQuotaSheet by remember { mutableStateOf(false) }
     var showAccountSecuritySheet by remember { mutableStateOf(false) }
-    BackHandler(enabled = vm.activeWebTool == null && !vm.showNativeMetrics && effectiveProgress > 0.45f && !showSettingsSheet && !showAlertCenterSheet && !showApprovalInboxSheet && !showDevicesSheet && !showDesktopQuotaSheet && !showAccountSecuritySheet && !showServerDialog && !showSchedulesSheet) {
+    var platformSheet by remember { mutableStateOf<PlatformSheet?>(null) }
+    BackHandler(enabled = vm.activeWebTool == null && !vm.showNativeMetrics && effectiveProgress > 0.45f && !showSettingsSheet && !showAlertCenterSheet && !showApprovalInboxSheet && !showDevicesSheet && !showDesktopQuotaSheet && !showAccountSecuritySheet && platformSheet == null && !showServerDialog && !showSchedulesSheet) {
         animateSidebar(0f)
     }
     LaunchedEffect(drawerProgress.value > 0.85f) {
@@ -1224,6 +1225,10 @@ fun RootShellScreen(vm: DragonClawViewModel) {
                 showSettingsSheet = false
                 showAccountSecuritySheet = true
             },
+            onOpenPlatform = {
+                showSettingsSheet = false
+                platformSheet = it
+            },
             onOpenServer = {
                 showSettingsSheet = false
                 serverDraft = vm.baseUrl
@@ -1259,6 +1264,11 @@ fun RootShellScreen(vm: DragonClawViewModel) {
     if (showDevicesSheet) {
         DevicesAndVoicesModalSheet(
             vm = vm,
+            onOpenConversation = { id, title ->
+                showDevicesSheet = false
+                animateSidebar(0f)
+                vm.openSession(AiSessionSummary(id = id, title = title), forceRefresh = true)
+            },
             onDismiss = { showDevicesSheet = false }
         )
     }
@@ -1275,6 +1285,14 @@ fun RootShellScreen(vm: DragonClawViewModel) {
             vm = vm,
             onDismiss = { showAccountSecuritySheet = false }
         )
+    }
+
+    when (platformSheet) {
+        PlatformSheet.AI_MODELS -> AiModelsModalSheet(vm) { platformSheet = null }
+        PlatformSheet.AGENT_TOOLS -> AgentToolsModalSheet(vm) { platformSheet = null }
+        PlatformSheet.CHANNELS -> ChannelsModalSheet(vm) { platformSheet = null }
+        PlatformSheet.VAULT -> VaultModalSheet(vm) { platformSheet = null }
+        null -> Unit
     }
 
     when {
@@ -1311,6 +1329,7 @@ private fun SettingsModalSheet(
     onOpenDevices: () -> Unit,
     onOpenDesktopQuota: () -> Unit,
     onOpenAccountSecurity: () -> Unit,
+    onOpenPlatform: (PlatformSheet) -> Unit,
     onOpenServer: () -> Unit,
     onOpenWebSettings: () -> Unit,
     onLogout: () -> Unit
@@ -1487,6 +1506,28 @@ private fun SettingsModalSheet(
                         badgeColor = palette.accentStrong,
                         onClick = onOpenAccountSecurity
                     )
+                }
+            }
+
+            // AI Models, Agent Tools, Channels & Vault Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.cardSurface,
+                border = BorderStroke(0.5.dp, palette.hairLine),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    PlatformSheet.entries.filter { it.visibleTo(vm) }.forEachIndexed { index, sheet ->
+                        if (index > 0) HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
+                        SettingsNavRow(
+                            icon = sheet.icon,
+                            iconTint = palette.accentStrong,
+                            title = tr(lang, sheet.titleZh, sheet.titleEn),
+                            badgeText = null,
+                            badgeColor = palette.accentStrong,
+                            onClick = { onOpenPlatform(sheet) }
+                        )
+                    }
                 }
             }
 

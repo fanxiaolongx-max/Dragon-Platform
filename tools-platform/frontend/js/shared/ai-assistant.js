@@ -2104,7 +2104,9 @@
     }
 
     function foregroundDialog(doc, selector = contextDialog) {
-        const dialogs = Array.from(doc.querySelectorAll(selector)).reverse();
+        let dialogs = [];
+        // Older phone browsers do not know :modal; without this the whole assistant stops loading.
+        try { dialogs = Array.from(doc.querySelectorAll(selector)).reverse(); } catch (_) {}
         return dialogs.find(dialog => !dialog.closest(contextHidden) &&
             hitsOnScreen(doc, dialog.getBoundingClientRect()).some(hit => hit.closest(selector) === dialog));
     }

@@ -234,11 +234,13 @@ async function listOwnedSessions({ owner, pagePath, query = '', limit = 30, offs
     const safeLimit = Math.max(1, Math.min(Number(limit) || 30, 100));
     const safeOffset = Math.max(0, Number(offset) || 0);
     const keyword = String(query || '').trim().slice(0, 100);
-    const hasPrefs = Boolean(await get("SELECT 1 FROM sqlite_master WHERE type='table' AND name='conversation_list_preferences'"));
+    // The first request after an update may come before the pin order column has been added.
+    const prefsColumns = (await all('PRAGMA table_info(conversation_list_preferences)')).map(column => column.name);
+    const hasPrefs = prefsColumns.length > 0;
     const prefsJoin = hasPrefs ? "LEFT JOIN conversation_list_preferences p ON p.owner = s.owner AND p.source = 'mine' AND p.item_id = s.id" : '';
     const prefsCol = hasPrefs ? ', COALESCE(p.pinned, 0) AS pref_pinned' : ', 0 AS pref_pinned';
     const orderPrefix = hasPrefs
-        ? 'CASE WHEN COALESCE(p.pinned, 0) = 1 AND COALESCE(p.archived, 0) = 0 AND COALESCE(p.hidden, 0) = 0 THEN 1 ELSE 0 END DESC, p.pin_order IS NULL, p.pin_order ASC, '
+        ? `CASE WHEN COALESCE(p.pinned, 0) = 1 AND COALESCE(p.archived, 0) = 0 AND COALESCE(p.hidden, 0) = 0 THEN 1 ELSE 0 END DESC, ${prefsColumns.includes('pin_order') ? 'p.pin_order IS NULL, p.pin_order ASC, ' : ''}`
         : '';
     const params = [owner, normalizedPath, ...revokedIds];
     let filter = '';

@@ -7,11 +7,12 @@
 //   node scripts/device-key.js revoke <账号> <钥匙 ID>
 //   node scripts/device-key.js disable|enable <账号> <钥匙 ID>    丢了先停用，找回来再恢复
 //   node scripts/device-key.js alert <账号> <文字>                 给账号的设备发一条提醒
+//   node scripts/device-key.js reports <账号>                      设备异常重启后传上来的出错记录
 //   node scripts/device-key.js public-url [https://域名 | off]   设备出门后使用的公网地址
 const keys = require('../backend/models/device-keys-repository');
 
 function usage() {
-    console.error('用法：node scripts/device-key.js create <账号> [设备名称] | list <账号> | revoke|disable|enable <账号> <钥匙 ID> | alert <账号> <文字> | public-url [https://域名 | off]');
+    console.error('用法：node scripts/device-key.js create <账号> [设备名称] | list <账号> | revoke|disable|enable <账号> <钥匙 ID> | alert <账号> <文字> | reports <账号> | public-url [https://域名 | off]');
     process.exit(2);
 }
 
@@ -46,6 +47,13 @@ async function main() {
     } else if (command === 'alert') {
         if (!extra) usage();
         console.log(await require('../backend/models/device-alerts').add({ username, title: extra, body: extra }) ? '已发出，设备空闲时会响。' : '这个账号没有可用的设备。');
+    } else if (command === 'reports') {
+        const found = await require('../backend/models/device-reports').list({ username });
+        if (!found.length) console.log('没有出错记录。');
+        for (const item of found.reverse()) {
+            console.log(`\n#${item.id}  ${new Date(item.at).toLocaleString('zh-CN', { hour12: false })}  设备 ${item.deviceId}  ${item.kind}  版本 ${item.version}（构建 ${item.build}）  运行了 ${item.uptimeS} 秒`);
+            console.log([item.reason, item.trace, item.log].filter(Boolean).join('\n'));
+        }
     } else {
         usage();
     }

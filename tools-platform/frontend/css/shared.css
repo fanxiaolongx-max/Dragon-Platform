@@ -2485,6 +2485,12 @@ to { opacity: 1; transform: scale(1.2); }
     color: #4338ca;
 }
 
+.nav-ai-chip.is-off .nav-ai-chip-name,
+.nav-ai-model-tag.is-off {
+    opacity: 0.55;
+    text-decoration: line-through;
+}
+
 .nav-ai-chip-name {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 12px;
