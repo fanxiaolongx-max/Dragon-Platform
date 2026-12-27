@@ -62,8 +62,8 @@
       "description": "数通协议知识库：OSPF、Juniper 跨厂商策略等知识的分类整理，配合二维拓扑、报文时序、按位图解与分步实验，理解复杂协议机制。",
       "href": "./datacom-protocol-expert/index.html",
       "encrypted": false,
-      "fingerprint": "f34c6e70bdff54bb9bfe1a58585509563bdef61306b66242bba2771bb2746a37",
-      "updatedAt": "2026-12-26T05:12:11.464Z"
+      "fingerprint": "dcc49b42cb4933c450ffa26c959d7c7ae34f51c7ebe4ae40faa39a07843b15df",
+      "updatedAt": "2026-12-27T01:12:10.450Z"
     },
     {
       "slug": "department-reward-penalty",
@@ -71,8 +71,8 @@
       "description": "用于维护部门负向事件与违规记录、扣罚规则、人员名册与操作审计日志，支持草稿发布、规则分类筛选和人员 CSV 导入导出。",
       "href": "./department-reward-penalty/index.html",
       "encrypted": false,
-      "fingerprint": "cf07ad619040c4403210121afcf4e73d33fd109582e28c67721e4a6210e253b3",
-      "updatedAt": "2026-12-26T05:12:11.075Z"
+      "fingerprint": "3864c66d4302450da0483818c2dfee7400059247cc204616147904976224a3fc",
+      "updatedAt": "2026-12-27T01:12:10.121Z"
     },
     {
       "slug": "reward-program",
@@ -107,8 +107,8 @@
       "description": "查询产品是否属于强控业务比对范围，支持产品数据导入导出、服务器保存、模糊检索和静态快照同步。",
       "href": "./tool-mumxi3px/index.html",
       "encrypted": false,
-      "fingerprint": "b4c2c5b40d05e0eb501c21b744c4d976831e17ced7b041ff82ba5e729200f6a4",
-      "updatedAt": "2026-12-26T05:12:11.375Z"
+      "fingerprint": "5a069abf0de67cf8f20ee037dd77e7a7c2ad7114e0496442ee9e78d960b510a2",
+      "updatedAt": "2026-12-27T01:12:10.361Z"
     },
     {
       "slug": "tool-mqp55fna",
@@ -426,8 +426,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./uivf12/index.html",
       "encrypted": false,
-      "fingerprint": "67271db9b74b61b9262cacdf4227c35e149a808ab0ff7cc503d1135e915b6fb2",
-      "updatedAt": "2026-12-26T15:12:02.306Z"
+      "fingerprint": "b9dfa7818b86bf4666e1b3a0e1f88f564541041e125c7a677de030a4c2656541",
+      "updatedAt": "2026-12-27T01:12:02.210Z"
     },
     {
       "slug": "sla",
@@ -436,8 +436,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./sla/index.html",
       "encrypted": false,
-      "fingerprint": "a58bd787d98a09fe62f2e7269c1caba07048cfd434d58ea57742f4e16ebf6f8f",
-      "updatedAt": "2026-12-26T15:12:03.066Z"
+      "fingerprint": "14bbaceef0b8c5692a135e0aca6421a24efb92e9a09064f4ba4b5d0789830a3e",
+      "updatedAt": "2026-12-27T01:12:02.901Z"
     },
     {
       "slug": "report",
@@ -446,8 +446,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./report/index.html",
       "encrypted": false,
-      "fingerprint": "f6a037488958de118c6a7f962e6f080806e5104b297fcc7353272534b48e8527",
-      "updatedAt": "2026-12-26T15:12:03.301Z"
+      "fingerprint": "b770ec35f4e3f5aceef8df2716a5d1a57fef03abb42e4d4b4b697120167be090",
+      "updatedAt": "2026-12-27T01:12:03.140Z"
     },
     {
       "slug": "expedite",
@@ -456,8 +456,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./expedite/index.html",
       "encrypted": false,
-      "fingerprint": "3f3620516451b19f47fb2206ba5a982b49d4022ab23135a22359e543b93685c0",
-      "updatedAt": "2026-12-26T15:12:03.439Z"
+      "fingerprint": "2da7af58638de126f087ffeb7d3978dbc9d13563439ad5acb2d75f3a05f7c6a8",
+      "updatedAt": "2026-12-27T01:12:03.262Z"
     },
     {
       "slug": "monthly",
@@ -466,8 +466,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./monthly/index.html",
       "encrypted": false,
-      "fingerprint": "f93d48fe12a4a8a9a27afdc666be7020dfe1fc8716abec836d22a776ebf79570",
-      "updatedAt": "2026-12-25T19:12:05.027Z"
+      "fingerprint": "21bdb79e810be2540b9c32a6b013e7dd022f26e82738fbbdf13fa247530e046e",
+      "updatedAt": "2026-12-27T01:12:03.979Z"
     },
     {
       "slug": "topic-analysis",
@@ -476,8 +476,8 @@
       "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
       "href": "./topic-analysis/index.html",
       "encrypted": false,
-      "fingerprint": "571937a1d7609fbe5863cf396a0b4df130af764c6d1bfc4779c814dd7f4900bd",
-      "updatedAt": "2026-12-25T19:12:05.095Z"
+      "fingerprint": "546b9ef9fcdaca0652966030e6a8c9be4f5d22242506d3f3eeb533b129de2cbd",
+      "updatedAt": "2026-12-27T01:12:04.054Z"
     },
     {
       "slug": "bigscreen",

@@ -944,3 +944,35 @@ window.updateCustomToolBackupSelectionSummary = updateCustomToolBackupSelectionS
 let backupConsolePollTimer = null;
 let backupConsoleSeenEntries = 0;
 
+function consumeOpenSettingsQueryParam() {
+    if (typeof window === 'undefined' || !window.location?.search) return false;
+    const params = new URLSearchParams(window.location.search);
+    const raw = (params.get('openSettings') || '').trim();
+    if (!raw || raw === '0' || raw === 'false') return false;
+    if (!localStorage.getItem('tools_role')) return false;
+    const requestedTab = (raw !== '1' && raw !== 'true') ? raw : null;
+    if (requestedTab) navState.settingsTab = requestedTab;
+    params.delete('openSettings');
+    const nextSearch = params.toString();
+    const nextUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + (window.location.hash || '');
+    try { window.history?.replaceState?.(null, '', nextUrl); } catch {}
+    openNavSettingsModal();
+    if (requestedTab && typeof window.switchNavSettingsTab === 'function') {
+        window.switchNavSettingsTab(requestedTab);
+    }
+    return true;
+}
+
+window.consumeOpenSettingsQueryParam = consumeOpenSettingsQueryParam;
+
+if (typeof document !== 'undefined') {
+    const scheduleAutoOpen = () => {
+        if (consumeOpenSettingsQueryParam()) return;
+        setTimeout(() => { consumeOpenSettingsQueryParam(); }, 450);
+    };
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', scheduleAutoOpen, { once: true });
+    } else {
+        setTimeout(scheduleAutoOpen, 60);
+    }
+}

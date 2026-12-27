@@ -735,6 +735,7 @@ html.platform-home:not([data-theme="dark"]) .dc-ghost-btn { background: transpar
 html.platform-home:not([data-theme="dark"]) .dc-ghost-btn:hover { background: var(--v2-hover); color: var(--v2-ink); }
 
 html.platform-home:not([data-theme="dark"]) .dc-thread { color: var(--v2-ink); }
+html.platform-home:not([data-theme="dark"]) .dc-msg-speaker { color: #5b6b80; }
 
 html.platform-home:not([data-theme="dark"]) .dc-msg--user .dc-msg-body { background: var(--v2-chip); color: var(--v2-ink); border-color: transparent; box-shadow: none; }
 
