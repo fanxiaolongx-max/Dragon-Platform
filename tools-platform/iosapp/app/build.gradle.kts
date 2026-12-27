@@ -26,6 +26,9 @@ android {
         versionName = releaseVersion
         versionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull() ?: (runNumber?.toIntOrNull() ?: 4)
 
+        // Only APKs signed with the permanent release key can replace each other, so only they offer in-app updates.
+        buildConfigField("boolean", "IN_APP_UPDATE", (System.getenv("ANDROID_KEYSTORE_PATH")?.let { file(it).exists() } ?: false).toString())
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

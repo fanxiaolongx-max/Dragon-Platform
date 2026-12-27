@@ -995,7 +995,7 @@ class DragonClawSdk(
         onSuccess: (SynthesizedSpeechAudio) -> Unit,
         onError: (String) -> Unit
     ): TaskHandle = runAsync(
-        block = { api.synthesizeSpeech(token, text, language, voice, turnId) },
+        block = { withSilentReauth(token) { api.synthesizeSpeech(it, text, language, voice, turnId) } },
         onSuccess = onSuccess,
         onError = onError
     )
@@ -1367,6 +1367,352 @@ class DragonClawSdk(
         onError: (String) -> Unit
     ): TaskHandle = runAsync(
         block = { api.cancelDesktopAgentQueuedMessage(token, provider, sessionId, requestId) },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    // --- Helpers for Read-Aloud & Device Audio ---
+
+    fun prepareSpeechText(markdown: String, maxLength: Int = 1800): String {
+        val cleaned = com.example.newapp.shared.util.MarkdownParser.toSpeechText(markdown).trim()
+        return if (cleaned.length <= maxLength) cleaned else cleaned.take(maxLength)
+    }
+
+    fun buildVoiceSampleUrl(personId: String, source: String): String {
+        val base = getBaseUrl()
+        val idSeg = DragonClawHelpers.urlEncodeSegment(personId)
+        val srcSeg = DragonClawHelpers.urlEncodeSegment(source)
+        return "$base/api/voice-people/$idSeg/sample/$srcSeg"
+    }
+
+    fun buildDeviceRecordingUrl(recordingId: String): String {
+        val base = getBaseUrl()
+        val idSeg = DragonClawHelpers.urlEncodeSegment(recordingId)
+        return "$base/api/device-recordings/$idSeg"
+    }
+
+    fun saveUpdatedPasswordIfRemembered(newPassword: String) {
+        if (getRememberMe() && newPassword.isNotEmpty()) {
+            settings.saveSecret(KEY_SAVED_PASSWORD, newPassword)
+        }
+    }
+
+    // --- Hardware Devices & Pairing ---
+
+    fun fetchDeviceKeys(
+        token: String,
+        onSuccess: (DeviceKeysResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getDeviceKeys(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun startDevicePairing(
+        token: String,
+        name: String,
+        kind: String = "passport",
+        onSuccess: (DevicePairingStartResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.startDevicePairing(it, name, kind) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun fetchDevicePairingStatus(
+        token: String,
+        onSuccess: (DevicePairingStatusResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getDevicePairingStatus(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun cancelDevicePairing(
+        token: String,
+        onSuccess: (DevicePairingCancelResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.cancelDevicePairing(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun setDeviceDisabled(
+        token: String,
+        deviceId: String,
+        disabled: Boolean,
+        onSuccess: (DeviceDisabledResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.setDeviceDisabled(it, deviceId, disabled) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun sendDeviceTestAlert(
+        token: String,
+        deviceId: String? = null,
+        onSuccess: (DeviceTestAlertResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.sendDeviceTestAlert(it, deviceId) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun revokeDeviceKey(
+        token: String,
+        deviceId: String,
+        onSuccess: (DeviceRevokeResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.revokeDeviceKey(it, deviceId) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    // --- Voiceprints & Device Recordings ---
+
+    fun fetchVoicePeople(
+        token: String,
+        onSuccess: (VoicePeopleOverviewResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getVoicePeople(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun updateVoicePerson(
+        token: String,
+        personId: String,
+        name: String? = null,
+        canAsk: Boolean? = null,
+        onSuccess: (VoicePeopleOverviewResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.updateVoicePerson(it, personId, name, canAsk) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun deleteVoicePerson(
+        token: String,
+        personId: String,
+        onSuccess: (VoicePeopleOverviewResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.deleteVoicePerson(it, personId) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun fetchDeviceRecordings(
+        token: String,
+        onSuccess: (DeviceRecordingsResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getDeviceRecordings(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun renameRecordingSpeaker(
+        token: String,
+        recordingId: String,
+        from: String,
+        to: String,
+        index: Int? = null,
+        learn: Boolean = false,
+        canAsk: Boolean = false,
+        onSuccess: (RenameRecordingSpeakerResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = {
+            withSilentReauth(token) {
+                api.renameRecordingSpeaker(
+                    token = it,
+                    recordingId = recordingId,
+                    request = RenameRecordingSpeakerRequest(
+                        from = from,
+                        to = to,
+                        index = index,
+                        learn = learn,
+                        canAsk = canAsk
+                    )
+                )
+            }
+        },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    // --- Desktop Agent Quotas & Settings ---
+
+    fun fetchDesktopAgentQuotas(
+        token: String,
+        refresh: Boolean = false,
+        onSuccess: (DesktopAgentsQuotaResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getDesktopAgentQuotas(it, refresh) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun fetchDesktopAgentSettings(
+        token: String,
+        onSuccess: (DesktopAgentSettingsResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getDesktopAgentSettings(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun saveDesktopAgentSettings(
+        token: String,
+        request: DesktopAgentSettingsUpdateRequest,
+        onSuccess: (DesktopAgentSettingsSaveResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.saveDesktopAgentSettings(it, request) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    // --- Account & Security ---
+
+    fun changeOwnPassword(
+        token: String,
+        currentPassword: String,
+        newPassword: String,
+        onSuccess: (SimpleSuccessResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = {
+            withSilentReauth(token) { activeToken ->
+                val res = api.changeOwnPassword(activeToken, currentPassword, newPassword)
+                saveUpdatedPasswordIfRemembered(newPassword)
+                res
+            }
+        },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun fetchAuthSecuritySettings(
+        token: String,
+        onSuccess: (AuthSecuritySettings) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getAuthSecuritySettings(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun saveAuthSecuritySettings(
+        token: String,
+        request: AuthSecuritySettingsUpdateRequest,
+        onSuccess: (AuthSecuritySettings) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.saveAuthSecuritySettings(it, request) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun fetchAuthSecurityLocks(
+        token: String,
+        onSuccess: (List<AuthSecurityLockItem>) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getAuthSecurityLocks(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun unlockAuthSecurityLock(
+        token: String,
+        lockKey: String,
+        onSuccess: (SimpleSuccessResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.unlockAuthSecurityLock(it, lockKey) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun fetchAuthUsers(
+        token: String,
+        onSuccess: (List<AuthUserSummary>) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getAuthUsers(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun createAuthUser(
+        token: String,
+        username: String,
+        password: String,
+        displayName: String? = null,
+        onSuccess: (SimpleSuccessResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = {
+            withSilentReauth(token) {
+                api.createAuthUser(
+                    it,
+                    CreateAuthUserRequest(
+                        username = username,
+                        password = password,
+                        displayName = displayName?.takeIf { d -> d.isNotBlank() }
+                    )
+                )
+            }
+        },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun resetAuthUserPassword(
+        token: String,
+        username: String,
+        password: String,
+        onSuccess: (SimpleSuccessResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.resetAuthUserPassword(it, username, password) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun deleteAuthUser(
+        token: String,
+        username: String,
+        purge: Boolean = false,
+        onSuccess: (SimpleSuccessResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.deleteAuthUser(it, username, purge) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    // --- Global Approval Inbox ---
+
+    fun fetchApprovalInbox(
+        token: String,
+        onSuccess: (ApprovalInboxResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getApprovalInbox(it) } },
         onSuccess = onSuccess,
         onError = onError
     )

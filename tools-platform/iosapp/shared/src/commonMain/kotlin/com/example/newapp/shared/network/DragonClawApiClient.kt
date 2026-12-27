@@ -888,4 +888,278 @@ class DragonClawApiClient(
         }
         return decodeOrThrow(response, "Failed to load trend")
     }
+
+    // --- Hardware Devices & Pairing ---
+
+    suspend fun getDeviceKeys(token: String): DeviceKeysResponse {
+        val response = client.get("$baseUrl/api/device-keys") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load devices")
+    }
+
+    suspend fun startDevicePairing(
+        token: String,
+        name: String,
+        kind: String = "passport"
+    ): DevicePairingStartResponse {
+        val response = client.post("$baseUrl/api/device-keys/pairing") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            header("Origin", baseUrl)
+            contentType(ContentType.Application.Json)
+            setBody(DevicePairingStartRequest(name = name, kind = kind))
+        }
+        return decodeOrThrow(response, "Failed to start device pairing")
+    }
+
+    suspend fun getDevicePairingStatus(token: String): DevicePairingStatusResponse {
+        val response = client.get("$baseUrl/api/device-keys/pairing") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to check device pairing status")
+    }
+
+    suspend fun cancelDevicePairing(token: String): DevicePairingCancelResponse {
+        val response = client.delete("$baseUrl/api/device-keys/pairing") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to cancel device pairing")
+    }
+
+    suspend fun setDeviceDisabled(
+        token: String,
+        deviceId: String,
+        disabled: Boolean
+    ): DeviceDisabledResponse {
+        val response = client.post("$baseUrl/api/device-keys/${deviceId.encodeUrlPathSegment()}/disabled") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(DeviceDisabledRequest(disabled = disabled))
+        }
+        return decodeOrThrow(response, "Failed to update device status")
+    }
+
+    suspend fun sendDeviceTestAlert(
+        token: String,
+        deviceId: String? = null
+    ): DeviceTestAlertResponse {
+        val path = if (deviceId.isNullOrBlank()) {
+            "$baseUrl/api/device-keys/test-alert"
+        } else {
+            "$baseUrl/api/device-keys/${deviceId.encodeUrlPathSegment()}/test-alert"
+        }
+        val response = client.post(path) {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody("{}")
+        }
+        return decodeOrThrow(response, "Failed to send test alert")
+    }
+
+    suspend fun revokeDeviceKey(
+        token: String,
+        deviceId: String
+    ): DeviceRevokeResponse {
+        val response = client.delete("$baseUrl/api/device-keys/${deviceId.encodeUrlPathSegment()}") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to remove device")
+    }
+
+    // --- Voiceprints & Device Recordings ---
+
+    suspend fun getVoicePeople(token: String): VoicePeopleOverviewResponse {
+        val response = client.get("$baseUrl/api/voice-people") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load voiceprints")
+    }
+
+    suspend fun updateVoicePerson(
+        token: String,
+        personId: String,
+        name: String? = null,
+        canAsk: Boolean? = null
+    ): VoicePeopleOverviewResponse {
+        val response = client.post("$baseUrl/api/voice-people/${personId.encodeUrlPathSegment()}") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(VoicePersonUpdateRequest(name = name, canAsk = canAsk))
+        }
+        return decodeOrThrow(response, "Failed to update voiceprint")
+    }
+
+    suspend fun deleteVoicePerson(
+        token: String,
+        personId: String
+    ): VoicePeopleOverviewResponse {
+        val response = client.delete("$baseUrl/api/voice-people/${personId.encodeUrlPathSegment()}") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to delete voiceprint")
+    }
+
+    suspend fun getDeviceRecordings(token: String): DeviceRecordingsResponse {
+        val response = client.get("$baseUrl/api/device-recordings") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load device recordings")
+    }
+
+    suspend fun renameRecordingSpeaker(
+        token: String,
+        recordingId: String,
+        request: RenameRecordingSpeakerRequest
+    ): RenameRecordingSpeakerResponse {
+        val response = client.post("$baseUrl/api/device-recordings/${recordingId.encodeUrlPathSegment()}/speaker") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        return decodeOrThrow(response, "Failed to rename speaker")
+    }
+
+    // --- Desktop Agent Quotas & Settings ---
+
+    suspend fun getDesktopAgentQuotas(
+        token: String,
+        refresh: Boolean = false
+    ): DesktopAgentsQuotaResponse {
+        val response = client.get("$baseUrl/api/desktop-agents/quota") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            if (refresh) {
+                url { parameters.append("refresh", "1") }
+            }
+            timeout {
+                requestTimeoutMillis = 35_000L
+                socketTimeoutMillis = 35_000L
+            }
+        }
+        return decodeOrThrow(response, "Failed to load desktop agent quotas")
+    }
+
+    suspend fun getDesktopAgentSettings(token: String): DesktopAgentSettingsResponse {
+        val response = client.get("$baseUrl/api/desktop-agents/settings") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load desktop agent settings")
+    }
+
+    suspend fun saveDesktopAgentSettings(
+        token: String,
+        request: DesktopAgentSettingsUpdateRequest
+    ): DesktopAgentSettingsSaveResponse {
+        val response = client.put("$baseUrl/api/desktop-agents/settings") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        return decodeOrThrow(response, "Failed to save desktop agent settings")
+    }
+
+    // --- Account & Security ---
+
+    suspend fun changeOwnPassword(
+        token: String,
+        currentPassword: String,
+        newPassword: String
+    ): SimpleSuccessResponse {
+        val response = client.put("$baseUrl/api/auth/me/password") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(ChangeOwnPasswordRequest(currentPassword = currentPassword, newPassword = newPassword))
+        }
+        return decodeOrThrow(response, "Failed to change password")
+    }
+
+    suspend fun getAuthSecuritySettings(token: String): AuthSecuritySettings {
+        val response = client.get("$baseUrl/api/auth/security/settings") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load security settings")
+    }
+
+    suspend fun saveAuthSecuritySettings(
+        token: String,
+        request: AuthSecuritySettingsUpdateRequest
+    ): AuthSecuritySettings {
+        val response = client.put("$baseUrl/api/auth/security/settings") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        return decodeOrThrow(response, "Failed to save security settings")
+    }
+
+    suspend fun getAuthSecurityLocks(token: String): List<AuthSecurityLockItem> {
+        val response = client.get("$baseUrl/api/auth/security/locks") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load active security locks")
+    }
+
+    suspend fun unlockAuthSecurityLock(
+        token: String,
+        lockKey: String
+    ): SimpleSuccessResponse {
+        val response = client.delete("$baseUrl/api/auth/security/locks/${lockKey.encodeUrlPathSegment()}") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to unlock account or IP")
+    }
+
+    suspend fun getAuthUsers(token: String): List<AuthUserSummary> {
+        val response = client.get("$baseUrl/api/auth/users") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load users")
+    }
+
+    suspend fun createAuthUser(
+        token: String,
+        request: CreateAuthUserRequest
+    ): SimpleSuccessResponse {
+        val response = client.post("$baseUrl/api/auth/users") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        return decodeOrThrow(response, "Failed to create user")
+    }
+
+    suspend fun resetAuthUserPassword(
+        token: String,
+        username: String,
+        password: String
+    ): SimpleSuccessResponse {
+        val response = client.put("$baseUrl/api/auth/users/${username.encodeUrlPathSegment()}/password") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(ResetAuthUserPasswordRequest(password = password))
+        }
+        return decodeOrThrow(response, "Failed to reset user password")
+    }
+
+    suspend fun deleteAuthUser(
+        token: String,
+        username: String,
+        purge: Boolean = false
+    ): SimpleSuccessResponse {
+        val response = client.delete("$baseUrl/api/auth/users/${username.encodeUrlPathSegment()}") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            if (purge) {
+                url { parameters.append("purge", "1") }
+            }
+        }
+        return decodeOrThrow(response, "Failed to delete user")
+    }
+
+    // --- Global Approval Inbox ---
+
+    suspend fun getApprovalInbox(token: String): ApprovalInboxResponse {
+        val response = client.get("$baseUrl/api/agent-workspace/inbox") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load approval inbox")
+    }
 }

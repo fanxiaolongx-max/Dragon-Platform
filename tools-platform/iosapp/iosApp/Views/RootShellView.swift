@@ -1093,8 +1093,29 @@ struct RootShellView: View {
                 }
                 .listRowBackground(palette.cardSurface)
 
-                // Workspace & Notifications (Alerts & Schedules relocated from sidebar)
+                // Workspace & Notifications (Alerts, Approvals & Schedules)
                 Section(L10n.tr(lang, zh: "通知与任务", en: "Alerts & Automation")) {
+                    NavigationLink {
+                        ApprovalInboxDestinationView(store: store)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "hand.raised.fill")
+                                .foregroundStyle(!store.approvalInboxItems.isEmpty ? .orange : palette.accentStrong)
+                                .frame(width: 22)
+                            Text(L10n.tr(lang, zh: "待审批收件箱", en: "Approval Inbox"))
+                                .foregroundStyle(palette.inkPrimary)
+                            Spacer()
+                            if !store.approvalInboxItems.isEmpty {
+                                Text("\(store.approvalInboxItems.count)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange, in: Capsule())
+                            }
+                        }
+                    }
+
                     NavigationLink {
                         alertCenterBody
                             .onAppear {
@@ -1149,6 +1170,49 @@ struct RootShellView: View {
                 .listRowBackground(palette.cardSurface)
                 .listRowSeparatorTint(palette.hairLine)
 
+                // Hardware Devices, Desktop Quotas & Account Security
+                Section(L10n.tr(lang, zh: "设备与管理", en: "Devices & Management")) {
+                    NavigationLink {
+                        DevicesAndVoicesDestinationView(store: store)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "eyeglasses")
+                                .foregroundStyle(palette.accentStrong)
+                                .frame(width: 22)
+                            Text(L10n.tr(lang, zh: "硬件设备与声纹", en: "Hardware & Voiceprints"))
+                                .foregroundStyle(palette.inkPrimary)
+                        }
+                    }
+
+                    if store.role == "admin" || store.isSuper {
+                        NavigationLink {
+                            DesktopQuotaAndSettingsDestinationView(store: store)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "gauge.with.dots.needle.67percent")
+                                    .foregroundStyle(palette.accentStrong)
+                                    .frame(width: 22)
+                                Text(L10n.tr(lang, zh: "桌面 Agent 额度与开关", en: "Desktop Agents & Quotas"))
+                                    .foregroundStyle(palette.inkPrimary)
+                            }
+                        }
+                    }
+
+                    NavigationLink {
+                        AccountAndSecurityDestinationView(store: store)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "lock.shield")
+                                .foregroundStyle(palette.accentStrong)
+                                .frame(width: 22)
+                            Text(L10n.tr(lang, zh: "账号与登录安全", en: "Account & Security"))
+                                .foregroundStyle(palette.inkPrimary)
+                        }
+                    }
+                }
+                .listRowBackground(palette.cardSurface)
+                .listRowSeparatorTint(palette.hairLine)
+
                 // Appearance, Language & Server
                 Section(L10n.tr(lang, zh: "偏好与连接", en: "Preferences & Server")) {
                     HStack(spacing: 10) {
@@ -1197,6 +1261,25 @@ struct RootShellView: View {
                         .frame(width: 132)
                     }
 
+                    HStack(spacing: 10) {
+                        Image(systemName: "waveform")
+                            .foregroundStyle(palette.accentStrong)
+                            .frame(width: 22)
+                        Text(L10n.tr(lang, zh: "默认语音音色", en: "Default Voice"))
+                            .foregroundStyle(palette.inkPrimary)
+                        Spacer()
+                        Picker("", selection: Binding(
+                            get: { store.selectedVoicePersona },
+                            set: { store.updateVoicePersona($0) }
+                        )) {
+                            ForEach(VoicePersonaCatalog.shared.presets, id: \.id) { preset in
+                                Text(preset.localizedLabel(language: lang)).tag(preset.id)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(palette.accentStrong)
+                    }
+
                     NavigationLink {
                         ServerSettingsDestination(store: store, serverDraft: $serverDraft)
                             .onAppear { serverDraft = store.baseUrl }
@@ -1218,6 +1301,35 @@ struct RootShellView: View {
                 }
                 .listRowBackground(palette.cardSurface)
                 .listRowSeparatorTint(palette.hairLine)
+
+                // Full Web Settings Fallback
+                Section {
+                    Button {
+                        showSettingsSheet = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                            store.openWebSettings()
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "slider.horizontal.3")
+                                .foregroundStyle(palette.accentStrong)
+                                .frame(width: 22)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.tr(lang, zh: "更多平台设置（网页完整版）", en: "More Settings (Full Web)"))
+                                    .foregroundStyle(palette.inkPrimary)
+                                Text(L10n.tr(lang, zh: "AI 渠道、知识库、备份与高级配置", en: "AI channels, knowledge base, backup & more"))
+                                    .font(.caption2)
+                                    .foregroundStyle(palette.inkMuted)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.up.right.square")
+                                .font(.caption)
+                                .foregroundStyle(palette.inkMuted)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+                .listRowBackground(palette.cardSurface)
 
                 // Account Sign Out
                 Section {
@@ -1252,6 +1364,9 @@ struct RootShellView: View {
                         showSettingsSheet = false
                     }
                 }
+            }
+            .onAppear {
+                store.loadApprovalInbox()
             }
         }
         .presentationDetents([.large, .medium])

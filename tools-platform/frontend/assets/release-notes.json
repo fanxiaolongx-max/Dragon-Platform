@@ -1,14 +1,12 @@
 {
   "zh": [
-    "长录音整理时会区分不同的人：录过声纹的显示名字，其他人显示“说话人 1、2”；总结和待办也会写明是谁说的。辨认可能出错，请以录音为准。",
-    "点录音文字稿里的人名就能改成真名，总结一起更新，还可以记住这个声音，以后自动认出。不认识但说得够多的人会自动记成“陌生人”，起名后所有录音一起改；可以在设置里删除。硬件设备设置里新增声纹管理，可以听声音、改名字。",
-    "录音播放器移到提问气泡里，录音一存好就能播放，不用等总结；设备提问的气泡会显示识别到的人名。",
-    "Codex 对话里不再出现 ::browser-complete 这类界面标记；代码审查意见会显示成正常的列表。"
+    "网页可以发系统通知了：离开页面时，对话答完、出错或有操作等你审批，电脑会弹出通知，点它回到那个对话。在左下角账号菜单打开“完成时通知我”即可；手机浏览器不支持。",
+    "Windows 绿色版更新时断网会自动重连，从断开的地方接着下载；关掉程序后再更新也不用从头来。",
+    "手机版设置更完整：可以处理待审批的操作、管理硬件设备和声纹、查看桌面 Agent 额度、修改密码和选择默认音色；超级管理员还能管理账号和登录安全。没有的设置可以打开网页完整版。回复下方新增“朗读”按钮。"
   ],
   "en": [
-    "Long recordings now separate speakers: people with a saved voiceprint appear by name and others as numbered speakers, and summaries and to-dos say who said what. Recognition can be wrong, so check the recording.",
-    "Click a name in a recording transcript to change it: the summary is updated too, and the voice can be remembered for next time. Unknown people who speak long enough are remembered as numbered strangers; naming one updates every recording, and you can delete them in settings. Device settings now include voice management, where you can listen and rename.",
-    "The recording player now sits in the question bubble and works as soon as the audio is saved, without waiting for the summary. Questions asked from a device show the recognized speaker's name.",
-    "Codex chats no longer show interface markers such as ::browser-complete, and code review comments appear as a normal list."
+    "The web app can now send system notifications: while you are away, you are told when a reply finishes, fails, or needs your approval, and clicking the notification returns to that chat. Turn on \"Notify me when done\" in the account menu at the bottom left. Mobile browsers are not supported.",
+    "Portable Windows updates reconnect automatically and continue where the download stopped, even after closing the app.",
+    "Mobile settings now cover much more: handle pending approvals, manage hardware devices and voiceprints, see desktop agent quotas, change your password and pick a default voice. Super admins can also manage accounts and login security, and anything else opens in the full web settings. Replies now have a Read button."
   ]
 }

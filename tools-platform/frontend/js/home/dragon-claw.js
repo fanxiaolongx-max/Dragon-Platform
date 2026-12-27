@@ -3140,6 +3140,7 @@
     // 渲染一条流式回复：新发送和切回后台进行中的对话（live）共用
     async function streamReply({ reply, activity, controller, api, content, model, workspacePayload, isNormalChat, keptSkills = [], options = {}, request }) {
         const renderer = createRenderer(reply, activity);
+        window.ChatNotify?.replyStarted();
         const swarmHtmlTools = new Map();
         let swarmToolPlayed = false;
         let started = false;
@@ -3256,6 +3257,7 @@
                 }
             }
         } finally {
+            window.ChatNotify?.replyEnded();
             activity.finish();
             workspace()?.performance?.(reply, reply.dcRounds || reply.dcLiveRounds || []);
             workspace()?.finishMessage?.(reply);

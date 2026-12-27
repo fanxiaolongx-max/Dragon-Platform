@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.newapp.R
+import com.example.newapp.services.AppUpdateController
 import com.example.newapp.shared.model.AiSessionSummary
 import com.example.newapp.shared.model.AlertCenterEvent
 import com.example.newapp.ui.components.ShareConversationSheet
@@ -152,7 +153,11 @@ fun RootShellScreen(vm: DragonClawViewModel) {
     var showServerDialog by remember { mutableStateOf(false) }
     var showSchedulesSheet by remember { mutableStateOf(false) }
     var showAlertCenterSheet by remember { mutableStateOf(false) }
-    BackHandler(enabled = vm.activeWebTool == null && !vm.showNativeMetrics && effectiveProgress > 0.45f && !showSettingsSheet && !showAlertCenterSheet && !showServerDialog && !showSchedulesSheet) {
+    var showApprovalInboxSheet by remember { mutableStateOf(false) }
+    var showDevicesSheet by remember { mutableStateOf(false) }
+    var showDesktopQuotaSheet by remember { mutableStateOf(false) }
+    var showAccountSecuritySheet by remember { mutableStateOf(false) }
+    BackHandler(enabled = vm.activeWebTool == null && !vm.showNativeMetrics && effectiveProgress > 0.45f && !showSettingsSheet && !showAlertCenterSheet && !showApprovalInboxSheet && !showDevicesSheet && !showDesktopQuotaSheet && !showAccountSecuritySheet && !showServerDialog && !showSchedulesSheet) {
         animateSidebar(0f)
     }
     LaunchedEffect(drawerProgress.value > 0.85f) {
@@ -887,6 +892,7 @@ fun RootShellScreen(vm: DragonClawViewModel) {
                                 focusManager.clearFocus()
                                 vm.loadSchedules()
                                 vm.loadAlertCenter("all")
+                                vm.loadApprovalInbox()
                                 showSettingsSheet = true
                             }
 
@@ -1190,6 +1196,11 @@ fun RootShellScreen(vm: DragonClawViewModel) {
         SettingsModalSheet(
             vm = vm,
             onDismiss = { showSettingsSheet = false },
+            onOpenApprovalInbox = {
+                showSettingsSheet = false
+                vm.loadApprovalInbox()
+                showApprovalInboxSheet = true
+            },
             onOpenAlertCenter = {
                 showSettingsSheet = false
                 vm.loadAlertCenter("all")
@@ -1201,10 +1212,27 @@ fun RootShellScreen(vm: DragonClawViewModel) {
                 vm.loadSchedules()
                 showSchedulesSheet = true
             },
+            onOpenDevices = {
+                showSettingsSheet = false
+                showDevicesSheet = true
+            },
+            onOpenDesktopQuota = {
+                showSettingsSheet = false
+                showDesktopQuotaSheet = true
+            },
+            onOpenAccountSecurity = {
+                showSettingsSheet = false
+                showAccountSecuritySheet = true
+            },
             onOpenServer = {
                 showSettingsSheet = false
                 serverDraft = vm.baseUrl
                 showServerDialog = true
+            },
+            onOpenWebSettings = {
+                showSettingsSheet = false
+                animateSidebar(0f)
+                vm.openWebSettings()
             },
             onLogout = {
                 showSettingsSheet = false
@@ -1218,6 +1246,34 @@ fun RootShellScreen(vm: DragonClawViewModel) {
         AlertCenterModalSheet(
             vm = vm,
             onDismiss = { showAlertCenterSheet = false }
+        )
+    }
+
+    if (showApprovalInboxSheet) {
+        ApprovalInboxModalSheet(
+            vm = vm,
+            onDismiss = { showApprovalInboxSheet = false }
+        )
+    }
+
+    if (showDevicesSheet) {
+        DevicesAndVoicesModalSheet(
+            vm = vm,
+            onDismiss = { showDevicesSheet = false }
+        )
+    }
+
+    if (showDesktopQuotaSheet) {
+        DesktopQuotaAndSettingsModalSheet(
+            vm = vm,
+            onDismiss = { showDesktopQuotaSheet = false }
+        )
+    }
+
+    if (showAccountSecuritySheet) {
+        AccountAndSecurityModalSheet(
+            vm = vm,
+            onDismiss = { showAccountSecuritySheet = false }
         )
     }
 
@@ -1249,14 +1305,20 @@ fun RootShellScreen(vm: DragonClawViewModel) {
 private fun SettingsModalSheet(
     vm: DragonClawViewModel,
     onDismiss: () -> Unit,
+    onOpenApprovalInbox: () -> Unit,
     onOpenAlertCenter: () -> Unit,
     onOpenSchedules: () -> Unit,
+    onOpenDevices: () -> Unit,
+    onOpenDesktopQuota: () -> Unit,
+    onOpenAccountSecurity: () -> Unit,
     onOpenServer: () -> Unit,
+    onOpenWebSettings: () -> Unit,
     onLogout: () -> Unit
 ) {
     val palette = LocalDragonClawPalette.current
     val lang = vm.language
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showVoicePersonaMenu by remember { mutableStateOf(false) }
     val accountRole = DragonClawHelpers.localizedAccountRole(vm.role, vm.isSuper, lang)
     val activeSchedules = vm.schedules.count { it.status == "active" }
 
@@ -1361,6 +1423,15 @@ private fun SettingsModalSheet(
             ) {
                 Column {
                     SettingsNavRow(
+                        icon = Icons.Rounded.FrontHand,
+                        iconTint = if (vm.approvalInboxItems.isNotEmpty()) Color(0xFFF59E0B) else palette.accentStrong,
+                        title = tr(lang, "待审批收件箱", "Approval Inbox"),
+                        badgeText = vm.approvalInboxItems.size.takeIf { it > 0 }?.toString(),
+                        badgeColor = Color(0xFFF59E0B),
+                        onClick = onOpenApprovalInbox
+                    )
+                    HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsNavRow(
                         icon = Icons.Rounded.NotificationsActive,
                         iconTint = if (vm.alertUnreadCount > 0) palette.danger else palette.accentStrong,
                         title = tr(lang, "告警中心", "Alert Center"),
@@ -1376,6 +1447,45 @@ private fun SettingsModalSheet(
                         badgeText = if (activeSchedules > 0) "$activeSchedules" else null,
                         badgeColor = palette.accentStrong,
                         onClick = onOpenSchedules
+                    )
+                }
+            }
+
+            // Hardware Devices, Desktop Quotas & Account Security Card
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.cardSurface,
+                border = BorderStroke(0.5.dp, palette.hairLine),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Visibility,
+                        iconTint = palette.accentStrong,
+                        title = tr(lang, "硬件设备与声纹", "Hardware & Voiceprints"),
+                        badgeText = null,
+                        badgeColor = palette.accentStrong,
+                        onClick = onOpenDevices
+                    )
+                    if (vm.role == "admin" || vm.isSuper) {
+                        HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
+                        SettingsNavRow(
+                            icon = Icons.Rounded.Speed,
+                            iconTint = palette.accentStrong,
+                            title = tr(lang, "桌面 Agent 额度与开关", "Desktop Agents & Quotas"),
+                            badgeText = null,
+                            badgeColor = palette.accentStrong,
+                            onClick = onOpenDesktopQuota
+                        )
+                    }
+                    HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Security,
+                        iconTint = palette.accentStrong,
+                        title = tr(lang, "账号与登录安全", "Account & Security"),
+                        badgeText = null,
+                        badgeColor = palette.accentStrong,
+                        onClick = onOpenAccountSecurity
                     )
                 }
             }
@@ -1442,6 +1552,66 @@ private fun SettingsModalSheet(
                         )
                     }
                     HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
+                    Box {
+                        val currentPersona = com.example.newapp.shared.util.VoicePersonaCatalog.optionFor(vm.selectedVoicePersona)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showVoicePersonaMenu = true }
+                                .padding(horizontal = 14.dp, vertical = 13.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = palette.accentStrong,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = tr(lang, "默认语音音色", "Default Voice"),
+                                color = palette.inkPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = currentPersona.localizedLabel(lang),
+                                color = palette.accentStrong,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.UnfoldMore,
+                                contentDescription = null,
+                                tint = palette.inkMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showVoicePersonaMenu,
+                            onDismissRequest = { showVoicePersonaMenu = false }
+                        ) {
+                            com.example.newapp.shared.util.VoicePersonaCatalog.presets.forEach { preset ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = preset.localizedLabel(lang),
+                                            fontWeight = if (preset.id == vm.selectedVoicePersona) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (preset.id == vm.selectedVoicePersona) palette.accentStrong else palette.inkPrimary
+                                        )
+                                    },
+                                    onClick = {
+                                        vm.updateVoicePersona(preset.id)
+                                        showVoicePersonaMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -1478,6 +1648,53 @@ private fun SettingsModalSheet(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    if (vm.appUpdate.available) {
+                        HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
+                        AppUpdateRow(vm)
+                    }
+                }
+            }
+
+            // Full Web Settings Fallback
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.cardSurface,
+                border = BorderStroke(0.5.dp, palette.hairLine),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenWebSettings)
+                        .padding(horizontal = 14.dp, vertical = 13.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = palette.accentStrong,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr(lang, "更多平台设置（网页完整版）", "More Settings (Full Web)"),
+                            color = palette.inkPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = tr(lang, "AI 渠道、知识库、备份与高级配置", "AI channels, knowledge base, backup & more"),
+                            color = palette.inkMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.OpenInNew,
+                        contentDescription = null,
+                        tint = palette.inkMuted,
+                        modifier = Modifier.size(17.dp)
+                    )
                 }
             }
 
@@ -1499,6 +1716,42 @@ private fun SettingsModalSheet(
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
         }
+    }
+}
+
+@Composable
+private fun AppUpdateRow(vm: DragonClawViewModel) {
+    val palette = LocalDragonClawPalette.current
+    val lang = vm.language
+    val updates = vm.appUpdate
+    val found = updates.release
+    val status = when (updates.phase) {
+        AppUpdateController.Phase.Checking -> tr(lang, "正在检查…", "Checking…")
+        AppUpdateController.Phase.UpToDate -> tr(lang, "已是最新", "Up to date")
+        AppUpdateController.Phase.Downloading -> tr(lang, "正在下载", "Downloading")
+        AppUpdateController.Phase.Failed -> tr(lang, "失败，点此重试", "Failed, tap to retry")
+        else -> if (found != null) tr(lang, "有新版本 ${found.version}", "${found.version} available") else ""
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { if (found != null) updates.openDialog() else updates.check(manual = true) }
+            .padding(horizontal = 14.dp, vertical = 13.dp)
+    ) {
+        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = palette.accentStrong, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(tr(lang, "检查更新", "Check for updates"), color = palette.inkPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = status,
+            color = if (found != null) palette.accentStrong else palette.inkMuted,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 4.dp)
+        )
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = palette.inkMuted, modifier = Modifier.size(18.dp))
     }
 }
 

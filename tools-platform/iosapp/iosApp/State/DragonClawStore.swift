@@ -1,8 +1,82 @@
+import AVFoundation
 import Foundation
 import Observation
 import SwiftUI
 import UIKit
 import shared
+
+@MainActor
+final class InlineSpeechAudioPlayer: NSObject, AVAudioPlayerDelegate {
+    private var player: AVAudioPlayer?
+    private var onFinished: (() -> Void)?
+
+    func play(data: Data, onFinished: @escaping () -> Void) -> Bool {
+        stop()
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+            try? session.setActive(true)
+            let audioPlayer = try AVAudioPlayer(data: data)
+            audioPlayer.delegate = self
+            audioPlayer.prepareToPlay()
+            if audioPlayer.play() {
+                self.player = audioPlayer
+                self.onFinished = onFinished
+                return true
+            }
+        } catch {
+            // Fall through to failure return
+        }
+        return false
+    }
+
+    func playFile(url: URL, onFinished: @escaping () -> Void) -> Bool {
+        stop()
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+            try? session.setActive(true)
+            let audioPlayer = try AVAudioPlayer(contentsOf: url)
+            audioPlayer.delegate = self
+            audioPlayer.prepareToPlay()
+            if audioPlayer.play() {
+                self.player = audioPlayer
+                self.onFinished = onFinished
+                return true
+            }
+        } catch {
+            // Fall through to failure return
+        }
+        return false
+    }
+
+    func stop() {
+        player?.delegate = nil
+        player?.stop()
+        player = nil
+        onFinished = nil
+    }
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let cb = self.onFinished
+            self.player = nil
+            self.onFinished = nil
+            cb?()
+        }
+    }
+
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let cb = self.onFinished
+            self.player = nil
+            self.onFinished = nil
+            cb?()
+        }
+    }
+}
 
 enum AppWorkMode: String, CaseIterable, Hashable {
     case chat
@@ -130,6 +204,17 @@ final class DragonClawStore {
     // Voice & Skills State
     var skills: [AgentSkillItem] = []
     var selectedVoicePersona: String
+    var speakingMessageId: String? = nil
+    var loadingSpeechMessageId: String? = nil
+    @ObservationIgnored private var messageSpeechHandle: TaskHandle? = nil
+    @ObservationIgnored private let inlineSpeechPlayer = InlineSpeechAudioPlayer()
+
+    // Global Approval Inbox State
+    var approvalInboxItems: [ApprovalInboxItem] = []
+    var approvalInboxCanApprove: Bool = false
+    var isLoadingApprovalInbox: Bool = false
+    var approvalInboxError: String? = nil
+    var resolvingInboxApprovalIds: Set<String> = []
 
     // Archived Sessions & Schedules State
     var showArchivedSessions = false
@@ -606,6 +691,7 @@ final class DragonClawStore {
         sharing.stop()
         stopStreaming()
         chatLiveActivity.cancel()
+        stopSpeakingMessage()
         activeSessionLoadHandle?.cancel()
         activeSessionLoadHandle = nil
         activeOlderLoadHandle?.cancel()
@@ -614,6 +700,10 @@ final class DragonClawStore {
         desktopPollTask = nil
         activeTaskHandles.forEach { $0.cancel() }
         activeTaskHandles.removeAll()
+        approvalInboxItems.removeAll()
+        approvalInboxCanApprove = false
+        approvalInboxError = nil
+        resolvingInboxApprovalIds.removeAll()
         sdk.clearConversationCache()
         sdk.clearSessionAuth(keepUsername: rememberMe)
         lastSessionsSyncedAtMs = 0
@@ -680,6 +770,7 @@ final class DragonClawStore {
         loadSessions()
         loadToolsCatalog()
         loadAlertSummary()
+        loadApprovalInbox()
         sharing.start(store: self)
         loadSkills()
         loadSchedules()
@@ -918,6 +1009,7 @@ final class DragonClawStore {
 
     private func resetActiveChatState(closeDrawer: Bool) {
         stopStreaming()
+        stopSpeakingMessage()
         activeSessionLoadHandle?.cancel()
         activeSessionLoadHandle = nil
         activeOlderLoadHandle?.cancel()
@@ -961,6 +1053,7 @@ final class DragonClawStore {
 
     func openSession(_ session: AiSessionSummary, forceRefresh: Bool = false) {
         stopStreaming()
+        stopSpeakingMessage()
         activeSessionLoadHandle?.cancel()
         activeSessionLoadHandle = nil
         activeOlderLoadHandle?.cancel()
@@ -1098,6 +1191,7 @@ final class DragonClawStore {
 
     func openDesktopSession(_ session: DesktopAgentSessionSummary, forceRefresh: Bool = false) {
         stopStreaming()
+        stopSpeakingMessage()
         activeSessionLoadHandle?.cancel()
         activeSessionLoadHandle = nil
         activeOlderLoadHandle?.cancel()
@@ -2894,6 +2988,131 @@ final class DragonClawStore {
         metricsPath.removeAll()
         showNativeMetrics = true
         ensureMonthLoaded(currentMonth)
+    }
+
+    func openWebSettings(tab: String? = nil) {
+        isDrawerOpen = false
+        let query = (tab?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+            ? "/?openSettings=\(tab!.trimmingCharacters(in: .whitespacesAndNewlines))"
+            : "/?openSettings=1"
+        activeWebTool = PlatformTool(
+            id: "web-settings",
+            routePath: query,
+            titleZh: "完整版设置",
+            titleEn: "Full Web Settings",
+            descZh: "网页完整版平台设置",
+            descEn: "Full web platform settings",
+            iconKey: "settings",
+            category: .workflow,
+            isNative: false,
+            updatedAt: nil
+        )
+    }
+
+    // MARK: - Single Message Fish Audio Read-Aloud
+
+    func stopSpeakingMessage() {
+        messageSpeechHandle?.cancel()
+        messageSpeechHandle = nil
+        inlineSpeechPlayer.stop()
+        speakingMessageId = nil
+        loadingSpeechMessageId = nil
+    }
+
+    func toggleSpeakMessage(_ message: ChatMessage) {
+        if speakingMessageId == message.id || loadingSpeechMessageId == message.id {
+            stopSpeakingMessage()
+            return
+        }
+        guard !token.isEmpty else { return }
+        let clean = sdk.prepareSpeechText(markdown: message.content, maxLength: 1800)
+        guard !clean.isEmpty else { return }
+
+        stopSpeakingMessage()
+        loadingSpeechMessageId = message.id
+        let targetId = message.id
+
+        messageSpeechHandle = sdk.synthesizeSpeech(
+            token: token,
+            text: clean,
+            language: language,
+            voice: selectedVoicePersona,
+            turnId: nil
+        ) { [weak self] audio in
+            Task { @MainActor [weak self] in
+                guard let self, self.loadingSpeechMessageId == targetId else { return }
+                self.messageSpeechHandle = nil
+                self.loadingSpeechMessageId = nil
+                let data = IosInteropKt.byteArrayToNSData(bytes: audio.bytes) as Data
+                let started = self.inlineSpeechPlayer.play(data: data) { [weak self] in
+                    if self?.speakingMessageId == targetId {
+                        self?.speakingMessageId = nil
+                    }
+                }
+                if started {
+                    self.speakingMessageId = targetId
+                } else {
+                    self.chatErrorBanner = L10n.tr(self.language, zh: "语音播放失败", en: "Audio playback failed")
+                }
+            }
+        } onError: { [weak self] err in
+            Task { @MainActor [weak self] in
+                guard let self, self.loadingSpeechMessageId == targetId else { return }
+                self.messageSpeechHandle = nil
+                self.loadingSpeechMessageId = nil
+                self.chatErrorBanner = err
+            }
+        }
+    }
+
+    // MARK: - Global Approval Inbox
+
+    func loadApprovalInbox() {
+        guard !token.isEmpty else { return }
+        isLoadingApprovalInbox = true
+        approvalInboxError = nil
+        let handle = sdk.fetchApprovalInbox(token: token) { [weak self] res in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.approvalInboxItems = res.items
+                self.approvalInboxCanApprove = res.canApprove
+                self.isLoadingApprovalInbox = false
+            }
+        } onError: { [weak self] err in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.approvalInboxError = err
+                self.isLoadingApprovalInbox = false
+            }
+        }
+        activeTaskHandles.append(handle)
+    }
+
+    func resolveInboxApproval(_ item: ApprovalInboxItem, decision: String) {
+        guard !token.isEmpty, !resolvingInboxApprovalIds.contains(item.id) else { return }
+        resolvingInboxApprovalIds.insert(item.id)
+        approvalInboxError = nil
+        let handle = sdk.resolveApproval(
+            token: token,
+            approvalId: item.id,
+            decision: decision,
+            scope: nil,
+            approvalUrl: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.resolvingInboxApprovalIds.remove(item.id)
+                self.approvalInboxItems.removeAll { $0.id == item.id }
+                self.loadApprovalInbox()
+            }
+        } onError: { [weak self] err in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.resolvingInboxApprovalIds.remove(item.id)
+                self.approvalInboxError = err
+            }
+        }
+        activeTaskHandles.append(handle)
     }
 
     // MARK: - Metrics Data Loading

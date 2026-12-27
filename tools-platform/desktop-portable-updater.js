@@ -4,6 +4,7 @@
 // electron-builder 也不给便携版生成 app-update.yml。这里自己实现：
 //   检查：读 GitHub 最新发行版，找 Dragon-Platform-Portable-<版本>.exe；
 //   下载：写到用户数据目录的 portable-updates，使用发行资产名，校验大小与 SHA-256；
+//        断线自动重连并从断点接着下；重试仍不行就保留 .part，下次点下载（包括重开程序后）继续；
 //   安装：启动新 EXE 并带上旧进程 pid 后退出。旧版 NSIS 启动器运行期间锁着自己的 EXE（不允许改名），
 //        所以由新版在启动最早期等旧进程全部退出后，把旧 EXE 改名为 .old、把自己复制回原文件名；
 //        以后从原位置启动的就是新版，残留的 .old / .update.exe 下次启动时清理。
@@ -15,6 +16,9 @@ const PORTABLE_ASSET = /^Dragon-Platform-Portable-(\d+\.\d+\.\d+)\.exe$/i;
 const SWAP_ARG = '--dragon-portable-swap=';
 const WAIT_ARG = '--dragon-wait-pids=';
 const WAIT_LIMIT_MS = 30000;
+const STALL_MS = 30000;                                      // 这么久没收到数据就当断线，重新连接
+const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];     // 连续没有进展时的重试间隔；有进展就重新计
+const PART_KEEP_MS = 7 * 24 * 60 * 60 * 1000;                // 没下完的文件最多留一周
 
 function compareVersions(a, b) {
     const parse = value => String(value || '').replace(/^v/i, '').split(/[.+-]/).slice(0, 3).map(n => Number(n) || 0);
@@ -30,7 +34,8 @@ function parseRepo(releaseUrl) {
 
 function createPortableUpdater({
     exePath, currentVersion, releaseUrl, userDataDir, fetchImpl, spawnImpl, quit, onStatus = () => {},
-    fsImpl = fs, now = () => Date.now(), pid = process.pid, ppid = process.ppid, extraPids = () => []
+    fsImpl = fs, now = () => Date.now(), pid = process.pid, ppid = process.ppid, extraPids = () => [],
+    sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), stallMs = STALL_MS
 }) {
     const repo = parseRepo(releaseUrl);
     let release = null;
@@ -64,6 +69,93 @@ function createPortableUpdater({
         return onStatus({ state: 'available', latestVersion, releaseNotes: release.releaseNotes, message: `发现新版本 ${latestVersion}`, progress: 0 });
     }
 
+    const fileSize = file => { try { return fsImpl.statSync(file).size; } catch { return 0; } };
+
+    function hashFile(file) {
+        return new Promise((resolve, reject) => {
+            const hash = crypto.createHash('sha256');
+            fsImpl.createReadStream(file).on('data', chunk => hash.update(chunk)).on('error', reject).on('end', () => resolve(hash.digest('hex')));
+        });
+    }
+
+    /** 其他版本没下完的文件用不上了 */
+    function dropOtherParts(dir, keep) {
+        for (const name of fsImpl.readdirSync(dir)) {
+            if (/\.update\.exe\.part$/i.test(name) && name !== keep) try { fsImpl.unlinkSync(path.join(dir, name)); } catch { /* 下次再清 */ }
+        }
+    }
+
+    /** 从 offset 开始下载一次；服务器不支持续传时从头写。连接断开、长时间没数据都抛错。 */
+    async function fetchOnce(target, partPath, offset, progress) {
+        const controller = new AbortController();
+        const guarded = promise => {
+            let timer;
+            const stalled = new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('下载长时间没有响应')); }, stallMs); });
+            return Promise.race([promise, stalled]).finally(() => clearTimeout(timer));
+        };
+        const res = await guarded(fetchImpl(target.url, {
+            headers: { 'User-Agent': 'DragonClaw-Portable-Updater', ...(offset ? { Range: `bytes=${offset}-` } : {}) }, signal: controller.signal
+        }));
+        if (res.status === 416) { try { fsImpl.unlinkSync(partPath); } catch { /* ignore */ } throw new Error('续传位置无效，重新下载'); }
+        if (!res.ok || !res.body) {
+            throw Object.assign(new Error(`下载失败（HTTP ${res.status}）`), { fatal: res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status) });
+        }
+        const resumed = offset > 0 && res.status === 206 && new RegExp(`^bytes ${offset}-`).test(String(res.headers?.get?.('content-range') || ''));
+        const start = resumed ? offset : 0;
+        const length = Number(res.headers?.get?.('content-length')) || 0;
+        const total = target.size || (length ? start + length : 0);
+        const reader = res.body.getReader();
+        const fd = fsImpl.openSync(partPath, resumed ? 'a' : 'w');
+        let transferred = start;
+        try {
+            for (;;) {
+                const { value, done } = await guarded(reader.read());
+                if (done) break;
+                const chunk = Buffer.from(value);
+                fsImpl.writeSync(fd, chunk);
+                transferred += chunk.length;
+                progress(transferred, total, chunk.length);
+            }
+        } finally {
+            fsImpl.closeSync(fd);
+            controller.abort();
+        }
+        if (length && transferred < start + length) throw new Error('连接提前断开');
+    }
+
+    async function fetchToPart(target, partPath) {
+        // 没有 SHA-256 可核对时不续传，避免拼出坏文件
+        if (!target.sha256 || (target.size && fileSize(partPath) > target.size)) try { fsImpl.unlinkSync(partPath); } catch { /* 没有旧文件 */ }
+        let lastPercent = -1, received = 0, failures = 0;
+        const startedAt = now();
+        const progress = (transferred, total, bytes) => {
+            received += bytes;
+            const percent = Math.max(lastPercent, total ? Math.min(99, Math.floor(transferred / total * 100)) : 0);
+            if (percent === lastPercent) return;
+            lastPercent = percent;
+            const seconds = Math.max(0.001, (now() - startedAt) / 1000);
+            onStatus({ state: 'downloading', message: `正在下载更新 ${percent}%`, progress: percent, transferred, total, bytesPerSecond: Math.round(received / seconds) });
+        };
+        for (;;) {
+            const offset = target.sha256 ? fileSize(partPath) : 0;
+            if (offset && offset === target.size) return;
+            const before = received;
+            try {
+                return await fetchOnce(target, partPath, offset, progress);
+            } catch (error) {
+                if (error.fatal || ['ENOSPC', 'EACCES', 'EPERM', 'EROFS'].includes(error.code)) throw error;
+                failures = received > before ? 1 : failures + 1;
+                if (failures > RETRY_DELAYS_MS.length) {
+                    const kept = target.sha256 && fileSize(partPath) > 0;
+                    throw new Error(`${error.message}${kept ? '。已保留下载进度，再次更新时会接着下载' : ''}`);
+                }
+                const percent = Math.max(0, lastPercent);
+                onStatus({ state: 'downloading', message: `网络中断，正在重新连接（已下载 ${percent}%）...`, progress: percent, transferred: fileSize(partPath), total: target.size });
+                await sleep(RETRY_DELAYS_MS[failures - 1]);
+            }
+        }
+    }
+
     async function download() {
         if (!release) throw new Error('请先检查并确认有可用更新');
         if (downloading) return downloading;
@@ -74,34 +166,10 @@ function createPortableUpdater({
             const finalPath = path.join(dir, stagedName(downloadingRelease));
             const partPath = `${finalPath}.part`;
             onStatus({ state: 'downloading', message: '正在准备下载更新...', progress: 0, total: downloadingRelease.size, transferred: 0 });
-            const res = await fetchImpl(downloadingRelease.url, { headers: { 'User-Agent': 'DragonClaw-Portable-Updater' } });
-            if (!res.ok || !res.body) throw new Error(`下载失败（HTTP ${res.status}）`);
-            const total = Number(res.headers?.get?.('content-length')) || downloadingRelease.size;
-            const hash = crypto.createHash('sha256');
-            const fd = fsImpl.openSync(partPath, 'w');
-            let transferred = 0;
-            let lastPercent = -1;
-            const startedAt = now();
-            try {
-                const reader = res.body.getReader();
-                for (;;) {
-                    const { value, done } = await reader.read();
-                    if (done) break;
-                    const chunk = Buffer.from(value);
-                    fsImpl.writeSync(fd, chunk);
-                    hash.update(chunk);
-                    transferred += chunk.length;
-                    const percent = total ? Math.min(99, Math.floor(transferred / total * 100)) : 0;
-                    if (percent !== lastPercent) {
-                        lastPercent = percent;
-                        const seconds = Math.max(0.001, (now() - startedAt) / 1000);
-                        onStatus({ state: 'downloading', message: `正在下载更新 ${percent}%`, progress: percent, transferred, total, bytesPerSecond: Math.round(transferred / seconds) });
-                    }
-                }
-            } finally {
-                fsImpl.closeSync(fd);
-            }
-            const actual = hash.digest('hex');
+            dropOtherParts(dir, path.basename(partPath));
+            await fetchToPart(downloadingRelease, partPath);
+            const transferred = fileSize(partPath);
+            const actual = await hashFile(partPath);
             if ((downloadingRelease.size && transferred !== downloadingRelease.size) || (downloadingRelease.sha256 && actual !== downloadingRelease.sha256)) {
                 try { fsImpl.unlinkSync(partPath); } catch { /* ignore */ }
                 throw new Error('下载的更新文件校验失败，请重试');
@@ -109,7 +177,7 @@ function createPortableUpdater({
             try { fsImpl.unlinkSync(finalPath); } catch { /* 不存在 */ }
             fsImpl.renameSync(partPath, finalPath);
             downloadedPath = finalPath;
-            onStatus({ state: 'downloaded', latestVersion: downloadingRelease.version, message: '更新已下载，重启后生效', progress: 100, transferred, total });
+            onStatus({ state: 'downloaded', latestVersion: downloadingRelease.version, message: '更新已下载，重启后生效', progress: 100, transferred, total: transferred });
             return finalPath;
         })();
         try { return await downloading; } finally { downloading = null; }
@@ -205,11 +273,12 @@ function cleanupPortableLeftovers({
     if (!exePath) return [];
     const removed = [];
     const files = [`${exePath}.old`];
+    const keepPart = file => { try { return /\.part$/i.test(file) && Date.now() - fsImpl.statSync(file).mtimeMs < PART_KEEP_MS; } catch { return false; } }; // 没下完的留着续传
     if (userDataDir) {
         const dir = path.join(userDataDir, 'portable-updates');
         try {
             for (const name of fsImpl.readdirSync(dir)) {
-                if (/\.update\.exe(\.part)?$/i.test(name)) files.push(path.join(dir, name));
+                if (/\.update\.exe(\.part)?$/i.test(name) && !keepPart(path.join(dir, name))) files.push(path.join(dir, name));
             }
         } catch { /* 更新目录尚未创建 */ }
     }

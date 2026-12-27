@@ -561,6 +561,9 @@ fun ChatScreen(vm: DragonClawViewModel) {
                             showTurnWorkingIndicator = isActiveDesktopLastTurn,
                             isUserExpanded = msg.id in vm.expandedUserMessageIds,
                             onToggleUserExpanded = { vm.toggleUserMessageExpanded(msg.id) },
+                            isSpeaking = vm.speakingMessageId == msg.id,
+                            isLoadingSpeech = vm.loadingSpeechMessageId == msg.id,
+                            onToggleSpeak = if (msg.content.isNotBlank()) ({ vm.toggleSpeakMessage(context, msg) }) else null,
                             onRetry = { vm.retryLastPrompt() },
                             onResolveApproval = { ap, decision, scope ->
                                 vm.submitApproval(
@@ -1733,6 +1736,9 @@ private fun ChatBubbleItem(
     showTurnWorkingIndicator: Boolean = false,
     isUserExpanded: Boolean = false,
     onToggleUserExpanded: () -> Unit = {},
+    isSpeaking: Boolean = false,
+    isLoadingSpeech: Boolean = false,
+    onToggleSpeak: (() -> Unit)? = null,
     onRetry: () -> Unit,
     onResolveApproval: (PendingApproval, String, String?) -> Unit,
     onOpenLightbox: (List<LightboxImageItem>, Int) -> Unit
@@ -2034,6 +2040,43 @@ private fun ChatBubbleItem(
                             Icon(if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(12.dp), tint = palette.inkSecondary)
                             Spacer(Modifier.width(4.dp))
                             Text(if (copied) tr(language, "已复制", "Copied") else tr(language, "复制", "Copy"), fontSize = 11.sp, color = palette.inkSecondary)
+                        }
+                    }
+                    if (onToggleSpeak != null) {
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            elevation = 2.dp,
+                            onClick = onToggleSpeak
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                if (isLoadingSpeech) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(12.dp),
+                                        strokeWidth = 1.6.dp,
+                                        color = palette.accentStrong
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isSpeaking) Icons.Rounded.StopCircle else Icons.Rounded.VolumeUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp),
+                                        tint = if (isSpeaking) palette.accentStrong else palette.inkSecondary
+                                    )
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = when {
+                                        isLoadingSpeech -> tr(language, "合成中", "Loading")
+                                        isSpeaking -> tr(language, "停止", "Stop")
+                                        else -> tr(language, "朗读", "Read")
+                                    },
+                                    fontSize = 11.sp,
+                                    color = if (isSpeaking || isLoadingSpeech) palette.accentStrong else palette.inkSecondary
+                                )
+                            }
                         }
                     }
                     LiquidGlassSurface(

@@ -2076,6 +2076,8 @@ router.get('/device-runs', checkAuth, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json({ items: chatLiveRuns.deviceRuns(req.user?.username) });
 });
+// 网页系统通知：对话答完、等待审批时推送（models/chat-notices.js）
+router.get('/notices', checkAuth, (req, res) => require('../models/chat-notices').stream(req, res, { tenant: String(getTenantId() || '') }));
 // 停止后台回复：按 runId（新对话还没有会话号）或会话号
 router.post('/runs/:runId/stop', checkAuth, (req, res) => res.json({ stopped: chatLiveRuns.stop({ runId: req.params.runId, owner: req.user?.username }) }));
 router.post('/sessions/:sessionId/stop', checkAuth, (req, res) => res.json({ stopped: chatLiveRuns.stop({ sessionId: req.params.sessionId, owner: req.user?.username }) }));

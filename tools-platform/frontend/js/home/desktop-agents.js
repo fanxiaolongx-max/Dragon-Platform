@@ -853,6 +853,7 @@
         isBusy: (provider, id) => {
             return Boolean((state.items || []).find(item => item.provider === provider && item.id === id)?.busy);
         },
+        isWorking: () => Boolean(state.active && (state.detail?.busy || state.pending)),
         activeSessionId: () => state.active ? key(state.active) : null,
         activeSession: () => state.active ? { ...state.active } : null,
         show: visible => { if(visible)autoSelect=true;state.visible = visible; if (root)

@@ -142,6 +142,8 @@ struct ChatView: View {
                                     showTurnWorkingIndicator: isDesktopActiveTurn,
                                     vote: store.voteForMessage(message.id),
                                     isForking: store.forkingMessageId == message.id,
+                                    isSpeaking: store.speakingMessageId == message.id,
+                                    isLoadingSpeech: store.loadingSpeechMessageId == message.id,
                                     isThinkingExpanded: Binding(
                                         get: { store.expandedThinkingIds.contains(message.id) },
                                         set: { expanded in
@@ -168,6 +170,9 @@ struct ChatView: View {
                                     onResend: { store.resendUserMessage(message) },
                                     onFork: { store.forkConversation(upToMessageId: message.id) },
                                     onVote: { rating in store.toggleMessageVote(messageId: message.id, rating: rating) },
+                                    onToggleSpeak: message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : {
+                                        store.toggleSpeakMessage(message)
+                                    },
                                     onResolveApproval: { approval, decision, scope in
                                         store.submitApproval(
                                             messageId: message.id,
@@ -1640,6 +1645,8 @@ private struct ChatBubbleRow: View {
     var showTurnWorkingIndicator: Bool = false
     var vote: String = ""
     var isForking: Bool = false
+    var isSpeaking: Bool = false
+    var isLoadingSpeech: Bool = false
     @Binding var isThinkingExpanded: Bool
     @Binding var isUserExpanded: Bool
     let palette: DragonClawPalette
@@ -1648,6 +1655,7 @@ private struct ChatBubbleRow: View {
     var onResend: (() -> Void)? = nil
     var onFork: (() -> Void)? = nil
     var onVote: ((String) -> Void)? = nil
+    var onToggleSpeak: (() -> Void)? = nil
     let onResolveApproval: (PendingApproval, String, String?) -> Void
     let onOpenLightbox: ([LightboxImageItem], Int) -> Void
 
@@ -1914,6 +1922,31 @@ private struct ChatBubbleRow: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(copied ? L10n.tr(language, zh: "已复制", en: "Copied") : L10n.tr(language, zh: "复制", en: "Copy"))
+
+                        if let onToggleSpeak {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                onToggleSpeak()
+                            } label: {
+                                Group {
+                                    if isLoadingSpeech {
+                                        ProgressView().controlSize(.mini)
+                                    } else {
+                                        Image(systemName: isSpeaking ? "stop.circle.fill" : "speaker.wave.2")
+                                            .font(.system(size: 13, weight: .medium))
+                                            .foregroundStyle(isSpeaking ? palette.accentStrong : palette.inkMuted)
+                                    }
+                                }
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(
+                                isSpeaking
+                                    ? L10n.tr(language, zh: "停止朗读", en: "Stop reading")
+                                    : L10n.tr(language, zh: "朗读回复", en: "Read aloud")
+                            )
+                        }
 
                         if let onFork {
                             Button {

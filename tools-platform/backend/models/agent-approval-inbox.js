@@ -153,6 +153,9 @@ function add({ id, owner, chatSessionId = '', tool, args, settle, expiresInMs })
         pushed: null, timer: null
     };
     entries.set(id, entry);
+    // 网页系统通知；带上对话名称，查不到就只写操作
+    sessionTitle(entry.chatSessionId).then(title => { if (entries.has(id)) require('./chat-notices').publish({ tenant: String(tenantId || ''), owner: username, kind: 'approval', sessionId: entry.chatSessionId, runId: id, title, text: `${label}${detail ? `：${detail}` : ''}` }); })
+        .catch(error => console.warn('[inbox] notice failed:', error.message || error));
     const task = schedulePush(entry).catch(error => console.warn('[inbox] schedule failed:', error.message || error));
     pendingSchedules.add(task);
     task.finally(() => pendingSchedules.delete(task));

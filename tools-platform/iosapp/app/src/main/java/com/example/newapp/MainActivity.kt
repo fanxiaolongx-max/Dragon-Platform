@@ -18,6 +18,7 @@ import androidx.activity.viewModels
 import com.example.newapp.shared.AppContext
 import com.example.newapp.shared.network.DragonClawNetworkConfig
 import com.example.newapp.state.DragonClawViewModel
+import com.example.newapp.ui.components.AppUpdateDialog
 import com.example.newapp.ui.screens.LoginScreen
 import com.example.newapp.ui.screens.RootShellScreen
 import com.example.newapp.ui.theme.DragonClawTheme
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
                         LoginScreen(vm)
                     }
                 }
+                AppUpdateDialog(vm.appUpdate, vm.language)
             }
         }
     }

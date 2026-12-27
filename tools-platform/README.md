@@ -1565,6 +1565,7 @@ PM2 当前配置为单实例、`max_memory_restart: '1G'`，达到阈值会重�
 
 平台在 `tools-platform/iosapp/` 提供了配套的移动端工程，实现多端协同：
 - **工程架构**：基于 **Kotlin Multiplatform (KMP)** + **Compose Multiplatform** 构建跨平台共享逻辑，包含 iOS 原生 Xcode 工程包装。
+- **安卓签名与应用内更新**：安卓要求新旧安装包签名相同才能覆盖安装。仓库管理员在自己的电脑上运行一次 `bash scripts/android-signing-key.sh`，会在 `~/.config/dragon-claw/android-signing/` 生成固定密钥并存进 GitHub Actions secrets（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）。**请备份这个文件夹**，丢失后所有安卓用户都要卸载重装。只有用固定密钥签名的安装包才显示“检查更新”：每天自动检查一次 GitHub 最新发行版，下载后核对 SHA-256 和签名，再交给系统安装。
 - **数据对接**：移动端直接调用后端的 `/api/external/metrics` 只读接口，支持随时随地在 iPhone/iPad 上查看：
   - 各代表处/客户群月度排名与得分变化。
   - 重点短板指标与未达标项。
@@ -2103,7 +2104,7 @@ sequenceDiagram
 2. **macOS 自动升级机制**：
    - macOS 客户端自动向 GitHub Releases 拉取 `latest-mac.yml`，检测到新版本后下载对应架构的 ZIP 载荷，在后台解压并于用户确认后静默重启覆盖应用。
 3. **简洁更新提示与反馈入口**：
-   - 桌面版每次启动检查更新，发现新版和升级完成均使用支持浅色/深色主题的小弹窗，展示旧版本 → 新版本及本次更新点；绿色版通过独立更新器下载新版 EXE 并在重启后替换原文件，也保留发行页手动下载入口。
+   - 桌面版每次启动检查更新，发现新版和升级完成均使用支持浅色/深色主题的小弹窗，展示旧版本 → 新版本及本次更新点；绿色版通过独立更新器下载新版 EXE 并在重启后替换原文件，也保留发行页手动下载入口。绿色版下载断线会自动重连并从断点继续；关掉程序后，一周内再次下载同一版本也会接着下。
    - 升级完成后 24 小时内静默检查，不自动弹出新版提醒；左下角头像菜单的“检查更新”不受静默期限制。
    - 新版提示读取发行版本的 release notes；升级完成提示读取随包的 `frontend/assets/release-notes.json`，发布时应同步维护中英文更新点。
    - 头像菜单提供“意见反馈”，支持填写内容和最多 6 张本地图片预览；目前不上传内容、图片或日志，提交仅提示服务器当前繁忙。

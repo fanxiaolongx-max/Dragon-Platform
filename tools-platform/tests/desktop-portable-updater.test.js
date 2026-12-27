@@ -103,6 +103,79 @@ test('a corrupted or truncated download is rejected and removed', async () => {
     }
 });
 
+// 真实 HTTP 服务：先跳转（GitHub 也这样），再按 plan 决定每次连接断在哪里、是否支持续传
+async function releaseServer(plan) {
+    const ranges = [];
+    const server = require('node:http').createServer((req, res) => {
+        if (req.url === '/portable.exe') return res.writeHead(302, { Location: '/blob' }).end();
+        const step = plan[Math.min(ranges.length, plan.length - 1)];
+        ranges.push(req.headers.range || '');
+        if (step.status) return res.writeHead(step.status).end();
+        const from = step.ignoreRange ? 0 : Number(/^bytes=(\d+)-/.exec(req.headers.range || '')?.[1] || 0);
+        const body = payload.subarray(from);
+        res.writeHead(from ? 206 : 200, { 'Content-Length': body.length, ...(from ? { 'Content-Range': `bytes ${from}-${payload.length - 1}/${payload.length}` } : {}) });
+        if (step.send === undefined) return res.end(body);
+        res.write(body.subarray(0, step.send));
+        if (!step.hang) setTimeout(() => res.destroy(), 30);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${server.address().port}/portable.exe`;
+    const release = releaseJson();
+    release.assets[1].browser_download_url = url;
+    const realFetch = globalThis.dragonTestFetch || fetch;
+    const fetchImpl = (target, init) => (target.includes('api.github.com') ? Promise.resolve({ ok: true, status: 200, json: async () => release }) : realFetch(target, init));
+    return { ranges, release, fetchImpl, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+test('a dropped or stalled download reconnects and continues from where it stopped', async () => {
+    const server = await releaseServer([{ send: 10000 }, { send: 5000, hang: true }, { status: 503 }, {}]);
+    try {
+        const { updater, statuses } = setup({ updater: { fetchImpl: server.fetchImpl, sleep: async () => {}, stallMs: 300 } });
+        await updater.check();
+        const file = await updater.download();
+        assert.deepEqual(fs.readFileSync(file), payload);
+        assert.deepEqual(server.ranges, ['', 'bytes=10000-', 'bytes=15000-', 'bytes=15000-']);
+        assert.ok(statuses.some(item => /重新连接/.test(item.message)));
+        const progress = statuses.filter(item => item.state === 'downloading').map(item => item.progress);
+        assert.deepEqual(progress, [...progress].sort((a, b) => a - b), 'progress never goes backwards');
+    } finally { server.close(); }
+});
+
+test('progress survives a restart, and a server without range support starts over cleanly', async () => {
+    const server = await releaseServer([{ send: 12000 }, { status: 503 }]);
+    const options = { updater: { fetchImpl: server.fetchImpl, sleep: async () => {} } };
+    const first = setup(options);
+    try {
+        await first.updater.check();
+        await assert.rejects(first.updater.download(), /HTTP 503.*已保留下载进度/);
+    } finally { server.close(); }
+    const part = path.join(first.userData, 'portable-updates', 'Dragon-Platform-Portable-1.0.600.update.exe.part');
+    assert.equal(fs.statSync(part).size, 12000);
+    fs.writeFileSync(path.join(path.dirname(part), 'Dragon-Platform-Portable-1.0.599.update.exe.part'), 'old');
+    for (const [plan, range] of [[{}, 'bytes=12000-'], [{ ignoreRange: true }, 'bytes=12000-']]) {
+        fs.writeFileSync(part, payload.subarray(0, 12000));
+        const next = await releaseServer([plan]);
+        try {
+            const { updater } = setup({ updater: { fetchImpl: next.fetchImpl, userDataDir: first.userData } });
+            await updater.check();
+            const file = await updater.download();
+            assert.deepEqual(fs.readFileSync(file), payload);
+            assert.deepEqual(next.ranges, [range]);
+            assert.deepEqual(fs.readdirSync(path.dirname(part)), [path.basename(file)], 'parts of other versions are gone');
+        } finally { next.close(); }
+    }
+});
+
+test('a missing file fails at once instead of retrying', async () => {
+    const server = await releaseServer([{ status: 404 }]);
+    try {
+        const { updater } = setup({ updater: { fetchImpl: server.fetchImpl } });
+        await updater.check();
+        await assert.rejects(updater.download(), /HTTP 404/);
+        assert.equal(server.ranges.length, 1);
+    } finally { server.close(); }
+});
+
 test('updates from a legacy chained EXE name use only the next release name for staging', async () => {
     const exePath = path.join(tmp(), 'Dragon-Platform-Portable-1.0.400.update-1.0.546.update.exe');
     fs.writeFileSync(exePath, 'old build');
@@ -210,6 +283,8 @@ test('cleanup removes the target backup and cached files while preserving runnin
     fs.mkdirSync(cacheDir);
     fs.writeFileSync(runningExePath, 'x');
     fs.writeFileSync(cachedPart, 'x');
+    assert.deepEqual(cleanupPortableLeftovers({ exePath: `${exe}.none`, runningExePath, userDataDir: userData }), [], 'a recent partial download is kept so it can resume');
+    fs.utimesSync(cachedPart, new Date(), new Date(Date.now() - 8 * 24 * 3600e3));
     const removed = cleanupPortableLeftovers({ exePath: exe, runningExePath, userDataDir: userData });
     assert.deepEqual(removed.sort(), [`${exe}.old`, cachedPart].sort());
     assert.ok(fs.existsSync(exe));

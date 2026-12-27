@@ -370,6 +370,14 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
             else target.maximize();
         });
         ipcMain.on('desktop-window:close', event => fromSender(event)?.close());
+        // 点了系统通知：窗口可能最小化或收在托盘里
+        ipcMain.on('desktop-window:show', event => {
+            const target = fromSender(event);
+            if (!target) return;
+            if (target.isMinimized()) target.restore();
+            target.show();
+            target.focus();
+        });
         ipcMain.handle('desktop-window:zoom', (event, { action, value } = {}) => {
             if (!win || fromSender(event) !== win) return null;
             if (['in', 'out', 'auto', 'set'].includes(action)) return setZoom(action, value);

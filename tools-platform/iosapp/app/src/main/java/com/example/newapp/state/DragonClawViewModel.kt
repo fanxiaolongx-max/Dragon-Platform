@@ -131,6 +131,7 @@ class DragonClawViewModel : ViewModel() {
     var identity by mutableStateOf(PlatformIdentity())
         private set
     val appVersion: String = sdk.getAppVersion()
+    val appUpdate = com.example.newapp.services.AppUpdateController(settings, viewModelScope)
 
     var workMode by mutableStateOf(AppWorkMode.CHAT)
     var alertUnreadCount by mutableIntStateOf(0)
@@ -300,6 +301,27 @@ class DragonClawViewModel : ViewModel() {
     var showNativeMetrics by mutableStateOf(false)
     var metricsBackStack by mutableStateOf<List<MetricsRoute>>(listOf(MetricsRoute.Dashboard))
 
+    // Single-message Fish Audio Read-Aloud State
+    var speakingMessageId by mutableStateOf<String?>(null)
+        private set
+    var loadingSpeechMessageId by mutableStateOf<String?>(null)
+        private set
+    private var messageSpeechHandle: TaskHandle? = null
+    private var messageSpeechPlayer: MediaPlayer? = null
+    private var messageSpeechTempFile: File? = null
+
+    // Global Approval Inbox State
+    var approvalInboxItems by mutableStateOf<List<ApprovalInboxItem>>(emptyList())
+        private set
+    var approvalInboxCanApprove by mutableStateOf(false)
+        private set
+    var isLoadingApprovalInbox by mutableStateOf(false)
+        private set
+    var approvalInboxError by mutableStateOf<String?>(null)
+        private set
+    var resolvingInboxApprovalIds by mutableStateOf<Set<String>>(emptySet())
+        private set
+
     // Metrics Cache
     var currentMonth by mutableIntStateOf(sdk.getCurrentMonth())
     val summaryByMonth = mutableStateMapOf<Int, SummaryResponse>()
@@ -368,6 +390,7 @@ class DragonClawViewModel : ViewModel() {
     override fun onCleared() {
         voiceResumeJob?.cancel()
         stopAllVoicePlayback()
+        stopSpeakingMessage()
         runCatching { voiceCueTrack?.stop() }
         runCatching { voiceCueTrack?.release() }
         voiceCueTrack = null
@@ -617,6 +640,7 @@ class DragonClawViewModel : ViewModel() {
     }
 
     fun onAppForeground() {
+        appUpdate.onForeground() // also on a cold start, when the app already counts as visible
         if (appInForeground) return
         appInForeground = true
         if (!isAuthenticated) return
@@ -706,6 +730,11 @@ class DragonClawViewModel : ViewModel() {
     fun logout() {
         sharing.stop()
         stopStreaming()
+        stopSpeakingMessage()
+        approvalInboxItems = emptyList()
+        approvalInboxCanApprove = false
+        approvalInboxError = null
+        resolvingInboxApprovalIds = emptySet()
         sessionLoadJob?.cancel()
         sessionLoadJob = null
         olderLoadJob?.cancel()
@@ -773,6 +802,7 @@ class DragonClawViewModel : ViewModel() {
         loadSessions()
         loadToolsCatalog()
         loadAlertSummary()
+        loadApprovalInbox()
         sharing.start()
         loadSkills()
         loadSchedules()
@@ -952,6 +982,7 @@ class DragonClawViewModel : ViewModel() {
 
     private fun resetActiveChatState(resetShellSurface: Boolean) {
         stopStreaming()
+        stopSpeakingMessage()
         sessionLoadJob?.cancel()
         sessionLoadJob = null
         olderLoadJob?.cancel()
@@ -991,6 +1022,7 @@ class DragonClawViewModel : ViewModel() {
 
     fun openSession(session: AiSessionSummary, forceRefresh: Boolean = false) {
         stopStreaming()
+        stopSpeakingMessage()
         sessionLoadJob?.cancel()
         olderLoadJob?.cancel()
         olderLoadJob = null
@@ -1084,6 +1116,7 @@ class DragonClawViewModel : ViewModel() {
 
     fun openDesktopSession(session: DesktopAgentSessionSummary, forceRefresh: Boolean = false) {
         stopStreaming()
+        stopSpeakingMessage()
         sessionLoadJob?.cancel()
         olderLoadJob?.cancel()
         olderLoadJob = null
@@ -2079,6 +2112,179 @@ class DragonClawViewModel : ViewModel() {
         } else {
             activeWebTool = tool
         }
+    }
+
+    fun openWebSettings(tab: String? = null) {
+        val cleanTab = tab?.trim().orEmpty()
+        val route = if (cleanTab.isNotEmpty()) "/?openSettings=$cleanTab" else "/?openSettings=1"
+        activeWebTool = PlatformTool(
+            id = "web-settings",
+            routePath = route,
+            titleZh = "完整版设置",
+            titleEn = "Full Web Settings",
+            descZh = "网页完整版平台设置",
+            descEn = "Full web platform settings",
+            iconKey = "settings",
+            category = ToolCategory.WORKFLOW,
+            isNative = false,
+            updatedAt = null
+        )
+    }
+
+    // --- Single-Message Fish Audio Read-Aloud ---
+
+    fun stopSpeakingMessage() {
+        messageSpeechHandle?.cancel()
+        messageSpeechHandle = null
+        runCatching { messageSpeechPlayer?.stop() }
+        runCatching { messageSpeechPlayer?.release() }
+        messageSpeechPlayer = null
+        runCatching { messageSpeechTempFile?.delete() }
+        messageSpeechTempFile = null
+        speakingMessageId = null
+        loadingSpeechMessageId = null
+    }
+
+    fun toggleSpeakMessage(context: Context, message: ChatMessage) {
+        if (speakingMessageId == message.id || loadingSpeechMessageId == message.id) {
+            stopSpeakingMessage()
+            return
+        }
+        if (token.isBlank()) return
+        val clean = sdk.prepareSpeechText(message.content, 1800)
+        if (clean.isBlank()) return
+
+        stopSpeakingMessage()
+        loadingSpeechMessageId = message.id
+        val targetId = message.id
+        val appCtx = context.applicationContext
+
+        messageSpeechHandle = sdk.synthesizeSpeech(
+            token = token,
+            text = clean,
+            language = language,
+            voice = selectedVoicePersona,
+            turnId = null,
+            onSuccess = { audio ->
+                if (loadingSpeechMessageId != targetId) return@synthesizeSpeech
+                messageSpeechHandle = null
+                viewModelScope.launch {
+                    val ext = if (audio.mimeType.contains("mpeg", ignoreCase = true) || audio.mimeType.contains("mp3", ignoreCase = true)) {
+                        "mp3"
+                    } else {
+                        "wav"
+                    }
+                    val tempFile = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val f = File(appCtx.cacheDir, "dc_msg_tts_${System.currentTimeMillis()}.$ext")
+                            FileOutputStream(f).use { it.write(audio.bytes) }
+                            f
+                        }.getOrNull()
+                    }
+                    if (tempFile == null || loadingSpeechMessageId != targetId) {
+                        runCatching { tempFile?.delete() }
+                        if (loadingSpeechMessageId == targetId) {
+                            loadingSpeechMessageId = null
+                            chatErrorBanner = if (language == "en") "Audio playback failed" else "语音播放失败"
+                        }
+                        return@launch
+                    }
+                    try {
+                        val player = MediaPlayer()
+                        messageSpeechTempFile = tempFile
+                        messageSpeechPlayer = player
+                        player.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                        )
+                        player.setDataSource(tempFile.absolutePath)
+                        player.setOnCompletionListener {
+                            if (speakingMessageId == targetId) {
+                                stopSpeakingMessage()
+                            } else {
+                                runCatching { player.release() }
+                                runCatching { tempFile.delete() }
+                            }
+                        }
+                        player.setOnErrorListener { _, _, _ ->
+                            if (speakingMessageId == targetId || loadingSpeechMessageId == targetId) {
+                                stopSpeakingMessage()
+                                chatErrorBanner = if (language == "en") "Audio playback failed" else "语音播放失败"
+                            }
+                            true
+                        }
+                        player.setOnPreparedListener { mp ->
+                            if (loadingSpeechMessageId == targetId) {
+                                loadingSpeechMessageId = null
+                                speakingMessageId = targetId
+                                runCatching { mp.start() }.onFailure {
+                                    stopSpeakingMessage()
+                                    chatErrorBanner = if (language == "en") "Audio playback failed" else "语音播放失败"
+                                }
+                            } else {
+                                runCatching { mp.release() }
+                                runCatching { tempFile.delete() }
+                            }
+                        }
+                        player.prepareAsync()
+                    } catch (_: Exception) {
+                        stopSpeakingMessage()
+                        chatErrorBanner = if (language == "en") "Audio playback failed" else "语音播放失败"
+                    }
+                }
+            },
+            onError = { err ->
+                if (loadingSpeechMessageId == targetId) {
+                    messageSpeechHandle = null
+                    loadingSpeechMessageId = null
+                    chatErrorBanner = err
+                }
+            }
+        )
+    }
+
+    // --- Global Approval Inbox ---
+
+    fun loadApprovalInbox() {
+        if (token.isBlank()) return
+        isLoadingApprovalInbox = true
+        approvalInboxError = null
+        sdk.fetchApprovalInbox(
+            token = token,
+            onSuccess = { res ->
+                approvalInboxItems = res.items
+                approvalInboxCanApprove = res.canApprove
+                isLoadingApprovalInbox = false
+            },
+            onError = { err ->
+                approvalInboxError = err
+                isLoadingApprovalInbox = false
+            }
+        )
+    }
+
+    fun resolveInboxApproval(item: ApprovalInboxItem, decision: String) {
+        if (token.isBlank() || item.id in resolvingInboxApprovalIds) return
+        resolvingInboxApprovalIds = resolvingInboxApprovalIds + item.id
+        approvalInboxError = null
+        sdk.resolveApproval(
+            token = token,
+            approvalId = item.id,
+            decision = decision,
+            scope = null,
+            approvalUrl = null,
+            onSuccess = {
+                resolvingInboxApprovalIds = resolvingInboxApprovalIds - item.id
+                approvalInboxItems = approvalInboxItems.filterNot { it.id == item.id }
+                loadApprovalInbox()
+            },
+            onError = { err ->
+                resolvingInboxApprovalIds = resolvingInboxApprovalIds - item.id
+                approvalInboxError = err
+            }
+        )
     }
 
     // --- Voice Input, Camera Upload, Skills, Session Lifecycle, Schedules & Tool Nav Sync (P1) ---
