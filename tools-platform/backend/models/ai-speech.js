@@ -161,7 +161,7 @@ async function synthesize({ text, voice, language, settings, signal }) {
 
     if (settings.provider === 'gemini') {
         const base = String(settings.apiBaseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-        const model = String(settings.ttsModel || (/-tts\b/i.test(settings.model || '') ? settings.model : 'gemini-2.5-flash-preview-tts'));
+        const model = String(settings.ttsModel || (/-tts\b/i.test(settings.model || '') ? settings.model : 'gemini-3.1-flash-tts-preview'));
         const voiceName = persona.gemini;
         const url = `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(settings.apiKey)}`;
         const callGeminiTts = includeTemperature => fetch(url, {

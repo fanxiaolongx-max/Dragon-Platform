@@ -8,7 +8,7 @@ const adpcm = require('../models/device-adpcm');
 const keysRepo = require('../models/device-keys-repository');
 const { createSpeaker } = require('../models/device-speaker');
 const { listLines, viewText } = require('../models/device-threads');
-const { shortenReply, wantsDetail } = require('../models/device-reply-shortener');
+const { briefAgentReply, shortenReply, wantsDetail } = require('../models/device-reply-shortener');
 
 const TURN_TIMEOUT_MS = 150 * 1000;
 // 听得出时间的提醒由 models/device-reminders.js 直接定好，走到 AI 这里的都是没听出时间的。
@@ -100,6 +100,10 @@ function readPcmBody(req, limit, tooLong = `录音超过 ${voice.MAX_INPUT_SECON
 
 // 设备 ID → 上一轮的 { title, text }，用来再听一遍；服务重启后改从对话记录里取。
 const lastTurns = new Map();
+// 设备 ID → 最近念的一段 { title, text, silent, spoken, fromMs, totalMs }：网络断了，设备恢复后从断的地方接着听。
+const lastSpoken = new Map();
+const RESUME_WAIT_MS = 60 * 1000;
+const audioMs = bytes => bytes / 2 / voice.DEVICE_SAMPLE_RATE * 1000;
 async function lastTurn({ user, device }, { chats = require('../models/ai-chat-repository') } = {}) {
     if (lastTurns.has(device.id)) return lastTurns.get(device.id);
     if (!device.chatSessionId) return null;
@@ -230,7 +234,7 @@ function voicesText(voiceId, voices = require('../models/voice-creator-agent').O
     }).join('');
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, brief = briefAgentReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
     const router = express.Router();
     // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
     router.get('/pair', async (req, res) => {
@@ -414,7 +418,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         const pcm = adpcm.decode(adpcm.createState(), await readPcmBody(req, voice.MAX_INPUT_BYTES / 4));
         return voiceprints.addClip({ username, personId, source, pcm, restart: req.query.restart === '1' });
     }));
-    // 念一段现成的文字：T 标题、R 正文、A 声音（ADPCM）。find 返回 { title, text, shown?, silent? }，没有时返回 null；silent 表示屏幕上已经有了，只要声音。
+    // 念一段现成的文字：T 标题、R 正文、A 声音（ADPCM）。find 返回 { title, text, shown?, silent? }，没有时返回 null；silent 表示屏幕上已经有了，只要声音；spoken 是要念的内容和 text 不同时用的。
     const readAloud = (code, missing, find) => async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         req.resume();
@@ -425,7 +429,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             const identity = await keys.authenticate(bearer(req));
             if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
             const { device, user } = identity;
-            const found = await find(req, identity);
+            const found = await find(req, identity, controller.signal);
             if (!found) return res.status(404).json({ code: `${code}_UNKNOWN`, error: missing });
             release = await claimDevice(device.id, controller);
             if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
@@ -439,6 +443,9 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             }
             await found.shown?.();
             if (req.query.mute !== '1') {
+                const spoken = found.spoken || voice.spokenText(found.text);
+                const note = { title: found.title, text: found.text, silent: Boolean(found.silent), spoken, fromMs: found.fromMs || 0, totalMs: 0 };
+                lastSpoken.set(device.id, note);
                 const outState = adpcm.createState();
                 const speaker = createSpeaker({
                     synth: ({ text: part, signal, onPcm }) => runWithTenant(user.tenantId, () => streamTts({ text: part, user, signal, onPcm, voiceId: device.voiceId })),
@@ -446,7 +453,8 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     signal: controller.signal,
                     onError: error => console.warn('[device] speech failed:', error.message)
                 });
-                await speaker.finish(voice.spokenText(found.text));
+                const result = await speaker.finish(spoken);
+                if (!controller.signal.aborted) note.totalMs = audioMs(result.audioBytes);
             }
             send('D', JSON.stringify({ ok: true }));
         } catch (error) {
@@ -464,11 +472,22 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
     }));
     // 再听一遍上一条回答；不产生新的对话记录。
     router.post('/replay', readAloud('DEVICE_REPLAY', '没有可以再听的回答', (req, identity) => runWithTenant(identity.user.tenantId, () => lastTurn(identity))));
-    // 念正在跟踪的对话里最新的回复；太长时精简，屏幕上的内容不变。
-    router.post('/thread-read', readAloud('DEVICE_THREAD_READ', '还没有可以念的内容', (req, { user }) => runWithTenant(user.tenantId, async () => {
+    // 网络断了：ms 是设备已经念到的位置（多次接着念时累计），从那一句开始念剩下的。那一轮还没结束就先等它。
+    router.post('/resume', readAloud('DEVICE_RESUME', '没有要接着念的内容', async (req, { device }, signal) => {
+        const until = Date.now() + RESUME_WAIT_MS;
+        while (activeDevices.has(device.id) && !activeDevices.get(device.id).controller.signal.aborted && !signal.aborted && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 100));
+        if (signal.aborted) return null;
+        activeDevices.get(device.id)?.controller.abort();
+        const note = lastSpoken.get(device.id);
+        const ms = Math.max(0, Number(req.query.ms) || 0);
+        const spoken = note && voice.restOfSpoken(note.spoken, Math.max(0, ms - note.fromMs), note.totalMs);
+        return spoken ? { title: note.title, text: note.text, silent: note.silent, spoken, fromMs: ms } : null;
+    }));
+    // 念正在跟踪的对话里最新的回复；太长时只念重点，屏幕上的内容不变。
+    router.post('/thread-read', readAloud('DEVICE_THREAD_READ', '还没有可以念的内容', (req, { user }, signal) => runWithTenant(user.tenantId, async () => {
         const view = await threads.read({ user, id: req.query.id, hold: false }).catch(error => { if (error.statusCode === 404) return null; throw error; });
         if (!view || !(view.problem || view.text)) return null;
-        return { title: view.question, text: view.problem || await shorten({ question: view.question, reply: view.text }), silent: true };
+        return { title: view.question, text: view.problem || await brief({ question: view.question, reply: view.text, signal }), silent: true };
     })));
     // 异常重启后的出错记录（models/device-reports.js）。
     router.post('/report', async (req, res) => {
@@ -533,6 +552,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         if (drafts.has(device.id)) activeDevices.get(device.id)?.controller.abort();   // 又开始了新的一轮：没确认的旧录音作废
         const release = await claimDevice(device.id, controller);
         if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
+        lastSpoken.delete(device.id);
         const draft = openDraft(device.id, /^[0-9a-f]{16}$/.test(req.headers['x-device-draft'] || '') ? req.headers['x-device-draft'] : '', controller.signal, draftWaitMs);
         // 每一步花了多久，只记时间，用来找慢在哪里
         const laps = [];
@@ -685,9 +705,12 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 const shown = voice.plainText(reply) || '（没有回答）';
                 if (shown !== shownText) send('R', shown);
                 if (reply) lastTurns.set(device.id, { title: transcript, text: reply });
+                const note = { title: transcript, text: reply, silent: false, spoken: voice.spokenText(reply), fromMs: 0, totalMs: 0 };
+                if (reply && !muted) lastSpoken.set(device.id, note);
                 if (controller.signal.aborted) speech$.abort();
                 const result = await speaker.finish(reply);
                 let spoken = result.audioBytes > 0;
+                if (!speech$.signal.aborted) note.totalMs = audioMs(result.audioBytes);
                 const text = voice.spokenText(reply);
                 // 回退：平台默认语音合成（整段 WAV，转成 16 kHz 后分帧）。
                 if (!spoken && !muted && text && !controller.signal.aborted && !res.destroyed) {
@@ -773,6 +796,7 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
         if (revoked) {
             activeDevices.get(req.params.id)?.controller.abort();
             lastTurns.delete(req.params.id);
+            lastSpoken.delete(req.params.id);
             await reports.removeDevice(req.params.id).catch(error => console.warn('[device] reports not removed:', error.message));
         }
         res.status(revoked ? 200 : 404).json({ revoked });

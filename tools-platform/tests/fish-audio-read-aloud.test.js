@@ -15,6 +15,7 @@ const { runWithTenant } = require('../backend/models/tenant-context');
 const fishTts = require('../backend/models/fish-audio-tts');
 const speech = require('../backend/models/ai-speech');
 const voiceCreator = require('../backend/models/voice-creator-agent');
+const shortener = require('../backend/models/device-reply-shortener');
 const speechRouter = require('../backend/routes/ai-speech');
 
 const root = path.join(__dirname, '..');
@@ -302,4 +303,61 @@ test('frontend CSS hides [data-dc-speak] by default when dc-has-read-aloud is ab
     assert.match(js, /\/api\/ai\/speech\/read-aloud/);
     assert.match(js, /dc-has-read-aloud/);
     assert.match(js, /data-dc-speak/);
+});
+
+test('synthesizeFishAudio returns one whole clip in the matching phone voice', async () => {
+    fishTts.resetModelCooldowns();
+    const creator = { OFFICIAL_VOICES: voiceCreator.OFFICIAL_VOICES, canUseVoiceCreator: async () => true, getApiKey: async () => 'k' };
+    let sent;
+    const out = await fishTts.synthesizeFishAudio({ text: '你好', voice: 'Charon', user: { username: 'admin' } }, {
+        creator, fetchImpl: async (_url, init) => { sent = JSON.parse(init.body); return new Response('mp3-bytes'); }
+    });
+    assert.equal(out.audio.toString(), 'mp3-bytes');
+    assert.equal(out.voice, '建国');
+    assert.equal(sent.reference_id, voiceCreator.OFFICIAL_VOICES.find(v => v.name === '建国').id);
+    fishTts.resetModelCooldowns();
+});
+
+test('HTTP /speech/synthesize uses Fish Audio first, then the cloud voice, and never answers 502', async () => {
+    const original = { fish: fishTts.synthesizeFishAudio, cloud: speech.synthesizeSpeech, brief: shortener.briefAgentReply };
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { req.user = { username: 'admin', role: 'admin' }; runWithTenant('default', next); });
+    app.use('/speech', speechRouter);
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    const post = (extra = {}) => fetch(`http://127.0.0.1:${server.address().port}/speech/synthesize`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: '你好', voice: 'Kore', language: 'zh', ...extra })
+    });
+    try {
+        fishTts.synthesizeFishAudio = async () => ({ audio: Buffer.from('mp3'), mimeType: 'audio/mpeg', model: 's2.1-pro-free', voice: '语彤' });
+        speech.synthesizeSpeech = async () => { throw new Error('must not be used'); };
+        const fish = await post();
+        assert.equal(fish.status, 200);
+        assert.equal(fish.headers.get('content-type'), 'audio/mpeg');
+        assert.equal(decodeURIComponent(fish.headers.get('x-speech-voice')), '语彤');
+
+        const spoken = [];
+        fishTts.synthesizeFishAudio = async ({ text }) => { spoken.push(text); return { audio: Buffer.from('mp3'), mimeType: 'audio/mpeg' }; };
+        shortener.briefAgentReply = async ({ reply }) => `重点（原文 ${reply.length} 字）`;
+        const long = '这是一段很长的回复。'.repeat(30);
+        await post();
+        await post({ text: long });
+        await post({ text: long, turnId: 'turn-1' });
+        assert.deepEqual(spoken, ['你好', '重点（原文 300 字）', long], 'only a whole long message is condensed');
+
+        fishTts.synthesizeFishAudio = async () => { throw Object.assign(new Error('busy'), { code: 'FISH_AUDIO_UPSTREAM', statusCode: 502 }); };
+        speech.synthesizeSpeech = async () => ({ audio: Buffer.from('wav'), mimeType: 'audio/wav', model: 'gemini', voice: 'Kore' });
+        assert.equal((await post()).headers.get('content-type'), 'audio/wav');
+
+        speech.synthesizeSpeech = async () => { throw Object.assign(new Error('Gemini 语音合成暂不可用 (500)'), { code: 'AI_SPEECH_SYNTHESIS_UPSTREAM', statusCode: 502 }); };
+        const failed = await post();
+        assert.equal(failed.status, 503);
+        assert.match((await failed.json()).error, /暂不可用/);
+    } finally {
+        fishTts.synthesizeFishAudio = original.fish;
+        speech.synthesizeSpeech = original.cloud;
+        shortener.briefAgentReply = original.brief;
+        server.close();
+    }
 });

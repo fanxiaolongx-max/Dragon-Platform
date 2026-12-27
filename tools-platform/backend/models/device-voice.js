@@ -135,6 +135,19 @@ function spokenText(text, limit = MAX_SPOKEN_CHARS) {
     return (cut > limit * 0.5 ? head.slice(0, cut + 1) : head) + (cut > limit * 0.5 ? '' : '……');
 }
 
+/**
+ * 念到第 ms 毫秒时断了，剩下还要念的文字：从那一句的开头重新说。totalMs 是整段声音的长度，不知道时按平常语速估计。
+ * 已经念完返回空串。
+ */
+function restOfSpoken(text, ms, totalMs = 0) {
+    const chars = [...String(text || '')];
+    if (!chars.length || (totalMs > 0 && ms > 0 && ms >= totalMs - 300)) return '';
+    const at = Math.floor(Math.max(0, ms - 1000) / (totalMs > 0 ? totalMs / chars.length : 220));
+    let start = 0;
+    for (let i = 0; i < Math.min(at, chars.length - 1); i++) if (/[。！？!?；;，,\n]/u.test(chars[i])) start = i + 1;
+    return chars.slice(start).join('').trim();
+}
+
 // 边想边念：AI 回答流式到达时切出完整的句子先合成。句末标点之后才切，英文句点要后跟空白（避免 3.5 被切开）。
 const SENTENCE_END_RE = /[。！？!?；;…\n]|\.(?=\s)/u;
 const FIRST_CLAUSE_MIN = 10;   // 第一句可以在逗号处提前切，越早出声越好
@@ -271,6 +284,7 @@ module.exports = {
     parseWav,
     pcmToWav,
     plainText,
+    restOfSpoken,
     spokenText,
     toDevicePcm
 };

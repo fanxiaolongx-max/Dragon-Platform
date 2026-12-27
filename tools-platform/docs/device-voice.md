@@ -69,7 +69,7 @@ node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢
 - `GET /api/device/thread?id=…&rev=…`：`{ rev, id, busy, canSend, question, text, doing, queued, problem }`。`text` 是最近一次提问之后最新的一段回复（纯文字，最多约 6000 字；还在写时给结尾）；`doing` 是正在做什么；`queued` 是排着队的那句话。`rev` 和设备手上的一样时最多等 8 秒，有变化马上回答，设备收到后接着问。工具名、参数和输出不会给设备。
 - `POST /api/device/voice-turn` 加头 `X-Device-Thread: <id>`：识别出的话发进这个对话，回 `T`、`S`（`sent` 已发出，`queued` 对方还在忙，说完自动发）、`D`，不等回答，也不朗读；声纹限制和抢先识别照常。平台自己的对话在后台跑，设备断开不影响；排队的一句服务重启后会丢。
 - AI Passport 用简短文字：`/threads?format=text` 每行一个对话（编号、来源、多久之前、是否正忙、标题）；`/thread?format=text&hold=0` 不等待，依次是 `V` 版本、`S` 是否正忙（排着队也算）/能不能发/状态文字、`Q` 问题、单独一行 `R` 之后全是正文（最多约 2000 字节），没有变化时只有 `V` 一行。发话时把对话编号写在 `voice-turn?thread=<id>` 里。
-- `POST /api/device/thread-read?id=…`：念这个对话最新的回复，太长时先精简；只有 `A` 和 `D`。
+- `POST /api/device/thread-read?id=…`：念这个对话最新的回复；超过 80 字时由平台的对话模型写成 120 字左右的重点（结果、问题、要用户决定的事，`briefAgentReply`），压不出来就念开头几句。屏幕上的全文不变；只有 `A` 和 `D`，任何设备都能用。
 - `GET /api/device/alerts`（只给眼镜）：`{ alerts: [{ id, at, title, body, seen }] }`，最近 20 条提醒。
 
 ## GET /api/device/hello（在家走局域网，出门走公网）
@@ -134,6 +134,10 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 ## POST /api/device/replay（再听一遍）
 
 正文为空，可加 `?mute=1`。重放这台设备上一轮的问题和回答，返回 `T`、`R`、`A`（ADPCM）、`D`；不产生新的对话记录。服务重启后改从设备最近的对话里取最后一条回答。没有可重放的返回 404。
+
+## POST /api/device/resume（断网后接着念）
+
+正文为空，`?ms=<已经念到的毫秒数>`，多次接着念时累计。服务器记着每台设备最近念的一段（回答、提醒、重放、对话重点），从断的那一句开始合成剩下的，帧和原来一样（对话重点只有声音）。那一轮还没结束时最多等 60 秒；已经念完、没有可念的或服务重启过返回 404。
 
 ## POST /api/device/report（出错记录）
 

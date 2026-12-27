@@ -1,14 +1,14 @@
 {
   "zh": [
-    "智能眼镜可以跟踪电脑上最近的任意一个对话：Dragon Claw 自己的对话，以及 Codex、Claude Code、Antigravity、WorkBuddy 的对话，回答和进度实时显示在眼镜上，单击说话就在那个对话里接着问；对方还在忙时自动排队（第三方 Agent 的对话只对主账号开放）。",
-    "AI Passport 也能跟踪这些对话：长按上键选「跟踪对话」，实时看回复，按住 OK 接着问，短按 OK 念出最新回复（需要固件 1.7.0）。",
-    "修好手机上桌面 Agent 额度看板打不开、显示一串英文报错的问题。",
-    "iPhone 设置里的默认音色名字不再折成两行。"
+    "AI Passport 跟踪对话更好用了：每个对话前有来源图标，看着回复单击 OK 就能接着问，说话时还能翻页，底部显示声音波形和进度（需要固件 1.8.0）。",
+    "念电脑上 Agent 的长回复时，改由对话模型压缩成几句重点：做成了什么、有什么问题、要你决定什么；屏幕上仍是全文。",
+    "AI Passport 朗读到一半断网时，连上后会从断的那一句接着念。",
+    "手机上点朗读和语音对话改用 Fish Audio，和小设备同一套声音，出声更快；长回复先压缩成几句重点再念。"
   ],
   "en": [
-    "Smart glasses can now follow any recent conversation on the computer, including Dragon Claw chats and Codex, Claude Code, Antigravity and WorkBuddy sessions: replies and progress appear live on the glasses, and speaking continues that conversation, queueing automatically while it is busy (third-party agent sessions are limited to the main account).",
-    "AI Passport can follow the same conversations: hold the up key and choose the new menu item to watch replies live, hold OK to continue the conversation, or tap OK to hear the latest reply (requires firmware 1.7.0).",
-    "Fixed the desktop agent quota board on phones, which showed a technical error instead of your quotas.",
-    "The default voice name in iPhone settings now stays on one line."
+    "Following conversations on AI Passport is easier: each one shows its source icon, a tap on OK while reading continues the conversation, pages can be turned while speaking, and a waveform shows progress (requires firmware 1.8.0).",
+    "Long replies from desktop agents are now read aloud as a few key sentences written by the chat model: what was done, what went wrong and what needs your decision; the screen still shows the full text.",
+    "When the network drops while AI Passport is reading aloud, it continues from the interrupted sentence once reconnected.",
+    "Read-aloud and voice chat on phones now use Fish Audio, the same voices as the small devices: speech starts sooner, and long replies are condensed to the key points first."
   ]
 }

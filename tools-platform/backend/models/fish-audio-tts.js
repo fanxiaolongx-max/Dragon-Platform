@@ -11,6 +11,8 @@ const TTS_MODELS = ['s2.1-pro-free', 's3-pro-free'];
 const FIRST_CHUNK_TIMEOUT_MS = 6500;
 const MODEL_REST_MS = 10 * 60 * 1000;
 const MAX_READ_ALOUD_CHARS = 1200;
+// 手机设置里的五种音色对应的 Fish 官方音色
+const PERSONA_VOICES = Object.freeze({ kore: '语彤', aoede: '雨薇', zephyr: '晓彤', charon: '建国', puck: '浩然' });
 const TOOL_FOOTER_RE = /\s*（\s*本轮调用工具\s*\d+\s*次[^）]*）\s*$/u;
 
 const modelRestUntil = new Map();
@@ -232,6 +234,16 @@ async function synthesizeFishStream(
     throw lastError || ttsError('FISH_AUDIO_FAILED', 'Fish Audio 朗读合成失败', 502);
 }
 
+/** 合成完整的一段 MP3，给不能边收边播的手机端用 */
+async function synthesizeFishAudio({ text, voice = '', user, signal } = {}, deps = {}) {
+    const chosen = PERSONA_VOICES[String(voice || '').trim().toLowerCase()] || voice;
+    const stream = await synthesizeFishStream({ text, voice: chosen, user, signal }, deps);
+    const chunks = [stream.firstChunk];
+    for await (const chunk of stream.rest()) chunks.push(chunk);
+    if (signal?.aborted) throw ttsError('FISH_AUDIO_TIMEOUT', 'Fish Audio 合成未完成', 504);
+    return { audio: Buffer.concat(chunks), mimeType: stream.mimeType, model: stream.model, voice: stream.voiceName };
+}
+
 function resetModelCooldowns() {
     modelRestUntil.clear();
 }
@@ -244,5 +256,6 @@ module.exports = {
     resolveVoice,
     getReadAloudStatus,
     synthesizeFishStream,
+    synthesizeFishAudio,
     resetModelCooldowns
 };

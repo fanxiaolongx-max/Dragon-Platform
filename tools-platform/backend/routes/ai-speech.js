@@ -3,6 +3,9 @@ const express=require('express'),multer=require('multer');
 const {getTenantId,runWithTenant}=require('../models/tenant-context');
 const speech=require('../models/ai-speech');
 const fishTts=require('../models/fish-audio-tts');
+const shortener=require('../models/device-reply-shortener');
+// 手机要等整段声音合成完才播：超过这么多字先压成几句重点（和小设备念长回复一样）
+const MAX_WHOLE_READ_CHARS=200;
 const router=express.Router(),active=new Set(),ttsControllers=new Map(),readAloudControllers=new Map();
 router.use((req,res,next)=>{
     res.setHeader('Cache-Control','no-store');
@@ -120,24 +123,34 @@ router.post('/synthesize',async(req,res)=>{
     group.controllers.add(controller);
     const onClose=()=>{if(!res.writableEnded)controller.abort();};res.on('close',onClose);
     try{
-        const result=await runWithTenant(tenant,()=>speech.synthesizeSpeech({
-            text:req.body?.text,
-            voice:req.body?.voice,
-            language:req.body?.language,
-            signal:controller.signal
-        }));
+        const input={text:req.body?.text,voice:req.body?.voice,language:req.body?.language};
+        const result=await runWithTenant(tenant,async()=>{
+            // 带 turnId 的是语音对话里的一句句话，照原文念
+            const full=fishTts.cleanReadAloudText(input.text,6000);
+            if(!turnId&&full.length>MAX_WHOLE_READ_CHARS)input.text=await shortener.briefAgentReply({reply:full,signal:controller.signal});
+            // 和小设备、网页朗读同一套 Fish Audio；没开放、没密钥或出错时才用云端模型的语音
+            try{
+                return await fishTts.synthesizeFishAudio({...input,user:req.user,signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
+            }catch(error){
+                if(controller.signal.aborted||error?.code==='AI_SPEECH_SYNTHESIS_EMPTY')throw error;
+                if(!['VOICE_CREATOR_FORBIDDEN','FISH_AUDIO_NOT_CONFIGURED'].includes(error?.code))console.warn('[ai-speech] Fish Audio failed, using the cloud voice:',error?.message);
+            }
+            return speech.synthesizeSpeech({...input,signal:controller.signal});
+        });
         if(!res.destroyed){
             res.setHeader('Content-Type',result.mimeType||'audio/wav');
             res.setHeader('X-Speech-Model',String(result.model||''));
-            res.setHeader('X-Speech-Voice',String(result.voice||''));
+            res.setHeader('X-Speech-Voice',encodeURIComponent(String(result.voice||'')));
             res.send(result.audio);
         }
     }catch(error){
         const known=String(error.code||'').startsWith('AI_SPEECH_')&&error.statusCode;
         if(!res.destroyed){
-            res.status(controller.signal.aborted?504:known?error.statusCode:502).json({
+            // 不用 502/504：外网入口会把这两种回复换成它自己的英文网页，手机就看不到下面的中文说明
+            const status=controller.signal.aborted?503:known?error.statusCode:503;
+            res.status(status===502||status===504?503:status).json({
                 code:controller.signal.aborted?'AI_SPEECH_TIMEOUT':known?error.code:'AI_SPEECH_SYNTHESIS_FAILED',
-                error:controller.signal.aborted?'语音合成超时，请重试':known?error.message:'自然语音合成失败'
+                error:controller.signal.aborted?'语音合成超时，请重试':known?error.message:'语音朗读暂时不可用，请稍后再试'
             });
         }
     }finally{

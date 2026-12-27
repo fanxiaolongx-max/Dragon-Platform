@@ -200,7 +200,7 @@ test('reading a followed conversation aloud sends only sound, shortened; a quest
     const spoken = [];
     const threads = { read: async ({ id }) => ({ id, question: '问', text: id === 'claw:none' ? '' : '很长的回答', problem: '' }) };
     const app = express();
-    app.use('/api/device', createVoiceRouter({ threads, shorten: async ({ reply }) => `${reply}的重点。`, streamTts: async ({ text, onPcm }) => { spoken.push(text); onPcm(Buffer.alloc(640)); return 640; }, status: async () => '' }));
+    app.use('/api/device', createVoiceRouter({ threads, brief: async ({ reply }) => `${reply}的重点。先做第一步。再做第二步。`, streamTts: async ({ text, onPcm }) => { spoken.push(text); onPcm(Buffer.alloc(640)); return 640; }, status: async () => '' }));
     const server = app.listen(0, '127.0.0.1');
     servers.push(server);
     await new Promise(resolve => server.once('listening', resolve));
@@ -208,11 +208,42 @@ test('reading a followed conversation aloud sends only sound, shortened; a quest
     const read = id => fetch(`http://127.0.0.1:${server.address().port}/api/device/thread-read?id=${id}`, { method: 'POST', headers: { authorization: `Bearer ${key}` } });
     const types = voice.parseFrames(Buffer.from(await (await read('claw:s1')).arrayBuffer())).frames.map(item => item.type);
     assert.ok(types.includes('A') && types.at(-1) === 'D' && !types.includes('T') && !types.includes('R'));
-    assert.deepEqual(spoken, ['很长的回答的重点。']);
+    assert.deepEqual(spoken.join(''), '很长的回答的重点。先做第一步。再做第二步。');
+    // 断网后接着念：从断的那一句开始，仍然只有声音；念完了就没有了
+    const resume = ms => fetch(`http://127.0.0.1:${server.address().port}/api/device/resume?ms=${ms}`, { method: 'POST', headers: { authorization: `Bearer ${key}` } });
+    spoken.length = 0;
+    assert.equal((await resume(999999)).status, 404);
+    const again = voice.parseFrames(Buffer.from(await (await resume(0)).arrayBuffer())).frames.map(item => item.type);
+    assert.ok(again.includes('A') && !again.includes('T') && !again.includes('R'));
+    assert.equal(spoken.join(''), '很长的回答的重点。先做第一步。再做第二步。');
     assert.equal((await read('claw:none')).status, 404);
 
     const w = world();
     let seen;
     await w.threads.send({ user: boss, id: 'claw:s1', text: '一', origin: 'device', chat: async options => { seen = options; } });
     assert.deepEqual([seen.origin, seen.inThread], ['device', true]);
+});
+
+test('朗读中断后按位置算出还没念的部分', () => {
+    const text = '第一句话说完了。第二句话也说完了。第三句话。';
+    assert.equal(voice.restOfSpoken(text, 0, 8000), text);
+    assert.equal(voice.restOfSpoken(text, 5000, 8000), '第二句话也说完了。第三句话。');
+    assert.equal(voice.restOfSpoken(text, 7900, 8000), '');
+    assert.equal(voice.restOfSpoken(text, 4000), '第二句话也说完了。第三句话。');   // 不知道总长时按语速估计
+    assert.equal(voice.restOfSpoken('', 100, 0), '');
+});
+
+test('Agent 的长回复只念重点，压不出来时念开头', async () => {
+    const { briefAgentReply } = require('../backend/models/device-reply-shortener');
+    const long = `登录页修好了。${'这里是很长的检查过程。'.repeat(40)}要我发布 1.7.1 吗？`;
+    const asked = [];
+    const client = text => async () => ({ generateText: async options => { asked.push(options); return { text: JSON.stringify({ text }) }; } });
+    // 提问里说“详细”也照样精简
+    assert.equal(await briefAgentReply({ question: '详细检查一下', reply: long, getClient: client('登录页修好了。要发布 1.7.1 吗？') }), '登录页修好了。要发布 1.7.1 吗？');
+    assert.match(asked[0].systemInstruction, /决定或确认/);
+    assert.equal(await briefAgentReply({ reply: '好了。', getClient: client('不该用到') }), '好了。');
+    for (const getClient of [async () => null, client('改了 99 个文件'), async () => { throw new Error('x'); }]) {
+        const spoken = await briefAgentReply({ reply: long, getClient });
+        assert.ok(spoken.startsWith('登录页修好了。') && spoken.endsWith('后面的请看屏幕。') && spoken.length < 180);
+    }
 });
