@@ -175,15 +175,6 @@ class AiCircuitBreaker {
     }
 }
 
-const proactiveAlertCircuit = new AiCircuitBreaker({
-    name: 'ProactiveAlert',
-    displayName: '主动预警分析',
-    threshold: 2,
-    coolDownMs: 120_000,          // 2分钟冷却
-    timeoutMs: 3500,               // 3.5秒超时
-    alertIntervalMs: 15 * 60 * 1000 // 持续故障时 15 分钟告警一次
-});
-
 const alertAiCircuit = new AiCircuitBreaker({
     name: 'AlertCenterAi',
     displayName: '告警值班分析',
@@ -196,7 +187,6 @@ const alertAiCircuit = new AiCircuitBreaker({
 module.exports = {
     AiCircuitBreaker,
     isNetworkOrTimeoutError,
-    proactiveAlertCircuit,
     alertAiCircuit,
     emitCircuitAlert,
     emitRecoveryAlert

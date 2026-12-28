@@ -146,7 +146,7 @@
 
     function chipHtml(rawPath, label) {
         const filePath = cleanPath(unwrap(rawPath));
-        if (isImage(filePath)) return imageHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath));
+        if (isImage(filePath)) return imageHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath), filePath);
         if (isVideo(filePath)) return videoHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath), filePath);
         const name = baseName(filePath);
         const ext = extOf(filePath);
@@ -155,9 +155,32 @@
         return `<span class="ai-file-chip" data-ai-file="${esc(filePath)}" data-ext="${esc(ext)}" data-cat="${esc(cat)}"><span class="ai-file-chip-icon" aria-hidden="true">${fileIconSvg(ext)}</span><span class="ai-file-chip-text"><a class="ai-file-chip-name" href="${esc(fileUrl(filePath))}" title="${esc(String(rawPath))}">${esc(text)}</a><span class="ai-file-chip-meta">${esc(text === name ? '' : name)}</span></span><a class="ai-file-chip-download" href="${esc(fileUrl(filePath, true))}" download="${esc(name)}" title="${esc(t('download'))} ${esc(name)}" aria-label="${esc(t('download'))} ${esc(name)}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.42l3.3 3.3V4a1 1 0 0 1 1-1Zm-7 15a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z"/></svg><span>${esc(t('download'))}</span></a></span>`;
     }
 
-    function imageHtml(src, alt, downloadHref, name) {
+    const imageBlobCache = new Map();
+    const MAX_IMAGE_BLOBS = 64;
+    function rememberImageBlob(filePath, blobUrl) {
+        if (!filePath || !blobUrl) return blobUrl;
+        if (imageBlobCache.has(filePath)) {
+            const prev = imageBlobCache.get(filePath);
+            imageBlobCache.delete(filePath);
+            if (prev !== blobUrl) { try { URL.revokeObjectURL(prev); } catch { /* ignore */ } }
+        }
+        imageBlobCache.set(filePath, blobUrl);
+        if (imageBlobCache.size > MAX_IMAGE_BLOBS) {
+            const oldestKey = imageBlobCache.keys().next().value;
+            const oldestUrl = imageBlobCache.get(oldestKey);
+            imageBlobCache.delete(oldestKey);
+            try { URL.revokeObjectURL(oldestUrl); } catch { /* ignore */ }
+        }
+        return blobUrl;
+    }
+
+    function imageHtml(src, alt, downloadHref, name, filePath = '') {
         const label = alt || name || '';
-        return `<span class="ai-md-image"><img src="${esc(src)}" alt="${esc(label)}" loading="lazy" data-ai-zoom="1" data-download="${esc(downloadHref || src)}" data-name="${esc(name || label || 'image')}" title="${esc(t('preview'))}"></span>`;
+        const cached = filePath ? imageBlobCache.get(filePath) : '';
+        const effectiveSrc = cached || src;
+        const effectiveDownload = cached || downloadHref || src;
+        const fileAttr = filePath ? ` data-ai-file="${esc(filePath)}"` : '';
+        return `<span class="ai-md-image"${fileAttr}><img src="${esc(effectiveSrc)}" alt="${esc(label)}" loading="lazy" data-ai-zoom="1"${fileAttr} data-download="${esc(effectiveDownload)}" data-name="${esc(name || label || 'image')}" title="${esc(t('preview'))}"></span>`;
     }
 
     function videoHtml(src, label, downloadHref, name, filePath = '') {
@@ -168,7 +191,10 @@
     /** 站外/站内图片地址：只放行 http(s)、站内绝对路径和 data:image */
     function imageSourceHtml(rawSrc, alt) {
         const src = unwrap(rawSrc);
-        if (isLocalFile(src)) return imageHtml(fileUrl(src), alt || baseName(src), fileUrl(src, true), baseName(src));
+        if (isLocalFile(src)) {
+            const clean = cleanPath(src);
+            return imageHtml(fileUrl(clean), alt || baseName(clean), fileUrl(clean, true), baseName(clean), clean);
+        }
         if (/^https?:\/\//i.test(src) || /^\/(?!\/)/.test(src) || /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(src)) return imageHtml(src, alt, src, alt || baseName(src.split(/[?#]/)[0]));
         return null;
     }
@@ -1028,11 +1054,16 @@
         if (!(img instanceof HTMLImageElement) || !img.matches('img[data-ai-zoom]')) return;
         const wrap = img.closest('.ai-md-image');
         if (!wrap) return;
-        const filePath = agentFilePathOf(img.src);
-        const missing = message => { wrap.classList.add('is-missing'); wrap.textContent = `🖼 ${img.dataset.name || img.alt || ''} · ${message || t('missing')}`; };
+        const filePath = img.dataset.aiFile || wrap.dataset.aiFile || agentFilePathOf(img.src);
+        const missing = message => {
+            wrap.classList.add('is-missing');
+            const name = img.dataset.name || img.alt || '';
+            const reason = message || t('missing');
+            wrap.innerHTML = `<span class="ai-md-image-missing-icon" aria-hidden="true">🖼</span><span class="ai-md-image-missing-body">${name ? `<span class="ai-md-image-missing-name" title="${esc(name)}">${esc(name)}</span>` : ''}<span class="ai-md-image-missing-reason">${esc(reason)}</span></span>`;
+        };
         if (!filePath) { missing(); return; }
         statCache.delete(filePath);
-        stat(filePath).then(info => {
+        stat(filePath).then(async info => {
             if (info.remote && !info.cached) {
                 const original = img.cloneNode(false);
                 showRemoteMedia(wrap, filePath, info, 'image', () => {
@@ -1040,6 +1071,20 @@
                     wrap.appendChild(original);
                 });
                 return;
+            }
+            // /raw 的 <img> 请求不带 Authorization 头；当 Cookie 过期或被隔离但 Bearer 令牌仍有效时（/stat 成功），用带鉴权的 fetch 兜底加载图片。
+            if (!info.error && img.dataset.authRetry !== '1' && Object.keys(authHeaders()).length) {
+                img.dataset.authRetry = '1';
+                try {
+                    const response = await fetch(fileUrl(filePath), { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() });
+                    if (response.ok) {
+                        const blob = await response.blob();
+                        const blobUrl = rememberImageBlob(filePath, URL.createObjectURL(blob));
+                        img.dataset.download = blobUrl;
+                        img.src = blobUrl;
+                        return;
+                    }
+                } catch { /* 回退到缺失提示 */ }
             }
             missing(info.error);
         });
@@ -1153,9 +1198,13 @@
         .ai-file-chip.ai-file-chip--compact a.ai-file-chip-name:hover { color: #38bdf8; text-decoration-color: currentColor; }
         html.platform-home:not([data-theme="dark"]) .ai-file-chip.ai-file-chip--compact a.ai-file-chip-name:hover { color: #1d4ed8; text-decoration-color: currentColor; }
         .ai-file-chip--compact a.ai-file-chip-name:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
-        .ai-md-image { display: block; width: fit-content; max-width: 100%; margin: 6px 0; vertical-align: top; }
+        .ai-md-image { display: block; width: fit-content; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 6px 0; vertical-align: top; }
         .ai-md-image img { display: block; max-width: min(100%, 520px); max-height: 360px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, .3); cursor: zoom-in; object-fit: contain; background: rgba(148, 163, 184, .08); }
-        .ai-md-image.is-missing { padding: 8px 12px; border-radius: 10px; border: 1px dashed rgba(148, 163, 184, .5); font-size: 13px; opacity: .7; }
+        .ai-md-image.is-missing { display: inline-flex; align-items: flex-start; gap: 8px; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; padding: 9px 12px; border-radius: 10px; border: 1px dashed rgba(148, 163, 184, .45); background: rgba(148, 163, 184, .06); font-size: 12.5px; line-height: 1.45; text-align: left; }
+        .ai-md-image-missing-icon { flex: none; font-size: 15px; line-height: 1.35; opacity: .82; }
+        .ai-md-image-missing-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+        .ai-md-image-missing-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; opacity: .88; }
+        .ai-md-image-missing-reason { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; font-size: 11.5px; opacity: .68; }
         .home-workspace-panel.has-file-preview > :not(.ai-file-preview) { display: none !important; }
         .ai-file-preview { display: flex; flex-direction: column; min-width: 0; position: relative; height: auto; color: var(--wsp-text, var(--text-primary, #e2e8f0)); background: var(--wsp-panel, var(--bg-secondary, #0f172a)); border-radius: 12px; overflow: hidden; }
         .ai-file-preview--floating { position: fixed; right: 16px; top: calc(var(--navbar-h, 60px) + 16px); bottom: 18px; width: min(var(--ai-preview-width, 560px), calc(100vw - 32px)); max-height: none; z-index: 10010; border: 1px solid #94a3b855; box-shadow: 0 12px 40px #0004; }

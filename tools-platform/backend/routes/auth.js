@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
-const { checkAuth, clearSessionRenewalCache, requireSuperAdmin, hashUserPassword, isLegacyPasswordHash, verifyUserPassword } = require('../middleware/auth');
+const { checkAuth, clearSessionRenewalCache, syncAuthCookieIfMissing, requireSuperAdmin, hashUserPassword, isLegacyPasswordHash, verifyUserPassword } = require('../middleware/auth');
 const authUsersRepo = require('../models/auth-users-repository');
 const authSessionsRepo = require('../models/auth-sessions-repository');
 const authSecurityMonitor = require('../models/auth-security-monitor');
@@ -205,6 +205,7 @@ router.post('/logout', checkAuth, async (req, res) => {
 
 // GET /api/auth/me
 router.get('/me', checkAuth, async (req, res) => {
+    syncAuthCookieIfMissing(req, res);
     const me = { ...req.user };
     touchUserActivity(me.username);
     if (me.isSuper && me.tenantId !== me.homeTenantId) {

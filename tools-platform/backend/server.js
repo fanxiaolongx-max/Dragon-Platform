@@ -537,7 +537,7 @@ app.use('/api', (req, res, next) => {
     if (req.method === 'POST' && req.path === '/desktop-pet/language') return next(); // 路由内限制本机登录用户
     if (req.method === 'POST' && /^\/platform-promotions\/desktop\/(?:sync|open\/[^/]+|site-scripts(?:\/run)?|uiv-runs\/[a-f0-9]{32}\/(?:reveal|stop|close))$/.test(req.path)) return next(); // 路由内限制本机登录用户，只操作本机桌面浏览器窗口（推广卡片、浮窗脚本）
     if (req.method === 'POST' && req.path === '/platform-promotions/clicks') return next(); // 登录用户上报推广点击，路由内校验推广项
-    if (req.method === 'POST' && req.path === '/ai/proactive-alert-message') return next(); // 只读 KPI 提醒文案，不修改业务数据
+    if (req.method === 'POST' && req.path === '/ai/proactive-digest/feedback') return next(); // 登录用户只记录本人对主动提醒的反应
     if (req.method === 'POST' && req.path === '/agent-files/stat-batch') return next(); // 批量只读文件元信息查询，路由内按账号与归属逐条校验
     if (req.method === 'POST' && (req.path === '/ai/speech' || req.path === '/ai/speech/synthesize')) return next(); // 登录用户仅将本人录音转成草稿文字或将 AI 回复转为自然语音；路由内鉴权，不保存音频或发送对话
     if (req.method === 'POST' && req.path === '/ai/enhance-prompt') return next(); // 登录用户只改写自己的草稿；无会话、文件或工具操作，路由内鉴权

@@ -47,7 +47,7 @@ app.whenReady().then(async () => {
         res.json({ file: { path: name, name, content } });
     });
     web.post('/api/ai/chat', (req, res) => { chats.push(req.body); res.json({ reply: 'Fixture reply' }); });
-    web.get('/api/ai/proactive-alerts', (_, res) => res.json({ items: [] }));
+    web.get('/api/ai/proactive-digest', (_, res) => res.json({ digest: null }));
     web.get('/api/ai/suggestions', (_, res) => res.json({ items: [] }));
     web.use(express.static(path.join(root, 'frontend')));
     server = await new Promise(resolve => { const listener = web.listen(0, '127.0.0.1', () => resolve(listener)); });

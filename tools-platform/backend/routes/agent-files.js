@@ -10,6 +10,7 @@ const access = require('../models/agent-workspace-access');
 const guard = require('../models/agent-path-guard');
 const artifacts = require('../models/agent-artifacts');
 const { getTenantId } = require('../models/tenant-context');
+const { syncAuthCookieIfMissing } = require('../middleware/auth');
 const boundary = require('../models/team-boundary');
 const sharedGrants = require('../models/shared-file-grants');
 const lanFiles = require('../models/lan-share-files');
@@ -167,6 +168,7 @@ async function buildStatPayload(req, rawPath) {
 
 router.get('/stat', async (req, res) => {
     try {
+        syncAuthCookieIfMissing(req, res);
         const payload = await buildStatPayload(req, req.query.path);
         res.setHeader('Cache-Control', 'no-store');
         res.json(payload);
@@ -174,6 +176,7 @@ router.get('/stat', async (req, res) => {
 });
 
 router.post('/stat-batch', async (req, res) => {
+    syncAuthCookieIfMissing(req, res);
     const rawPaths = Array.isArray(req.body?.paths) ? req.body.paths : [];
     const unique = [...new Set(rawPaths.filter(item => typeof item === 'string' && item.trim()))].slice(0, 60);
     const items = {};

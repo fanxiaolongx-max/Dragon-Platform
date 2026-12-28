@@ -88,6 +88,28 @@ app.whenReady().then(async () => {
 
         await run(second, `await ChatNotify.setEnabled(false)`);
         await until(() => streams.size === 0, 'turning it off closes the connection');
+        // 授权等待期间立即展示引导且避免重复请求，取消授权时区分提示且不永久写入 off
+        const pendingFlow = await run(second, `
+            let reqCount = 0, finishReq;
+            Notification.permission = 'default';
+            Notification.requestPermission = () => { reqCount++; return new Promise(r => { finishReq = r; }); };
+            localStorage.removeItem('dc_notify');
+            const p1 = ChatNotify.setEnabled(true);
+            const duringPending = { pending: ChatNotify.pending(), reqCount, toast: document.body.innerText.includes('地址栏') };
+            const p2 = ChatNotify.setEnabled(true);
+            const afterDup = { reqCount };
+            finishReq('default');
+            const res = await Promise.all([p1, p2]);
+            return { duringPending, afterDup, res, stillPending: ChatNotify.pending(), asked: localStorage.getItem('dc_notify'), dismissedToast: document.body.innerText.includes('未完成通知授权') };
+        `);
+        assert.deepEqual(pendingFlow, {
+            duringPending: { pending: true, reqCount: 1, toast: true },
+            afterDup: { reqCount: 1 },
+            res: [false, false],
+            stillPending: false,
+            asked: null,
+            dismissedToast: true
+        });
         // 浏览器拒绝时说明怎么办，不会一直再问
         const blocked = await run(second, `Notification.permission='denied';const on=await ChatNotify.setEnabled(true);return {on,asked:localStorage.getItem('dc_notify'),toast:document.body.innerText.includes('通知”改为允许')}`);
         assert.deepEqual(blocked, { on: false, asked: 'off', toast: true });

@@ -38,6 +38,30 @@ function isSecureAuthRequest(req) {
     return Boolean(req?.secure || forwardedProto === 'https');
 }
 
+function extractAuthCookie(req) {
+    return String(req?.headers?.cookie || '')
+        .split(';')
+        .map(item => item.trim())
+        .find(item => item.startsWith('tools_token='))
+        ?.slice('tools_token='.length) || '';
+}
+
+function syncAuthCookieIfMissing(req, res) {
+    if (!req?.authToken || !res || typeof res.cookie !== 'function' || res.headersSent) return false;
+    if (extractAuthCookie(req) === req.authToken) return false;
+    const remainingMs = typeof req.authSessionExpiresAt === 'number'
+        ? Math.max(60 * 1000, req.authSessionExpiresAt - Date.now())
+        : DEFAULT_SESSION_MAX_AGE_MS;
+    res.cookie('tools_token', req.authToken, {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: isSecureAuthRequest(req),
+        maxAge: remainingMs
+    });
+    return true;
+}
+
 // 活跃滑动续期：会话有效且剩余有效期不足一半时自动往后顺延，避免连续使用中途突然过期。
 async function maybeRenewSession(req, res, token, session, { viaCookie = false } = {}) {
     if (!token || !session || typeof session.expiresAt !== 'number') return;
@@ -101,7 +125,7 @@ async function checkAuth(req, res, next) {
 
     const authHeader = req.headers.authorization;
     const hasBearer = Boolean(authHeader && authHeader.startsWith('Bearer '));
-    const cookieToken = String(req.headers.cookie || '').split(';').map(item => item.trim()).find(item => item.startsWith('tools_token='))?.slice('tools_token='.length);
+    const cookieToken = extractAuthCookie(req);
     // 只认 Authorization 头与 HttpOnly Cookie：查询串里的令牌会进访问日志、浏览历史和 Referer
     const token = hasBearer ? authHeader.split(' ')[1] : cookieToken;
     if (!token) {
@@ -120,9 +144,11 @@ async function checkAuth(req, res, next) {
             return res.status(401).json({ error: '登录已过期，请重新登录', code: 'AUTH_EXPIRED' });
         }
 
-        await maybeRenewSession(req, res, token, session, { viaCookie: !hasBearer && Boolean(cookieToken) });
+        // 浏览器通常同时携带 Authorization Bearer 与同值 Cookie；续期时必须同步续 Cookie，避免 7 天后 Cookie 先过期导致 <img>/<video> 401
+        await maybeRenewSession(req, res, token, session, { viaCookie: Boolean(cookieToken && cookieToken === token) });
         req.user = session.user; // { username, role, tenantId, homeTenantId, isSuper }
         req.authToken = token;
+        req.authSessionExpiresAt = session.expiresAt;
         next();
     } catch (err) {
         if (err && err.code === 'SQLITE_MISUSE') {
@@ -268,6 +294,7 @@ function verifyUserPassword(password, stored) {
 module.exports = {
     checkAuth,
     clearSessionRenewalCache,
+    syncAuthCookieIfMissing,
     requireAdmin,
     checkHtmlAuth,
     redirectHtmlLogin,

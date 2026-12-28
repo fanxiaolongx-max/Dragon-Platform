@@ -1,10 +1,14 @@
 {
   "zh": [
-    "AI Passport 可以看书、听书和听歌了：在「设置 › 硬件设备」上传 TXT、EPUB、音乐和歌词，设备联网就能翻页、朗读、看滚动歌词；还能当电脑的蓝牙翻页遥控（需要固件 1.10.0）。",
-    "工具页搜索框可以一键清除，首页和工具页的搜索框样式统一了。"
+    "主动提醒重做：每天最多一条，把几件事合在一起说，趁你停下手头的事时才出现；会按你点开或忽略的习惯调整内容和频率，也能点「少提醒点」。",
+    "报表太久没更新时会直接说明，不再把过期数据当成临期任务提醒。",
+    "修复对话中 Claude 及桌面 Agent 图片在长期登录后因 Cookie 先过期而无法显示的问题，并优化图片缺失占位卡片排版，长文件名不再溢出虚线框。",
+    "优化网页端「完成时通知我」授权反馈：点击后立即展示等待授权状态与地址栏允许指引，区分未确认与已拦截提示，浏览器放行后自动开启。"
   ],
   "en": [
-    "AI Passport can now show and read books and play music: upload TXT, EPUB, songs and lyrics under Settings › Hardware devices and use them online on the device. It also works as a Bluetooth presentation remote (requires firmware 1.10.0).",
-    "The search box on the tools page can be cleared with one click, and search boxes on the home and tools pages now look the same."
+    "Proactive reminders are redone: at most one a day, several findings in one short note, shown only when you pause. They adapt to what you open or ignore, and you can pick “Remind me less”.",
+    "When the report is out of date the reminder says so, instead of presenting old tasks as due soon.",
+    "Fixed Claude and desktop agent chat images failing to load after long sessions when the auth cookie expired early, added authenticated fallback loading, and stopped long filenames from overflowing missing-image placeholders.",
+    "Improved the web “Notify me when done” permission flow: shows immediate waiting status and address-bar guidance, distinguishes blocked vs dismissed states, and enables automatically once permission is granted."
   ]
 }
