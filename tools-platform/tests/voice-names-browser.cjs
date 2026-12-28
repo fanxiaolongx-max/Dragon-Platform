@@ -26,7 +26,7 @@ const history = () => [
 ];
 function speakers() {
     const names = new Map();
-    lines.forEach(item => { if (item.name) names.set(item.name, { name: item.name, unknown: /^说话人/.test(item.name), count: (names.get(item.name)?.count || 0) + 1, seconds: 2, at: item.at, end: item.at + 2 }); });
+    lines.forEach(item => { if (item.name) names.set(item.name, { name: item.name, unknown: /^说话人/.test(item.name), count: (names.get(item.name)?.count || 0) + 1, seconds: 20, at: item.at, end: item.at + 2 }); });
     return [...names.values()];
 }
 const body = req => new Promise(resolve => { let all = ''; req.on('data', part => { all += part; }); req.on('end', () => resolve(all ? JSON.parse(all) : {})); });
@@ -41,7 +41,8 @@ app.whenReady().then(async () => {
         }
         if (url === '/settings') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.end('<style>*{margin:0;padding:0;box-sizing:border-box}</style><body style="font-family:system-ui;padding:12px"><div id="content"></div>'); }
         if (url === `/api/device-recordings/${REC}` || url === '/api/voice-people/p2/sample/device') { res.setHeader('Content-Type', 'audio/wav'); res.setHeader('Content-Length', wav.length); return res.end(wav); }
-        if (url === '/api/device-recordings') return json({ recordings: [{ id: REC, sessionId: 'S1', title: '录音 12月26日 20:00，1 分钟', origin: 'glasses', speakers: speakers() }] });
+        if (url === '/api/device-recordings') return json({ recordings: [{ id: REC, sessionId: 'S1', title: '录音 12月26日 20:00，1 分钟', origin: 'glasses', summary: '讨论下周的安排和分工，约好周三再碰一次', speakers: speakers() },
+            ...[['02', '录音 12月25日 21:34，2 秒', 2, true], ['03', '录音 12月25日 20:00，5 分钟', 200, false]].map(([id, title, seconds, unknown]) => ({ id, sessionId: id, title, origin: 'device', summary: '', speakers: [{ name: unknown ? '说话人 1' : '我', unknown, count: 1, seconds, at: 0, end: 2 }] }))] });
         if (url === `/api/device-recordings/${REC}/speaker` && req.method === 'GET') return json(short ? { can: false, message: '这个人说得太短' } : { can: true, message: '' });
         if (url === `/api/device-recordings/${REC}/speaker`) {
             const data = await body(req);
@@ -58,6 +59,7 @@ app.whenReady().then(async () => {
             if (req.method === 'DELETE') people.splice(at, 1); else Object.assign(people[at], data);
             return json({ available: true, people });
         }
+        if (url === '/api/device-keys/voices') return json({ voices: [], own: [], max: 10 });
         if (url === '/api/device-keys') return json({ devices: [{ id: 'd1', name: '眼镜', kind: 'glasses' }] });
         if (/\/sessions\/S1\/messages/.test(url)) return json({ items: history(), hasMore: false });
         if (url.startsWith('/api/ai/sessions')) return json({ items: [{ id: 'S1', title: '录音', origin: 'glasses', updatedAt: '2026-11-22 10:00:01' }] });
@@ -127,7 +129,19 @@ app.whenReady().then(async () => {
     await run(lazy);
     await run(`loadNavLazyScript('/js/shared/device-settings.js')`);
     await run(`window.ToolsDeviceSettings.render(document.getElementById('content'))`);
-    await waitFor(`document.querySelectorAll('[data-person]').length===3&&document.querySelectorAll('[data-speaker]').length===2`, 'people and recordings');
+    await waitFor(`document.querySelectorAll('[data-person]').length===3&&document.querySelectorAll('[data-speaker]').length===4`, 'people and recordings');
+    assert.deepEqual(await run(`[document.querySelectorAll('.nds-card>[data-recording]').length,document.querySelectorAll('.nds-more:not([open]) [data-recording]').length]`), [1, 2], 'only people worth naming are in front; too short or known are folded');
+    await run(`document.querySelector('.nds-more summary').click()`);
+    await run(`document.querySelector('[data-speaker] [data-voice=play]').click()`);
+    await waitFor(`document.querySelector('[data-speaker] [data-voice=play]').textContent==='■'`, 'a speaker plays');
+    await run(`document.querySelector('[data-speaker] [data-voice=play]').click()`);
+    assert.equal(await run(`document.querySelector('[data-speaker] [data-voice=play]').textContent`), '▶');
+    await run(`document.querySelector('.nds-more').scrollIntoView({block:'end'})`);
+    await sleep(100); await shot('heard-phone');
+    win.setContentSize(1100, 700);
+    await run(`document.body.style.cssText+=';background:#0f1720;--nsw-ink:#e2e8f0;--nsw-ink3:#94a3b8;--nsw-line:#26313f;--nsw-side:#121a24;--nsw-bg:#0b1119'`);
+    await sleep(300); await run(`document.querySelector('.nds-more').scrollIntoView({block:'end'})`); await sleep(100); await shot('heard-wide');
+    win.setContentSize(390, 800); await sleep(200);
     assert.equal(await run(`document.querySelectorAll('.nds i').length`), 0);
     assert.ok(await run(`document.documentElement.scrollWidth<=390`), 'fits a phone');
     await run(`document.querySelector('[data-person=p1]').scrollIntoView()`);
@@ -162,6 +176,7 @@ app.whenReady().then(async () => {
     assert.equal(await run(`document.querySelectorAll('.tvn input[type=radio]').length`), 0);
     await run(`document.querySelector('.tvn input[type=text]').value='阿强';document.querySelector('.tvn button[type=submit]').click()`);
     await waitFor(`[...document.querySelectorAll('[data-speaker] b')].some(n=>n.textContent==='阿强')&&/改好了/.test(document.querySelector('.nds-notice').textContent)`, 'named from settings');
+    assert.equal(await run(`document.querySelector('.nds-more').open`), true, 'stays open after renaming');
     assert.deepEqual(errors, []);
     console.log('voice names UI ok');
     server.close();

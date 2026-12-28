@@ -45,7 +45,18 @@
 .nds-steps{flex:1 1 240px;min-width:0}.nds-steps ol{margin:6px 0 10px;padding-left:20px;line-height:1.9}
 .nds-code{display:block;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;padding:8px 10px;margin-bottom:8px;border-radius:8px;background:var(--nsw-bg,#f1f5f9);user-select:all}
 .nds-title{margin:0 0 4px;font-size:14px;font-weight:800}
-.nds-speaker{display:inline-flex;gap:6px;align-items:center;margin:6px 8px 0 0}
+.nds-heard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px 18px;align-items:center;padding:10px 0;border-top:1px solid var(--nsw-line,#f1f5f9)}
+.nds-heard .nds-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nds-speakers{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.nds-speaker{display:inline-flex;align-items:center;max-width:100%;border:1px solid var(--nsw-line,#cbd5e1);border-radius:999px;background:var(--nsw-bg,#fff);overflow:hidden}
+.nds-speaker button{height:30px;border:0;background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.nds-speaker button:hover{background:rgba(100,116,139,.14)}.nds-speaker button:focus-visible{outline:2px solid #0f766e;outline-offset:-2px;border-radius:999px}
+.nds-speaker button:disabled{opacity:.55;cursor:not-allowed}
+.nds-speaker [data-voice="play"]{width:32px;padding:0 0 0 4px;font-size:10px;flex:none}
+.nds-speaker [data-voice="name"]{padding:0 12px 0 4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nds-speaker.is-unknown{border-style:dashed}.nds-speaker em{margin-left:6px;font-style:normal;font-weight:700;color:#0d9488}
+.nds-more{border-top:1px solid var(--nsw-line,#f1f5f9)}.nds-more summary{padding:10px 0 2px;cursor:pointer;font-size:12px;color:var(--nsw-ink3,#64748b)}
+@media (max-width:640px){.nds-heard{grid-template-columns:minmax(0,1fr)}.nds-speakers{justify-content:flex-start}.nds-speaker button{height:36px}.nds-speaker [data-voice="play"]{width:38px}}
 .nds-reports{flex:1 1 100%;min-width:0;font-size:12px}.nds-reports summary{cursor:pointer;padding:4px 0}
 .nds-reports pre{margin:0 0 8px;padding:8px 10px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;background:var(--nsw-bg,#f1f5f9);font-size:11px}
 .nds-notice{padding:8px 12px;border-radius:8px;font-size:12px;background:#ecfdf5;color:#047857}
@@ -273,13 +284,33 @@
 
     function voiceCard() {
         if (!view.devices.some(item => !item.revoked) && !view.people.length && !view.recordings.length) return '';
-        const heard = view.recordings.map(row => `<div class="nds-row" data-recording="${esc(row.id)}"><div><div class="nds-name">${row.origin === 'glasses' ? '👓' : '📟'} ${esc(row.title)}</div>
-            ${row.speakers.map((item, i) => `<span class="nds-speaker" data-speaker="${i}"><b>${esc(item.name)}</b><span class="nds-meta">${L(`${item.count} 段`, `${item.count} lines`)}</span>${btn('play', L('▶ 听一段', '▶ Listen'))}${btn('name', item.unknown ? L('起名字', 'Name') : L('改名', 'Rename'))}</span>`).join('')}</div></div>`).join('');
         return `<div class="nds-card"><h3 class="nds-title">${L('声纹管理', 'Voices')}</h3>
             <p class="nds-desc">${L('录音里认得出名单上的人。不认识但说得够多的人会自动记成“陌生人”，下次还能对上。声音特征和一小段样音只存在这台电脑上，不想留的可以删除。', 'People on this list are recognized in recordings. Unknown people who speak long enough are remembered as numbered strangers. Voice features and a short sample stay on this computer; delete any you do not want.')}${view.engine ? '' : ` <span class="nds-off">${L('这台电脑还没装声纹组件，暂时认不出人。', 'The voiceprint engine is not installed, so nobody can be recognized yet.')}</span>`}</p>
             ${view.voiceError ? `<p class="nds-desc nds-off">${esc(view.voiceError)}</p>` : [...view.people].sort((a, b) => (a.named === false) - (b.named === false)).map(personRow).join('') || `<p class="nds-desc">${L('名单还是空的。可以在眼镜的手机页面里录，也可以给下面录音里的人起名字。', 'The list is empty. Record a voice from the glasses app, or name someone in a recording below.')}</p>`}
-            </div>${heard ? `<div class="nds-card"><h3 class="nds-title">${L('最近录音里的人', 'People in recent recordings')}</h3>
-            <p class="nds-desc">${L('听一段，认出是谁就起名字，文字稿和总结会一起改。改错了可以再改。', 'Listen, then name the person: the transcript and summary are updated. You can change it again.')}</p>${heard}</div>` : ''}`;
+            </div>${heardCard()}`;
+    }
+
+    // —— 录音里的人：只把值得起名的放在外面，已经认出的、说得太短的收起来 ——
+    const NAMEABLE_SECONDS = 3;
+    const nameable = item => item.unknown && item.seconds >= NAMEABLE_SECONDS;
+    function heardRow(row) {
+        const off = view.busy ? 'disabled' : '';
+        const people = row.speakers.map((item, i) => {
+            const name = esc(item.name);
+            const lines = L(`${item.count} 段`, `${item.count} lines`);
+            return `<span class="nds-speaker ${item.unknown ? 'is-unknown' : ''}" data-speaker="${i}"><button type="button" data-voice="play" data-icon ${off} aria-label="${L(`试听${name}`, `Listen to ${name}`)}" title="${L('听一段', 'Listen')}">▶</button><button type="button" data-voice="name" ${off} title="${lines}，${item.unknown ? L('点击起名字', 'click to name') : L('点击改名', 'click to rename')}"><b>${name}</b>${item.unknown ? `<em>${L('起名', 'Name')}</em>` : ''}</button></span>`;
+        }).join('');
+        return `<div class="nds-heard" data-recording="${esc(row.id)}"><div style="min-width:0"><div class="nds-name">${row.origin === 'glasses' ? '👓' : '📟'} ${esc(row.title.replace(/^录音\s*/, ''))}</div>
+            ${row.summary ? `<p class="nds-meta" title="${esc(row.summary)}">${esc(row.summary)}</p>` : ''}</div><div class="nds-speakers">${people}</div></div>`;
+    }
+    function heardCard() {
+        if (!view.recordings.length) return '';
+        const first = view.recordings.filter(row => row.speakers.some(nameable)).slice(0, 3);
+        const rest = view.recordings.filter(row => !first.includes(row));
+        return `<div class="nds-card"><h3 class="nds-title">${L('录音里的人', 'People in recordings')}</h3>
+            <p class="nds-desc" style="padding-bottom:8px">${first.length ? L('点 ▶ 听声音，点名字起名，文字稿和总结会一起改。', 'Press ▶ to listen, or a name to change it. The transcript and summary are updated too.') : L('没有需要起名的人。', 'Nobody needs a name right now.')}</p>
+            ${first.map(heardRow).join('')}
+            ${rest.length ? `<details class="nds-more" ${view.moreHeard ? 'open' : ''}><summary>${first.length ? L(`其他 ${rest.length} 段录音`, `${rest.length} more recordings`) : L(`查看 ${rest.length} 段录音`, `Show ${rest.length} recordings`)}</summary>${rest.map(heardRow).join('')}</details>` : ''}</div>`;
     }
 
     async function loadVoices() {
@@ -397,7 +428,7 @@
 
     async function renderInto(content) {
         ensureStyle();
-        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); }
+        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); content.addEventListener('toggle', event => { if (event.target.matches?.('.nds-more')) view.moreHeard = event.target.open; }, true); }
         view.notice = null;
         view.deleting = '';
         view.reports = null;

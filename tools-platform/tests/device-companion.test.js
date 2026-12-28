@@ -90,7 +90,9 @@ test('a reminder set by voice rings on the device, even at night, without the mo
     const base = `${await listen(app)}/api/device`;
     const ask = async (text, token = key) => framesOf(await fetch(`${base}/voice-turn?mute=1`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' }, body: text }));
     assert.match(textOf(await ask('十分钟后提醒我给我妈打电话'), 'R'), /^好，(今天|明天) \d\d:\d\d 提醒你给你妈打电话。$/);
-    assert.match(textOf(await ask('每天晚上九点提醒我吃药'), 'R'), /^好，.*21:00.*提醒你吃药。$/);
+    // 下面会假装过了 11 分钟：每天那条要选一个不会同时到点的钟点
+    const [daily, at] = new Date().getHours() === 20 ? ['早上', '09:00'] : ['晚上', '21:00'];
+    assert.match(textOf(await ask(`每天${daily}九点提醒我吃药`), 'R'), new RegExp(`^好，.*${at}.*提醒你吃药。$`));
     assert.deepEqual(asked, []);
     await ask('十分钟后提醒我关火', glasses.key);
     assert.deepEqual(asked, ['十分钟后提醒我关火'], 'glasses cannot ring');

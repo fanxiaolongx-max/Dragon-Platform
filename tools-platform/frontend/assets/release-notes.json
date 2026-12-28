@@ -1,12 +1,8 @@
 {
   "zh": [
-    "动态屏保新增 6 个场景：事件视界、极光雪原、云海飞行、深海、流体墨境、分形圣殿；星河和深空日出改为实时渲染，在托盘「动态屏保 › 屏保场景」选择。",
-    "屏保启动时桌面碎成粒子散开，动一下鼠标又拼回来；多块屏幕连成同一个世界。macOS 需先授予屏幕录制权限，否则仍为淡入。",
-    "屏保会在整点用粒子报时，偶尔出现流星雨、超新星和游龙，Agent 完成任务时绽放一次；多屏时的显卡占用也降低了。"
+    "硬件设备里「录音里的人」重新整理：一段录音一行，点 ▶ 试听、点名字起名，只露出还没起名的人，其余收起。"
   ],
   "en": [
-    "Six new screen saver scenes: Event Horizon, Aurora, Above the Clouds, Abyss, Liquid Ink and Fractal Temple. Milky Way and Orbital Sunrise are now rendered live. Choose one under Animated Screen Saver › Scene in the tray menu.",
-    "The desktop shatters into particles when the screen saver starts and reassembles when you move the mouse, and all displays show one continuous world. On macOS this needs Screen Recording access; without it the scene fades in.",
-    "The screen saver chimes the hour in particles, occasionally shows meteors, a supernova or a dragon, and blooms when an agent finishes. It also uses less GPU across multiple displays."
+    "People in recordings, under Hardware devices, is tidier: one line per recording, press ▶ to listen or a name to rename, with only unnamed people in front."
   ]
 }
