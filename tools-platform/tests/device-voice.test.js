@@ -902,6 +902,9 @@ test('alerts wait for the device, are read aloud once and only reach accounts wi
     assert.equal((await fetch(`${base}/status`, { headers })).status, 401);
     assert.ok(!(await keys.activeKeyHashes()).includes(require('node:crypto').createHash('sha256').update(key).digest('hex')));
     assert.equal((await keys.listKeys('alert-user'))[0].disabled, true);
+    await keys.setVoice(device.id, 'a'.repeat(32));
+    assert.equal((await keys.listKeys('alert-user'))[0].voiceId, 'a'.repeat(32), 'removing a saved voice finds the devices using it');
+    await keys.setVoice(device.id, '');
     assert.equal((await fetch(`${manageBase}/test-alert`, { method: 'POST', headers: { 'x-user': 'alert-user' } })).status, 409);
     assert.equal(await toggle(false), 200);
     assert.equal((await fetch(`${base}/status`, { headers })).status, 200);

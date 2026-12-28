@@ -82,6 +82,7 @@ function publicKey(row) {
         hint: row.key_hint,
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at || null,
+        voiceId: row.voice_id || '',
         revoked: Boolean(row.revoked_at),
         disabled: Boolean(row.disabled_at)
     };

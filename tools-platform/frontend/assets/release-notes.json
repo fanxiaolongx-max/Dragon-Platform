@@ -1,14 +1,10 @@
 {
   "zh": [
-    "AI Passport 和眼镜在 10 分钟内接连录的几段音，会放进同一个对话，标题注明一共几段。",
-    "网页播放 AI Passport 的录音时，持续的底噪和嗡嗡声明显变小。",
-    "在 Fish Audio 上自己做的音色会出现在 AI Passport 的音色列表里（仅超级管理员）。",
-    "回答念到一半停下后，也可以在 AI Passport 上从头再听一遍。"
+    "可以把 Fish Audio 上别人公开的声音加进 AI Passport 和眼镜的音色列表：在「设置 › 硬件设备 › 朗读音色」粘贴链接，试听后加入。",
+    "删除收藏的音色后，正在用它的设备会自动换回默认音色。"
   ],
   "en": [
-    "Recordings made within 10 minutes of each other on AI Passport or the glasses now share one conversation, with the count shown in the title.",
-    "AI Passport recordings play back on the web with much less background hum and hiss.",
-    "Voices you made on Fish Audio now appear in the AI Passport voice list (super admin only).",
-    "An answer stopped halfway can now be replayed from the start on AI Passport."
+    "Add public Fish Audio voices to AI Passport and the glasses: paste a link under Settings › Devices › Reading voices, listen, then add it.",
+    "When you remove a saved voice, devices using it go back to the default voice automatically."
   ]
 }

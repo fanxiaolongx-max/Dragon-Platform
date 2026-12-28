@@ -147,7 +147,7 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 
 ## GET /api/device/voices 与 POST /api/device/voice（音色）
 
-设备菜单里的「音色」。可选的是「语音生成」技能的 12 种官方音色，超级管理员的设备后面还有自己在 Fish Audio 上做的声音（最多 4 个，`models/device-own-voices.js`，读的是平台那把 Fish 密钥的账号；声音在 Fish 上删掉后自动用回默认音色）。选择按设备钥匙保存在 `device_keys.voice_id`，只影响这台设备的朗读。
+设备菜单里的「音色」。可选的是「语音生成」技能的 12 种官方音色，超级管理员的设备后面还有自己在 Fish Audio 上做的声音（最多 4 个，`models/device-own-voices.js`，读的是平台那把 Fish 密钥的账号；声音在 Fish 上删掉后自动用回默认音色）。再后面是本人收藏的公开声音：在网页「设置 › 硬件设备 › 朗读音色」粘贴 Fish Audio 链接加入（`models/device-favorite-voices.js`，`/api/device-keys/voices`），存在本机，AI Passport 和眼镜共用一份；它们和自己做的一共最多 4 个，因为设备的列表最多 16 个。删除收藏时，正在用它的设备换回默认音色。选择按设备钥匙保存在 `device_keys.voice_id`，只影响这台设备的朗读。
 
 - `GET /api/device/voices`：每行 `<ID>\t<名字>\t<说明>`，正在用的那行以 `*` 开头。
 - `POST /api/device/voice?id=<ID>`（正文为空）：用新音色说一句话，返回与对话相同的帧流（`A` 帧固定为 ADPCM），确实出声后才保存；最后的 `D` 帧里 `ok` 表示是否已换上。没有这个音色返回 404。

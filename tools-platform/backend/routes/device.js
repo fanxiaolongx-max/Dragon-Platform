@@ -5,6 +5,7 @@ const express = require('express');
 const { runWithTenant } = require('../models/tenant-context');
 const voice = require('../models/device-voice');
 const adpcm = require('../models/device-adpcm');
+const { shared: favoriteVoices, MAX_EXTRA } = require('../models/device-favorite-voices');
 const keysRepo = require('../models/device-keys-repository');
 const { createSpeaker } = require('../models/device-speaker');
 const { listLines, viewText } = require('../models/device-threads');
@@ -235,13 +236,20 @@ async function fishStreamPcm({ text, user, signal, onPcm, voiceId = '' }, { crea
 function voicesText(voiceId, voices = require('../models/voice-creator-agent').OFFICIAL_VOICES) {
     const current = (voices.find(item => item.id === voiceId) || voices[0]).id;
     return voices.map(item => {
-        if (item.own) return `${item.id === current ? '*' : ''}${item.id}\t${item.name}\t我的声音\n`;
+        if (item.own || item.favorite) return `${item.id === current ? '*' : ''}${item.id}\t${item.name}\t${item.own ? '我的声音' : '收藏的声音'}\n`;
         const place = item.accent.startsWith('台湾') ? ' 台湾' : item.accent.includes('北京') ? ' 北京' : '';
         return `${item.id === current ? '*' : ''}${item.id}\t${item.name.replace('詩', '诗')}\t${item.age}${item.gender.replace('性', '声')}${place}\n`;
     }).join('');
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, ownVoices = require('../models/device-own-voices').shared, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, brief = briefAgentReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
+/** 官方音色以外的：自己做的在前，收藏的在后。读不到收藏时其他音色照常。 */
+async function extraVoices(user, { ownVoices, favorites }) {
+    const saved = await favorites.list(user.username).catch(error => { console.warn('[device] favorite voices unavailable:', error.message); return []; });
+    const own = (await ownVoices.list(user)).filter(item => !saved.some(other => other.id === item.id));
+    return [...own.slice(0, Math.max(0, MAX_EXTRA - saved.length)), ...saved.map(item => ({ id: item.id, name: item.name, favorite: true }))];
+}
+
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, ownVoices = require('../models/device-own-voices').shared, favorites = favoriteVoices, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, brief = briefAgentReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
     const router = express.Router();
     // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
     router.get('/pair', async (req, res) => {
@@ -338,7 +346,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             if (error && error.code !== 'ECONNABORTED' && error.code !== 'EPIPE') reject(error); else resolve();
         }));
     }));
-    const voicesOf = async user => [...require('../models/voice-creator-agent').OFFICIAL_VOICES, ...await ownVoices.list(user)];
+    const voicesOf = async user => [...require('../models/voice-creator-agent').OFFICIAL_VOICES, ...await extraVoices(user, { ownVoices, favorites })];
     router.get('/voices', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         try {
@@ -756,7 +764,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
     return router;
 }
 
-function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), pairing = require('../models/device-pairing'), remote = require('../models/device-remote-recording').shared } = {}) {
+function createKeysRouter({ keys = keysRepo, ownVoices = require('../models/device-own-voices').shared, favorites = favoriteVoices, alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), pairing = require('../models/device-pairing'), remote = require('../models/device-remote-recording').shared } = {}) {
     const router = express.Router();
     router.use((req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -800,6 +808,26 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
         if (typeof req.body?.on !== 'boolean') return res.status(400).json({ code: 'DEVICE_RECORDING_INVALID', error: '要说明开始还是结束' });
         res.json({ id: device.id, name: device.name, ...(req.body.on ? remote.start(device.id) : remote.stop(device.id)) });
     });
+    // 收藏的音色：粘贴 Fish Audio 链接，先看是谁、试听，再加进本人设备的音色列表。
+    const voiceRoute = work => async (req, res) => {
+        try { await work(req, res); } catch (error) {
+            if (!error.statusCode) console.error('[device] favorite voices failed:', error.message);
+            res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_VOICES_FAILED', error: error.statusCode ? error.message : '音色没处理成功' });
+        }
+    };
+    const voiceLists = async user => {
+        const [voices, own] = await Promise.all([favorites.list(user.username), ownVoices.list(user)]);
+        return { voices, own: own.filter(item => !voices.some(other => other.id === item.id)).map(({ id, name }) => ({ id, name })), max: MAX_EXTRA };
+    };
+    router.get('/voices', voiceRoute(async (req, res) => { res.json(await voiceLists(req.user)); }));
+    router.get('/voices/find', voiceRoute(async (req, res) => { res.json(await favorites.find(req.query.link)); }));
+    router.post('/voices', voiceRoute(async (req, res) => { res.status(201).json(await favorites.add(req.user.username, req.body?.link, await ownVoices.list(req.user))); }));
+    router.delete('/voices/:id', voiceRoute(async (req, res) => {
+        const removed = await favorites.remove(req.user.username, req.params.id);
+        // 正在用它的设备换回默认音色
+        if (removed) for (const item of await keys.listKeys(req.user.username)) if (item.voiceId === req.params.id) await keys.setVoice(item.id, '');
+        res.status(removed ? 200 : 404).json({ removed });
+    }));
     // 停用 / 恢复：设备丢了先停用，正在进行的一轮马上断开。
     router.post('/:id/disabled', async (req, res) => {
         const disabled = req.body?.disabled === true;
