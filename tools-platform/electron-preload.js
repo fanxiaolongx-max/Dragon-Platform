@@ -82,6 +82,7 @@ contextBridge.exposeInMainWorld('DragonWindow', {
     // 焦点在终端面板时让所有按键直达页面（Ctrl+R 反向搜索、Ctrl+U 删行、Ctrl+P 上一条历史等不被当成刷新 / 查看源码 / 打印）
     setTerminalKeys: active => ipcRenderer.send('desktop-window:terminal-keys', Boolean(active)),
     readClipboard: () => ipcRenderer.invoke('desktop-window:read-clipboard'), // 终端右键 / 快捷键粘贴：直接读系统剪贴板，不弹网页权限
+    copyImage: dataUrl => ipcRenderer.invoke('desktop-window:copy-image', dataUrl), // 图片预览复制：绕开非 HTTPS 网页剪贴板限制，直接写系统图片剪贴板
 
     getState: () => ipcRenderer.invoke('desktop-window:get-state'),
     // 页面缩放：action 为 in / out / auto / set（value 为倍数）/ get；返回 { mode: 'auto'|'manual', factor, auto }

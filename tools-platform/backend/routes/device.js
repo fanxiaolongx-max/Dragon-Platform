@@ -746,7 +746,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
     return router;
 }
 
-function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), pairing = require('../models/device-pairing') } = {}) {
+function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), pairing = require('../models/device-pairing'), remote = require('../models/device-remote-recording').shared } = {}) {
     const router = express.Router();
     router.use((req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -779,11 +779,25 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
     });
     router.get('/pairing', (req, res) => res.json(pairing.status(req.user.username)));
     router.delete('/pairing', (req, res) => res.json({ cancelled: pairing.cancel(req.user.username) }));
+    // 网页让 AI Passport 录音：看本人每台设备录到哪了；{ on } 开始或结束。眼镜不支持。
+    const recorders = async username => (await keys.listKeys(username)).filter(item => !item.revoked && !item.disabled && item.kind !== 'glasses');
+    router.get('/recording', async (req, res) => {
+        res.json({ devices: (await recorders(req.user.username)).map(item => ({ id: item.id, name: item.name, ...remote.status(item.id) })) });
+    });
+    router.post('/:id/recording', async (req, res) => {
+        const device = (await recorders(req.user.username)).find(item => item.id === req.params.id);
+        if (!device) return res.status(404).json({ code: 'DEVICE_NONE', error: '没有可用的设备' });
+        if (typeof req.body?.on !== 'boolean') return res.status(400).json({ code: 'DEVICE_RECORDING_INVALID', error: '要说明开始还是结束' });
+        res.json({ id: device.id, name: device.name, ...(req.body.on ? remote.start(device.id) : remote.stop(device.id)) });
+    });
     // 停用 / 恢复：设备丢了先停用，正在进行的一轮马上断开。
     router.post('/:id/disabled', async (req, res) => {
         const disabled = req.body?.disabled === true;
         const changed = await keys.setDisabled({ id: req.params.id, username: req.user.username, disabled });
-        if (changed && disabled) activeDevices.get(req.params.id)?.controller.abort();
+        if (changed && disabled) {
+            activeDevices.get(req.params.id)?.controller.abort();
+            remote.forget(req.params.id);
+        }
         res.status(changed ? 200 : 404).json({ disabled, changed });
     });
     // /test-alert 发给所有设备，/:id/test-alert 只发给这一台
@@ -797,6 +811,7 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
             activeDevices.get(req.params.id)?.controller.abort();
             lastTurns.delete(req.params.id);
             lastSpoken.delete(req.params.id);
+            remote.forget(req.params.id);
             await reports.removeDevice(req.params.id).catch(error => console.warn('[device] reports not removed:', error.message));
         }
         res.status(revoked ? 200 : 404).json({ revoked });

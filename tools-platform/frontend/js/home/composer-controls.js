@@ -20,13 +20,21 @@
             skills: '<path d="m10 2 2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5Z"/>',
             connectors: '<circle cx="10" cy="5" r="2"/><circle cx="5" cy="15" r="2"/><circle cx="15" cy="15" r="2"/><path d="m9 7-3 6m5-6 3 6M7 15h6"/>',
             folder: '<path d="M2 5h6l2 2h8v10H2V5Z"/>',
+            record: '<rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9v1a6 6 0 0 0 12 0V9M10 16v2"/>',
             tools: '<rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/>'
         };
         const glyph = name => `<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
         let current = '', revision = 0, hoverTimer;
         const hasSub = key => ['file', 'references', 'skills'].includes(key);
         function row(key, label) {
-            return `<button type="button" role="menuitem" data-composer-action="${key}"${hasSub(key) ? ' aria-haspopup="dialog" aria-expanded="false" aria-controls="dcAttachSubmenu"' : ''}>${glyph(key)}<span>${esc(label)}</span>${hasSub(key) ? '<span class="dc-composer-chevron" aria-hidden="true">›</span>' : ''}</button>`;
+            return `<button type="button" role="menuitem" data-composer-action="${esc(key)}"${hasSub(key) ? ' aria-haspopup="dialog" aria-expanded="false" aria-controls="dcAttachSubmenu"' : ''}>${glyph(key.split(':')[0])}<span>${esc(label)}</span>${hasSub(key) ? '<span class="dc-composer-chevron" aria-hidden="true">›</span>' : ''}</button>`;
+        }
+        // 每台 AI Passport 一行：用它收音，录完自动转文字、写总结
+        function recorders() {
+            const recorder = window.ToolsDeviceRecorder, devices = recorder?.devices() || [];
+            if (!devices.length) return '';
+            return '<div class="dc-context-divider" role="separator"></div>' + devices.map(device => row(`record:${device.id}`, recorder.active(device)
+                ? text(`结束「${device.name}」的录音`, `Stop recording on ${device.name}`) : text(`用「${device.name}」录音`, `Record with ${device.name}`))).join('');
         }
         function render() {
             const label = text('添加文件或上下文', 'Add files or context');
@@ -36,7 +44,7 @@
             menu.setAttribute('aria-label', label);
             menu.innerHTML = row('file', text('添加文件', 'Add files')) + row('references', text('引用对话中的文件', 'Files from this chat'))
                 + '<div class="dc-context-divider" role="separator"></div>' + row('skills', text('技能', 'Skills')) + row('connectors', text('连接器', 'Connectors'))
-                + (document.body.classList.contains('dc-workspace-enabled') ? row('folder', text('选择工作区', 'Choose workspace')) : '') + row('tools', text('浏览工具', 'Browse tools'));
+                + (document.body.classList.contains('dc-workspace-enabled') ? row('folder', text('选择工作区', 'Choose workspace')) : '') + row('tools', text('浏览工具', 'Browse tools')) + recorders();
         }
         function closeSub() {
             revision++; current = ''; sub.hidden = true; clearTimeout(hoverTimer);
@@ -163,6 +171,11 @@
             close();
             if (action === 'connectors') window.HomeAgentDiscussion?.openPicker?.();
             if (action === 'folder') window.DragonClawWorkspace?.openPicker?.();
+            if (action.startsWith('record:')) {
+                const id = action.slice(7), recorder = window.ToolsDeviceRecorder;
+                const work = recorder.active(recorder.devices().find(item => item.id === id)) ? recorder.stop(id) : recorder.start(id);
+                work.catch(error => window.DragonClawText?.toast?.(error.message));
+            }
             if (action === 'tools') window.HomeMode?.set?.('tools', { focus: true });
         });
         menu.addEventListener('pointerover', event => {

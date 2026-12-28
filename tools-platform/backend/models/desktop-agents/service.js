@@ -1,4 +1,4 @@
-const repo = require('./repository'), catalog = require('./catalog'), codex = require('./codex-ipc'), ag = require('./antigravity-cdp'), claude = require('./claude-desktop'), wb = require('./workbuddy');
+const repo = require('./repository'), catalog = require('./catalog'), codex = require('./codex-ipc'), codexAx = require('./codex-ax'), ag = require('./antigravity-cdp'), claude = require('./claude-desktop'), wb = require('./workbuddy');
 const {composerText}=require('./composer-text');
 const { getTenantId, runWithTenant } = require('../tenant-context');
 const { containsSensitiveText, redactText, redactValue } = require('../ai-sensitive-data');
@@ -45,9 +45,16 @@ async function scan(owner, cfg) {
                 const link = await codex.available(1500);
                 canSend = link.canSend;
                 if (link.mode === 'daemon') { extra.desktopOnDaemon = link.desktopOnDaemon; if (link.desktopOnDaemon === false) extra.desktopFixCommand = link.fixCommand; }
+                const axFallback = link.mode === 'daemon' && link.desktopOnDaemon === false ? await codexAx.status() : null;
+                if (axFallback?.available) extra.codexAxFallback = true;
                 reason = !canSend ? 'Codex 桌面与 app-server daemon 均未运行，可查看已保存记录'
                     : link.mode === 'ipc' ? '原生桌面 IPC 连接'
-                        : link.desktopOnDaemon === false ? 'app-server daemon 已连接，但 ChatGPT 桌面未接入共用 daemon；桌面打开中的历史会话将无法从网页发送（请在终端运行 ' + link.fixCommand + ' 并重开 ChatGPT.app）'
+                        : link.desktopOnDaemon === false
+                            ? (axFallback?.available
+                                ? 'app-server daemon 已连接；ChatGPT 桌面独占中的会话发送时将自动回退为辅助功能模拟发送'
+                                : require('./codex-daemon').loginAgentInstalled()
+                                    ? 'app-server daemon 已连接，但当前版本 ChatGPT.app 未接入共用 daemon；桌面打开中的历史会话需退出 ChatGPT.app（Cmd+Q）或授予辅助功能权限后发送'
+                                    : 'app-server daemon 已连接，但 ChatGPT 桌面未接入共用 daemon；桌面打开中的历史会话将无法从网页发送（请在终端运行 ' + link.fixCommand + ' 并重开 ChatGPT.app）')
                             : 'app-server daemon 连接 · 与桌面共享会话';
             }
             if (provider === 'claudecode') {
@@ -206,10 +213,18 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
         const started = Date.now();
         let codexReceipt = false;
         if (provider === 'codex') {
-            const answer = await (mode === 'steer' ? codex.steer(id, text, requestId, row.cwd) : codex.send(id, text, requestId, model));
-            // 原生回合回执可先于 rollout 落盘；旧版没有回合 ID 时继续核对转录。
-            const receipt = answer?.result?.result || answer?.result;
-            codexReceipt = Boolean(mode === 'steer' ? receipt?.turnId : receipt?.turn?.id);
+            try {
+                const answer = await (mode === 'steer' ? codex.steer(id, text, requestId, row.cwd) : codex.send(id, text, requestId, model));
+                // 原生回合回执可先于 rollout 落盘；旧版没有回合 ID 时继续核对转录。
+                const receipt = answer?.result?.result || answer?.result;
+                codexReceipt = Boolean(mode === 'steer' ? receipt?.turnId : receipt?.turn?.id);
+            } catch (error) {
+                // 会话被 ChatGPT.app 私有 app-server 独占时，在 macOS 自动回退到辅助功能模拟发送（类似 Claude）
+                const canFallback = error?.exclusiveLock === true && process.platform === 'darwin' && (await codexAx.status()).available;
+                if (!canFallback) throw error;
+                await codexAx.send(row, text, { mode, model });
+                codexReceipt = false;
+            }
         }
         if (provider === 'antigravity')
             await ag.send(id, text, model);

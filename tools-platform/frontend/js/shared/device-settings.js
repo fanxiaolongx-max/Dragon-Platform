@@ -146,6 +146,23 @@
             <pre>${esc([item.reason, item.trace && `${item.build} ${item.trace}`, item.log].filter(Boolean).join('\n'))}</pre></details>`).join('')}</div>`;
     }
 
+    // 用 AI Passport 收音：状态条和计时在 shared/device-recorder.js
+    function recordButton(item, off) {
+        const recorder = window.ToolsDeviceRecorder;
+        if (!recorder || item.disabled || item.kind === 'glasses') return '';
+        const on = recorder.active(recorder.devices().find(device => device.id === item.id));
+        return `<button type="button" class="nds-btn ${on ? 'is-danger' : 'is-main'}" data-device="${on ? 'record-stop' : 'record'}" ${off}>${on ? L('结束录音', 'Stop recording') : L('开始录音', 'Record')}</button>`;
+    }
+    // 只换这一个按钮，不重画整页（可能正在改名字）
+    function syncRecorders() {
+        if (!view.content?.isConnected) return;
+        view.content.querySelectorAll('[data-device="record"],[data-device="record-stop"]').forEach(button => {
+            const item = view.devices.find(device => device.id === button.closest('[data-id]')?.dataset.id);
+            const html = item && recordButton(item, view.busy ? 'disabled' : '');
+            if (html && !html.includes(`data-device="${button.dataset.device}"`)) button.outerHTML = html;
+        });
+    }
+
     function render() {
         if (!view.content?.isConnected) return;
         const active = view.devices.filter(item => !item.revoked);
@@ -155,7 +172,7 @@
                 <p class="nds-meta">${L('最近使用', 'Last used')}：${esc(when(item.lastUsedAt))}</p></div>
                 <div class="nds-actions">${view.deleting === item.id ? `<span class="nds-meta">${L('删除后不能恢复，要再用得重新配对', 'This cannot be undone; pair again to reuse')}</span>
                 <button type="button" class="nds-btn" data-device="keep" ${off}>${L('取消', 'Cancel')}</button><button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('确定删除', 'Delete')}</button>`
-                : `${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
+                : `${recordButton(item, off)}${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
                 ${item.reports ? `<button type="button" class="nds-btn" data-device="reports" aria-expanded="${view.reports?.id === item.id}" ${off}>${L('出错记录', 'Crash reports')} ${item.reports}</button>` : ''}
                 <button type="button" class="nds-btn" data-device="toggle" ${off}>${item.disabled ? L('恢复使用', 'Enable') : L('停用', 'Disable')}</button>
                 <button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('删除', 'Delete')}</button>`}</div>${view.reports?.id === item.id ? reportList() : ''}</div>`).join('');
@@ -298,6 +315,11 @@
             try { view.reports = { id: item.id, items: (await api('GET', `/${encodeURIComponent(item.id)}/reports`)).reports }; } catch (error) { view.notice = { ok: false, text: error.message }; }
             return render();
         }
+        if (action === 'record' || action === 'record-stop') {
+            event.target.disabled = true;
+            try { await window.ToolsDeviceRecorder[action === 'record' ? 'start' : 'stop'](item.id); } catch (error) { view.notice = { ok: false, text: error.message }; render(); }
+            return;
+        }
         if (action === 'test') return act(() => api('POST', `/${encodeURIComponent(item.id)}/test-alert`), L(`已发给「${item.name}」，开着并联网的话一分钟内会响。`, `Sent to "${item.name}". It will chime within a minute if it is on and online.`));
         if (action === 'delete') {
             if (view.deleting !== item.id) { view.deleting = item.id; return render(); }
@@ -331,6 +353,11 @@
         view.libraryStale = true;
         if (view.pairing) watchPairing();
         const seq = ++view.seq;
+        try {
+            if (!window.ToolsDeviceRecorder && typeof loadNavLazyScript === 'function') await loadNavLazyScript('/js/shared/device-recorder.js', '');
+            view.unwatch?.();
+            view.unwatch = window.ToolsDeviceRecorder?.onChange(syncRecorders);
+        } catch (_) { /* 没有录音按钮，其他照常 */ }
         content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载…', 'Loading…'))}</div>`;
         await load();
         if (seq !== view.seq || (typeof window.__isCurrentNavSettingsRender === 'function' && !window.__isCurrentNavSettingsRender('devices', content))) return;

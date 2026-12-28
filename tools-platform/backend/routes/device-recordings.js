@@ -10,7 +10,7 @@ const MAX_BLOCK = 64 * 1024;
 const marksIn = req => String(req.query.mark || '').split(',').filter(value => /^\d{1,9}$/.test(value)).map(Number);
 
 /** 挂在登录鉴权之前：/api/device/recording */
-function createDeviceRouter({ keys = require('../models/device-keys-repository'), recordings = require('../models/device-recordings'), text = require('../models/device-recording-text').createRecordingText() } = {}) {
+function createDeviceRouter({ keys = require('../models/device-keys-repository'), recordings = require('../models/device-recordings'), text = require('../models/device-recording-text').createRecordingText(), remote = require('../models/device-remote-recording').shared } = {}) {
     const router = express.Router();
     const route = work => async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -26,8 +26,22 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
             if (!res.headersSent) res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_RECORDING_ERROR', error: error.statusCode ? error.message : '保存录音失败' });
         }
     };
-    router.post('/', route((req, { device, user }, body) => recordings.append({ id: req.query.id, at: /^\d{1,9}$/.test(req.query.at || '') ? Number(req.query.at) : NaN, body, device, user, marks: marksIn(req) })));
-    router.post('/finish', route((req, { device }) => recordings.finish({ id: req.query.id, deviceId: device.id, samples: Number(req.query.samples) || 0, marks: marksIn(req) })));
+    const command = req => /^\d{1,10}$/.test(req.query.cmd || '') ? Number(req.query.cmd) : 0;   // 网页发起的录音带着指令编号
+    router.post('/', route(async (req, { device, user }, body) => {
+        const at = /^\d{1,9}$/.test(req.query.at || '') ? Number(req.query.at) : NaN;
+        await recordings.append({ id: req.query.id, at, body, device, user, marks: marksIn(req) });
+        const total = /^\d{1,9}$/.test(req.query.total || '') ? Number(req.query.total) : at + (body.length - 4) * 2;
+        return remote.uploaded(device.id, command(req), total);
+    }));
+    router.post('/finish', route(async (req, { device }) => {
+        let result = 'short';
+        try {
+            result = await recordings.finish({ id: req.query.id, deviceId: device.id, samples: Number(req.query.samples) || 0, marks: marksIn(req) });
+            return result;
+        } finally { remote.finished(device.id, command(req), result); }
+    }));
+    // 设备每隔几秒来问网页有没有让它录音：指令编号，没有是 0
+    router.get('/command', route((_req, { device }) => remote.poll(device.id)));
     // 在设备上看：最近的录音（每行一段）和一段录音的总结
     router.get('/recent', route((req, { user }) => text.recent({ username: user.username, ...(/^\d{1,2}$/.test(req.query.limit || '') ? { limit: Number(req.query.limit) } : {}) })));
     router.get('/notes', route((req, { user }) => text.notes({ username: user.username, id: req.query.id })));

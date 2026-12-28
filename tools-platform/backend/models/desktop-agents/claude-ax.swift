@@ -70,6 +70,19 @@ func collect(_ window: AXUIElement, includeText: Bool = false, roles: Set<String
     }
     return out
 }
+func webAreaTitle(_ window: AXUIElement) -> String {
+    var stack: [AXUIElement] = [window]
+    var visited = 0
+    while let element = stack.popLast(), visited < 20000 {
+        visited += 1
+        if text(element, kAXRoleAttribute) == "AXWebArea" {
+            let t = text(element, kAXTitleAttribute)
+            if !t.isEmpty { return t }
+        }
+        if let children = attr(element, kAXChildrenAttribute) as? [AXUIElement] { stack.append(contentsOf: children.reversed()) }
+    }
+    return ""
+}
 
 func requireWindow(targetTitle: String? = nil) -> (NSRunningApplication, AXUIElement) {
     guard AXIsProcessTrusted() else { fail("AX_PERMISSION", "需要在“系统设置 → 隐私与安全性 → 辅助功能”中允许运行平台服务的程序") }
@@ -427,7 +440,7 @@ case "status":
     emit(["ok": true, "trusted": AXIsProcessTrusted(), "running": claudeApp() != nil])
 case "snapshot":
     let (_, window) = requireWindow()
-    emit(["ok": true, "frontmost": frontmostId() == bundleId, "windowTitle": text(window, kAXTitleAttribute), "elements": collect(window).map { $0.1 }])
+    emit(["ok": true, "frontmost": frontmostId() == bundleId, "windowTitle": text(window, kAXTitleAttribute), "webTitle": webAreaTitle(window), "elements": collect(window).map { $0.1 }])
 case "prepare":
     let (_, _, previous) = prepareWindow()
     emit(["ok": true, "previous": previous])
@@ -475,6 +488,10 @@ case "paste":
     guard waitFrontmost(app) else { activate(previous); fail("DESKTOP_FOCUS", "无法把 Claude 切到前台") }
     AXUIElementSetAttributeValue(composers[0].0, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     pause(0.12)
+    if (attr(composers[0].0, kAXFocusedAttribute) as? Bool) != true, let box = frame(composers[0].0), box.width > 10, box.height > 8 {
+        let pt = CGPoint(x: box.minX + min(box.width * 0.4, 120), y: box.midY)
+        if owns(composers[0].0, pt) { click(pt); pause(0.08) }
+    }
     let board = NSPasteboard.general
     let saved = (board.pasteboardItems ?? []).map { item -> NSPasteboardItem in
         let copy = NSPasteboardItem()
@@ -507,20 +524,22 @@ case "clear":
     let heading = items.first {
         $0.1["role"] as? String == "AXHeading" && $0.1["desc"] as? String == expectedTitle && (($0.1["title"] as? String ?? "").isEmpty || ($0.1["title"] as? String ?? "") == expectedTitle)
     }
+    let matchesWebTitle = webAreaTitle(window) == expectedTitle
     let composers = items.filter { $0.1["role"] as? String == "AXTextArea" }
     guard !expectedTitle.isEmpty, !expectedHash.isEmpty,
-          heading?.1["desc"] as? String == expectedTitle, composers.count == 1,
+          (heading?.1["desc"] as? String == expectedTitle || matchesWebTitle), composers.count == 1,
           frontmostId() == bundleId else {
         fail("DESKTOP_TARGET_UNCONFIRMED", "Claude 会话或输入框已变化，未清空草稿")
     }
     let composer = composers[0].0
-    let currentHeading = heading!.0
+    let currentHeading = heading?.0
     func canClear() -> Bool {
         let value = text(composer, kAXValueAttribute)
         let hash = SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+        let titleOk = currentHeading.map { text($0, kAXDescriptionAttribute) == expectedTitle } ?? (webAreaTitle(window) == expectedTitle)
         return frontmostId() == bundleId
             && mainWindow(app).map { CFEqual($0, window) } == true
-            && text(currentHeading, kAXDescriptionAttribute) == expectedTitle
+            && titleOk
             && attr(composer, kAXFocusedAttribute) as? Bool == true
             && hash == expectedHash
     }

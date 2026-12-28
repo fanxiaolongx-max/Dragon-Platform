@@ -405,6 +405,18 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
         // 系统显示缩放改了（例如 150% → 175%）或分辨率变化：自动模式重算
         screen.on('display-metrics-changed', () => scheduleZoom());
         ipcMain.handle('desktop-window:read-clipboard', () => require('electron').clipboard.readText());
+        ipcMain.handle('desktop-window:copy-image', (_event, dataUrl) => {
+            if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.length > 40 * 1024 * 1024) return false;
+            try {
+                const { clipboard, nativeImage } = require('electron');
+                const image = nativeImage.createFromDataURL(dataUrl);
+                if (!image || image.isEmpty()) return false;
+                clipboard.writeImage(image);
+                return true;
+            } catch {
+                return false;
+            }
+        });
         ipcMain.on('desktop-window:terminal-keys', (event, active) => { if (active) terminalFocus.add(event.sender); else terminalFocus.delete(event.sender); });
         ipcMain.handle('desktop-window:get-state', event => {
             const target = fromSender(event);

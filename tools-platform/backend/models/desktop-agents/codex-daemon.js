@@ -9,6 +9,14 @@ const WebSocket = require('ws');
 // 提示给用户的命令必须是绝对路径：用户在终端里通常不在仓库目录下
 const loginAgentScript = path.resolve(__dirname, '../../../scripts/codex-daemon-login-agent.sh');
 const loginAgentCommand = `sh '${loginAgentScript.replace(/'/g, `'\\''`)}'`;
+const loginAgentPlist = () => path.join(os.homedir(), 'Library', 'LaunchAgents', 'local.codex-app-server-daemon.plist');
+const loginAgentInstalled = () => { try { return fs.existsSync(loginAgentPlist()); } catch { return false; } };
+function desktopExclusiveHint() {
+    if (loginAgentInstalled()) {
+        return '这段会话正被 ChatGPT 桌面端独占（当前版本 ChatGPT.app 未接入共用 daemon）。请退出 ChatGPT.app（Cmd+Q）后重试，后台 Codex daemon 会独立保持运行';
+    }
+    return '这段会话正被 ChatGPT 桌面端独占（桌面未接入共用 app-server daemon）。请在终端运行 ' + loginAgentCommand + ' 并完全退出重开 ChatGPT.app（Cmd+Q）后重试';
+}
 const failure = (code, message) => Object.assign(new Error(message), { code });
 const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
 const socketPath = () => path.join(codexHome(), 'app-server-control', 'app-server-control.sock');
@@ -84,16 +92,21 @@ async function loaded(client, id) {
         if (e.code === 'DESKTOP_TIMEOUT') {
             const shared = await desktopOnDaemon();
             throw failure('DESKTOP_UNAVAILABLE', shared === false
-                ? 'Codex 加载会话超时，消息尚未发送。请运行 ' + loginAgentCommand + ' 后完全退出并重开 ChatGPT.app'
+                ? (loginAgentInstalled()
+                    ? 'Codex 加载会话超时，消息尚未发送。当前版本 ChatGPT.app 未接入共用 daemon，请退出 ChatGPT.app（Cmd+Q）后重试'
+                    : 'Codex 加载会话超时，消息尚未发送。请运行 ' + loginAgentCommand + ' 后完全退出并重开 ChatGPT.app')
                 : 'Codex 加载会话超时，消息尚未发送，请稍后重试');
         }
         if (e.code !== 'DESKTOP_REJECTED')
             throw e;
         if (/already has an active writer/i.test(e.message)) {
             const shared = await desktopOnDaemon();
-            throw failure('DESKTOP_UNAVAILABLE', shared === false
-                ? '这段会话正被 ChatGPT 桌面端独占（桌面未接入共用 app-server daemon）。请在终端运行 ' + loginAgentCommand + ' 并完全退出重开 ChatGPT.app（Cmd+Q）后重试'
-                : '这段会话正被另一个 Codex 进程独占，请先关闭占用该会话的 Codex 窗口或 CLI 后重试');
+            throw Object.assign(
+                failure('DESKTOP_UNAVAILABLE', shared === false
+                    ? desktopExclusiveHint()
+                    : '这段会话正被另一个 Codex 进程独占，请先关闭占用该会话的 Codex 窗口或 CLI 后重试'),
+                { exclusiveLock: true, desktopOnDaemon: shared }
+            );
         }
         throw failure('DESKTOP_UNAVAILABLE', 'Codex 找不到这段会话：' + e.message);
     });
@@ -184,4 +197,4 @@ function desktopOnDaemon() {
         resolve(!lines.some(l => /CodexCLI\.app\/Contents\/MacOS\/codex .*app-server --analytics/.test(l)));
     }));
 }
-module.exports = { DaemonClient, socketPath, exists, read, create, send, steer, available, desktopOnDaemon, loginAgentCommand };
+module.exports = { DaemonClient, socketPath, exists, read, create, send, steer, available, desktopOnDaemon, loginAgentCommand, loginAgentInstalled };

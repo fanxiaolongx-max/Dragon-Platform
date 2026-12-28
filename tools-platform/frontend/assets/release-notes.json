@@ -1,14 +1,12 @@
 {
   "zh": [
-    "主动提醒重做：每天最多一条，把几件事合在一起说，趁你停下手头的事时才出现；会按你点开或忽略的习惯调整内容和频率，也能点「少提醒点」。",
-    "报表太久没更新时会直接说明，不再把过期数据当成临期任务提醒。",
-    "修复对话中 Claude 及桌面 Agent 图片在长期登录后因 Cookie 先过期而无法显示的问题，并优化图片缺失占位卡片排版，长文件名不再溢出虚线框。",
-    "优化网页端「完成时通知我」授权反馈：点击后立即展示等待授权状态与地址栏允许指引，区分未确认与已拦截提示，浏览器放行后自动开启。"
+    "可以在网页上让 AI Passport 开始和结束录音，设备在后台录，录完自动转文字并写总结（需要更新设备固件）。",
+    "预览图片时可以一键复制，也能按 Ctrl/⌘+C，复制后直接粘贴发送。",
+    "从网页给 Codex 发消息时，如果会话正被 Mac 上的 ChatGPT 桌面端占用，会自动改由桌面端发送（需要辅助功能权限）。"
   ],
   "en": [
-    "Proactive reminders are redone: at most one a day, several findings in one short note, shown only when you pause. They adapt to what you open or ignore, and you can pick “Remind me less”.",
-    "When the report is out of date the reminder says so, instead of presenting old tasks as due soon.",
-    "Fixed Claude and desktop agent chat images failing to load after long sessions when the auth cookie expired early, added authenticated fallback loading, and stopped long filenames from overflowing missing-image placeholders.",
-    "Improved the web “Notify me when done” permission flow: shows immediate waiting status and address-bar guidance, distinguishes blocked vs dismissed states, and enables automatically once permission is granted."
+    "Start and stop recording on AI Passport from the web. It records in the background, then transcribes and summarizes automatically (requires a device firmware update).",
+    "Copy an image from the preview with one click or Ctrl/⌘+C, then paste it straight into a chat.",
+    "When a Codex conversation is in use by the ChatGPT desktop app on Mac, messages from the web are now sent through that app automatically (needs Accessibility permission)."
   ]
 }
