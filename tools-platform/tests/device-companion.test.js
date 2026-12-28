@@ -226,6 +226,29 @@ test('the last answer can be heard again, also after a restart, and leaves no ne
     assert.equal((await runWithTenant('default', () => chats.listMessages(sessionId, { owner: 'replay-user' }))).length, 2);
 });
 
+test('an answer stopped halfway is the one heard again', async () => {
+    const { key } = await owner('halfway-user');
+    const app = express();
+    let first = true;
+    const chat = async ({ onDelta, signal }) => {
+        if (first) { first = false; return { sessionId: '', reply: '更早的回答。' }; }
+        onDelta('新的回答说到一半。');
+        await new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true }));
+    };
+    app.use('/api/device', createVoiceRouter({ chat, streamTts: async ({ onPcm }) => { onPcm(Buffer.alloc(3200)); return 3200; } }));
+    const base = `${await listen(app)}/api/device`;
+    const headers = { Authorization: `Bearer ${key}` };
+    const ask = (body, signal) => fetch(`${base}/voice-turn?mute=1`, { method: 'POST', headers: { ...headers, 'Content-Type': 'text/plain' }, body, signal });
+    await (await ask('第一问')).arrayBuffer();
+    const stop = new AbortController();
+    const reader = (await ask('详细说说第二问', stop.signal)).body.getReader();
+    let got = '';
+    while (!got.includes('说到一半')) got += Buffer.from((await reader.read()).value).toString();
+    stop.abort();
+    const frames = await framesOf(await fetch(`${base}/replay`, { method: 'POST', headers }));
+    assert.deepEqual([textOf(frames, 'T'), textOf(frames, 'R')], ['详细说说第二问', '新的回答说到一半。']);
+});
+
 test('crash reports are cleaned, limited and visible only to the owner', async () => {
     const { key, device } = await owner('crash-user');
     const app = express();

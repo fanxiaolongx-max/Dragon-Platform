@@ -147,7 +147,7 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 
 ## GET /api/device/voices 与 POST /api/device/voice（音色）
 
-设备菜单里的「音色」。可选的是「语音生成」技能的 12 种官方音色，选择按设备钥匙保存在 `device_keys.voice_id`，只影响这台设备的朗读。
+设备菜单里的「音色」。可选的是「语音生成」技能的 12 种官方音色，超级管理员的设备后面还有自己在 Fish Audio 上做的声音（最多 4 个，`models/device-own-voices.js`，读的是平台那把 Fish 密钥的账号；声音在 Fish 上删掉后自动用回默认音色）。选择按设备钥匙保存在 `device_keys.voice_id`，只影响这台设备的朗读。
 
 - `GET /api/device/voices`：每行 `<ID>\t<名字>\t<说明>`，正在用的那行以 `*` 开头。
 - `POST /api/device/voice?id=<ID>`（正文为空）：用新音色说一句话，返回与对话相同的帧流（`A` 帧固定为 ADPCM），确实出声后才保存；最后的 `D` 帧里 `ok` 表示是否已换上。没有这个音色返回 404。
@@ -170,7 +170,7 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 
 ## /api/device/recording（长录音）
 
-设备边录边传，结束后转文字、写总结，放进首页的新对话（`models/device-recordings.js`、`routes/device-recordings.js`）。
+设备边录边传，结束后转文字、写总结，放进首页的新对话（`models/device-recordings.js`、`routes/device-recordings.js`）。同一台设备上一段录完 10 分钟内又录的，放进同一个对话，标题注明一共几段；这些录音一段段整理，不会交错。
 
 - `POST /api/device/recording?id=<16 位十六进制，设备随机生成>&at=<这一小段在整段录音里的位置，采样数>`，`Content-Type: audio/x-ima-adpcm`。正文 = 4 字节编码器状态（s16le 当前值、u8 步长序号、0）+ ADPCM，16 kHz 单声道，设备每段 1 秒，上限 64 KB。第一段到达时建立录音。重传已收到的位置会跳过；位置跳跃时中间补静音并记为缺失。
 - `POST /api/device/recording/finish?id=…&samples=<一共录了多少>`（正文为空）：回答 `done`，或 `short`（不到 1 秒，已丢弃）。转文字在后台进行，不用等。

@@ -178,7 +178,7 @@ async function fishModelPcm({ model, body, apiKey, signal, onPcm, fetchImpl, fir
         });
         if (!response.ok || !response.body) {
             const detail = await response.text().catch(() => '');
-            throw new Error(`Fish Audio ${model} ${response.status}: ${detail.slice(0, 160)}`);
+            throw Object.assign(new Error(`Fish Audio ${model} ${response.status}: ${detail.slice(0, 160)}`), { voiceGone: response.status === 400 && /reference not found/i.test(detail) });
         }
         for await (const chunk of response.body) {
             if (signal?.aborted) break;
@@ -190,7 +190,7 @@ async function fishModelPcm({ model, body, apiKey, signal, onPcm, fetchImpl, fir
         if (!bytes && !signal?.aborted) throw new Error(`Fish Audio ${model} 没有返回声音`);
         return bytes;
     } catch (error) {
-        throw Object.assign(new Error(timeout.signal.aborted && !signal?.aborted ? timeout.signal.reason.message : error.message), { started: bytes > 0 });
+        throw Object.assign(new Error(timeout.signal.aborted && !signal?.aborted ? timeout.signal.reason.message : error.message), { started: bytes > 0, voiceGone: Boolean(error.voiceGone) });
     } finally {
         clearTimeout(timer);
     }
@@ -205,13 +205,19 @@ async function fishStreamPcm({ text, user, signal, onPcm, voiceId = '' }, { crea
     if (!(await creator.canUseVoiceCreator(user))) throw new Error('voice-creator not permitted');
     const apiKey = await creator.getApiKey(user?.username);
     if (!apiKey) throw new Error('FISH_AUDIO_API_KEY not configured');
-    const matched = creator.OFFICIAL_VOICES.find(item => item.id === voiceId) || creator.OFFICIAL_VOICES[0];
-    const body = JSON.stringify({ text, reference_id: matched.id, format: 'pcm', sample_rate: voice.DEVICE_SAMPLE_RATE, latency: 'balanced' });
+    // 选的时候已经核对过，自己做的声音（device-own-voices.js）直接用；在 Fish 上删掉了就换回默认音色
+    let reference = /^[0-9a-f]{32}$/.test(voiceId) || creator.OFFICIAL_VOICES.some(item => item.id === voiceId) ? voiceId : creator.OFFICIAL_VOICES[0].id;
+    const say = model => fishModelPcm({ model, body: JSON.stringify({ text, reference_id: reference, format: 'pcm', sample_rate: voice.DEVICE_SAMPLE_RATE, latency: 'balanced' }), apiKey, signal, onPcm, fetchImpl, firstAudioMs });
     const ready = TTS_MODELS.filter(model => (modelRestUntil.get(model) || 0) <= Date.now());
     let failure;
     for (const model of ready.length ? ready : TTS_MODELS) {
         try {
-            const bytes = await fishModelPcm({ model, body, apiKey, signal, onPcm, fetchImpl, firstAudioMs });
+            const bytes = await say(model).catch(error => {
+                if (!error.voiceGone || reference === creator.OFFICIAL_VOICES[0].id) throw error;
+                console.warn('[device] chosen voice is gone, using the default one');
+                reference = creator.OFFICIAL_VOICES[0].id;
+                return say(model);
+            });
             modelRestUntil.delete(model);
             return bytes;
         } catch (error) {
@@ -229,12 +235,13 @@ async function fishStreamPcm({ text, user, signal, onPcm, voiceId = '' }, { crea
 function voicesText(voiceId, voices = require('../models/voice-creator-agent').OFFICIAL_VOICES) {
     const current = (voices.find(item => item.id === voiceId) || voices[0]).id;
     return voices.map(item => {
+        if (item.own) return `${item.id === current ? '*' : ''}${item.id}\t${item.name}\t我的声音\n`;
         const place = item.accent.startsWith('台湾') ? ' 台湾' : item.accent.includes('北京') ? ' 北京' : '';
         return `${item.id === current ? '*' : ''}${item.id}\t${item.name.replace('詩', '诗')}\t${item.age}${item.gender.replace('性', '声')}${place}\n`;
     }).join('');
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, brief = briefAgentReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, ownVoices = require('../models/device-own-voices').shared, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, brief = briefAgentReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
     const router = express.Router();
     // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
     router.get('/pair', async (req, res) => {
@@ -331,12 +338,13 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             if (error && error.code !== 'ECONNABORTED' && error.code !== 'EPIPE') reject(error); else resolve();
         }));
     }));
+    const voicesOf = async user => [...require('../models/voice-creator-agent').OFFICIAL_VOICES, ...await ownVoices.list(user)];
     router.get('/voices', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         try {
             const identity = await keys.authenticate(bearer(req));
             if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
-            res.type('text/plain').send(voicesText(identity.device.voiceId));
+            res.type('text/plain').send(voicesText(identity.device.voiceId, await voicesOf(identity.user)));
         } catch (error) {
             console.error('[device] voices failed:', error.message);
             res.status(500).json({ code: 'DEVICE_VOICES_ERROR', error: '读取音色失败' });
@@ -353,7 +361,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             const identity = await keys.authenticate(bearer(req));
             if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
             const { device, user } = identity;
-            const chosen = require('../models/voice-creator-agent').OFFICIAL_VOICES.find(item => item.id === req.query.id);
+            const chosen = (await voicesOf(user)).find(item => item.id === req.query.id);
             if (!chosen) return res.status(404).json({ code: 'DEVICE_VOICE_UNKNOWN', error: '没有这个音色' });
             release = await claimDevice(device.id, controller);
             if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
@@ -688,6 +696,8 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     });
                 } catch (error) {
                     stopSpeech();
+                    // 说到一半被停掉：屏幕上留着这半段，再听一遍时念的也要是它，不是更早的回答
+                    if (controller.signal.aborted && shownText) lastTurns.set(device.id, { title: transcript, text: shownText });
                     send('E', controller.signal.aborted ? '回答超时，请重试' : String(error.message || 'AI 回答失败').slice(0, 200));
                     send('D', JSON.stringify({ ok: false }));
                     return;

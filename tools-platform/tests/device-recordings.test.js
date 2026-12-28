@@ -383,3 +383,70 @@ test('after a restart unfinished work continues', async () => {
     await recordings.resume();
     assert.equal(meta(id).status, 'done');
 });
+
+test('AI Passport recordings are cleaned for listening', async t => {
+    const ffmpeg = require('../backend/models/local-speech').capability().ffmpeg;
+    if (!ffmpeg) return t.skip('no ffmpeg');
+    await runWithTenant('team-b', async () => {
+        const folder = path.join(getDataDir(), 'device-recordings');
+        fs.mkdirSync(folder, { recursive: true });
+        const pcm = Buffer.alloc(RATE * 4 * 2);                       // 低频嗡声 + 5 kHz 尖声
+        for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(150 * Math.sin(2 * Math.PI * 25 * i / RATE) + 40 * Math.sin(2 * Math.PI * 5000 * i / RATE)), i * 2);
+        const level = async (id, clean) => {
+            fs.writeFileSync(path.join(folder, `${id}.pcm`), pcm);
+            assert.equal(await recordings.encode(id, ffmpeg, clean), 'm4a');
+            const out = require('node:child_process').execFileSync(ffmpeg, ['-loglevel', 'error', '-i', path.join(folder, `${id}.m4a`), '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-'], { maxBuffer: 1 << 26 });
+            assert.ok(Math.abs(out.length - pcm.length) < RATE / 2, 'same length, so playing from a time still works');
+            let sum = 0;
+            for (let i = RATE; i < RATE * 3; i++) sum += out.readInt16LE(i * 2) ** 2;
+            return Math.sqrt(sum / (RATE * 2));
+        };
+        const before = await level('00000000000000a1', false);
+        const after = await level('00000000000000a2', true);
+        assert.ok(after < before / 3, `${before} → ${after}`);
+    });
+});
+
+test('recordings made soon after each other share one conversation', async () => {
+    const base = await listen();
+    const device = 'dev-3';
+    people.dck_ann = { device: { id: device, kind: '' }, user: { username: 'ann', role: 'user', tenantId: 'team-b' } };
+    const start = Date.now() - 3600 * 1000;
+    const put = async (n, minutes) => {
+        const id = `${n}c`.repeat(8);
+        for (const part of blocks(sound(6))) assert.equal((await send(base, id, part, 'dck_ann')).status, 200);
+        await runWithTenant('team-b', () => recordings.exclusive(id, async () => { const rec = await recordings.load(id); rec.startedAt = start + minutes * 60000; await recordings.save(rec); }));
+        return id;
+    };
+    const alerts = [];
+    const finish = (id, title) => runWithTenant('team-b', () => recordings.finish({ id, deviceId: device }, {
+        whoSpoke: async () => null,
+        transcribe: async () => { await new Promise(resolve => setTimeout(resolve, title === '买菜' ? 150 : 5)); return { text: title }; },
+        getClient: async () => ({ generateText: async () => ({ text: JSON.stringify({ title, summary: title, points: [], todos: [] }) }) }),
+        alerts: { add: async alert => { alerts.push(alert); } }
+    }));
+    const ids = [await put(1, 0), await put(2, 2), await put(3, 11), await put(4, 40)];
+    await finish(ids[0], '买菜');
+    await finish(ids[1], '买车');
+    await finish(ids[2], '订位');
+    await finish(ids[3], '开会');
+    for (let i = 0; i < 200 && alerts.length < 4; i++) await new Promise(resolve => setTimeout(resolve, 50));
+    const [a, b, c, d] = ids.map(meta);
+    assert.equal(b.sessionId, a.sessionId);
+    assert.equal(c.sessionId, a.sessionId, 'counted from the end of the one before');
+    assert.notEqual(d.sessionId, a.sessionId, 'too late');
+    await runWithTenant('team-b', async () => {
+        const found = await chats.listMessages(a.sessionId, { owner: 'ann' });
+        const messages = found.items || found;
+        assert.deepEqual(messages.map(item => item.role), ['user', 'model', 'user', 'model', 'user', 'model'], 'never mixed up');
+        assert.deepEqual(messages.filter(item => item.role === 'user').map(item => item.events[0].id), ids.slice(0, 3));
+        assert.match(messages[3].content, /买车/);
+        assert.equal(await chats.displayTitle(a.sessionId, 'ann'), '📟 买菜 等 3 段录音');
+        assert.equal(await chats.displayTitle(d.sessionId, 'ann'), '📟 开会');
+        await chats.deleteSession(a.sessionId, { owner: 'ann' });
+        const late = await put(5, 12);
+        await finish(late, '散步');
+        for (let i = 0; i < 200 && alerts.length < 5; i++) await new Promise(resolve => setTimeout(resolve, 50));
+        assert.notEqual(meta(late).sessionId, a.sessionId, 'a deleted conversation is not brought back');
+    });
+});

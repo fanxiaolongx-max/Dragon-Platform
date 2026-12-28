@@ -836,6 +836,16 @@ test('a device lists voices, hears the chosen one and keeps it', async () => {
     works = true;
     await (await fetch(`${base}/voice-turn`, { method: 'POST', headers: { ...headers, 'Content-Type': 'audio/L16' }, body: tone(1.5) })).arrayBuffer();
     assert.equal(used.at(-1)[1], target.id, 'answers use the chosen voice');
+
+    const mine = { id: 'ab'.repeat(16), name: 'nico', own: true };
+    const withOwn = express();
+    withOwn.use('/api/device', createVoiceRouter({ streamTts, ownVoices: { list: async () => [mine] } }));
+    const ownBase = await listen(withOwn) + '/api/device';
+    const ownList = async () => (await (await fetch(`${ownBase}/voices`, { headers })).text()).trim().split('\n');
+    assert.equal((await ownList()).at(-1), `${mine.id}\tnico\t我的声音`);
+    await (await fetch(`${ownBase}/voice?id=${mine.id}`, { method: 'POST', headers })).arrayBuffer();
+    assert.deepEqual(used.at(-1), ['你好，我是nico，以后由我来回答你。', mine.id]);
+    assert.equal((await ownList()).at(-1), `*${mine.id}\tnico\t我的声音`);
 });
 
 test('alerts wait for the device, are read aloud once and only reach accounts with a usable device', async () => {

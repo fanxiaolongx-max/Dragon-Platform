@@ -44,7 +44,8 @@ async function recentMemos(username, now, { recordings = require('./device-recor
         .sort((a, b) => b.startedAt - a.startedAt).slice(0, MAX_MEMOS);
     const rows = await Promise.all(mine.map(async rec => {
         const at = new Date(rec.startedAt);
-        const title = rec.sessionId ? await chats.displayTitle(rec.sessionId, username).catch(() => '') : '';
+        // 几段录音在同一个对话里时，各自显示自己的标题
+        const title = rec.notes?.title ? rec.notes.title : rec.sessionId ? await chats.displayTitle(rec.sessionId, username).catch(() => '') : '';
         const text = title.replace(/^\S*\s*录音 \d+月\d+日 [\d:]+，/, '录音 ') || `录音 ${recordings.duration(rec.samples / 16000)}`;
         return { at: at.toDateString() === now.toDateString() ? time(at) : day(at), text: clip(text, TEXT_BYTES) };
     }));

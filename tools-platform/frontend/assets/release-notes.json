@@ -1,12 +1,14 @@
 {
   "zh": [
-    "可以在网页上让 AI Passport 开始和结束录音，设备在后台录，录完自动转文字并写总结（需要更新设备固件）。",
-    "预览图片时可以一键复制，也能按 Ctrl/⌘+C，复制后直接粘贴发送。",
-    "从网页给 Codex 发消息时，如果会话正被 Mac 上的 ChatGPT 桌面端占用，会自动改由桌面端发送（需要辅助功能权限）。"
+    "AI Passport 和眼镜在 10 分钟内接连录的几段音，会放进同一个对话，标题注明一共几段。",
+    "网页播放 AI Passport 的录音时，持续的底噪和嗡嗡声明显变小。",
+    "在 Fish Audio 上自己做的音色会出现在 AI Passport 的音色列表里（仅超级管理员）。",
+    "回答念到一半停下后，也可以在 AI Passport 上从头再听一遍。"
   ],
   "en": [
-    "Start and stop recording on AI Passport from the web. It records in the background, then transcribes and summarizes automatically (requires a device firmware update).",
-    "Copy an image from the preview with one click or Ctrl/⌘+C, then paste it straight into a chat.",
-    "When a Codex conversation is in use by the ChatGPT desktop app on Mac, messages from the web are now sent through that app automatically (needs Accessibility permission)."
+    "Recordings made within 10 minutes of each other on AI Passport or the glasses now share one conversation, with the count shown in the title.",
+    "AI Passport recordings play back on the web with much less background hum and hiss.",
+    "Voices you made on Fish Audio now appear in the AI Passport voice list (super admin only).",
+    "An answer stopped halfway can now be replayed from the start on AI Passport."
   ]
 }

@@ -1,5 +1,6 @@
 'use strict';
-// 硬件设备的长录音：设备边录边一小段一小段地传，结束后转成文字、写总结，放进首页的一个新对话。
+// 硬件设备的长录音：设备边录边一小段一小段地传，结束后转成文字、写总结，放进首页的一个新对话；
+// 同一台设备短时间内接连录的几段放进同一个对话。
 // 协议见 docs/device-voice.md。每小段带着自己在整段录音里的位置，断网重传不会重复，缺的部分补静音并记下来。
 // 录音挂在用户消息的 events 里（{ type: 'recording', id }），网页在那条气泡里画播放器；回复只有总结和文字。
 // 录音文件只在本机数据目录 device-recordings/ 下，只有本人能播放；对话删掉后，录音随之清理。
@@ -17,6 +18,7 @@ const MAX_SAMPLES = 61 * 60 * RATE;          // 设备自己在 60 分钟停
 const MIN_SAMPLES = RATE;                    // 不到 1 秒当作误触
 const IDLE_MS = 2 * 60 * 1000;               // 设备没说结束就没了消息（没电、断网）：自动收尾
 const MAX_ATTEMPTS = 3;
+const JOIN_MS = 10 * 60 * 1000;              // 上一段录完后这么久内又录：放进同一个对话
 const SEGMENT_MIN = 70 * RATE;
 const SEGMENT_MAX = 90 * RATE;
 const PARALLEL = 2;
@@ -303,16 +305,20 @@ marks 是录音的人当场标“重点”的时刻，near 是那一刻前后的
     };
 }
 
+// AI Passport 的麦克风录得轻，还带低频嗡声和底噪；老固件屏幕调暗时另有 5 kHz 尖声。只清理给人听的这一份，识别仍用原声。
+const PLAYBACK_FILTER = 'highpass=f=90:p=2,highpass=f=90:p=2,bandreject=f=5000:t=h:w=120,afftdn=nr=14:nf=-58:tn=1,dynaudnorm=f=500:g=31:m=4:p=0.7';
+
 /** 转成网页能直接播放的 m4a（一小时约 15 MB）；没有 ffmpeg 时存 WAV。返回扩展名。 */
-async function encode(id, ffmpeg = require('./local-speech').capability().ffmpeg) {
+async function encode(id, ffmpeg = require('./local-speech').capability().ffmpeg, clean = false) {
     if (ffmpeg) {
-        const code = await new Promise(resolve => {
+        const convert = filter => new Promise(resolve => {
             const child = spawn(ffmpeg, ['-nostdin', '-loglevel', 'error', '-y', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', file(id, 'pcm'),
-                '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', file(id, 'm4a')], { stdio: 'ignore', windowsHide: true });
+                ...(filter ? ['-af', filter, '-ar', String(RATE)] : []), '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', file(id, 'm4a')], { stdio: 'ignore', windowsHide: true });
             child.on('error', () => resolve(-1));
             child.on('close', resolve);
         });
-        if (code === 0) return 'm4a';
+        // 有的 ffmpeg 没带降噪滤镜：退回原声
+        if ((clean && await convert(PLAYBACK_FILTER) === 0) || await convert('') === 0) return 'm4a';
         await fsp.rm(file(id, 'm4a'), { force: true });
     }
     const size = (await fsp.stat(file(id, 'pcm'))).size;
@@ -376,86 +382,111 @@ function compose({ rec, segments, notes, stopped }) {
     return parts.join('\n\n');
 }
 
+/** 接在哪段录音后面：同一台设备上一段录完没多久、对话还在，也没归档。没有时返回 null。在账号的团队里调用。 */
+async function previousOf(rec, chats) {
+    const end = item => item.startedAt + item.samples / RATE * 1000;
+    const last = (await list())
+        .filter(item => item.id !== rec.id && item.sessionId && item.username === rec.username && item.deviceId === rec.deviceId && item.origin === rec.origin && item.startedAt < rec.startedAt)
+        .sort((a, b) => b.startedAt - a.startedAt)[0];
+    if (!last || rec.startedAt - end(last) > JOIN_MS) return null;
+    const session = await chats.getSession(last.sessionId);
+    return session && !session.is_archived ? last : null;
+}
+
+/** 对话的标题：第一段的标题，后面注明一共几段。用户自己改过名字就不动。 */
+async function titleChat(rec, title, chats) {
+    const all = (await list()).filter(item => item.sessionId === rec.sessionId && item.id !== rec.id).sort((a, b) => a.startedAt - b.startedAt);
+    const first = all.find(item => item.notes?.title)?.notes.title;
+    if (first && !(await chats.displayTitle(rec.sessionId, rec.username)).includes(first)) return;
+    if (first || title) await chats.setAiTitle({ sessionId: rec.sessionId, owner: rec.username, title: all.length ? `${first || title} 等 ${all.length + 1} 段录音` : title });
+}
+
+/** 同一台设备的录音一段段来：几段放进同一个对话时，问答才不会交错。 */
 async function handle(rec, deps = {}) {
+    if (working.has(rec.id)) return;
+    working.add(rec.id);
+    try {
+        await exclusive(`chat:${rec.tenantId}:${rec.deviceId}`, () => organize(rec, deps));
+    } finally {
+        working.delete(rec.id);
+    }
+}
+
+async function organize(rec, deps) {
     const {
         transcribe = transcribeSegment, getClient, toAudio = encode, chats = require('./ai-chat-repository'),
         whoSpoke = require('./speaker-segments').whoSpoke,
         keepStrangers = (...args) => require('./recording-voices').createRecordingVoices().keepStrangers(...args),
         live = require('./chat-live-runs'), alerts = require('./device-alerts')
     } = deps;
-    if (working.has(rec.id)) return;
-    working.add(rec.id);
-    try {
-        await runWithTenant(rec.tenantId, async () => {
-            rec.attempts++;
-            await save(rec);
-            const title = heading(rec);
-            const pageTitle = rec.origin === 'glasses' ? '智能眼镜录音' : 'AI Passport 录音';
-            rec.ext ||= await toAudio(rec.id);
-            if (!rec.sessionId) {
-                rec.sessionId = await chats.addMessage({ pagePath: '/', pageTitle, role: 'user', content: title, owner: rec.username, events: [{ type: 'recording', id: rec.id }] });
-                await chats.markOrigin(rec.sessionId, rec.username, rec.origin);
-            }
-            await save(rec);
-            let notes = null;
-            let content = '';
-            await live.startDetached({ user: { username: rec.username }, body: { messages: [{ role: 'user', content: title }] } }, async (_req, res) => {
-                const controller = new AbortController();
-                res.on('close', () => { if (!res.writableEnded) controller.abort(); });
-                const send = event => { if (!res.writableEnded) res.write(`${JSON.stringify(event)}\n`); };
-                res.flushHeaders();
-                send({ type: 'start', sessionId: rec.sessionId });
-                send({ type: 'thinking', delta: '正在分辨是谁在说话…\n' });
-                const voices = await whoSpoke({ pcm: file(rec.id, 'pcm'), total: rec.samples / RATE, username: rec.username, source: rec.origin, signal: controller.signal }).catch(error => {
-                    if (!controller.signal.aborted) console.warn('[device] recording speakers not told apart:', error.message);
+    await runWithTenant(rec.tenantId, async () => {
+        rec.attempts++;
+        await save(rec);
+        const title = heading(rec);
+        const pageTitle = rec.origin === 'glasses' ? '智能眼镜录音' : 'AI Passport 录音';
+        rec.ext ||= await toAudio(rec.id, undefined, rec.origin === 'device');
+        if (!rec.sessionId) {
+            const previous = await previousOf(rec, chats);
+            rec.sessionId = await chats.addMessage({ ...(previous ? { sessionId: previous.sessionId } : {}), pagePath: '/', pageTitle, role: 'user', content: title, owner: rec.username, events: [{ type: 'recording', id: rec.id }] });
+            await chats.markOrigin(rec.sessionId, rec.username, rec.origin);
+        }
+        await save(rec);
+        let notes = null;
+        let content = '';
+        await live.startDetached({ user: { username: rec.username }, body: { messages: [{ role: 'user', content: title }] } }, async (_req, res) => {
+            const controller = new AbortController();
+            res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+            const send = event => { if (!res.writableEnded) res.write(`${JSON.stringify(event)}\n`); };
+            res.flushHeaders();
+            send({ type: 'start', sessionId: rec.sessionId });
+            send({ type: 'thinking', delta: '正在分辨是谁在说话…\n' });
+            const voices = await whoSpoke({ pcm: file(rec.id, 'pcm'), total: rec.samples / RATE, username: rec.username, source: rec.origin, signal: controller.signal }).catch(error => {
+                if (!controller.signal.aborted) console.warn('[device] recording speakers not told apart:', error.message);
+                return null;
+            });
+            if (voices) await keepStrangers(rec, voices.cuts).catch(error => console.warn('[device] strangers not remembered:', error.message));
+            send({ type: 'thinking', delta: '正在把录音转成文字…\n' });
+            const segments = await transcribeAll(rec.id, rec.samples, {
+                signal: controller.signal, transcribe, ...(voices ? { cuts: voices.cuts } : {}),
+                onProgress: (done, count) => { if (count > 1) send({ type: 'thinking', delta: `已完成 ${done} / ${count} 段\n` }); }
+            });
+            const spoken = segments.filter(item => item.text);
+            if (spoken.length && !controller.signal.aborted) {
+                send({ type: 'thinking', delta: '正在写总结…\n' });
+                notes = await summarize(script(spoken), { signal: controller.signal, getClient, moments: markedMoments(rec, segments) }).catch(error => {
+                    console.warn('[device] recording summary failed:', error.message);
                     return null;
                 });
-                if (voices) await keepStrangers(rec, voices.cuts).catch(error => console.warn('[device] strangers not remembered:', error.message));
-                send({ type: 'thinking', delta: '正在把录音转成文字…\n' });
-                const segments = await transcribeAll(rec.id, rec.samples, {
-                    signal: controller.signal, transcribe, ...(voices ? { cuts: voices.cuts } : {}),
-                    onProgress: (done, count) => { if (count > 1) send({ type: 'thinking', delta: `已完成 ${done} / ${count} 段\n` }); }
-                });
-                const spoken = segments.filter(item => item.text);
-                if (spoken.length && !controller.signal.aborted) {
-                    send({ type: 'thinking', delta: '正在写总结…\n' });
-                    notes = await summarize(script(spoken), { signal: controller.signal, getClient, moments: markedMoments(rec, segments) }).catch(error => {
-                        console.warn('[device] recording summary failed:', error.message);
-                        return null;
-                    });
-                }
-                // 分段和总结跟录音存在一起：以后改说话人的名字时重新排出文字（recording-voices.js）
-                Object.assign(rec, { segments: segments.filter(item => item.text || item.failed), notes, stopped: controller.signal.aborted });
-                content = compose({ rec, segments, notes, stopped: rec.stopped });
-                const modelName = replyModel(segments, notes);
-                const usage = summaryUsage(notes?.usage);
-                await chats.addMessage({
-                    sessionId: rec.sessionId, pagePath: '/', pageTitle, role: 'model', content, owner: rec.username,
-                    modelName,
-                    ...(usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, tokens: usage.totalTokens } : {})
-                });
-                if (notes?.title) await chats.setAiTitle({ sessionId: rec.sessionId, owner: rec.username, title: notes.title });
-                rec.status = 'done';
-                await save(rec);
-                send({ type: 'delta', delta: content });
-                send({
-                    type: 'done', sessionId: rec.sessionId, reply: content,
-                    ...(modelName ? { model: { name: modelName } } : {}),
-                    ...(usage ? { tokens: usage.totalTokens, usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } } : {})
-                });
-                res.end();
-            }, { origin: rec.origin, recording: rec.id });
-            await fsp.rm(file(rec.id, 'pcm'), { force: true });
-            await alerts.add({
-                username: rec.username, deviceId: rec.deviceId, dedupe: `recording:${rec.id}`,
-                title: notes ? `录音总结好了：${notes.title || title}` : '录音已保存到网页',
-                body: notes ? notes.summary : `${title}。请到网页的对话里查看。`
-            }).catch(error => console.warn('[device] recording alert failed:', error.message));
-            await sweep(chats);
-        });
-    } finally {
-        working.delete(rec.id);
-    }
+            }
+            // 分段和总结跟录音存在一起：以后改说话人的名字时重新排出文字（recording-voices.js）
+            Object.assign(rec, { segments: segments.filter(item => item.text || item.failed), notes, stopped: controller.signal.aborted });
+            content = compose({ rec, segments, notes, stopped: rec.stopped });
+            const modelName = replyModel(segments, notes);
+            const usage = summaryUsage(notes?.usage);
+            await chats.addMessage({
+                sessionId: rec.sessionId, pagePath: '/', pageTitle, role: 'model', content, owner: rec.username,
+                modelName,
+                ...(usage ? { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, tokens: usage.totalTokens } : {})
+            });
+            await titleChat(rec, notes?.title, chats);
+            rec.status = 'done';
+            await save(rec);
+            send({ type: 'delta', delta: content });
+            send({
+                type: 'done', sessionId: rec.sessionId, reply: content,
+                ...(modelName ? { model: { name: modelName } } : {}),
+                ...(usage ? { tokens: usage.totalTokens, usage: { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens } } : {})
+            });
+            res.end();
+        }, { origin: rec.origin, recording: rec.id });
+        await fsp.rm(file(rec.id, 'pcm'), { force: true });
+        await alerts.add({
+            username: rec.username, deviceId: rec.deviceId, dedupe: `recording:${rec.id}`,
+            title: notes ? `录音总结好了：${notes.title || title}` : '录音已保存到网页',
+            body: notes ? notes.summary : `${title}。请到网页的对话里查看。`
+        }).catch(error => console.warn('[device] recording alert failed:', error.message));
+        await sweep(chats);
+    });
 }
 
 /** 对话已经删掉的录音一起删掉。在账号的团队里调用。 */
@@ -497,4 +528,4 @@ async function playable({ id, username }) {
     return { path: file(id, rec.ext), type: TYPES[rec.ext] };
 }
 
-module.exports = { UNKNOWN, load, save, file, exclusive, heading, script, markedMoments, marksOf, replyModel, summaryUsage, append, finish, handle, resume, sweep, list, stateOf, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };
+module.exports = { encode, UNKNOWN, load, save, file, exclusive, heading, script, markedMoments, marksOf, replyModel, summaryUsage, append, finish, handle, resume, sweep, list, stateOf, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };
