@@ -804,4 +804,4 @@ function createKeysRouter({ keys = keysRepo, alerts = require('../models/device-
     return router;
 }
 
-module.exports = { REMINDER_HINT, fishStreamPcm, voicesText, createVoiceRouter, createKeysRouter, chatTurn, readPcmBody, pickChatSession, SESSION_GAP_MS };
+module.exports = { REMINDER_HINT, claimDevice, fishStreamPcm, voicesText, createVoiceRouter, createKeysRouter, chatTurn, readPcmBody, pickChatSession, SESSION_GAP_MS };

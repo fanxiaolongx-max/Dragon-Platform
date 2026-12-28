@@ -100,8 +100,11 @@ test('a reminder set by voice rings on the device, even at night, without the mo
         assert.deepEqual(items.map(item => [item.instruction, item.origin, item.targets.length]).sort(), [['吃药', 'device', 0], ['给我妈打电话', 'device', 0]]);
     });
     await runWithTenant('default', () => schedules.runTenant('default', { now: new Date(Date.now() + 11 * 60000) }));
-    await new Promise(resolve => setTimeout(resolve, 50));
-    const next = await alerts.next({ username: 'remind-user', deviceId: device.id });
+    let next = null;
+    for (let i = 0; i < 100 && !next; i++) {   // 机器忙时提醒晚一点才写入
+        await new Promise(resolve => setTimeout(resolve, 50));
+        next = await alerts.next({ username: 'remind-user', deviceId: device.id });
+    }
     assert.deepEqual([next.title, next.loud], ['给我妈打电话', true]);
     assert.match(status.format({ now: new Date(), agents: [], meters: [], alert: next }), /\nN\t\d+\t1\t给我妈打电话\t1\n$/);
 });

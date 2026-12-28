@@ -70,7 +70,9 @@
     box-shadow: 0 0 0 3px rgba(100, 255, 218, 0.1);
 }
 .home-search-icon { display: grid; place-items: center; width: 16px; color: var(--ws-faint); font-size: 16px; line-height: 1; }
-.home-search input {
+.home-search input,
+html.platform-home .home-search input:focus,
+html.platform-home .home-search input:focus-visible {
     flex: 1;
     min-width: 0;
     height: 100%;
@@ -78,6 +80,8 @@
     margin: 0;
     border: 0;
     outline: none;
+    outline-offset: 0;
+    box-shadow: none;
     background: transparent;
     color: var(--ws-text);
     font-size: 13px;
@@ -581,13 +585,17 @@ body.dc-workspace-open .home-content.home-workspace { grid-template-columns: var
 }
 .home-workspace .history-search:focus-within { border-color: rgba(100, 255, 218, 0.45); box-shadow: 0 0 0 3px rgba(100, 255, 218, 0.1); }
 .home-workspace .history-search-icon { color: var(--ws-faint); font-size: 14px; line-height: 1; }
-.home-workspace .history-search input {
+.home-workspace .history-search input,
+html.platform-home .home-workspace .history-search input:focus,
+html.platform-home .home-workspace .history-search input:focus-visible {
     flex: 1;
     min-width: 0;
     height: 100%;
     padding: 0;
     border: 0;
     outline: none;
+    outline-offset: 0;
+    box-shadow: none;
     background: transparent;
     color: var(--ws-text);
     font-size: 12px;

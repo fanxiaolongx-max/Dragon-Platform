@@ -1,14 +1,10 @@
 {
   "zh": [
-    "AI Passport 跟踪对话更好用了：每个对话前有来源图标，看着回复单击 OK 就能接着问，说话时还能翻页，底部显示声音波形和进度（需要固件 1.8.0）。",
-    "念电脑上 Agent 的长回复时，改由对话模型压缩成几句重点：做成了什么、有什么问题、要你决定什么；屏幕上仍是全文。",
-    "AI Passport 朗读到一半断网时，连上后会从断的那一句接着念。",
-    "手机上点朗读和语音对话改用 Fish Audio，和小设备同一套声音，出声更快；长回复先压缩成几句重点再念。"
+    "AI Passport 可以看书、听书和听歌了：在「设置 › 硬件设备」上传 TXT、EPUB、音乐和歌词，设备联网就能翻页、朗读、看滚动歌词；还能当电脑的蓝牙翻页遥控（需要固件 1.10.0）。",
+    "工具页搜索框可以一键清除，首页和工具页的搜索框样式统一了。"
   ],
   "en": [
-    "Following conversations on AI Passport is easier: each one shows its source icon, a tap on OK while reading continues the conversation, pages can be turned while speaking, and a waveform shows progress (requires firmware 1.8.0).",
-    "Long replies from desktop agents are now read aloud as a few key sentences written by the chat model: what was done, what went wrong and what needs your decision; the screen still shows the full text.",
-    "When the network drops while AI Passport is reading aloud, it continues from the interrupted sentence once reconnected.",
-    "Read-aloud and voice chat on phones now use Fish Audio, the same voices as the small devices: speech starts sooner, and long replies are condensed to the key points first."
+    "AI Passport can now show and read books and play music: upload TXT, EPUB, songs and lyrics under Settings › Hardware devices and use them online on the device. It also works as a Bluetooth presentation remote (requires firmware 1.10.0).",
+    "The search box on the tools page can be cleared with one click, and search boxes on the home and tools pages now look the same."
   ]
 }

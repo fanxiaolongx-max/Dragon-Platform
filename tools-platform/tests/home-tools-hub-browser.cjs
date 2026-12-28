@@ -1015,10 +1015,10 @@ app.whenReady().then(async () => {
         const focus = await evaluate(`(()=>{
             const input = document.querySelector('.v2-hub-search input');
             const field = getComputedStyle(input), wrapper = getComputedStyle(input.parentElement);
-            return { visible: input.matches(':focus-visible'), style: field.outlineStyle, innerRadius: field.borderRadius, outerRadius: wrapper.borderRadius };
+            return { visible: input.matches(':focus-visible'), innerOutline: field.outlineStyle, outerShadow: wrapper.boxShadow, outerRadius: wrapper.borderRadius, outerBorder: wrapper.borderColor };
         })()`);
-        assert.ok(focus.visible && focus.style === 'solid' && focus.innerRadius === focus.outerRadius && parseFloat(focus.innerRadius) > 0,
-            'the search focus outline follows the outer radius at '+width+'px: '+JSON.stringify(focus));
+        assert.ok(focus.visible && focus.innerOutline === 'none' && focus.outerShadow !== 'none' && parseFloat(focus.outerRadius) > 0,
+            'the search focus ring stays cleanly on the outer wrapper without a nested input outline at '+width+'px: '+JSON.stringify(focus));
         await capture('tools-hub-'+width+'-'+theme);
     }
     assert.deepEqual(await evaluate('fixtureErrors'),[]);

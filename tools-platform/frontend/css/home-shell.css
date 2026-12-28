@@ -452,15 +452,25 @@ html.platform-home.v2-wide body.home-mode-chat .dc { --dc-col: min(1320px, 100%)
 
 .v2-discover-search { position: relative; }
 
-.v2-discover-search .v2-ico { position: absolute; left: 10px; top: 8px; width: 15px; height: 15px; color: var(--v2-ink3); }
+.v2-discover-search .v2-ico { position: absolute; left: 10px; top: 8px; width: 15px; height: 15px; color: var(--v2-ink3); pointer-events: none; transition: color var(--v2-ease); }
+
+.v2-discover-search:focus-within .v2-ico { color: var(--v2-accent); }
 
 .v2-discover-search input {
     width: 100%; box-sizing: border-box; height: 32px; padding: 0 10px 0 32px;
     border: 1px solid var(--v2-line); border-radius: 9px; background: var(--v2-side);
-    color: var(--v2-ink); font: inherit; font-size: 13px; outline: none; transition: border-color var(--v2-ease), background var(--v2-ease);
+    color: var(--v2-ink); font: inherit; font-size: 13px; outline: none;
+    transition: border-color var(--v2-ease), background var(--v2-ease), box-shadow var(--v2-ease);
 }
 
-.v2-discover-search input:focus { border-color: var(--v2-focus); background: var(--v2-bg); }
+.v2-discover-search input:focus,
+html.platform-home .v2-discover-search input:focus,
+html.platform-home .v2-discover-search input:focus-visible {
+    outline: none; outline-offset: 0;
+    border-color: color-mix(in srgb, var(--v2-accent) 76%, var(--v2-line-strong));
+    background: var(--v2-bg);
+    box-shadow: 0 0 0 3px var(--v2-accent-soft);
+}
 
 .v2-discover-chips { display: flex; gap: 6px; overflow-x: auto; padding: 9px 0 5px; scrollbar-width: none; }
 
@@ -1637,11 +1647,15 @@ to { opacity: 1; } }
 
 .v2-search-input { position: relative; margin: 14px 14px 6px; }
 
-.v2-search-input .v2-ico { position: absolute; left: 12px; top: 11px; width: 17px; height: 17px; color: var(--v2-ink3); }
+.v2-search-input .v2-ico { position: absolute; left: 12px; top: 11px; width: 17px; height: 17px; color: var(--v2-ink3); pointer-events: none; transition: color var(--v2-ease); }
 
-.v2-search-input input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px 0 38px; border: 1px solid var(--v2-line); border-radius: 10px; background: var(--v2-side); color: var(--v2-ink); font: inherit; font-size: 14px; outline: none; }
+.v2-search-input:focus-within .v2-ico { color: var(--v2-accent); }
 
-.v2-search-input input:focus { border-color: var(--v2-focus); background: var(--v2-bg); }
+.v2-search-input input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px 0 38px; border: 1px solid var(--v2-line); border-radius: 10px; background: var(--v2-side); color: var(--v2-ink); font: inherit; font-size: 14px; outline: none; transition: border-color var(--v2-ease), background var(--v2-ease), box-shadow var(--v2-ease); }
+
+.v2-search-input input:focus,
+html.platform-home .v2-search-input input:focus,
+html.platform-home .v2-search-input input:focus-visible { outline: none; outline-offset: 0; border-color: color-mix(in srgb, var(--v2-accent) 76%, var(--v2-line-strong)); background: var(--v2-bg); box-shadow: 0 0 0 3px var(--v2-accent-soft); }
 
 .v2-search-tabs { display: flex; gap: 18px; padding: 4px 18px 0; border-bottom: 1px solid var(--v2-line); overflow-x: auto; scrollbar-width: none; }
 
