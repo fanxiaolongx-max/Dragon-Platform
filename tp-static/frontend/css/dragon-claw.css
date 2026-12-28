@@ -248,6 +248,12 @@ body.dc-chatting .dc-feature-link { display: none; }
     flex: 0 1 320px;
     min-width: 0;
 }
+.dc-msg-attachments > .ai-md-image.is-missing {
+    margin: 0;
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 1 auto;
+}
 .dc-msg-attachments > .ai-md-image:not(.is-missing) img {
     box-sizing: border-box;
     width: 100%;

@@ -21,6 +21,10 @@
         zh: {
             download: '下载', open: '打开', missing: '文件不存在或无权限', close: '关闭',
             prev: '上一张', next: '下一张', reset: '原始大小', preview: '点击放大',
+            copyImage: '复制图片', copiedImage: '已复制',
+            copyImageOk: '图片已复制到剪贴板，可直接粘贴发送',
+            copyImageFailed: '复制图片失败，可右键图片复制或点击下载',
+            copyImageInsecure: '当前非 HTTPS 页面，浏览器限制直接复制图片，请右键图片复制或点击下载',
             filePreview: '文件预览', loading: '正在读取…',
             unsupported: '此类型暂不支持内嵌预览，请下载查看', tooLarge: '文件超过 5 MB，请下载查看',
             officeConverting: '正在生成预览…', officeUnavailable: '预览 Office 文件需要本机安装免费的 LibreOffice，装好后重新点开即可预览，无需重启。现在也可以直接下载用 Office 打开。', officeInstall: '下载 LibreOffice',
@@ -37,6 +41,10 @@
         en: {
             download: 'Download', open: 'Open', missing: 'Missing or no access', close: 'Close',
             prev: 'Previous', next: 'Next', reset: 'Reset zoom', preview: 'Click to zoom',
+            copyImage: 'Copy image', copiedImage: 'Copied',
+            copyImageOk: 'Image copied to clipboard',
+            copyImageFailed: 'Could not copy image. Right-click to copy or click Download.',
+            copyImageInsecure: 'Direct image copy requires HTTPS. Right-click the image to copy or click Download.',
             filePreview: 'File preview', loading: 'Loading…',
             unsupported: 'Preview is unavailable for this file type. Download to view it.', tooLarge: 'File exceeds 5 MB. Download to view it.',
             officeConverting: 'Preparing preview…', officeUnavailable: 'Previewing Office files needs the free LibreOffice on this computer. Install it and open the file again, no restart needed. You can also download the file and open it in Office.', officeInstall: 'Get LibreOffice',
@@ -146,7 +154,7 @@
 
     function chipHtml(rawPath, label) {
         const filePath = cleanPath(unwrap(rawPath));
-        if (isImage(filePath)) return imageHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath));
+        if (isImage(filePath)) return imageHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath), filePath);
         if (isVideo(filePath)) return videoHtml(fileUrl(filePath), label || baseName(filePath), fileUrl(filePath, true), baseName(filePath), filePath);
         const name = baseName(filePath);
         const ext = extOf(filePath);
@@ -155,9 +163,32 @@
         return `<span class="ai-file-chip" data-ai-file="${esc(filePath)}" data-ext="${esc(ext)}" data-cat="${esc(cat)}"><span class="ai-file-chip-icon" aria-hidden="true">${fileIconSvg(ext)}</span><span class="ai-file-chip-text"><a class="ai-file-chip-name" href="${esc(fileUrl(filePath))}" title="${esc(String(rawPath))}">${esc(text)}</a><span class="ai-file-chip-meta">${esc(text === name ? '' : name)}</span></span><a class="ai-file-chip-download" href="${esc(fileUrl(filePath, true))}" download="${esc(name)}" title="${esc(t('download'))} ${esc(name)}" aria-label="${esc(t('download'))} ${esc(name)}"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 3a1 1 0 0 1 1 1v9.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.42l3.3 3.3V4a1 1 0 0 1 1-1Zm-7 15a1 1 0 0 1 1 1v1h12v-1a1 1 0 1 1 2 0v2a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1Z"/></svg><span>${esc(t('download'))}</span></a></span>`;
     }
 
-    function imageHtml(src, alt, downloadHref, name) {
+    const imageBlobCache = new Map();
+    const MAX_IMAGE_BLOBS = 64;
+    function rememberImageBlob(filePath, blobUrl) {
+        if (!filePath || !blobUrl) return blobUrl;
+        if (imageBlobCache.has(filePath)) {
+            const prev = imageBlobCache.get(filePath);
+            imageBlobCache.delete(filePath);
+            if (prev !== blobUrl) { try { URL.revokeObjectURL(prev); } catch { /* ignore */ } }
+        }
+        imageBlobCache.set(filePath, blobUrl);
+        if (imageBlobCache.size > MAX_IMAGE_BLOBS) {
+            const oldestKey = imageBlobCache.keys().next().value;
+            const oldestUrl = imageBlobCache.get(oldestKey);
+            imageBlobCache.delete(oldestKey);
+            try { URL.revokeObjectURL(oldestUrl); } catch { /* ignore */ }
+        }
+        return blobUrl;
+    }
+
+    function imageHtml(src, alt, downloadHref, name, filePath = '') {
         const label = alt || name || '';
-        return `<span class="ai-md-image"><img src="${esc(src)}" alt="${esc(label)}" loading="lazy" data-ai-zoom="1" data-download="${esc(downloadHref || src)}" data-name="${esc(name || label || 'image')}" title="${esc(t('preview'))}"></span>`;
+        const cached = filePath ? imageBlobCache.get(filePath) : '';
+        const effectiveSrc = cached || src;
+        const effectiveDownload = cached || downloadHref || src;
+        const fileAttr = filePath ? ` data-ai-file="${esc(filePath)}"` : '';
+        return `<span class="ai-md-image"${fileAttr}><img src="${esc(effectiveSrc)}" alt="${esc(label)}" loading="lazy" data-ai-zoom="1"${fileAttr} data-download="${esc(effectiveDownload)}" data-name="${esc(name || label || 'image')}" title="${esc(t('preview'))}"></span>`;
     }
 
     function videoHtml(src, label, downloadHref, name, filePath = '') {
@@ -168,7 +199,10 @@
     /** 站外/站内图片地址：只放行 http(s)、站内绝对路径和 data:image */
     function imageSourceHtml(rawSrc, alt) {
         const src = unwrap(rawSrc);
-        if (isLocalFile(src)) return imageHtml(fileUrl(src), alt || baseName(src), fileUrl(src, true), baseName(src));
+        if (isLocalFile(src)) {
+            const clean = cleanPath(src);
+            return imageHtml(fileUrl(clean), alt || baseName(clean), fileUrl(clean, true), baseName(clean), clean);
+        }
         if (/^https?:\/\//i.test(src) || /^\/(?!\/)/.test(src) || /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(src)) return imageHtml(src, alt, src, alt || baseName(src.split(/[?#]/)[0]));
         return null;
     }
@@ -895,18 +929,119 @@
                 <button type="button" data-lb="prev" aria-label="${esc(t('prev'))}">‹</button>
                 <button type="button" data-lb="next" aria-label="${esc(t('next'))}">›</button>
                 <button type="button" data-lb="reset">${esc(t('reset'))}</button>
+                <button type="button" data-lb="copy" title="${esc(t('copyImage'))} (Ctrl/⌘+C)">${esc(t('copyImage'))}</button>
                 <a data-lb="open" target="_blank" rel="noopener">${esc(t('open'))}</a>
                 <a data-lb="download" download>${esc(t('download'))}</a>
                 <button type="button" data-lb="close" aria-label="${esc(t('close'))}">✕</button>
             </div>`;
         document.body.appendChild(node);
         const img = node.querySelector('.ai-lightbox-stage img');
-        const state = { list: [], index: 0, scale: 1, x: 0, y: 0, drag: null };
+        const copyBtn = node.querySelector('[data-lb="copy"]');
+        const state = { list: [], index: 0, scale: 1, x: 0, y: 0, drag: null, copyTimer: 0 };
         const apply = () => { img.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`; };
         const reset = () => { state.scale = 1; state.x = 0; state.y = 0; apply(); };
+        function resetCopyLabel() {
+            clearTimeout(state.copyTimer);
+            state.copyTimer = 0;
+            if (!copyBtn) return;
+            copyBtn.classList.remove('is-copied');
+            copyBtn.textContent = t('copyImage');
+            copyBtn.disabled = false;
+        }
+        function blobToDataUrl(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result || ''));
+                reader.onerror = () => reject(reader.error || new Error('read failed'));
+                reader.readAsDataURL(blob);
+            });
+        }
+        function canvasToPngBlob(drawable, width, height) {
+            return new Promise((resolve, reject) => {
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) { reject(new Error('canvas unavailable')); return; }
+                ctx.drawImage(drawable, 0, 0, width, height);
+                canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('toBlob failed'))), 'image/png');
+            });
+        }
+        async function loadPngBlob(source) {
+            // 优先直接从已加载的 <img> 导出 PNG（支持 JPG/WebP/GIF/SVG 转成剪贴板通用的 image/png）
+            if (img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+                try { return await canvasToPngBlob(img, img.naturalWidth, img.naturalHeight); } catch { /* 跨域画布回退到 fetch */ }
+            }
+            const filePath = source?.dataset?.aiFile || agentFilePathOf(source?.src || img.src);
+            const targetUrl = filePath ? fileUrl(filePath) : (source?.currentSrc || source?.src || img.currentSrc || img.src);
+            const headers = filePath ? authHeaders() : {};
+            const response = await fetch(targetUrl, { credentials: 'same-origin', cache: 'no-store', headers });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const blob = await response.blob();
+            if (blob.type === 'image/png') return blob;
+            if (typeof createImageBitmap === 'function') {
+                const bitmap = await createImageBitmap(blob);
+                try { return await canvasToPngBlob(bitmap, bitmap.width, bitmap.height); }
+                finally { bitmap.close?.(); }
+            }
+            const objectUrl = URL.createObjectURL(blob);
+            try {
+                const loaded = await new Promise((resolve, reject) => {
+                    const tmp = new Image();
+                    tmp.onload = () => resolve(tmp);
+                    tmp.onerror = () => reject(new Error('image decode failed'));
+                    tmp.src = objectUrl;
+                });
+                return await canvasToPngBlob(loaded, loaded.naturalWidth, loaded.naturalHeight);
+            } finally {
+                URL.revokeObjectURL(objectUrl);
+            }
+        }
+        async function copyCurrentImage() {
+            const source = state.list[state.index];
+            if (!source) return;
+            const markCopied = () => {
+                if (copyBtn) {
+                    copyBtn.classList.add('is-copied');
+                    copyBtn.textContent = `✓ ${t('copiedImage')}`;
+                    clearTimeout(state.copyTimer);
+                    state.copyTimer = setTimeout(resetCopyLabel, 1800);
+                }
+                window.showToast?.(t('copyImageOk'), 'success', 2200);
+            };
+            // 1. 桌面客户端：走原生剪贴板 IPC，内网 HTTP 也能直接复制真图片
+            if (typeof window.DragonWindow?.copyImage === 'function') {
+                try {
+                    const pngBlob = await loadPngBlob(source);
+                    const dataUrl = await blobToDataUrl(pngBlob);
+                    if (await window.DragonWindow.copyImage(dataUrl)) { markCopied(); return; }
+                } catch { /* 回退到 Web Clipboard API */ }
+            }
+            // 2. 浏览器 Web Clipboard API（ClipboardItem 仅广泛支持 image/png）
+            if (!navigator.clipboard?.write || typeof window.ClipboardItem !== 'function') {
+                window.showToast?.(window.isSecureContext ? t('copyImageFailed') : t('copyImageInsecure'), 'warning', 4500);
+                return;
+            }
+            const pngPromise = loadPngBlob(source);
+            try {
+                await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
+                markCopied();
+                return;
+            } catch (firstError) {
+                try {
+                    const pngBlob = await pngPromise;
+                    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+                    markCopied();
+                    return;
+                } catch {
+                    window.showToast?.(firstError?.name === 'NotAllowedError' && !window.isSecureContext ? t('copyImageInsecure') : t('copyImageFailed'), 'error', 4000);
+                }
+            }
+        }
         function show(index) {
             state.index = (index + state.list.length) % state.list.length;
             const source = state.list[state.index];
+            resetCopyLabel();
             img.src = source.currentSrc || source.src;
             img.alt = source.alt || '';
             node.querySelector('.ai-lightbox-name').textContent = source.dataset.name || source.alt || '';
@@ -920,6 +1055,7 @@
         }
         function close() {
             node.hidden = true;
+            resetCopyLabel();
             document.removeEventListener('keydown', onKey, true);
             state.opener?.focus?.({ preventScroll: true });
         }
@@ -928,6 +1064,11 @@
             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
             else if (event.key === 'ArrowLeft' && state.list.length > 1) show(state.index - 1);
             else if (event.key === 'ArrowRight' && state.list.length > 1) show(state.index + 1);
+            else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c' && !window.getSelection?.().toString()) {
+                event.preventDefault();
+                event.stopPropagation();
+                copyCurrentImage();
+            }
         }
         node.addEventListener('click', event => {
             const action = event.target.closest('[data-lb]')?.dataset.lb;
@@ -935,6 +1076,7 @@
             else if (action === 'prev') show(state.index - 1);
             else if (action === 'next') show(state.index + 1);
             else if (action === 'reset') reset();
+            else if (action === 'copy') copyCurrentImage();
             else if (!action && event.target === node.querySelector('.ai-lightbox-stage')) close();
         });
         node.addEventListener('wheel', event => {
@@ -1028,11 +1170,16 @@
         if (!(img instanceof HTMLImageElement) || !img.matches('img[data-ai-zoom]')) return;
         const wrap = img.closest('.ai-md-image');
         if (!wrap) return;
-        const filePath = agentFilePathOf(img.src);
-        const missing = message => { wrap.classList.add('is-missing'); wrap.textContent = `🖼 ${img.dataset.name || img.alt || ''} · ${message || t('missing')}`; };
+        const filePath = img.dataset.aiFile || wrap.dataset.aiFile || agentFilePathOf(img.src);
+        const missing = message => {
+            wrap.classList.add('is-missing');
+            const name = img.dataset.name || img.alt || '';
+            const reason = message || t('missing');
+            wrap.innerHTML = `<span class="ai-md-image-missing-icon" aria-hidden="true">🖼</span><span class="ai-md-image-missing-body">${name ? `<span class="ai-md-image-missing-name" title="${esc(name)}">${esc(name)}</span>` : ''}<span class="ai-md-image-missing-reason">${esc(reason)}</span></span>`;
+        };
         if (!filePath) { missing(); return; }
         statCache.delete(filePath);
-        stat(filePath).then(info => {
+        stat(filePath).then(async info => {
             if (info.remote && !info.cached) {
                 const original = img.cloneNode(false);
                 showRemoteMedia(wrap, filePath, info, 'image', () => {
@@ -1040,6 +1187,20 @@
                     wrap.appendChild(original);
                 });
                 return;
+            }
+            // /raw 的 <img> 请求不带 Authorization 头；当 Cookie 过期或被隔离但 Bearer 令牌仍有效时（/stat 成功），用带鉴权的 fetch 兜底加载图片。
+            if (!info.error && img.dataset.authRetry !== '1' && Object.keys(authHeaders()).length) {
+                img.dataset.authRetry = '1';
+                try {
+                    const response = await fetch(fileUrl(filePath), { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() });
+                    if (response.ok) {
+                        const blob = await response.blob();
+                        const blobUrl = rememberImageBlob(filePath, URL.createObjectURL(blob));
+                        img.dataset.download = blobUrl;
+                        img.src = blobUrl;
+                        return;
+                    }
+                } catch { /* 回退到缺失提示 */ }
             }
             missing(info.error);
         });
@@ -1153,9 +1314,13 @@
         .ai-file-chip.ai-file-chip--compact a.ai-file-chip-name:hover { color: #38bdf8; text-decoration-color: currentColor; }
         html.platform-home:not([data-theme="dark"]) .ai-file-chip.ai-file-chip--compact a.ai-file-chip-name:hover { color: #1d4ed8; text-decoration-color: currentColor; }
         .ai-file-chip--compact a.ai-file-chip-name:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; border-radius: 2px; }
-        .ai-md-image { display: block; width: fit-content; max-width: 100%; margin: 6px 0; vertical-align: top; }
+        .ai-md-image { display: block; width: fit-content; max-width: 100%; min-width: 0; box-sizing: border-box; margin: 6px 0; vertical-align: top; }
         .ai-md-image img { display: block; max-width: min(100%, 520px); max-height: 360px; border-radius: 10px; border: 1px solid rgba(148, 163, 184, .3); cursor: zoom-in; object-fit: contain; background: rgba(148, 163, 184, .08); }
-        .ai-md-image.is-missing { padding: 8px 12px; border-radius: 10px; border: 1px dashed rgba(148, 163, 184, .5); font-size: 13px; opacity: .7; }
+        .ai-md-image.is-missing { display: inline-flex; align-items: flex-start; gap: 8px; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; padding: 9px 12px; border-radius: 10px; border: 1px dashed rgba(148, 163, 184, .45); background: rgba(148, 163, 184, .06); font-size: 12.5px; line-height: 1.45; text-align: left; }
+        .ai-md-image-missing-icon { flex: none; font-size: 15px; line-height: 1.35; opacity: .82; }
+        .ai-md-image-missing-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
+        .ai-md-image-missing-name { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; opacity: .88; }
+        .ai-md-image-missing-reason { display: block; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; font-size: 11.5px; opacity: .68; }
         .home-workspace-panel.has-file-preview > :not(.ai-file-preview) { display: none !important; }
         .ai-file-preview { display: flex; flex-direction: column; min-width: 0; position: relative; height: auto; color: var(--wsp-text, var(--text-primary, #e2e8f0)); background: var(--wsp-panel, var(--bg-secondary, #0f172a)); border-radius: 12px; overflow: hidden; }
         .ai-file-preview--floating { position: fixed; right: 16px; top: calc(var(--navbar-h, 60px) + 16px); bottom: 18px; width: min(var(--ai-preview-width, 560px), calc(100vw - 32px)); max-height: none; z-index: 10010; border: 1px solid #94a3b855; box-shadow: 0 12px 40px #0004; }
@@ -1245,6 +1410,7 @@
         .ai-lightbox-count { opacity: .7; }
         .ai-lightbox-bar button, .ai-lightbox-bar a { min-height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, .35); background: rgba(30, 41, 59, .9); color: #e2e8f0; font: inherit; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; }
         .ai-lightbox-bar button:hover, .ai-lightbox-bar a:hover { background: rgba(51, 65, 85, .95); }
+        .ai-lightbox-bar button[data-lb="copy"].is-copied { background: rgba(16, 185, 129, .22); border-color: rgba(52, 211, 153, .65); color: #6ee7b7; }
         .ai-lightbox-bar a[data-lb="download"] { background: #7dd3fc; color: #0c4a6e; border-color: transparent; font-weight: 600; }
         .ai-lightbox-bar [hidden] { display: none; }
         .ai-md-video { display: inline-flex; flex-direction: column; gap: 6px; max-width: min(460px, 100%); margin: 6px 0; padding: 8px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.28); background: rgba(15, 23, 42, 0.06); vertical-align: middle; }

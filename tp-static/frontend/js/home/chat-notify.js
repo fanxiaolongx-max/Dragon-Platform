@@ -23,6 +23,9 @@
     const supported = () => 'Notification' in window && window.isSecureContext && Boolean(navigator.locks) && !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const denied = () => supported() && Notification.permission === 'denied';
     const enabled = () => supported() && Notification.permission === 'granted' && read(PREF_KEY) === 'on';
+    let requesting = null;
+    let wantedEnable = false;
+    const pending = () => Boolean(requesting);
 
     // ── 是否有平台页面在前台 ──
     const focused = () => document.visibilityState === 'visible' && document.hasFocus();
@@ -135,17 +138,49 @@
     function changed() { sync(); window.dispatchEvent(new Event('home:chat-notify-changed')); }
     async function setEnabled(on) {
         if (!supported()) return false;
-        if (on && Notification.permission === 'default') await Notification.requestPermission();
-        if (on && Notification.permission !== 'granted') {
+        if (!on) {
+            wantedEnable = false;
             write(PREF_KEY, 'off');
-            window.showToast?.(L('浏览器没有允许通知。请点地址栏左侧的图标，把“通知”改为允许后再打开。', 'Notifications are blocked. Click the icon left of the address bar, allow notifications, then turn this on again.'), 'error');
+            changed();
+            window.showToast?.(L('已关闭完成通知', 'Completion notifications turned off'), 'info', 2200);
+            return false;
+        }
+        if (requesting) {
+            window.showToast?.(L('浏览器正在等待授权：请查看顶部地址栏附近的通知提示并点击「允许」。', 'Waiting for browser permission: click "Allow" on the prompt near the address bar.'), 'info', 5000);
+            return requesting;
+        }
+        if (Notification.permission === 'default') {
+            window.showToast?.(L('请在浏览器顶部地址栏弹出的提示中点击「允许」以开启通知。', 'Click "Allow" in the browser prompt near the address bar to enable notifications.'), 'info', 5000);
+            const permPromise = (() => {
+                try { return Promise.resolve(Notification.requestPermission()); } catch { return Promise.resolve(Notification.permission); }
+            })();
+            const job = permPromise.catch(() => Notification.permission).then(() => {
+                requesting = null;
+                return finishEnable();
+            });
+            requesting = job;
+            changed();
+            return job;
+        }
+        return finishEnable();
+    }
+    function finishEnable() {
+        if (Notification.permission !== 'granted') {
+            wantedEnable = true;
+            if (Notification.permission === 'denied') {
+                write(PREF_KEY, 'off');
+                window.showToast?.(L('浏览器没有允许通知。请点地址栏左侧的图标，把“通知”改为允许后再打开。', 'Notifications are blocked. Click the icon left of the address bar, allow notifications, then turn this on again.'), 'error', 5500);
+            } else {
+                window.showToast?.(L('未完成通知授权。请点地址栏左侧图标或右侧铃铛图标，把“通知”改为允许。', 'Permission was not granted yet. Click the site icon or bell icon in the address bar and allow notifications.'), 'warning', 5500);
+            }
             changed();
             return false;
         }
-        write(PREF_KEY, on ? 'on' : 'off');
+        wantedEnable = false;
+        write(PREF_KEY, 'on');
         changed();
-        if (on) window.showToast?.(L('已开启。离开页面时，回复完成或需要审批会通知你。', 'On. You will be notified about finished replies and approvals while you are away.'));
-        return on;
+        window.showToast?.(L('已开启。离开页面时，回复完成或需要审批会通知你。', 'On. You will be notified about finished replies and approvals while you are away.'), 'success', 3500);
+        return true;
     }
 
     // ── 第一次遇到较长的回复时问一次 ──
@@ -191,9 +226,21 @@
         window.addEventListener('pagehide', () => { try { if (JSON.parse(read(FOCUS_KEY) || '{}').tab === tab) write(FOCUS_KEY, null); } catch { /* 忽略 */ } });
         window.addEventListener('tools:authchange', sync);
         window.addEventListener('storage', event => { if (!event.key || [PREF_KEY, 'tools_token', 'tools_user', 'tools_tenant_id'].includes(event.key)) changed(); });
+        if (supported() && navigator.permissions?.query) {
+            navigator.permissions.query({ name: 'notifications' }).then(status => {
+                status.addEventListener?.('change', () => {
+                    if (status.state === 'granted' && wantedEnable) {
+                        wantedEnable = false;
+                        write(PREF_KEY, 'on');
+                        window.showToast?.(L('已开启。离开页面时，回复完成或需要审批会通知你。', 'On. You will be notified about finished replies and approvals while you are away.'), 'success', 3500);
+                    }
+                    changed();
+                });
+            }).catch(() => { /* 部分浏览器不支持 permissions.query('notifications') */ });
+        }
         sync();
     }
 
-    window.ChatNotify = { supported, enabled, denied, setEnabled, replyStarted, replyEnded, _show: show };
+    window.ChatNotify = { supported, enabled, denied, pending, setEnabled, replyStarted, replyEnded, _show: show };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true }); else init();
 })();

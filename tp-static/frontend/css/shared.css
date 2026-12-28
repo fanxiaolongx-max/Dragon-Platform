@@ -5364,18 +5364,21 @@ to { transform: rotate(360deg); } }
 /* ── Toast 通知 ────────────────────────────────────────── */
 .toast {
     position: fixed;
-    top: -60px;
+    top: -120px;
     left: 50%;
     transform: translateX(-50%);
+    max-width: min(560px, calc(100vw - 32px));
     padding: 10px 22px;
     border-radius: 22px;
     font-weight: bold;
     font-size: 13px;
+    line-height: 1.45;
+    text-align: center;
     box-shadow: 0 4px 16px rgba(0,0,0,0.4);
     transition: top 0.3s cubic-bezier(.34,1.56,.64,1);
     z-index: 2147483000;
     pointer-events: none;
-    white-space: nowrap;
+    white-space: normal;
 }
 
 .toast.show { top: calc(var(--navbar-h) + 12px); }

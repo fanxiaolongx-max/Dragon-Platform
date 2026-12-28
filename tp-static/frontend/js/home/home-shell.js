@@ -102,7 +102,7 @@
             keyMove: '上下切换', keyOpen: '打开', keyTab: '切换类别', keyClose: '关闭窗口',
             filterStatus: '筛选状态', statusAll: '全部状态', statusPinned: '置顶', statusGroup: '讨论组', statusWorkspace: '带工作区',
             filterTime: '筛选时间', timeAll: '全部时间', timeToday: '今天', time7: '最近 7 天', time30: '最近 30 天', filterReset: '重置筛选条件',
-            messages: '消息中心', scan: '扫码使用', appearance: '外观', wide: '宽屏模式', notify: '完成时通知我', light: '浅色', dark: '深色', system: '跟随系统', version: '版本', service: '服务', checkUpdate: '检查更新',
+            messages: '消息中心', scan: '扫码使用', appearance: '外观', wide: '宽屏模式', notify: '完成时通知我', notifyPending: '等待授权…', notifyBlocked: '已被拦截', light: '浅色', dark: '深色', system: '跟随系统', version: '版本', service: '服务', checkUpdate: '检查更新',
             clearAll: '全部清除', markAllRead: '全部已读', filterAll: '全部', filterUnread: '未读', filterWarn: '警告', noMessages: '暂无消息', loadFailed: '读取失败：{e}',
             view: '查看', markRead: '标为已读', today: '今天', yesterday: '昨天', scanWeixin: '微信助理', scanWelink: 'WeLink 本人',
             scanHintWeixin: '用微信扫码，接入微信助理与推送', scanHintWelink: '用 WeLink 扫码，以本人身份与 Dragon Claw 协同办公',
@@ -137,7 +137,7 @@
             keyMove: 'Move', keyOpen: 'Open', keyTab: 'Switch type', keyClose: 'Close',
             filterStatus: 'Status', statusAll: 'All', statusPinned: 'Pinned', statusGroup: 'Agent group', statusWorkspace: 'With workspace',
             filterTime: 'Time', timeAll: 'Any time', timeToday: 'Today', time7: 'Last 7 days', time30: 'Last 30 days', filterReset: 'Reset filters',
-            messages: 'Messages', scan: 'Scan to use', appearance: 'Appearance', wide: 'Wide layout', notify: 'Notify me when done', light: 'Light', dark: 'Dark', system: 'System', version: 'Version', service: 'Service', checkUpdate: 'Check for updates',
+            messages: 'Messages', scan: 'Scan to use', appearance: 'Appearance', wide: 'Wide layout', notify: 'Notify me when done', notifyPending: 'Waiting…', notifyBlocked: 'Blocked', light: 'Light', dark: 'Dark', system: 'System', version: 'Version', service: 'Service', checkUpdate: 'Check for updates',
             clearAll: 'Clear all', markAllRead: 'Mark all read', filterAll: 'All', filterUnread: 'Unread', filterWarn: 'Warnings', noMessages: 'No messages', loadFailed: 'Could not load: {e}',
             view: 'View', markRead: 'Mark read', today: 'Today', yesterday: 'Yesterday', scanWeixin: 'WeChat Bot', scanWelink: 'WeLink (Me)',
             scanHintWeixin: 'Scan with WeChat to connect the assistant and proactive push', scanHintWelink: 'Scan with WeLink to work with Dragon Claw as you',
@@ -952,7 +952,7 @@
         }
     }
     const rowItem = (icon, label, action, hint = '', arrow = false) => `<button type="button" class="v2-pop-item" role="menuitem" data-v2-do="${action}"><span class="v2-ico" data-icon="${icon}"></span><span>${esc(label)}</span>${hint ? `<span class="v2-pop-hint">${esc(hint)}</span>` : ''}${arrow ? '<span class="v2-ico v2-pop-arrow" data-icon="chevronRight"></span>' : ''}</button>`;
-    const switchItem = (icon, label, action, on) => `<button type="button" class="v2-pop-item" role="menuitemcheckbox" aria-checked="${on}" data-v2-do="${action}"><span class="v2-ico" data-icon="${icon}"></span><span>${esc(label)}</span><span class="v2-pop-switch" aria-hidden="true"></span></button>`;
+    const switchItem = (icon, label, action, on, { hint = '', pending = false, blocked = false } = {}) => `<button type="button" class="v2-pop-item${pending ? ' is-pending' : ''}${blocked ? ' is-blocked' : ''}" role="menuitemcheckbox" aria-checked="${on}" data-v2-do="${action}"><span class="v2-ico" data-icon="${icon}"></span><span>${esc(label)}</span>${hint ? `<span class="v2-pop-hint v2-pop-switch-hint">${esc(hint)}</span>` : ''}<span class="v2-pop-switch" aria-hidden="true"></span></button>`;
     // 宽屏模式：对话正文与输入框随窗口变宽，两侧不再留大片空白；只记在本浏览器
     // 对话列变宽/变窄时文字重新换行、总高度变化，而滚动容器宽度不变、scrollTop 原样保留，视野里的内容会整体跳动：
     // 切换前记住视野顶部的段落（或“停在底部”），切换后把它放回原来的位置
@@ -1004,7 +1004,11 @@
                 ${themeRow}
                 ${themePicker}
                 ${switchItem('wide', t('wide'), 'wide', root.classList.contains('v2-wide'))}
-                ${window.ChatNotify?.supported?.() ? switchItem('bell', t('notify'), 'notify', window.ChatNotify.enabled()) : ''}
+                ${window.ChatNotify?.supported?.() ? switchItem('bell', t('notify'), 'notify', window.ChatNotify.enabled(), {
+                    pending: Boolean(window.ChatNotify.pending?.()),
+                    blocked: Boolean(window.ChatNotify.denied?.()),
+                    hint: window.ChatNotify.pending?.() ? t('notifyPending') : (window.ChatNotify.denied?.() ? t('notifyBlocked') : '')
+                }) : ''}
                 ${rowItem('language', t('language'), 'language')}
                 ${rowItem('target', t('requirements'), 'requirements')}
                 ${rowItem('chat', lang() === 'en-US' ? 'Feedback' : '意见反馈', 'feedback')}
