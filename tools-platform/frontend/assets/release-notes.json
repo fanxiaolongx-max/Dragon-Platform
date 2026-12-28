@@ -1,10 +1,12 @@
 {
   "zh": [
-    "可以把 Fish Audio 上别人公开的声音加进 AI Passport 和眼镜的音色列表：在「设置 › 硬件设备 › 朗读音色」粘贴链接，试听后加入。",
-    "删除收藏的音色后，正在用它的设备会自动换回默认音色。"
+    "动态屏保新增 6 个场景：事件视界、极光雪原、云海飞行、深海、流体墨境、分形圣殿；星河和深空日出改为实时渲染，在托盘「动态屏保 › 屏保场景」选择。",
+    "屏保启动时桌面碎成粒子散开，动一下鼠标又拼回来；多块屏幕连成同一个世界。macOS 需先授予屏幕录制权限，否则仍为淡入。",
+    "屏保会在整点用粒子报时，偶尔出现流星雨、超新星和游龙，Agent 完成任务时绽放一次；多屏时的显卡占用也降低了。"
   ],
   "en": [
-    "Add public Fish Audio voices to AI Passport and the glasses: paste a link under Settings › Devices › Reading voices, listen, then add it.",
-    "When you remove a saved voice, devices using it go back to the default voice automatically."
+    "Six new screen saver scenes: Event Horizon, Aurora, Above the Clouds, Abyss, Liquid Ink and Fractal Temple. Milky Way and Orbital Sunrise are now rendered live. Choose one under Animated Screen Saver › Scene in the tray menu.",
+    "The desktop shatters into particles when the screen saver starts and reassembles when you move the mouse, and all displays show one continuous world. On macOS this needs Screen Recording access; without it the scene fades in.",
+    "The screen saver chimes the hour in particles, occasionally shows meteors, a supernova or a dragon, and blooms when an agent finishes. It also uses less GPU across multiple displays."
   ]
 }

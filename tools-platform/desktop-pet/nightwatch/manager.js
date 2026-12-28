@@ -4,22 +4,23 @@ const electron = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { normalizeSettings, phaseFor, macDisplayBlocker, windowsDisplayBlocker } = require('./rules');
+const { normalizeSettings, phaseFor, macDisplayBlocker, windowsDisplayBlocker, placeDisplays } = require('./rules');
 const { themes, scenes } = require('./art');
 const { lockAddress, acquire, notify } = require('./lock');
 
 const WINDOWS_STATE_SCRIPT = `Add-Type -Namespace N -Name S -MemberDefinition '[DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);'; $s = 0; [void][N.S]::SHQueryUserNotificationState([ref]$s); $s`;
 
 const { version } = require('../../package.json');
-const QUOTA_EVERY_MS = 60000, QUOTA_KEEP_MS = 15 * 60000;
+const QUOTA_EVERY_MS = 60000, QUOTA_KEEP_MS = 15 * 60000, ACTIVITY_EVERY_MS = 5000;
 
-function createNightwatch({ getLanguage = () => 'zh-CN', readQuota = null, directory = null, fast = false, log = () => {}, onChange = () => {} } = {}) {
-    const { app, BrowserWindow, powerMonitor, screen } = electron;
+function createNightwatch({ getLanguage = () => 'zh-CN', readQuota = null, readActivity = null, directory = null, fast = false, log = () => {}, onChange = () => {} } = {}) {
+    const { app, BrowserWindow, powerMonitor, screen, desktopCapturer, systemPreferences, shell } = electron;
     const home = directory || path.join(app.getPath('appData'), 'dragon-nightwatch');
     const settingsPath = path.join(home, 'settings.json'), address = lockAddress(home);
     let windows = [], phase = 'off', timer = null, retry = null, server = null, stopped = true;
     let manualSince = 0, pausedUntil = 0, locked = false, closeTimer = null;
     let agents = [], agentsAt = 0, quotaTriedAt = 0, quotaPending = false;
+    let activity = null, activityAt = 0, activityPending = false, opening = 0, broken = false;
     let blocker = null, blockerAt = 0, blockerPending = false;
 
     // 每次读取文件：桌面端和 PM2 子进程共用一份设置，任何一边修改都立即生效
@@ -96,20 +97,57 @@ function createNightwatch({ getLanguage = () => 'zh-CN', readQuota = null, direc
             .catch(error => log(`额度读取失败：${error.message}`))
             .finally(() => { quotaPending = false; if (phase !== 'off') sendInfo(); });
     }
+    // Agent 活动：只有在忙的数量和累计完成数，不含任何对话内容
+    function refreshActivity() {
+        if (!readActivity || activityPending || phase !== 'patrol' || Date.now() - activityAt < ACTIVITY_EVERY_MS || !settings().moments) return;
+        activityPending = true; activityAt = Date.now();
+        Promise.resolve().then(readActivity)
+            .then(value => { activity = value && { active: Number(value.active) || 0, done: Number(value.done) || 0 }; sendActivity(); })
+            .catch(() => {})
+            .finally(() => { activityPending = false; });
+    }
+    function sendActivity(targets = windows) {
+        if (activity) for (const win of targets) if (!win.isDestroyed()) win.webContents.executeJavaScript(`window.nightwatchActivity && window.nightwatchActivity(${JSON.stringify(activity)})`).catch(() => {});
+    }
+
+    const captureAllowed = () => process.platform !== 'darwin' || systemPreferences.getMediaAccessStatus('screen') === 'granted';
+    /** 给每块屏幕截一张图，仅在内存里传给对应窗口。没有授权、失败或超时都返回空，改用淡入。 */
+    async function capture(displays) {
+        if (!captureAllowed()) return new Map();
+        const most = displays.reduce((size, d) => ({ width: Math.max(size.width, d.size.width * d.scaleFactor), height: Math.max(size.height, d.size.height * d.scaleFactor) }), { width: 0, height: 0 });
+        const shrink = Math.min(1, 2560 / Math.max(most.width, most.height)), thumbnailSize = { width: Math.round(most.width * shrink), height: Math.round(most.height * shrink) };
+        const sources = await Promise.race([desktopCapturer.getSources({ types: ['screen'], thumbnailSize }), new Promise(resolve => setTimeout(resolve, 2500, []))]);
+        const shots = new Map();
+        sources.forEach((source, i) => {
+            const id = source.display_id || (sources.length === displays.length ? String(displays[i].id) : '');
+            if (id && !source.thumbnail.isEmpty()) shots.set(id, source.thumbnail.toJPEG(90).toString('base64'));
+        });
+        return shots;
+    }
     function closeWindows() {
+        opening++;
         clearTimeout(closeTimer); closeTimer = null;
         for (const win of windows) if (!win.isDestroyed()) win.destroy();
         windows = [];
     }
     function leave() {
+        opening++;
         send(0);
         clearTimeout(closeTimer);
-        closeTimer = setTimeout(closeWindows, 600);
+        closeTimer = setTimeout(closeWindows, broken ? 1250 : 600);   // 桌面崩解过的要等粒子拼回去
     }
-    function open(idle, config) {
+    async function open(idle, config) {
         closeWindows();
-        const mac = process.platform === 'darwin';
-        windows = screen.getAllDisplays().map((display, index) => {
+        const mac = process.platform === 'darwin', displays = screen.getAllDisplays(), turn = opening;
+        let shots = new Map();
+        if (config.shatter && phase === 'patrol' && !locked) {
+            try { shots = await capture(displays); } catch (error) { log(`截取桌面失败，改用淡入：${error.message}`); }
+            if (turn !== opening || phase === 'off') return;   // 截图期间用户已回来
+        }
+        broken = shots.size > 0;
+        const places = placeDisplays(displays.map(display => display.bounds), config.span), epoch = Date.now(), seed = Math.floor(Math.random() * 1e6), eco = powerMonitor.isOnBatteryPower();
+        windows = displays.map((display, index) => {
+            const { world, extent, aligned, share } = places[index], shot = shots.get(String(display.id));
             const win = new BrowserWindow({
                 ...display.bounds, show: false, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, roundedCorners: false,
                 resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false, skipTaskbar: true, enableLargerThanScreen: true,
@@ -120,14 +158,19 @@ function createNightwatch({ getLanguage = () => 'zh-CN', readQuota = null, direc
             win.setAlwaysOnTop(true, 'screen-saver');
             // skipTransformProcessType：否则 macOS 会切换应用类型，让程序坞图标闪一下
             if (mac) win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
-            win.webContents.on('did-finish-load', () => {
+            win.webContents.on('did-finish-load', async () => {
                 if (win.isDestroyed() || phase === 'off') return;
+                if (shot) await win.webContents.executeJavaScript(`window.nightwatchShatter(${JSON.stringify(shot)})`).catch(() => {});
+                if (win.isDestroyed() || phase === 'off') return;
+                shots.delete(String(display.id));
                 win.webContents.executeJavaScript(`window.nightwatchPhase(${JSON.stringify(phase)}, ${Number(idle) || 0})`).catch(() => {});
-                sendInfo([win]);
+                sendInfo([win]); sendActivity([win]);
                 win.showInactive();
                 win.setBounds(display.bounds);   // Windows 多屏缩放不同，显示后再校准一次
             });
-            win.loadFile(path.join(__dirname, 'nightwatch.html'), { query: { index: String(index), lang: getLanguage() === 'en-US' ? 'en' : 'zh', scene: config.scene, theme: config.theme } })
+            win.loadFile(path.join(__dirname, 'nightwatch.html'), { query: { index: String(index), lang: getLanguage() === 'en-US' ? 'en' : 'zh', scene: config.scene, theme: config.theme,
+                epoch: String(epoch), seed: String(config.span ? seed : seed + index * 1013), world: world.join(), extent: extent.join(), aligned: aligned ? '1' : '0', share: String(share),
+                eco: eco ? '1' : '0', moments: config.moments ? '1' : '0', shatterAt: '1.6' } })
                 .catch(error => log(`画面加载失败：${error.message}`));
             return win;
         });
@@ -138,7 +181,7 @@ function createNightwatch({ getLanguage = () => 'zh-CN', readQuota = null, direc
     function tick() {
         // 出场时每 0.2 秒看一次输入，平时每 2 秒一次
         if (phase !== 'off' || manualSince || fast || ++ticks % 10 === 0) {
-            try { evaluate(); refreshQuota(); } catch (error) { log(error.message); }
+            try { evaluate(); refreshQuota(); refreshActivity(); } catch (error) { log(error.message); }
         }
     }
     async function claim() {
@@ -172,15 +215,26 @@ function createNightwatch({ getLanguage = () => 'zh-CN', readQuota = null, direc
         closeWindows();
     }
 
+    /** 首次截屏会让系统登记本应用并弹出授权提示，再打开对应的设置页。 */
+    function requestCapture() {
+        desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => {});
+        shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture').catch(() => {});
+    }
     function menu() {
         const t = (zh, en) => getLanguage() === 'en-US' ? en : zh, config = settings(), paused = Date.now() < pausedUntil;
         const duration = value => value % 60 ? t(`${value} 分钟`, `${value} min`) : t(`${value/60} 小时`, `${value/60} h`);
+        const toggle = (key, zh, en) => ({ label: t(zh, en), type: 'checkbox', checked: config[key], click: item => update({ [key]: item.checked }) });
         const choices = (key, list) => list.map(value => ({ label: duration(value), type: 'radio', checked: config[key] === value, click: () => update({ [key]: value }) }));
         return [
             { label: t('闲置时自动启动', 'Start when idle'), type: 'checkbox', checked: config.enabled, click: item => update({ enabled: item.checked }) },
             { label: t('立即启动屏保', 'Start now'), click: () => { if (server) manualSince = Date.now(); else notify(address, 'now'); } },
             { label: paused ? t('结束暂停', 'Resume') : t('暂停 1 小时', 'Pause for 1 hour'), enabled: Boolean(server), click: () => { pausedUntil = paused ? 0 : Date.now() + 3600000; onChange(); } },
             { label: t('角落显示时间、版本和额度', 'Show time, version and quotas'), type: 'checkbox', checked: config.cornerInfo, click: item => { update({ cornerInfo: item.checked }); sendInfo(); } },
+            { type: 'separator' },
+            toggle('shatter', '桌面碎成粒子出场', 'Shatter the desktop on start'),
+            ...(config.shatter && !captureAllowed() ? [{ label: t('　授权屏幕录制后生效…', '    Needs Screen Recording access…'), click: requestCapture }] : []),
+            toggle('span', '多屏连成一个世界', 'One world across displays'),
+            toggle('moments', '整点报时、彩蛋和 Agent 动态', 'Hourly chime, surprises and agent activity'),
             { type: 'separator' },
             { label: t('启动等待时间', 'Start after'), submenu: choices('patrolMinutes', [1, 3, 5, 10, 15, 30]) },
             { label: t('屏保启动后调暗', 'Dim after'), submenu: choices('deepExtraMinutes', [5, 10, 30, 60, 180, 360]) },

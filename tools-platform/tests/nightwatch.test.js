@@ -56,7 +56,7 @@ test('desktop app and PM2 service never show at the same time', async () => {
 });
 
 test('legacy palettes are preserved and unknown scenes use the default rain', () => {
-    assert.deepEqual(Object.keys(Art.scenes), ['galaxy', 'orbit', 'rain', 'classic']);
+    assert.deepEqual(['galaxy', 'orbit', 'rain', 'classic'].filter(scene => !Art.scenes[scene]), []);
     for (const theme of ['ice', 'moon', 'violet', 'amber']) {
         const config = normalizeSettings({ theme });
         assert.equal(config.theme, theme);
@@ -158,7 +158,7 @@ test('all scenes animate, reuse textures, and suspend animation while dimmed', (
         stage.deep = false;
         stage.draw(1, '21:08');
         assert.ok(images.length);
-        const rain = scene === 'rain' || scene === 'classic';
+        const rain = scene !== 'galaxy' && scene !== 'orbit';   // 其余场景在没有 WebGL 时都退回经典数字雨
         assert.equal(allocations, rain ? 3 : 2);
         if (rain) {
             for (const [, , , sw, sh, x, y, dw, dh] of images) {
@@ -216,4 +216,60 @@ test('the city camera never flies through a building', () => {
             }
         }
     }
+});
+
+test('displays share one world: seams line up, the subject stays off the bezel, pixels are budgeted', () => {
+    const { placeDisplays } = require('../desktop-pet/nightwatch/rules');
+    const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
+    const [left, middle, right] = placeDisplays([{ x: -1920, y: 291, width: 1920, height: 1080 }, { x: 0, y: 0, width: 1920, height: 1080 }, { x: 1920, y: -86, width: 1080, height: 720 }]);
+    near(left.world[0] + left.world[2], middle.world[0]); near(middle.world[0] + middle.world[2], right.world[0]);
+    near(middle.world[1], -1); near(middle.world[3], 2); near(middle.world[0], -16/9);
+    near(left.world[1] + left.world[3], 1 - 291/540);   // 左屏低 291 像素，取景也低同样的距离
+    assert.ok([left, middle, right].every(item => item.aligned && item.extent[0] === left.world[0] && item.extent[1] === right.world[0] + right.world[2]));
+    near(left.share + middle.share + right.share, 1);
+    // 两块屏幕时主体落在其中一块的正中，而不是接缝
+    const pair = placeDisplays([{ x: 0, y: 0, width: 1000, height: 800 }, { x: 1000, y: 0, width: 1000, height: 800 }]);
+    near(pair[0].world[0], -pair[0].world[2]/2);
+    // 上下排列不算并排；关闭后各自居中
+    assert.ok(placeDisplays([{ x: 0, y: 0, width: 1000, height: 800 }, { x: 0, y: 800, width: 1000, height: 800 }]).every(item => !item.aligned));
+    for (const item of placeDisplays([{ x: 0, y: 0, width: 1000, height: 800 }, { x: 1000, y: 0, width: 800, height: 1000 }], false)) { near(item.world[0], -item.world[2]/2); near(item.world[1], -item.world[3]/2); assert.equal(item.aligned, false); }
+});
+
+test('surprises are rare, identical on every display and fit the scene; the chime rings on the hour', () => {
+    const { eggAt, chimeAt, EGGS } = require('../desktop-pet/nightwatch/effects');
+    let seen = 0; const names = new Set();
+    for (let seed = 0; seed < 200; seed++) for (let minute = 0; minute < 100; minute++) {
+        const egg = eggAt(seed, minute*60 + 2);
+        assert.deepEqual(egg, eggAt(seed, minute*60 + 2));
+        if (!egg) continue;
+        assert.ok(minute > 0 && egg.name in EGGS); seen++; names.add(egg.name);
+        assert.equal(eggAt(seed, minute*60 + 2, 'abyss').name, 'dragon');
+    }
+    assert.ok(seen > 120 && seen < 290, `${seen} of 20000 minutes`);
+    assert.equal(names.size, 3);
+    assert.equal(chimeAt(new Date(2026, 0, 1, 21, 0, 5)), 5);
+    assert.equal(chimeAt(new Date(2026, 0, 1, 21, 30, 5)), null);
+});
+
+test('agent activity reports only counts and never invents completions after a pause', async () => {
+    const { createTracker, busyFiles } = require('../desktop-pet/nightwatch/activity');
+    let keys = ['a', 'b'];
+    const read = createTracker({ sources: [() => keys, () => { throw new Error('offline'); }] });
+    assert.deepEqual(await read(1000000), { active: 2, done: 0 });
+    keys = ['b'];
+    assert.deepEqual(await read(1005000), { active: 1, done: 1 });
+    keys = [];
+    assert.deepEqual(await read(1905000), { active: 0, done: 1 });
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'nw-home-')), dir = path.join(home, '.claude/projects/demo'), now = Date.now();
+    try {
+        fs.mkdirSync(dir, { recursive: true });
+        for (const [name, age] of [['fresh.jsonl', 1], ['old.jsonl', 600], ['note.txt', 1]]) { fs.writeFileSync(path.join(dir, name), 'x'); fs.utimesSync(path.join(dir, name), now/1000 - age, now/1000 - age); }
+        assert.deepEqual((await busyFiles(home, now)).map(file => path.basename(file)), ['fresh.jsonl']);
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('every scene is drawn by WebGL or is the classic rain, and new switches default to on', () => {
+    const { list, source } = require('../desktop-pet/nightwatch/shaders');
+    for (const scene of Object.keys(Art.scenes)) if (scene !== 'rain' && scene !== 'classic') { assert.ok(list[scene], scene); assert.match(source(scene), /vec3 scene\(vec2 p\)/); assert.ok(list[scene].mega <= 2.5 && list[scene].fps <= 30, `${scene} stays within budget`); }
+    for (const key of ['shatter', 'span', 'moments']) { assert.equal(normalizeSettings({})[key], true); assert.equal(normalizeSettings({ [key]: false })[key], false); }
 });

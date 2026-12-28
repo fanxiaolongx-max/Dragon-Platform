@@ -2,6 +2,10 @@
 (() => {
     'use strict';
     const { build, settle, Playlist, viewOf } = window.NightwatchForms;
+    const { Surface, SCREEN_VS } = window.NightwatchGpu;
+    // 跨屏时连成一片的形态；雨和代码墙每屏独立；其余形态各屏从不同角度看同一个物体
+    const WIDE = new Set(['dragon', 'city', 'ocean']), FREE = new Set(['rain', 'code']);
+    const sequence = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0)/4294967296; };
     const MORPH = 6.5, RAIN_POINTS = 15000;
     const CELL = 64, COLUMNS = 16;
     const KANA = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
@@ -251,16 +255,6 @@ void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2. - 1.; vec3 c =
 precision highp float; in vec2 vAt; out vec4 color; ${HAZE}
 void main() { float r = dot(vAt, vAt); if (r > 1.) discard; color = vec4(haze(gl_FragCoord.xy)*.35 + uMain*.05*pow(r, 5.), 1.); }`;
 
-    const SCREEN_VS = `#version 300 es
-out vec2 vUv; void main() { vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(vUv*2. - 1., 0., 1.); }`;
-    const DOWN_FS = `#version 300 es
-precision highp float; uniform sampler2D uMap; uniform vec2 uStep; uniform float uFirst; in vec2 vUv; out vec4 color;
-vec3 take(vec2 o) { vec3 c = min(textureLod(uMap, vUv + o*uStep, 0.).rgb, vec3(12.)); return uFirst > .5 ? c/(1. + max(c.r, max(c.g, c.b))*.35) : c; }
-void main() { vec3 c = take(vec2(0.))*.25; c += (take(vec2(-1.)) + take(vec2(1.)) + take(vec2(-1., 1.)) + take(vec2(1., -1.)))*.125;
- c += (take(vec2(-2., 0.)) + take(vec2(2., 0.)) + take(vec2(0., 2.)) + take(vec2(0., -2.)))*.0625; color = vec4(c, 1.); }`;
-    const UP_FS = `#version 300 es
-precision highp float; uniform sampler2D uMap; uniform vec2 uStep; in vec2 vUv; out vec4 color;
-void main() { vec3 c = textureLod(uMap, vUv, 0.).rgb*4.; for (int i = 0; i < 4; i++) { float s = i < 2 ? -1. : 1., t = (i & 1) == 0 ? -1. : 1.; c += textureLod(uMap, vUv + vec2(s, t)*uStep, 0.).rgb; c += 2.*textureLod(uMap, vUv + (i < 2 ? vec2(t, 0.) : vec2(0., t))*uStep, 0.).rgb; } color = vec4(c/16., 1.); }`;
     const FINAL_FS = `#version 300 es
 precision highp float; uniform sampler2D uMap, uBloom; uniform vec2 uSize; uniform float uTime, uVisible, uGlitch; in vec2 vUv; out vec4 color;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
@@ -279,39 +273,26 @@ void main() {
     const ease = x => { x = Math.max(0, Math.min(1, x)); return x*x*(3 - 2*x); };
     const rgb = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16)/255)**2.0);
 
-    class Glyphs {
+    class Glyphs extends Surface {
         /** 不支持 WebGL2 或浮点渲染时抛错，由页面改用经典数字雨。 */
-        constructor({ canvas, width, height, scale, theme, random = Math.random, first = null }) {
-            const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
-            if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('WebGL2 unavailable');
-            Object.assign(this, { gl, canvas, width, height, random, first, time: 0, visible: 1, playlist: new Playlist(random), glitch: 0 });
+        /** span：与其他屏幕并排时的 { world, extent, seed, index }，各屏按同一种子走同样的节目单。 */
+        constructor({ canvas, width, height, scale, theme, span = null, random = span ? sequence(span.seed) : Math.random, first = null }) {
+            super(canvas);
+            const { gl } = this;
+            Object.assign(this, { width, height, random, first, span, made: 0, busy: 0, fps: 60, time: 0, visible: 1, playlist: new Playlist(span ? sequence(span.seed ^ 0x5bd1e995) : random), glitch: 0 });
             this.base = scale; this.points = 72000;
             this.main = rgb(theme.rain); { const y = (this.main[0] + this.main[1]*2 + this.main[2])/4; this.main = this.main.map(v => (v + (y - v)*0.10)*0.92); } this.deep = this.main.map(v => 0.6*v**1.25); this.hot = rgb(theme.accent);
             this.source = [POINT_VS, LINE_VS, POINT_FS, FINAL_FS].join('\n');
-            this.programs = { point: this.program(POINT_VS, POINT_FS), line: this.program(LINE_VS, LINE_FS), haze: this.program(SCREEN_VS, HAZE_FS), solid: this.program(SOLID_VS, SOLID_FS), ball: this.program(BALL_VS, BALL_FS), down: this.program(SCREEN_VS, DOWN_FS), up: this.program(SCREEN_VS, UP_FS), final: this.program(SCREEN_VS, FINAL_FS) };
+            Object.assign(this.programs, { point: this.program(POINT_VS, POINT_FS), line: this.program(LINE_VS, LINE_FS), haze: this.program(SCREEN_VS, HAZE_FS), solid: this.program(SOLID_VS, SOLID_FS), ball: this.program(BALL_VS, BALL_FS), final: this.program(SCREEN_VS, FINAL_FS) });
             this.maxPoint = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
-            this.empty = gl.createVertexArray();
             this.atlas();
             this.resize(1);
-            const rain = settle(build('rain', { backdrop: true, points: RAIN_POINTS, aspect: width/height, random }));
+            const rain = settle(build('rain', { backdrop: true, points: RAIN_POINTS, aspect: width/height, random: span ? sequence(span.seed + span.index*104729 + 1) : random }));
             this.rain = this.upload(rain); this.rain.pair = this.pair(this.rain, this.rain);
             this.current = this.make(this.first || this.playlist.next());
             this.current.pair = this.pair(this.current, this.current);
             if (!first) this.current.hold = 9;   // 开场的雨只作引子
             this.next = null; this.draft = null; this.morph = 0;
-        }
-        program(vertex, fragment) {
-            const { gl } = this, program = gl.createProgram();
-            for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
-                const shader = gl.createShader(type); gl.shaderSource(shader, text); gl.compileShader(shader);
-                if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader));
-                gl.attachShader(program, shader);
-            }
-            gl.linkProgram(program);
-            if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
-            const at = {};
-            for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) { const { name } = gl.getActiveUniform(program, i); at[name] = gl.getUniformLocation(program, name); }
-            return { program, at };
         }
         atlas() {
             const { gl } = this, rows = Math.ceil(GLYPHS.length/COLUMNS), sheet = document.createElement('canvas');
@@ -326,24 +307,12 @@ void main() {
             gl.generateMipmap(gl.TEXTURE_2D);
             this.wrap(gl.LINEAR_MIPMAP_LINEAR);
         }
-        wrap(minify) { const { gl } = this; gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minify); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE); }
-        target(w, h, depth) {
-            const { gl } = this, map = gl.createTexture(), frame = gl.createFramebuffer();
-            gl.bindTexture(gl.TEXTURE_2D, map); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R11F_G11F_B10F, w, h); this.wrap(gl.LINEAR);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, map, 0);
-            let buffer = null;
-            if (depth) { buffer = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, buffer); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, buffer); }
-            if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error('HDR target unavailable');
-            return { w, h, map, frame, buffer };
-        }
         /** 按画质系数重建画布与缓冲。 */
         resize(quality) {
-            const { gl } = this;
-            for (const t of this.targets || []) { gl.deleteTexture(t.map); gl.deleteFramebuffer(t.frame); if (t.buffer) gl.deleteRenderbuffer(t.buffer); }
+            this.discard();
             this.quality = quality; this.scale = this.base*quality;
             const w = this.canvas.width = Math.round(this.width*this.scale), h = this.canvas.height = Math.round(this.height*this.scale);
-            this.targets = [this.target(w, h, true)];
-            for (let i = 1; i <= 6; i++) this.targets.push(this.target(Math.max(2, w >> i), Math.max(2, h >> i)));
+            this.targets = this.chain(w, h, true);
         }
         upload(form) {
             const { gl } = this, buffer = data => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; };
@@ -356,36 +325,60 @@ void main() {
         }
         attributes(buffer, start, n, stride, divisor) { const { gl } = this; gl.bindBuffer(gl.ARRAY_BUFFER, buffer); for (let i = 0; i < n; i++) { gl.enableVertexAttribArray(start + i); gl.vertexAttribPointer(start + i, 4, gl.FLOAT, false, stride, i*16); gl.vertexAttribDivisor(start + i, divisor); } }
         pair(a, b) { const { gl } = this, array = gl.createVertexArray(); gl.bindVertexArray(array); this.attributes(a.pointBuffer, 0, 3, 48, 0); this.attributes(b.pointBuffer, 3, 3, 48, 0); gl.bindVertexArray(null); return array; }
-        plan(name) { return build(name, { points: this.points, aspect: this.width/this.height, source: this.source, random: this.random }); }
+        plan(name) {
+            const { span } = this, aspect = this.width/this.height, order = ++this.made;
+            if (!span) return build(name, { points: this.points, aspect, source: this.source, random: this.random });
+            const wide = WIDE.has(name), [left, right] = span.extent, random = sequence(span.seed + order*7919 + (FREE.has(name) ? span.index*104729 : 0));
+            // 龙在整排屏幕的正中往返，海面以主屏为中心铺到最远的边
+            return build(name, { points: this.points, source: this.source, random, aspect: name === 'ocean' ? Math.max(-left, right) : aspect, reach: name === 'dragon' ? (right - left)/2*4.7/this.frustum(aspect)/1.5*0.78 : name === 'city' ? 1 : 0 });
+        }
+        frustum(aspect) { return 1/(0.41/Math.max(0.60, Math.min(1, aspect))); }
+        /** 本屏看到的观察矩阵：并排的屏幕取同一画面的不同部分，或换一个角度看同一物体。 */
+        viewOf(slot, time) {
+            const { span } = this;
+            if (!span || FREE.has(slot.name)) return viewOf(slot, time);
+            const [x, y, w, h] = span.world, cx = x + w/2 - (slot.name === 'dragon' ? (span.extent[0] + span.extent[1])/2 : 0), cy = y + h/2;
+            if (!WIDE.has(slot.name)) {
+                const turn = Math.max(-0.55, Math.min(0.55, cx*0.2)), c = Math.cos(turn), s = Math.sin(turn);
+                return viewOf({ ...slot, camera: t => { const view = slot.camera(t), [ex, ey, ez] = view.eye, [ax, , az] = view.at; return { ...view, eye: [ax + (ex - ax)*c + (ez - az)*s, ey, az + (ez - az)*c - (ex - ax)*s] }; } }, time);
+            }
+            const lens = this.frustum(1), city = slot.name === 'city', turn = city ? -cx/lens : 0, c = Math.cos(turn), s = Math.sin(turn);
+            // 城市像驾驶舱的侧窗：同一位置把头转过去，地平线保持水平，高楼不会被拉斜
+            const seen = city ? { ...slot, camera: t => { const v = slot.camera(t), [ex, ey, ez] = v.eye, [ax, ay, az] = v.at; return { ...v, at: [ex + (ax - ex)*c + (az - ez)*s, ay, ez + (az - ez)*c - (ax - ex)*s] }; } } : slot;
+            const view = viewOf(seen, time), grow = lens/this.frustum(this.width/this.height)/(h/2);
+            for (let i = 0; i < 16; i += 4) { view[i] = (view[i] + view[i+2]*(city ? 0 : cx)/lens)*grow; view[i+1] = (view[i+1] + view[i+2]*cy/lens)*grow; }
+            return view;
+        }
         make(name) { return this.upload(settle(this.plan(name))); }
         /** 下一形态分三帧备好：生成、排序、上传。 */
         prepare() {
             if (!this.draft) this.draft = this.plan(this.playlist.next());
             else if (!this.draft.settled) { settle(this.draft); this.draft.settled = true; }
-            else { this.next = this.upload(this.draft); this.next.pair = this.pair(this.current, this.next); this.surge = this.random() < 0.4; this.draft = null; }
+            else { this.next = this.upload(this.draft); this.next.pair = this.pair(this.current, this.next); this.surge = (this.span ? sequence(this.span.seed + this.made)() : this.random()) < 0.4; this.draft = null; }
         }
         free(slot) { const { gl } = this; for (const b of [slot.pointBuffer, slot.lineBuffer, slot.boxBuffer]) gl.deleteBuffer(b); for (const a of [slot.lineArray, slot.boxArray, slot.pair]) if (a) gl.deleteVertexArray(a); }
 
         /** 推进时间：停留 → 提前备好下一形态 → 变形 → 交接。 */
         advance(dt) {
-            this.time += dt; this.current.time += dt;
+            this.time += dt; this.current.time += dt; this.flow(dt);
             const hold = this.hold ?? this.current.hold;
             if (!this.next && this.current.time > hold - 3) this.prepare();
             if (this.next && this.current.time > hold) {
-                this.next.time += dt; this.morph = Math.min(1, this.next.time/MORPH);
+                this.next.time = this.current.time - hold; this.morph = Math.min(1, this.next.time/MORPH);
                 this.glitch = this.surge ? Math.max(0, 1 - Math.abs(this.next.time - 1.1)/0.28) : 0;
                 if (this.morph >= 1) { const old = this.current; this.current = this.next; this.free(old); this.gl.deleteVertexArray(this.current.pair); this.current.pair = this.pair(this.current, this.current); this.next = null; this.morph = 0; this.glitch = 0; }
             }
         }
+        /** Agent 忙碌时信号流动加快；按累计量推进，避免速度变化时跳动。 */
+        flow(dt) { for (const slot of [this.current, this.next]) if (slot) slot.flow = (slot.flow || 0) + dt*this.busy*1.4; }
         form(at, prefix, slot, view, open) {
             const { gl } = this, u = name => at[`${prefix}.${name}`];
-            gl.uniformMatrix4fv(u('view'), false, view); gl.uniform4fv(u('pulse'), slot.pulse); gl.uniform4fv(u('param'), [...slot.param, 0, 0, 0, 0].slice(0, 4));
+            gl.uniformMatrix4fv(u('view'), false, view); const [rest, beat, pace, tail] = slot.pulse; gl.uniform4f(u('pulse'), rest, beat*(1 + this.busy*0.9), pace*(1 + (slot.flow || 0)/Math.max(0.5, slot.time)), tail); gl.uniform4fv(u('param'), [...slot.param, 0, 0, 0, 0].slice(0, 4));
             gl.uniform4f(u('lens'), slot.focus, slot.fog, slot.blur, slot.mode === 1 ? 1 : 0); gl.uniform3f(u('hole'), view[12], view[13], view[14]);
             gl.uniform1f(u('time'), slot.time); gl.uniform1f(u('open'), open); gl.uniform1i(u('mode'), slot.mode);
         }
         use(name) {
-            const { gl } = this, p = this.programs[name]; gl.useProgram(p.program);
-            const [first] = this.targets, at = p.at;
+            const { gl } = this, at = super.use(name), [first] = this.targets;
             gl.uniform2f(at.uSize, first.w, first.h); gl.uniform1f(at.uTime, this.time % 3600);
             gl.uniform3fv(at.uMain, this.main); gl.uniform3fv(at.uDeep, this.deep); gl.uniform3fv(at.uHot, this.hot);
             gl.uniform2fv(at.uProj, this.proj); gl.uniform4fv(at.uHaze, this.haze);
@@ -401,10 +394,10 @@ void main() {
         draw(dt) {
             this.advance(dt);
             const { gl, current: a, next, morph } = this, [hdr, ...mips] = this.targets, aspect = this.width/this.height;
-            const lens = 1/(0.41/Math.max(0.60, Math.min(1, aspect))), k = ease(morph), mix = (x, y) => x + (y - x)*k, b = morph ? next : a;
+            const lens = this.frustum(aspect), k = ease(morph), mix = (x, y) => x + (y - x)*k, b = morph ? next : a;
             this.proj = [lens/aspect, lens];
             this.haze = [mix(a.haze, b.haze), 0.16*Math.sin(this.time*0.05)*aspect, 0.04 + 0.08*Math.sin(this.time*0.07), 0];
-            const viewA = viewOf(a, a.time), viewB = morph ? viewOf(next, next.time) : viewA, openA = this.open(a, true), openB = morph ? this.open(next, false) : openA;
+            const viewA = this.viewOf(a, a.time), viewB = morph ? this.viewOf(next, next.time) : viewA, openA = this.open(a, true), openB = morph ? this.open(next, false) : openA;
             gl.bindFramebuffer(gl.FRAMEBUFFER, hdr.frame); gl.viewport(0, 0, hdr.w, hdr.h);
             gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
             gl.bindVertexArray(this.empty); this.use('haze'); gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -435,19 +428,11 @@ void main() {
             gl.uniform1f(point.uMorph, morph); gl.uniform1f(point.uGain, 1);
             this.form(point, 'uA', a, viewA, openA); this.form(point, 'uB', b, viewB, openB);
             gl.bindVertexArray(morph ? next.pair : a.pair); gl.drawArrays(gl.POINTS, 0, a.count);
-            // 多级辉光
-            gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.bindVertexArray(this.empty);
-            const down = this.use('down'); let source = hdr;
-            gl.uniform1i(down.uMap, 0);
-            mips.forEach((mip, i) => { gl.uniform1f(down.uFirst, i ? 0 : 1); gl.uniform2f(down.uStep, 1/source.w, 1/source.h); this.pass(source, mip); source = mip; });
-            const up = this.use('up'); gl.uniform1i(up.uMap, 0); gl.enable(gl.BLEND); gl.blendColor(0.62, 0.62, 0.62, 1); gl.blendFunc(gl.ONE, gl.CONSTANT_COLOR);
-            for (let i = mips.length - 1; i > 0; i--) { gl.uniform2f(up.uStep, 1/mips[i].w, 1/mips[i].h); gl.blendColor(0.55, 0.55, 0.55, 1); gl.blendFunc(gl.CONSTANT_COLOR, gl.CONSTANT_COLOR); this.pass(mips[i], mips[i-1]); }
-            gl.disable(gl.BLEND);
+            this.bloom(hdr, mips);
             const final = this.use('final'); gl.uniform1i(final.uMap, 0); gl.uniform1i(final.uBloom, 1); gl.uniform1f(final.uVisible, this.visible); gl.uniform1f(final.uGlitch, this.glitch);
             gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, mips[0].map); gl.activeTexture(gl.TEXTURE0);
             this.pass(hdr, { frame: null, w: hdr.w, h: hdr.h });
         }
-        pass(from, to) { const { gl } = this; gl.bindFramebuffer(gl.FRAMEBUFFER, to.frame); gl.viewport(0, 0, to.w, to.h); gl.bindTexture(gl.TEXTURE_2D, from.map); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     }
     window.NightwatchGlyphs = { Glyphs, MORPH };
 })();

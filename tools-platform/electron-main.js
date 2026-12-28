@@ -2563,6 +2563,8 @@ function startNightwatch() {
             getLanguage: () => require('./backend/models/desktop-language').getLanguage(),
             readQuota: () => backendMode === 'inprocess' ? require('./desktop-pet/nightwatch/quota').readBoundQuota()
                 : backendSupervisor.call('nightwatch.quota', [], { timeoutMs: 45000 }),
+            readActivity: () => backendMode === 'inprocess' ? require('./desktop-pet/nightwatch/activity').readActivity()
+                : backendSupervisor.call('nightwatch.activity', [], { timeoutMs: 10000 }),
             log: message => console.log(`[Nightwatch] ${message}`),
             onChange: () => refreshTrayMenu()
         });

@@ -25,17 +25,18 @@ function refreshTray() {
     tray.setContextMenu(Menu.buildFromTemplate(nightwatch.menu()));
 }
 // 额度由主服务读取（与网页额度栏同一份），这里只收百分比
-function readQuota() {
+function ask(type, empty, timeoutMs) {
     return new Promise((resolve, reject) => {
-        if (!process.connected) return resolve([]);
-        const done = message => { if (message?.type !== 'quota') return; clearTimeout(timer); process.off('message', done); resolve(message.rows); };
-        const timer = setTimeout(() => { process.off('message', done); reject(new Error('主服务没有回应')); }, 45000);
+        if (!process.connected) return resolve(empty);
+        const done = message => { if (message?.type !== type) return; clearTimeout(timer); process.off('message', done); resolve(message.rows); };
+        const timer = setTimeout(() => { process.off('message', done); reject(new Error('主服务没有回应')); }, timeoutMs);
         process.on('message', done);
-        process.send({ type: 'quota' });
+        process.send({ type });
     });
 }
+const readQuota = () => ask('quota', [], 45000), readActivity = () => ask('activity', null, 10000);
 app.whenReady().then(() => {
-    nightwatch = createNightwatch({ getLanguage: language, readQuota, fast: process.env.NIGHTWATCH_DEMO === '1', directory: process.env.NIGHTWATCH_DIR || null, log, onChange: refreshTray });
+    nightwatch = createNightwatch({ getLanguage: language, readQuota, readActivity, fast: process.env.NIGHTWATCH_DEMO === '1', directory: process.env.NIGHTWATCH_DIR || null, log, onChange: refreshTray });
     nightwatch.start();
     setInterval(refreshTray, 60000);
 });

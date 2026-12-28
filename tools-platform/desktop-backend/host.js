@@ -28,6 +28,7 @@ bridgedFetch = createBridgedFetch({ rpc });
 browserBridge = createRemoteBrowserController({ rpc });
 Object.assign(handlers, browserBridge.handlers);
 handlers['nightwatch.quota'] = () => require('../desktop-pet/nightwatch/quota').readBoundQuota(); // 屏保角落的额度，只有名称和百分比
+handlers['nightwatch.activity'] = () => require('../desktop-pet/nightwatch/activity').readActivity(); // 屏保的 Agent 活动，只有两个数字
 
 // 主进程调用后端数据（只开放 link.js 清单里的方法）
 const localModules = {

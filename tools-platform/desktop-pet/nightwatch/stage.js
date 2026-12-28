@@ -166,7 +166,7 @@
             // overlay：画面由 WebGL 层负责，这里只留调暗和时钟
             this.overlay = overlay;
             if (overlay) return;
-            if (this.scene === 'rain' || this.scene === 'classic') this.rain = rainLayer(this, createCanvas, random);
+            if (this.scene !== 'galaxy' && this.scene !== 'orbit') this.rain = rainLayer(this, createCanvas, random);
             else {
                 this.sky = skyLayer(this, createCanvas, random);
                 // 亮星共用光晕，避免每帧重复创建径向渐变。

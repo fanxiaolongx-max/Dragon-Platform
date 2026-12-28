@@ -1,8 +1,14 @@
 // 菜单和渲染器共用的场景、配色。保留旧版 theme 键。
 (() => {
     const scenes = {
+        horizon: { zh: '事件视界', en: 'Event Horizon' },
         galaxy: { zh: '星河', en: 'Milky Way' },
         orbit: { zh: '深空日出', en: 'Orbital Sunrise' },
+        aurora: { zh: '极光雪原', en: 'Aurora' },
+        clouds: { zh: '云海飞行', en: 'Above the Clouds' },
+        abyss: { zh: '深海', en: 'Abyss' },
+        ink: { zh: '流体墨境', en: 'Liquid Ink' },
+        fractal: { zh: '分形圣殿', en: 'Fractal Temple' },
         rain: { zh: '数字雨 · 幻化', en: 'Digital Rain · Morphing' },
         classic: { zh: '经典数字雨', en: 'Classic Digital Rain' }
     };

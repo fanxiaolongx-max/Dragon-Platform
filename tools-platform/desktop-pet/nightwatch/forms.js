@@ -226,9 +226,9 @@
         },
 
         // 数字之城：一段连续飞行。高空盘旋、俯冲入街、转进横街、拉升俯瞰、贴地仰望、远眺收尾
-        city(b) {
+        city(b, { reach = 0 } = {}) {
             const towers = [], step = 0.62, avenue = r => r % 11 === 10;
-            for (let r = 0; r < 68; r++) if (!avenue(r)) for (const side of [-1, 1]) for (let c = 0; c < (r > 13 && r < 32 ? 14 : 7); c++) {   // 镜头转入横街的一带铺得更宽
+            for (let r = 0; r < 68; r++) if (!avenue(r)) for (const side of [-1, 1]) for (let c = 0; c < (reach || r > 13 && r < 32 ? 14 : 7); c++) {   // 镜头转入横街的一带和跨屏时铺得更宽
                 if (b.random() < 0.10) continue;
                 const near = exp(-(c < 7 ? c*0.33 : 1.6)), w = b.between(0.24, 0.46), d = b.between(0.24, 0.46), h = 0.16 + (b.random()**2.1)*(0.55 + 2.3*near);
                 towers.push({ x: side*(0.60 + c*step + b.between(-0.05, 0.05) + (c ? 0 : 0.05)), z: 2.6 - r*step, w, d, h, hot: b.random() < 0.035, near });
@@ -301,8 +301,9 @@
         },
 
         // 游龙：龙身沿首部走过的轨迹蜿蜒前行
-        dragon(b, { aspect }) {
-            const SPAN = 4.3, LEN = 6.2, girth = s => 0.088*smooth(-0.02, 0.10, s)**0.5*(0.72 + 0.5*sin(PI*min(1, s*1.15)**0.8))*(1 - smooth(0.55, 1.0, s)*0.93);
+        dragon(b, { aspect, reach = 0 }) {
+            // reach：跨屏时横向能游到的范围。路线拉长，龙身比例不变
+            const wide = max(clamp(aspect, 0.62, 1.35), reach), SPAN = 4.3*min(1, 1.35/wide), LEN = 6.2, girth = s => 0.088*smooth(-0.02, 0.10, s)**0.5*(0.72 + 0.5*sin(PI*min(1, s*1.15)**0.8))*(1 - smooth(0.55, 1.0, s)*0.93);
             const body = floor(b.limit*0.66), rings = 330, around = floor(body/rings);
             for (let i = 0; i < rings; i++) for (let j = 0; j < around; j++) {
                 const s = (i + (j%2)*0.5)/rings, a = (j + b.random()*0.3)/around*TAU, r = girth(s), belly = sin(a) < -0.55, scale = b.random() < 0.55;
@@ -338,7 +339,7 @@
             b.point(...head(0.66, 0, 0.02), 0, FLARE, 0.42, 1.0, 1, 0, 0, 0, RAW + 40);
             for (let i = 0; i < spare; i++) { const s = b.random()*1.05, a = b.random()*TAU, r = girth(min(s, 0.99)) + 0.03 + 0.32*b.random()**2.6; b.point(s, cos(a)*r, sin(a)*r, 1, b.random() < 0.3 ? RANDOM : DOT, b.random() < 0.3 ? 0.028 : 0.009, 0.22*b.random(), 0, 0, 0, 0, b.random()); }
             const start = b.random()*TAU;
-            return { mode: MODE.dragon, flat: x => { const q = start - x*SPAN; return [1.5*clamp(aspect, 0.62, 1.35)*sin(q), 0.46*sin(q*2 + 0.7), 0.95*cos(q)]; }, param: [start, 0.34, SPAN, clamp(aspect, 0.62, 1.35)], hold: 36, haze: 0.11, fog: 0.15, focus: 3.1, blur: 1.1, pulse: [0.7, 1.0, 0.45, 5], ambient: 0.6, camera: t => ({ eye: [0.5*sin(t*0.08), 0.35 + 0.3*sin(t*0.1), 4.7 - 0.5*sin(t*0.12)], at: [0, 0, 0], roll: 0.04*sin(t*0.09) }) };
+            return { mode: MODE.dragon, flat: x => { const q = start - x*SPAN; return [1.5*wide*sin(q), 0.46*sin(q*2 + 0.7), 0.95*cos(q)]; }, param: [start, 0.34*min(1, 1.35/wide)**0.5, SPAN, wide], hold: 36, haze: 0.11, fog: 0.15, focus: 3.1, blur: 1.1, pulse: [0.7, 1.0, 0.45, 5], ambient: reach ? 1.15 : 0.6, camera: t => ({ eye: [0.5*sin(t*0.08), 0.35 + 0.3*sin(t*0.1), 4.7 - 0.5*sin(t*0.12)], at: [0, 0, 0], roll: 0.04*sin(t*0.09) }) };
         },
 
         // 夜海月升：字符织成的海面与一轮明月
@@ -449,8 +450,8 @@
     }
 
     /** 生成一个形态。points、lines 为上限，source 是代码墙显示的文本。 */
-    function build(name, { points, lines = 30000, aspect = 1.6, source = 'for (;;) dream();', backdrop = false, random = Math.random }) {
-        const builder = new Builder(points, lines, random), traits = forms[name](builder, { aspect, source, backdrop });
+    function build(name, { points, lines = 30000, aspect = 1.6, source = 'for (;;) dream();', backdrop = false, reach = 0, random = Math.random }) {
+        const builder = new Builder(points, lines, random), traits = forms[name](builder, { aspect, source, backdrop, reach });
         const form = { name, hold: 32, fog: 0.15, haze: 0.1, focus: 3, blur: 1, pulse: [1, 0, 0, 1], ambient: 0.3, param: [0, 0, 0, 0], ...traits, ...builder.finish() };
         return form;
     }
