@@ -1,5 +1,6 @@
 // 全局设置 › 硬件设备：本人的语音设备（设备钥匙），丢了可以停用，找回来再恢复。
 // 有设备后还有声纹管理：名单里的人（/api/voice-people）和最近录音里的说话人（/api/device-recordings），可以试听、改名。
+// 朗读音色：收藏 Fish Audio 上公开的声音（/api/device-keys/voices）。
 // 有 AI Passport 时还有书架和音乐（shared/device-library.js）。
 // 切换到该页签时按需加载；数据来自 /api/device-keys（backend/routes/device.js），只返回当前账号自己的设备，不含钥匙明文。
 (function () {
@@ -8,7 +9,7 @@
 
     const L = (zh, en) => (window.ToolsI18n?.getLanguage?.() === 'en-US' ? en : zh);
     const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
-    const view = { content: null, devices: [], notice: null, error: '', busy: false, seq: 0, pairing: null, timer: 0, people: [], recordings: [], engine: true, voiceError: '', voice: null };
+    const view = { content: null, devices: [], notice: null, error: '', busy: false, seq: 0, pairing: null, timer: 0, people: [], recordings: [], engine: true, voiceError: '', voice: null, tones: null, tone: null };
     const PAIR_PAGE = 'http://192.168.4.1/#pair='; // 设备配网热点里的网页，见 docs/device-voice.md
 
     async function api(method, path = '', body) {
@@ -44,7 +45,18 @@
 .nds-steps{flex:1 1 240px;min-width:0}.nds-steps ol{margin:6px 0 10px;padding-left:20px;line-height:1.9}
 .nds-code{display:block;overflow-wrap:anywhere;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;padding:8px 10px;margin-bottom:8px;border-radius:8px;background:var(--nsw-bg,#f1f5f9);user-select:all}
 .nds-title{margin:0 0 4px;font-size:14px;font-weight:800}
-.nds-speaker{display:inline-flex;gap:6px;align-items:center;margin:6px 8px 0 0}
+.nds-heard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:6px 18px;align-items:center;padding:10px 0;border-top:1px solid var(--nsw-line,#f1f5f9)}
+.nds-heard .nds-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nds-speakers{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.nds-speaker{display:inline-flex;align-items:center;max-width:100%;border:1px solid var(--nsw-line,#cbd5e1);border-radius:999px;background:var(--nsw-bg,#fff);overflow:hidden}
+.nds-speaker button{height:30px;border:0;background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.nds-speaker button:hover{background:rgba(100,116,139,.14)}.nds-speaker button:focus-visible{outline:2px solid #0f766e;outline-offset:-2px;border-radius:999px}
+.nds-speaker button:disabled{opacity:.55;cursor:not-allowed}
+.nds-speaker [data-voice="play"]{width:32px;padding:0 0 0 4px;font-size:10px;flex:none}
+.nds-speaker [data-voice="name"]{padding:0 12px 0 4px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nds-speaker.is-unknown{border-style:dashed}.nds-speaker em{margin-left:6px;font-style:normal;font-weight:700;color:#0d9488}
+.nds-more{border-top:1px solid var(--nsw-line,#f1f5f9)}.nds-more summary{padding:10px 0 2px;cursor:pointer;font-size:12px;color:var(--nsw-ink3,#64748b)}
+@media (max-width:640px){.nds-heard{grid-template-columns:minmax(0,1fr)}.nds-speakers{justify-content:flex-start}.nds-speaker button{height:36px}.nds-speaker [data-voice="play"]{width:38px}}
 .nds-reports{flex:1 1 100%;min-width:0;font-size:12px}.nds-reports summary{cursor:pointer;padding:4px 0}
 .nds-reports pre{margin:0 0 8px;padding:8px 10px;max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;background:var(--nsw-bg,#f1f5f9);font-size:11px}
 .nds-notice{padding:8px 12px;border-radius:8px;font-size:12px;background:#ecfdf5;color:#047857}
@@ -146,6 +158,23 @@
             <pre>${esc([item.reason, item.trace && `${item.build} ${item.trace}`, item.log].filter(Boolean).join('\n'))}</pre></details>`).join('')}</div>`;
     }
 
+    // 用 AI Passport 收音：状态条和计时在 shared/device-recorder.js
+    function recordButton(item, off) {
+        const recorder = window.ToolsDeviceRecorder;
+        if (!recorder || item.disabled || item.kind === 'glasses') return '';
+        const on = recorder.active(recorder.devices().find(device => device.id === item.id));
+        return `<button type="button" class="nds-btn ${on ? 'is-danger' : 'is-main'}" data-device="${on ? 'record-stop' : 'record'}" ${off}>${on ? L('结束录音', 'Stop recording') : L('开始录音', 'Record')}</button>`;
+    }
+    // 只换这一个按钮，不重画整页（可能正在改名字）
+    function syncRecorders() {
+        if (!view.content?.isConnected) return;
+        view.content.querySelectorAll('[data-device="record"],[data-device="record-stop"]').forEach(button => {
+            const item = view.devices.find(device => device.id === button.closest('[data-id]')?.dataset.id);
+            const html = item && recordButton(item, view.busy ? 'disabled' : '');
+            if (html && !html.includes(`data-device="${button.dataset.device}"`)) button.outerHTML = html;
+        });
+    }
+
     function render() {
         if (!view.content?.isConnected) return;
         const active = view.devices.filter(item => !item.revoked);
@@ -155,7 +184,7 @@
                 <p class="nds-meta">${L('最近使用', 'Last used')}：${esc(when(item.lastUsedAt))}</p></div>
                 <div class="nds-actions">${view.deleting === item.id ? `<span class="nds-meta">${L('删除后不能恢复，要再用得重新配对', 'This cannot be undone; pair again to reuse')}</span>
                 <button type="button" class="nds-btn" data-device="keep" ${off}>${L('取消', 'Cancel')}</button><button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('确定删除', 'Delete')}</button>`
-                : `${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
+                : `${recordButton(item, off)}${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
                 ${item.reports ? `<button type="button" class="nds-btn" data-device="reports" aria-expanded="${view.reports?.id === item.id}" ${off}>${L('出错记录', 'Crash reports')} ${item.reports}</button>` : ''}
                 <button type="button" class="nds-btn" data-device="toggle" ${off}>${item.disabled ? L('恢复使用', 'Enable') : L('停用', 'Disable')}</button>
                 <button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('删除', 'Delete')}</button>`}</div>${view.reports?.id === item.id ? reportList() : ''}</div>`).join('');
@@ -164,6 +193,7 @@
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
             ${pairingCard()}
             ${active.some(item => item.kind !== 'glasses') ? '<div class="nds" data-device-library></div>' : ''}
+            ${toneCard()}
             ${voiceCard()}
             <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。不再用的可以删除。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed. Delete the ones you no longer use.')}</p>
         </div>`;
@@ -180,6 +210,49 @@
             view.libraryStale = false;
             if (slot.isConnected) await window.ToolsDeviceLibrary.render(slot, { refresh });
         } catch (error) { slot.innerHTML = `<p class="nds-desc nds-off">${esc(error.message)}</p>`; }
+    }
+
+    // —— 朗读音色：Fish Audio 上别人公开分享的声音，加进本人设备的音色列表 ——
+    const toneBtn = (action, text, extra = '') => `<button type="button" class="nds-btn ${extra}" data-tone="${action}" ${view.busy ? 'disabled' : ''}>${text}</button>`;
+    function toneCard() {
+        if (!view.tones || !view.devices.some(item => !item.revoked)) return '';
+        const { voices, own, max } = view.tones;
+        const row = (item, actions, note) => `<div class="nds-row" data-tone-id="${esc(item.id)}"><div><div class="nds-name">🔊 ${esc(item.title || item.name)}</div><p class="nds-meta">${note}</p></div><div class="nds-actions">${actions}</div></div>`;
+        const by = item => item.author ? L(`作者：${esc(item.author)}`, `By ${esc(item.author)}`) : L('公开分享的声音', 'Shared publicly');
+        const listen = item => item.sample ? toneBtn('play', L('▶ 试听', '▶ Listen')) : '';
+        const found = view.tone?.found;
+        const full = voices.length + own.length >= max;
+        return `<div class="nds-card"><h3 class="nds-title">${L('朗读音色', 'Reading voices')}</h3>
+            <p class="nds-desc">${L(`喜欢 Fish Audio 上别人公开的声音，把它的链接粘贴进来，AI Passport 和眼镜的「音色」里就能选。自己做的和收藏的一共最多 ${max} 个，还能加 ${Math.max(0, max - voices.length - own.length)} 个。`, `Like a public voice on Fish Audio? Paste its link and it appears under Voice on AI Passport and the glasses. Up to ${max} own and saved voices in total; ${Math.max(0, max - voices.length - own.length)} left.`)}</p>
+            ${own.map(item => row(item, '', L('自己做的声音，在 Fish Audio 上管理', 'Your own voice, managed on Fish Audio'))).join('')}
+            ${voices.map(item => row(item, view.tone?.remove === item.id ? `<span class="nds-meta">${L('正在用它的设备会换回默认音色', 'Devices using it go back to the default voice')}</span>${toneBtn('cancel', L('取消', 'Cancel'))}${toneBtn('remove', L('确定删除', 'Remove'), 'is-danger')}` : `${listen(item)}${toneBtn('remove', L('删除', 'Remove'), 'is-danger')}`, by(item))).join('')}
+            ${found ? row(found, `${listen(found)}${toneBtn('cancel', L('取消', 'Cancel'))}${toneBtn('add', L('加入列表', 'Add'), 'is-main')}`, `${by(found)} · ${L('还没加入', 'not added yet')}`)
+            : full ? '' : `<form class="nds-actions" data-form="tone" style="margin-top:10px"><input class="nds-input" name="link" style="flex:1 1 240px" maxlength="600" autocomplete="off" placeholder="${L('粘贴 Fish Audio 音色页的链接', 'Paste a Fish Audio voice link')}" aria-label="${L('音色链接', 'Voice link')}"><button type="submit" class="nds-btn is-main" ${view.busy ? 'disabled' : ''}>${L('查找', 'Find')}</button></form>`}</div>`;
+    }
+
+    async function loadTones() {
+        try { view.tones = await api('GET', '/voices'); } catch (_) { view.tones = null; }
+    }
+
+    async function onTone(button) {
+        const action = button.dataset.tone;
+        const id = button.closest('[data-tone-id]')?.dataset.toneId;
+        const found = view.tone?.found;
+        if (action === 'cancel') { view.tone = null; return render(); }
+        if (action === 'play') return window.ToolsVoiceNames?.play((found?.id === id ? found : view.tones.voices.find(item => item.id === id)).sample, button);
+        if (action === 'add') {
+            view.tone = null;
+            return act(() => api('POST', '/voices', { link: found.id }), L(`已加入「${found.name}」，在设备的「音色」里选它。`, `Added "${found.name}". Choose it under Voice on the device.`));
+        }
+        if (view.tone?.remove !== id) { view.tone = { remove: id }; return render(); }
+        view.tone = null;
+        return act(() => api('DELETE', `/voices/${id}`), L('已删除。', 'Removed.'));
+    }
+
+    async function findTone(link) {
+        view.busy = true; view.notice = null; render();
+        try { view.tone = { found: await api('GET', `/voices/find?link=${encodeURIComponent(link)}`) }; } catch (error) { view.notice = { ok: false, text: error.message }; }
+        view.busy = false; render();
     }
 
     // —— 声纹管理 ——
@@ -211,13 +284,33 @@
 
     function voiceCard() {
         if (!view.devices.some(item => !item.revoked) && !view.people.length && !view.recordings.length) return '';
-        const heard = view.recordings.map(row => `<div class="nds-row" data-recording="${esc(row.id)}"><div><div class="nds-name">${row.origin === 'glasses' ? '👓' : '📟'} ${esc(row.title)}</div>
-            ${row.speakers.map((item, i) => `<span class="nds-speaker" data-speaker="${i}"><b>${esc(item.name)}</b><span class="nds-meta">${L(`${item.count} 段`, `${item.count} lines`)}</span>${btn('play', L('▶ 听一段', '▶ Listen'))}${btn('name', item.unknown ? L('起名字', 'Name') : L('改名', 'Rename'))}</span>`).join('')}</div></div>`).join('');
         return `<div class="nds-card"><h3 class="nds-title">${L('声纹管理', 'Voices')}</h3>
             <p class="nds-desc">${L('录音里认得出名单上的人。不认识但说得够多的人会自动记成“陌生人”，下次还能对上。声音特征和一小段样音只存在这台电脑上，不想留的可以删除。', 'People on this list are recognized in recordings. Unknown people who speak long enough are remembered as numbered strangers. Voice features and a short sample stay on this computer; delete any you do not want.')}${view.engine ? '' : ` <span class="nds-off">${L('这台电脑还没装声纹组件，暂时认不出人。', 'The voiceprint engine is not installed, so nobody can be recognized yet.')}</span>`}</p>
             ${view.voiceError ? `<p class="nds-desc nds-off">${esc(view.voiceError)}</p>` : [...view.people].sort((a, b) => (a.named === false) - (b.named === false)).map(personRow).join('') || `<p class="nds-desc">${L('名单还是空的。可以在眼镜的手机页面里录，也可以给下面录音里的人起名字。', 'The list is empty. Record a voice from the glasses app, or name someone in a recording below.')}</p>`}
-            </div>${heard ? `<div class="nds-card"><h3 class="nds-title">${L('最近录音里的人', 'People in recent recordings')}</h3>
-            <p class="nds-desc">${L('听一段，认出是谁就起名字，文字稿和总结会一起改。改错了可以再改。', 'Listen, then name the person: the transcript and summary are updated. You can change it again.')}</p>${heard}</div>` : ''}`;
+            </div>${heardCard()}`;
+    }
+
+    // —— 录音里的人：只把值得起名的放在外面，已经认出的、说得太短的收起来 ——
+    const NAMEABLE_SECONDS = 3;
+    const nameable = item => item.unknown && item.seconds >= NAMEABLE_SECONDS;
+    function heardRow(row) {
+        const off = view.busy ? 'disabled' : '';
+        const people = row.speakers.map((item, i) => {
+            const name = esc(item.name);
+            const lines = L(`${item.count} 段`, `${item.count} lines`);
+            return `<span class="nds-speaker ${item.unknown ? 'is-unknown' : ''}" data-speaker="${i}"><button type="button" data-voice="play" data-icon ${off} aria-label="${L(`试听${name}`, `Listen to ${name}`)}" title="${L('听一段', 'Listen')}">▶</button><button type="button" data-voice="name" ${off} title="${lines}，${item.unknown ? L('点击起名字', 'click to name') : L('点击改名', 'click to rename')}"><b>${name}</b>${item.unknown ? `<em>${L('起名', 'Name')}</em>` : ''}</button></span>`;
+        }).join('');
+        return `<div class="nds-heard" data-recording="${esc(row.id)}"><div style="min-width:0"><div class="nds-name">${row.origin === 'glasses' ? '👓' : '📟'} ${esc(row.title.replace(/^录音\s*/, ''))}</div>
+            ${row.summary ? `<p class="nds-meta" title="${esc(row.summary)}">${esc(row.summary)}</p>` : ''}</div><div class="nds-speakers">${people}</div></div>`;
+    }
+    function heardCard() {
+        if (!view.recordings.length) return '';
+        const first = view.recordings.filter(row => row.speakers.some(nameable)).slice(0, 3);
+        const rest = view.recordings.filter(row => !first.includes(row));
+        return `<div class="nds-card"><h3 class="nds-title">${L('录音里的人', 'People in recordings')}</h3>
+            <p class="nds-desc" style="padding-bottom:8px">${first.length ? L('点 ▶ 听声音，点名字起名，文字稿和总结会一起改。', 'Press ▶ to listen, or a name to change it. The transcript and summary are updated too.') : L('没有需要起名的人。', 'Nobody needs a name right now.')}</p>
+            ${first.map(heardRow).join('')}
+            ${rest.length ? `<details class="nds-more" ${view.moreHeard ? 'open' : ''}><summary>${first.length ? L(`其他 ${rest.length} 段录音`, `${rest.length} more recordings`) : L(`查看 ${rest.length} 段录音`, `Show ${rest.length} recordings`)}</summary>${rest.map(heardRow).join('')}</details>` : ''}</div>`;
     }
 
     async function loadVoices() {
@@ -264,7 +357,7 @@
     }
 
     async function load() {
-        await Promise.all([loadDevices(), loadVoices()]);
+        await Promise.all([loadDevices(), loadVoices(), loadTones()]);
     }
 
     async function loadDevices() {
@@ -281,6 +374,8 @@
     async function onClick(event) {
         const voice = event.target.closest?.('[data-voice]');
         if (voice) return view.busy ? undefined : onVoice(voice);
+        const tone = event.target.closest?.('[data-tone]');
+        if (tone) return view.busy ? undefined : onTone(tone);
         const action = event.target.closest?.('[data-device]')?.dataset.device;
         if (!action || view.busy) return;
         if (action === 'copy') return copyCode(event.target);
@@ -297,6 +392,11 @@
             if (view.reports?.id === item.id) { view.reports = null; return render(); }
             try { view.reports = { id: item.id, items: (await api('GET', `/${encodeURIComponent(item.id)}/reports`)).reports }; } catch (error) { view.notice = { ok: false, text: error.message }; }
             return render();
+        }
+        if (action === 'record' || action === 'record-stop') {
+            event.target.disabled = true;
+            try { await window.ToolsDeviceRecorder[action === 'record' ? 'start' : 'stop'](item.id); } catch (error) { view.notice = { ok: false, text: error.message }; render(); }
+            return;
         }
         if (action === 'test') return act(() => api('POST', `/${encodeURIComponent(item.id)}/test-alert`), L(`已发给「${item.name}」，开着并联网的话一分钟内会响。`, `Sent to "${item.name}". It will chime within a minute if it is on and online.`));
         if (action === 'delete') {
@@ -316,6 +416,11 @@
             view.voice = null;
             return act(() => window.ToolsVoiceNames.api('POST', `/api/voice-people/${encodeURIComponent(id)}`, { name }), L('名字改好了，之后的录音用新名字。', 'Renamed. New recordings use the new name.'));
         }
+        if (event.target.dataset?.form === 'tone') {
+            event.preventDefault();
+            const link = event.target.elements.link.value.trim();
+            return !view.busy && link ? findTone(link) : undefined;
+        }
         if (event.target.dataset?.form !== 'pair') return;
         event.preventDefault();
         if (!view.busy) startPairing(event.target.elements.name.value.trim(), event.submitter?.value === 'glasses' ? 'glasses' : 'passport');
@@ -323,14 +428,20 @@
 
     async function renderInto(content) {
         ensureStyle();
-        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); }
+        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); content.addEventListener('toggle', event => { if (event.target.matches?.('.nds-more')) view.moreHeard = event.target.open; }, true); }
         view.notice = null;
         view.deleting = '';
         view.reports = null;
         view.voice = null;
+        view.tone = null;
         view.libraryStale = true;
         if (view.pairing) watchPairing();
         const seq = ++view.seq;
+        try {
+            if (!window.ToolsDeviceRecorder && typeof loadNavLazyScript === 'function') await loadNavLazyScript('./tp-static/frontend/js/shared/device-recorder.js', '');
+            view.unwatch?.();
+            view.unwatch = window.ToolsDeviceRecorder?.onChange(syncRecorders);
+        } catch (_) { /* 没有录音按钮，其他照常 */ }
         content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载…', 'Loading…'))}</div>`;
         await load();
         if (seq !== view.seq || (typeof window.__isCurrentNavSettingsRender === 'function' && !window.__isCurrentNavSettingsRender('devices', content))) return;

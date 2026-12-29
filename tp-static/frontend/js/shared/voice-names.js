@@ -39,9 +39,11 @@
         const failed = () => {
             if (playing !== mine) return;
             stop();
-            button.textContent = L('放不出来', 'Cannot play');
+            // 只有图标的按钮放不下字，原因写在提示里
+            button.textContent = 'icon' in button.dataset ? '!' : L('放不出来', 'Cannot play');
+            button.title = L('放不出来', 'Cannot play');
         };
-        button.textContent = L('■ 停止', '■ Stop');
+        button.textContent = 'icon' in button.dataset ? '■' : L('■ 停止', '■ Stop');
         audio.addEventListener('loadedmetadata', () => { if (at) audio.currentTime = at; }, { once: true });
         audio.addEventListener('timeupdate', () => { if (playing === mine && (audio.currentTime >= until || !button.isConnected)) stop(); });
         audio.addEventListener('ended', () => { if (playing === mine) stop(); });
