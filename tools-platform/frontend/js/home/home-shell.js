@@ -98,7 +98,7 @@
             recentAsked: '最近问过', suggested: '试试这样问',
             collapse: '收起侧栏', expand: '展开侧栏', search: '搜索', sortFilter: '排序与筛选',
             searchPlaceholder: '搜索对话、频道、桌面 Agent、应用和技能', searchTabsAll: '全部', searchChats: '对话', searchChannels: '频道', searchAgents: '桌面 Agent', searchApps: '应用', searchSkills: '技能',
-            searchIdle: '输入关键词开始搜索，应用支持拼音', searchNone: '没有找到相关内容', searching: '正在搜索…',
+            searchIdle: '输入关键词开始搜索，应用支持拼音', searchNone: '没有找到相关内容', searching: '正在搜索…', searchFailed: '搜索失败', searchRetry: '重试',
             keyMove: '上下切换', keyOpen: '打开', keyTab: '切换类别', keyClose: '关闭窗口',
             filterStatus: '筛选状态', statusAll: '全部状态', statusPinned: '置顶', statusGroup: '讨论组', statusWorkspace: '带工作区',
             filterTime: '筛选时间', timeAll: '全部时间', timeToday: '今天', time7: '最近 7 天', time30: '最近 30 天', filterReset: '重置筛选条件',
@@ -133,7 +133,7 @@
             recentAsked: 'Asked recently', suggested: 'Try asking',
             collapse: 'Collapse sidebar', expand: 'Expand sidebar', search: 'Search', sortFilter: 'Sort and filter',
             searchPlaceholder: 'Search chats, channels, desktop agents, apps and skills', searchTabsAll: 'All', searchChats: 'Chats', searchChannels: 'Channels', searchAgents: 'Desktop agents', searchApps: 'Apps', searchSkills: 'Skills',
-            searchIdle: 'Type to search; apps also match pinyin', searchNone: 'Nothing found', searching: 'Searching…',
+            searchIdle: 'Type to search; apps also match pinyin', searchNone: 'Nothing found', searching: 'Searching…', searchFailed: 'Search failed', searchRetry: 'Retry',
             keyMove: 'Move', keyOpen: 'Open', keyTab: 'Switch type', keyClose: 'Close',
             filterStatus: 'Status', statusAll: 'All', statusPinned: 'Pinned', statusGroup: 'Agent group', statusWorkspace: 'With workspace',
             filterTime: 'Time', timeAll: 'Any time', timeToday: 'Today', time7: 'Last 7 days', time30: 'Last 30 days', filterReset: 'Reset filters',
@@ -774,7 +774,7 @@
     function matches(app, query) {
         const text = `${app.title} ${app.description || ''} ${app.group || ''} ${(app.tags || []).join(' ')}`.toLowerCase();
         if (text.includes(query)) return true;
-        return Boolean(discover.pinyin?.pinyinMatches?.(app.title, query));
+        return Boolean((window.ToolsPinyinSearch || discover.pinyin)?.pinyinMatches?.(app.title, query));
     }
     function renderDiscover() {
         const all = apps();
@@ -824,7 +824,16 @@
         discover.pinyinLoading = true;
         const script = document.createElement('script');
         script.src = '/js/shared/pinyin-search.js';
-        script.onload = () => { discover.pinyin = window.ToolsPinyinSearch; if (discover.query) renderDiscover(); };
+        script.onerror = () => { discover.pinyinLoading = false; };
+        script.onload = () => {
+            discover.pinyin = window.ToolsPinyinSearch;
+            if (discover.query) renderDiscover();
+            if (search.el?.classList.contains('is-open') && search.query && !search.timer) {
+                for (const type of ['apps', 'skills']) {
+                    if (search.tab === type || search.tab === 'all') updateSearchGroup(type, searchers[type](search.query.trim().toLowerCase()));
+                }
+            }
+        };
         document.head.appendChild(script);
     }
     discover.pop.addEventListener('click', event => {
@@ -840,7 +849,7 @@
         }
     });
     dInput.addEventListener('keydown', event => {
-        if (event.key === 'Enter') {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
             const first = discover.pop.querySelector('.v2-discover-list a.v2-app');
             if (first) {
                 event.preventDefault();
@@ -2474,36 +2483,48 @@
     const SEARCH_TABS = ['all', 'chats', 'channels', 'agents', 'apps', 'skills'];
     const tabLabel = id => t({ all: 'searchTabsAll', chats: 'searchChats', channels: 'searchChannels', agents: 'searchAgents', apps: 'searchApps', skills: 'searchSkills' }[id]);
     const textMatch = (text, q) => String(text || '').toLowerCase().includes(q) || Boolean(window.ToolsPinyinSearch?.pinyinMatches?.(String(text || ''), q));
+    async function searchJson(url) {
+        const res = await fetch(url, { headers: authHeaders(), cache: 'no-store', signal: search.controller.signal });
+        if (!res.ok) throw new Error('Search unavailable');
+        return res.json();
+    }
     const searchers = {
         async chats(q) {
-            const data = await getJson(`/api/ai/sessions?mine=1&pagePath=%2F&limit=12&query=${encodeURIComponent(q)}`);
+            const data = await searchJson(`/api/ai/sessions?mine=1&pagePath=%2F&limit=12&query=${encodeURIComponent(q)}`);
             return (data?.items || []).map(item => ({ type: 'chats', icon: 'chat', title: item.title || item.preview || item.id, sub: item.updatedAt || '', open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.('mine'); window.DragonClaw?.openChat?.(item); } }));
         },
         async channels(q) {
             const channels = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(btn => btn.dataset.chatSource).filter(id => ['welink', 'weixin', 'telegram'].includes(id));
             const lists = await Promise.all(channels.map(async channel => {
-                const data = await getJson(`/api/channels/${channel}/threads?limit=8&q=${encodeURIComponent(q)}`);
+                const data = await searchJson(`/api/channels/${channel}/threads?limit=8&q=${encodeURIComponent(q)}`);
                 return (data?.items || data?.threads || []).map(thread => ({ type: 'channels', icon: 'channels', title: thread.title || thread.name || thread.targetName || thread.id, sub: channelName(channel), open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.(channel); window.HomeWelinkThreads?.open?.({ ...thread, channel }); } }));
             }));
             return lists.flat();
         },
         async agents(q) {
             if (!window.HomeDesktopAgents?.available?.()) return [];
-            const data = await getJson(`/api/desktop-agents/sessions?q=${encodeURIComponent(q)}`);
+            const data = await searchJson(`/api/desktop-agents/sessions?q=${encodeURIComponent(q)}`);
             return (data?.items || []).slice(0, 10).map(session => ({ type: 'agents', icon: 'terminal', title: session.title, sub: session.provider, open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.('agents'); window.HomeDesktopAgents?.open?.(session); } }));
         },
-        async apps(q) {
+        apps(q) {
             return apps().filter(app => matches(app, q)).slice(0, 12).map(app => ({ type: 'apps', icon: 'grid', title: app.title, sub: app.group || '', open: () => { if (!window.HomeToolFrame?.open?.(app.href)) location.href = window.ToolsNavigation?.shellUrl?.(app.href) || app.href; } }));
         },
-        async skills(q) {
+        skills(q) {
             return (window.HomeSkills?.items?.() || []).filter(skill => textMatch(`${skill.name || ''} ${skill.title || ''} ${skill.description || ''}`, q)).slice(0, 10)
                 .map(skill => ({ type: 'skills', icon: 'sparkles', title: skill.title || skill.name, sub: skill.description || '', open: () => { window.HomeMode?.set('chat'); if (skill.id || skill.name) window.DragonClaw?.startWithSkill?.(skill.id || skill.name); } }));
         }
     };
-    function renderSearchResults(state) {
+    function renderSearchResults() {
         const list = search.el.querySelector('.v2-search-list');
-        if (state) { list.innerHTML = `<div class="v2-discover-empty">${esc(state)}</div>`; return; }
-        if (!search.results.length) { list.innerHTML = `<div class="v2-discover-empty">${esc(t('searchNone'))}</div>`; return; }
+        const status = search.el.querySelector('.v2-search-status');
+        const failed = [...search.failed].map(tabLabel).join(' / ');
+        const note = [search.pending.size ? t('searching') : '', failed ? failed + ' · ' + t('searchFailed') : ''].filter(Boolean).join(' · ');
+        status.hidden = !note;
+        status.innerHTML = esc(note) + (failed ? ' <button type="button" data-search-retry>' + esc(t('searchRetry')) + '</button>' : '');
+        if (!search.results.length) {
+            list.innerHTML = note ? '' : '<div class="v2-discover-empty">' + esc(t(search.query.trim() ? 'searchNone' : 'searchIdle')) + '</div>';
+            return;
+        }
         let lastType = '';
         list.innerHTML = search.results.map((item, index) => {
             const head = search.tab === 'all' && item.type !== lastType ? `<div class="v2-pop-cap">${esc(tabLabel(item.type))}</div>` : '';
@@ -2513,23 +2534,60 @@
         fillIcons(list);
         list.querySelector('.is-active')?.scrollIntoView({ block: 'nearest' });
     }
-    async function runSearch() {
-        const q = search.query.trim().toLowerCase();
-        const seq = ++search.seq;
+    function resetSearch() {
+        clearTimeout(search.timer);
+        clearTimeout(search.timeout);
+        search.timer = 0;
+        search.controller?.abort();
+        search.seq++;
+        search.groups = new Map();
+        search.failed = new Set();
+        search.pending = new Set();
         search.active = 0;
-        if (!q) { search.results = []; renderSearchResults(t('searchIdle')); return; }
-        renderSearchResults(t('searching'));
-        if (!window.ToolsPinyinSearch) ensurePinyin();
-        const types = search.tab === 'all' ? SEARCH_TABS.slice(1) : [search.tab];
-        const lists = await Promise.all(types.map(type => searchers[type](q).catch(() => [])));
-        if (seq !== search.seq) return;
-        search.results = lists.flatMap(list => (search.tab === 'all' ? list.slice(0, 5) : list));
+        search.results = [];
+    }
+    function updateSearchGroup(type, items) {
+        // Keep already visible groups in place when slower requests finish.
+        const selected = search.results[search.active];
+        const list = search.el.querySelector('.v2-search-list');
+        const scrollTop = list.scrollTop;
+        search.groups.set(type, search.tab === 'all' ? items.slice(0, 5) : items);
+        search.results = [...search.groups.values()].flat();
+        search.active = Math.max(0, search.results.indexOf(selected));
         renderSearchResults();
+        if (selected) list.scrollTop = scrollTop;
+    }
+    function runSearch(delay = 0) {
+        resetSearch();
+        const q = search.query.trim().toLowerCase();
+        if (!q) { renderSearchResults(); return; }
+        const seq = search.seq;
+        const types = search.tab === 'all' ? ['apps', 'skills', 'chats', 'channels', 'agents'] : [search.tab];
+        search.pending = new Set(types);
+        renderSearchResults();
+        const start = () => {
+            search.timer = 0;
+            search.controller = new AbortController();
+            search.timeout = setTimeout(() => { if (seq === search.seq) search.controller.abort(); }, 12000);
+            if (types.includes('apps') || types.includes('skills')) ensurePinyin();
+            types.forEach(async type => {
+                let items = [];
+                try { items = await searchers[type](q); }
+                catch { if (seq === search.seq) search.failed.add(type); }
+                if (seq !== search.seq) return;
+                search.pending.delete(type);
+                if (!search.pending.size) clearTimeout(search.timeout);
+                updateSearchGroup(type, items);
+            });
+        };
+        if (delay) search.timer = setTimeout(start, delay);
+        else start();
     }
     function renderSearchTabs() {
         search.el.querySelector('.v2-search-tabs').innerHTML = SEARCH_TABS.map(id => `<button type="button" role="tab" aria-selected="${search.tab === id}" data-search-tab="${id}">${esc(tabLabel(id))}</button>`).join('');
     }
     function openSearch() {
+        search.trigger = document.activeElement;
         closePop();
         if (!search.el) {
             search.el = document.createElement('div');
@@ -2537,28 +2595,34 @@
             search.el.innerHTML = `<div class="v2-search-panel" role="dialog" aria-modal="true">
                 <div class="v2-search-input"><span class="v2-ico" data-icon="search"></span><input type="search" autocomplete="off" spellcheck="false"></div>
                 <div class="v2-search-tabs" role="tablist"></div>
-                <div class="v2-search-list"></div>
+                <div class="v2-search-list"></div><div class="v2-search-status" role="status"></div>
                 <footer class="v2-search-keys"><span><kbd>↑</kbd><kbd>↓</kbd><b data-key="keyMove"></b></span><span><kbd>↵</kbd><b data-key="keyOpen"></b></span><span><kbd>Tab</kbd><b data-key="keyTab"></b></span><span><kbd>Esc</kbd><b data-key="keyClose"></b></span></footer>
             </div>`;
             document.body.appendChild(search.el);
             fillIcons(search.el);
             const input = search.el.querySelector('input');
-            input.addEventListener('input', () => { search.query = input.value; clearTimeout(search.timer); search.timer = setTimeout(runSearch, 180); });
+            input.addEventListener('input', () => { search.query = input.value; runSearch(180); });
             search.el.addEventListener('mousedown', event => { if (event.target === search.el) closeSearch(); });
             search.el.addEventListener('click', event => {
+                if (event.target.closest('[data-search-retry]')) { input.focus(); runSearch(); return; }
                 const tab = event.target.closest('[data-search-tab]');
                 if (tab) { search.tab = tab.dataset.searchTab; renderSearchTabs(); runSearch(); input.focus(); return; }
                 const item = event.target.closest('[data-search-index]');
                 if (item) openResult(Number(item.dataset.searchIndex));
             });
             search.el.addEventListener('keydown', event => {
+                if (event.isComposing || event.keyCode === 229) return;
                 if (event.key === 'Escape') { event.preventDefault(); closeSearch(); }
                 else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault();
                     if (!search.results.length) return;
                     search.active = (search.active + (event.key === 'ArrowDown' ? 1 : -1) + search.results.length) % search.results.length;
                     renderSearchResults();
-                } else if (event.key === 'Enter') { event.preventDefault(); openResult(search.active); }
+                } else if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (!search.results.length && search.failed.size) runSearch();
+                    else openResult(search.active);
+                }
                 else if (event.key === 'Tab') {
                     event.preventDefault();
                     const index = SEARCH_TABS.indexOf(search.tab);
@@ -2574,9 +2638,14 @@
         const input = search.el.querySelector('input');
         input.value = search.query;
         runSearch();
-        setTimeout(() => { input.focus(); input.select(); }, 20);
+        input.focus(); input.select();
     }
-    function closeSearch() { search.el?.classList.remove('is-open'); }
+    function closeSearch() {
+        resetSearch();
+        search.el?.classList.remove('is-open');
+        const target = search.trigger;
+        (target?.isConnected && target !== document.body ? target : $('v2SearchBtn'))?.focus({ preventScroll: true });
+    }
     function openResult(index) {
         const item = search.results[index];
         if (!item) return;

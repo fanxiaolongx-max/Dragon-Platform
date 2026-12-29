@@ -1,10 +1,12 @@
 {
   "zh": [
-    "小设备播放低音较重的歌时自动压低过响的低音并防止破音，钢琴等低音不重的歌保持原样。",
-    "修复深色主题下频道「访问控制」看不出当前选中哪种模式的问题，并在 Telegram 人员名单中标明机主始终可用。"
+    "全局搜索会先显示应用和技能，换词或使用中文输入法时不再误开旧结果。搜索失败可直接重试。",
+    "桌面端可记住关闭窗口时隐藏或退出的选择。托盘菜单按用途分组，主窗口加载失败时可重新加载、查看日志或重启本地服务。",
+    "导入、下载、重命名和移除工具时可查看耗时。导入后分享失败、保存后列表未刷新时会分别提示。"
   ],
   "en": [
-    "The small device now tames overly loud bass and prevents clipping on bass-heavy songs, while piano and other lighter tracks stay as they are.",
-    "Fixed the selected mode not being visible in channel Access control under the dark theme, and the Telegram people list now shows that the owner is always allowed."
+    "Global search shows apps and skills first. Changing a query or confirming Chinese input no longer opens stale results. Failed searches can be retried.",
+    "Choose whether closing the desktop window hides or quits the app. The tray menu groups related actions, and a recovery dialog offers reload, logs and service restart options.",
+    "Longer tool imports, downloads, renames and removals show elapsed time. Separate notices explain when sharing or refreshing the list fails after a successful change."
   ]
 }

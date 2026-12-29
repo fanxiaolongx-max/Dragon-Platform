@@ -28,7 +28,7 @@ let quitting = false;
 app.whenReady().then(async () => {
     const web = express();
     const frontend = path.join(__dirname, '../frontend');
-    const page = title => `<!doctype html><html data-ui="v2" lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title>
+    const page = title => `<!doctype html><html class="platform-home" lang="zh-CN"><head><meta charset="utf-8"><title>${title}</title>
         <link rel="stylesheet" href="/css/home-shell.css"></head>
         <body><aside class="home-sidebar" style="position:fixed;left:0;top:0;bottom:0;width:240px;background:#f7f7f8">
         <div class="v2-side-top"><div class="v2-side-tools"><button class="v2-icon-btn" id="sideBtn">▤</button></div></div></aside>
@@ -40,7 +40,14 @@ app.whenReady().then(async () => {
     const server = await new Promise(resolve => { const s = web.listen(0, '127.0.0.1', () => resolve(s)); });
     const base = `http://127.0.0.1:${server.address().port}/`;
 
+    const prompts = [];
+    let logViews = 0;
+    electron.dialog.showMessageBox = async (_owner, options) => {
+        prompts.push(options);
+        return options.type === 'question' ? { response: 0, checkboxChecked: true } : { response: 1 };
+    };
     const controller = createMainWindowController({
+        desktop: { refreshMenu() {}, logs() { logViews++; }, isEnglish: () => false },
         getBaseUrl: () => base,
         getIconPath: () => path.join(frontend, 'assets/icon-windows.png'),
         statePath: path.join(temp, 'main-window-state.json'),
@@ -149,6 +156,11 @@ app.whenReady().then(async () => {
     await until(() => opened.includes('https://example.com/'), 'external link handed to system browser');
     assert.equal(new URL(win().webContents.getURL()).origin, new URL(base).origin);
 
+    win().webContents.emit('did-fail-load', {}, -3, '', '', true);
+    win().webContents.emit('did-fail-load', {}, -2, '', '', false);
+    assert.equal(prompts.length, 0);
+    win().webContents.emit('did-fail-load', {}, -2, '', '', true);
+    await until(() => logViews === 1, 'main frame recovery');
     // 关闭 = 隐藏到托盘；再次打开回到窗口并显示指定页面
     await js('document.querySelector("[data-act=close]").click()');
     await until(() => !win().isVisible(), 'hidden on close');
@@ -156,9 +168,16 @@ app.whenReady().then(async () => {
     controller.open('/second');
     await until(() => win().isVisible() && js('document.getElementById("title")?.textContent === "second"'), 'reopened on second page');
 
+    assert.equal(controller.closeAction, 'hide');
+    assert.equal(prompts.length, 2);
+    win().close();
+    await until(() => !win().isVisible(), 'remember hide');
+    assert.equal(prompts.length, 2);
+    controller.setCloseAction('ask');
     // 位置与大小记下来
     await wait(600);
     const saved = JSON.parse(fs.readFileSync(path.join(temp, 'main-window-state.json'), 'utf8'));
+    assert.equal(saved.closeAction, 'ask');
     assert.ok(saved.bounds && saved.bounds.width >= 900);
 
     quitting = true;

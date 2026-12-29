@@ -128,6 +128,10 @@ const mainWindow = require('./desktop-main-window').createMainWindowController({
     getIconPath: () => getAppIconPath(),
     statePath: path.join(userDataPath, 'main-window-state.json'),
     isQuitting: () => isQuitting,
+    desktop: {
+        isEnglish: () => require('./backend/models/desktop-language').getLanguage() === 'en-US',
+        refreshMenu: refreshTrayMenu, logs: openRuntimeStatusWindow, restart: restartBackend
+    },
     preloadPath: path.join(__dirname, 'electron-preload.js')
 });
 let desktopCredentialsManager = null;
@@ -2582,107 +2586,125 @@ function refreshTrayMenu() {
     const loginSettings = app.getLoginItemSettings();
     const petT = (zh, en) => require('./backend/models/desktop-language').getLanguage() === 'en-US' ? en : zh;
     const menuTemplate = [
-        { label: `Dragon Claw v${app.getVersion()}`, enabled: false },
-        { label: baseUrl || '本地服务启动中...', enabled: false },
-        { label: desktopLicenseStatus.valid
-            ? `License：已授权至 ${new Date(desktopLicenseStatus.expiresAt).toLocaleDateString()}`
-            : `License：已失效 (${desktopLicenseStatus.reasonCode || 'UNKNOWN'})`, enabled: false },
-        { label: '复制本机机器码（申请/续期 License）', enabled: Boolean(getPublicMachineInfo()), click: copyMachineCodeToClipboard },
+        { label: petT('打开 Dragon Claw', 'Open Dragon Claw'), click: () => openAppPath('/') },
+        { label: petT('在浏览器中打开', 'Open in browser'), enabled: Boolean(baseUrl), click: () => openAppPathInBrowser('/') },
+        { label: petT('常用工具', 'Quick access'), submenu: [
+            { label: petT('打开数据抓取', 'Data capture'), click: () => openAppPath('/uivf12') },
+            { label: petT('打开数据导入', 'Data import'), click: () => openAppPath('/sla') },
+            { label: petT('打开报表看板', 'Reports'), click: () => openAppPath('/report') }
+        ] },
         { type: 'separator' },
-        { label: '打开 Dragon Claw', click: () => openAppPath('/') },
-        { label: '打开数据抓取', click: () => openAppPath('/uivf12') },
-        { label: '打开数据导入', click: () => openAppPath('/sla') },
-        { label: '打开报表看板', click: () => openAppPath('/report') },
-        { label: '在浏览器中打开', enabled: Boolean(baseUrl), click: () => openAppPathInBrowser('/') },
-        { type: 'separator' },
-        // 桌宠停用时额度侧栏独立显示：这一项同时控制“独立显示”，其余桌宠菜单不再出现
-        ...(petManager.isPetAvailable() ? [
-        {label:petT('显示 Agent 额度侧栏','Show agent quota sidebar'),type:'checkbox',checked:petManager.isQuotaPanelEnabled(),click:item=>{petManager.setQuotaPanelEnabled(item.checked);refreshTrayMenu();}},
-        {
-            label: petT('隐藏桌宠时保留额度侧栏', 'Keep quota sidebar when pet is hidden'),
-            type: 'checkbox',
-            checked: petManager.isQuotaStandalone(),
-            click: item => { petManager.setQuotaStandalone(item.checked); refreshTrayMenu(); }
-        },
-        {
-            label: petT('🐾 Dragon 桌面伙伴', '🐾 Dragon desktop companion'),
-            submenu: [
-                {
-                    label: petT('开机/启动自动运行桌宠', 'Start pet with app'),
-                    type: 'checkbox',
-                    checked: petManager.isPetEnabled(),
-                    click: (item) => {
-                        petManager.setPetEnabled(item.checked);
-                        refreshTrayMenu();
-                    }
-                },
-                {
-                    label: petManager.isPetVisible() ? petT('🙈 本次隐藏桌宠', '🙈 Hide pet for now') : petT('👀 唤回显示桌宠', '👀 Show pet'),
-                    enabled: petManager.isPetEnabled(),
-                    click: () => {
-                        if (petManager.isPetVisible()) {
-                            petManager.hidePetForNow();
-                        } else {
-                            petManager.showPetForNow();
+        { label: petT('桌宠、额度与屏保', 'Companion, quota and screen saver'), submenu: [
+            // 桌宠停用时额度侧栏独立显示：这一项同时控制“独立显示”，其余桌宠菜单不再出现
+            ...(petManager.isPetAvailable() ? [
+            {label:petT('显示 Agent 额度侧栏','Show agent quota sidebar'),type:'checkbox',checked:petManager.isQuotaPanelEnabled(),click:item=>{petManager.setQuotaPanelEnabled(item.checked);refreshTrayMenu();}},
+            {
+                label: petT('隐藏桌宠时保留额度侧栏', 'Keep quota sidebar when pet is hidden'),
+                type: 'checkbox',
+                checked: petManager.isQuotaStandalone(),
+                click: item => { petManager.setQuotaStandalone(item.checked); refreshTrayMenu(); }
+            },
+            {
+                label: petT('🐾 Dragon 桌面伙伴', '🐾 Dragon desktop companion'),
+                submenu: [
+                    {
+                        label: petT('开机/启动自动运行桌宠', 'Start pet with app'),
+                        type: 'checkbox',
+                        checked: petManager.isPetEnabled(),
+                        click: (item) => {
+                            petManager.setPetEnabled(item.checked);
+                            refreshTrayMenu();
                         }
-                        refreshTrayMenu();
+                    },
+                    {
+                        label: petManager.isPetVisible() ? petT('🙈 本次隐藏桌宠', '🙈 Hide pet for now') : petT('👀 唤回显示桌宠', '👀 Show pet'),
+                        enabled: petManager.isPetEnabled(),
+                        click: () => {
+                            if (petManager.isPetVisible()) {
+                                petManager.hidePetForNow();
+                            } else {
+                                petManager.showPetForNow();
+                            }
+                            refreshTrayMenu();
+                        }
+                    },
+                    {
+                        label: petT('💬 呼出桌宠AI客服对话', '💬 Chat with Dragon'),
+                        enabled: petManager.isPetEnabled(),
+                        click: () => {
+                            petManager.createChatWindow().show();
+                        }
                     }
-                },
-                {
-                    label: petT('💬 呼出桌宠AI客服对话', '💬 Chat with Dragon'),
-                    enabled: petManager.isPetEnabled(),
-                    click: () => {
-                        petManager.createChatWindow().show();
+                ]
+            }
+            ] : [
+            {label:petT('显示 Agent 额度侧栏','Show agent quota sidebar'),type:'checkbox',checked:petManager.isQuotaStandalone()&&petManager.isQuotaPanelEnabled(),click:item=>{petManager.setQuotaStandalone(item.checked);petManager.setQuotaPanelEnabled(item.checked);refreshTrayMenu();}}
+            ]),
+            ...(nightwatch ? [{ label: petT('动态屏保', 'Animated Screen Saver'), submenu: nightwatch.menu() }] : []),
+        ] },
+        { label: petT('Dragon 浏览器', 'Dragon Browser'), submenu: [
+            {
+                label: petT('📣 浏览器推广', '📣 Browser promotions'),
+                submenu: [
+                    {
+                        label: petT('暂停桌面推广', 'Pause desktop promotions'),
+                        type: 'checkbox',
+                        checked: desktopPromotions.isPaused(),
+                        click: (item) => desktopPromotions.setPaused(item.checked)
+                    },
+                    {
+                        label: petT('👀 在侧栏打开推广链接', '👀 Open promotions in sidebar'),
+                        enabled: !(desktopPromotions.isShowing?.() ?? true) || desktopPromotions.isPaused() || desktopPromotions.isHiddenToday(),
+                        click: () => desktopPromotions.showNow()
                     }
-                }
-            ]
-        }
-        ] : [
-        {label:petT('显示 Agent 额度侧栏','Show agent quota sidebar'),type:'checkbox',checked:petManager.isQuotaStandalone()&&petManager.isQuotaPanelEnabled(),click:item=>{petManager.setQuotaStandalone(item.checked);petManager.setQuotaPanelEnabled(item.checked);refreshTrayMenu();}}
-        ]),
-        ...(nightwatch ? [{ label: petT('动态屏保', 'Animated Screen Saver'), submenu: nightwatch.menu() }] : []),
-        {
-            label: petT('📣 浏览器推广', '📣 Browser promotions'),
-            submenu: [
-                {
-                    label: petT('暂停桌面推广', 'Pause desktop promotions'),
-                    type: 'checkbox',
-                    checked: desktopPromotions.isPaused(),
-                    click: (item) => desktopPromotions.setPaused(item.checked)
-                },
-                {
-                    label: petT('👀 在侧栏打开推广链接', '👀 Open promotions in sidebar'),
-                    enabled: !(desktopPromotions.isShowing?.() ?? true) || desktopPromotions.isPaused() || desktopPromotions.isHiddenToday(),
-                    click: () => desktopPromotions.showNow()
-                }
-            ]
-        },
-        {
-            label: petT('🪟 浮窗脚本（Dragon 浏览器）', '🪟 Floating scripts (Dragon Browser)'),
-            submenu: [
-                ...safeSiteScripts().map(site => ({
-                    label: petT(`打开 ${site.name}（登录后自动运行）`, `Open ${site.name} (runs after sign-in)`),
-                    click: () => desktopPromotions.runSiteScript(site.origin)
-                })),
-                ...(safeSiteScripts().length ? [{ type: 'separator' }] : [{ label: petT('还没有：在「数据抓取 → 📋 浮窗脚本」里点「🖥 Dragon 浏览器」', 'None yet: use “🖥 Dragon Browser” in Data Capture'), enabled: false }]),
-                { label: petT('打开浮窗脚本列表…', 'Open the floating script list…'), click: () => openAppPath('/uivf12?siteScripts=1') }
-            ]
-        },
+                ]
+            },
+            {
+                label: petT('🪟 浮窗脚本（Dragon 浏览器）', '🪟 Floating scripts (Dragon Browser)'),
+                submenu: [
+                    ...safeSiteScripts().map(site => ({
+                        label: petT(`打开 ${site.name}（登录后自动运行）`, `Open ${site.name} (runs after sign-in)`),
+                        click: () => desktopPromotions.runSiteScript(site.origin)
+                    })),
+                    ...(safeSiteScripts().length ? [{ type: 'separator' }] : [{ label: petT('还没有：在「数据抓取 → 📋 浮窗脚本」里点「🖥 Dragon 浏览器」', 'None yet: use “🖥 Dragon Browser” in Data Capture'), enabled: false }]),
+                    { label: petT('打开浮窗脚本列表…', 'Open the floating script list…'), click: () => openAppPath('/uivf12?siteScripts=1') }
+                ]
+            },
+        ] },
         { type: 'separator' },
-        { label: '查看实时日志/更新进度', click: openRuntimeStatusWindow },
-        { label: '打开日志文件夹', click: openLogsFolder },
+        { label: petT('关闭主窗口时', 'When closing the main window'), submenu: [
+            ['ask', '每次询问', 'Ask each time'], ['hide', '隐藏到托盘', 'Hide to tray'], ['quit', '完全退出', 'Quit']
+        ].map(([action, zh, en]) => ({
+            label: petT(zh, en), type: 'radio', checked: mainWindow.closeAction === action,
+            click: () => mainWindow.setCloseAction(action)
+        })) },
+        ...(!isPortableWindows ? [{ label: petT('开机自启动', 'Start at login'), type: 'checkbox', checked: !!loginSettings.openAtLogin, click: toggleOpenAtLogin }] : []),
+        { label: petT('检查更新', 'Check for updates') + ' · v' + app.getVersion(), click: checkForUpdatesFromTray },
+        ...(updateStatus.state === 'available' ? [{ label: petT('下载更新', 'Download update'), click: downloadUpdateFromTray }] : []),
+        ...(updateStatus.state === 'downloaded' ? [{ label: petT('重启并安装更新', 'Restart and install'), click: installUpdateFromTray }] : []),
+        { label: petT('诊断与维护', 'Diagnostics and maintenance'), submenu: [
+            { label: baseUrl || petT('本地服务启动中...', 'Starting local service…'), enabled: false },
+            { label: desktopLicenseStatus.valid
+                ? petT('授权有效期至 ', 'Licensed until ') + new Date(desktopLicenseStatus.expiresAt).toLocaleDateString()
+                : petT('授权已失效', 'License invalid') + ' (' + (desktopLicenseStatus.reasonCode || 'UNKNOWN') + ')', enabled: false },
+            { label: petT('复制本机机器码（申请/续期 License）', 'Copy machine ID for licensing'), enabled: Boolean(getPublicMachineInfo()), click: copyMachineCodeToClipboard },
+            { type: 'separator' },
+            { label: petT('更新状态：', 'Update status · ') + String(updateStatus.message || petT('等待检查更新', 'Idle')).replace(/[\r\n\t]+/g, ' ').slice(0, 48), enabled: false },
+            ...(isPortableWindows ? [{ label: petT('打开 GitHub 绿色版下载页', 'Get portable build on GitHub'), click: openLatestReleasePage }] : []),
+            { label: petT('查看实时日志/更新进度', 'Live logs and update progress'), click: openRuntimeStatusWindow },
+            { label: petT('打开日志文件夹', 'Open logs folder'), click: openLogsFolder },
+            { type: 'separator' },
+            ...(backendMode === 'utility' && backendSupervisor ? [{ label: petT('本地服务：', 'Local service · ') + backendStatusLabel(), enabled: false }] : []),
+            { label: petT('重新加载主窗口', 'Reload main window'), click: () => {
+                if (!mainWindow.window) return openAppPath('/');
+                mainWindow.window.show();
+                mainWindow.window.webContents.reload();
+            } },
+            { label: petT('重启本地服务', 'Restart local service'), click: () => { restartBackend().catch(error => console.warn('[Electron] Restart backend failed:', error.message || error)); } },
+            { label: petT('兼容模式（后端在主进程运行，需重启）', 'Compatibility mode (requires restart)'), type: 'checkbox', checked: backendModeChoice.mode === 'inprocess', click: item => setBackendModeAndRelaunch(item.checked ? 'inprocess' : 'utility') }
+        ] },
         { type: 'separator' },
-        { label: `更新状态：${String(updateStatus.message || '等待检查更新').replace(/[\r\n\t]+/g, ' ').slice(0, 24)}`, enabled: false },
-        { label: '检查更新', click: checkForUpdatesFromTray },
-        ...(updateStatus.state === 'available' ? [{ label: '下载更新', click: downloadUpdateFromTray }] : []),
-        ...(updateStatus.state === 'downloaded' ? [{ label: '重启并安装更新', click: installUpdateFromTray }] : []),
-        ...(isPortableWindows ? [{ label: '打开 GitHub 绿色版下载页', click: openLatestReleasePage }] : []),
-        { type: 'separator' },
-        ...(!isPortableWindows ? [{ label: '开机自启动', type: 'checkbox', checked: !!loginSettings.openAtLogin, click: toggleOpenAtLogin }] : []),
-        ...(backendMode === 'utility' && backendSupervisor ? [{ label: `本地服务：${backendStatusLabel()}`, enabled: false }] : []),
-        { label: '重启本地服务', click: () => { restartBackend().catch(error => console.warn('[Electron] Restart backend failed:', error.message || error)); } },
-        { label: '兼容模式（后端在主进程运行，需重启）', type: 'checkbox', checked: backendModeChoice.mode === 'inprocess', click: item => setBackendModeAndRelaunch(item.checked ? 'inprocess' : 'utility') },
-        { label: '完全退出程序', click: () => {
+        { label: petT('完全退出程序', 'Quit Dragon Claw'), click: () => {
             isQuitting = true;
             app.quit();
         }}

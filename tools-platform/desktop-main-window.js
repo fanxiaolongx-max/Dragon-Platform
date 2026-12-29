@@ -8,17 +8,46 @@
 // · 缩放：默认「自动适配」——按窗口内容区大小把页面等比缩小（Windows 显示缩放 150% / 175% 时窗口可用像素很少，
 //   不缩小会看不全），设计基准 1360×800，最小 67%，不自动放大；窗口变化、换显示器、改系统缩放时重新计算。
 //   手动缩放（标题栏右上角的百分比按钮或 Ctrl + = / - ，Ctrl + 0 回到自动）会记住，直到改回自动。
-// · 点关闭只是隐藏到托盘（本机服务继续运行），从托盘「退出」才真正退出。
+// · 主窗口关闭行为可从托盘修改，默认询问。
 'use strict';
 const { BrowserView, BrowserWindow, Menu, dialog, ipcMain, screen, shell, app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const DATACOM_TOOL_PATH = '/tools/datacom-protocol-expert';
 
-function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuitting, preloadPath }) {
+function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuitting, preloadPath, desktop }) {
     let win = null;
     let saveTimer = null;
     let toolSurface;
+    const savedAction = readState().closeAction;
+    let closeAction = ['quit', 'hide'].includes(savedAction) ? savedAction : 'ask';
+    const label = (zh, en) => desktop?.isEnglish?.() ? en : zh;
+    function setCloseAction(action) {
+        closeAction = action;
+        writeState();
+        desktop?.refreshMenu();
+    }
+    async function handleClose(owner) {
+        let action = closeAction;
+        if (desktop && action === 'ask') {
+            const result = await dialog.showMessageBox(owner, {
+                type: 'question', title: 'Dragon Claw',
+                message: label('关闭窗口后，是否继续在后台运行？', 'Keep Dragon Claw running in the background?'),
+                detail: label('隐藏后可从托盘或菜单栏重新打开。完全退出会停止本地服务，浏览器也会断开连接。', 'Reopen from the tray or menu bar. Quitting stops the local service and disconnects browser tabs.'),
+                buttons: [label('隐藏到托盘', 'Hide to tray'), label('完全退出', 'Quit'), label('取消', 'Cancel')],
+                defaultId: 0, cancelId: 2,
+                checkboxLabel: label('记住选择，可在托盘菜单中更改', 'Remember my choice (change in tray menu)')
+            });
+            if (owner.isDestroyed() || isQuitting() || result.response === 2) return;
+            action = result.response === 1 ? 'quit' : 'hide';
+            if (result.checkboxChecked) setCloseAction(action);
+        }
+        if (action === 'quit' && desktop) return setImmediate(() => app.quit());
+        if (owner.isFullScreen()) {
+            owner.once('leave-full-screen', () => { if (!owner.isDestroyed()) owner.hide(); });
+            owner.setFullScreen(false);
+        } else owner.hide();
+    }
     // TOOLS_DESKTOP_WIN_CHROME=1：在 macOS 上预览 Windows 的窗口外观（开发调试用）
     const isMac = process.platform === 'darwin' && !process.env.TOOLS_DESKTOP_WIN_CHROME;
 
@@ -30,7 +59,7 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
         try {
             const bounds = win.isMaximized() || win.isFullScreen() ? (readState().bounds || win.getNormalBounds()) : win.getBounds();
             fs.mkdirSync(path.dirname(statePath), { recursive: true });
-            fs.writeFileSync(statePath, JSON.stringify({ bounds, maximized: win.isMaximized(), zoom }, null, 2));
+            fs.writeFileSync(statePath, JSON.stringify({ bounds, maximized: win.isMaximized(), zoom, closeAction }, null, 2));
         } catch { /* 记不住位置不影响使用 */ }
     }
 
@@ -300,14 +329,37 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
         });
         // 页面渲染进程崩溃后窗口会变成空白：收起工具层并重新加载，一分钟内最多三次，避免反复崩溃时死循环。
         const reloads = [];
+        const owner = win;
+        let recovering = false;
+        async function recover() {
+            if (!desktop || recovering || owner.isDestroyed() || isQuitting()) return;
+            recovering = true;
+            try {
+                const { response } = await dialog.showMessageBox(owner, {
+                    type: 'error', title: 'Dragon Claw',
+                    message: label('主窗口无法加载', 'The main window could not load'),
+                    detail: label('可重新加载页面或查看日志。重启本地服务会中断正在运行的任务。', 'Reload the page or check the logs. Restarting the service interrupts running tasks.'),
+                    buttons: [label('重新加载', 'Reload'), label('查看日志', 'View logs'), label('重启本地服务', 'Restart service'), label('关闭', 'Dismiss')],
+                    defaultId: 0, cancelId: 3
+                });
+                if (owner.isDestroyed() || isQuitting()) return;
+                if (response === 0) owner.webContents.reload();
+                if (response === 1) desktop.logs();
+                if (response === 2) await desktop.restart();
+            } catch (error) { console.warn('[Electron] Recovery failed:', error.message); }
+            finally { recovering = false; }
+        }
+        owner.webContents.on('did-fail-load', (_event, code, _description, _url, mainFrame) => {
+            if (mainFrame && code !== -3) void recover();
+        });
         win.webContents.on('render-process-gone', (_event, details = {}) => {
             closeToolSurface();
             if (details.reason === 'clean-exit' || isQuitting()) return;
             const now = Date.now();
             while (reloads.length && now - reloads[0] > 60000) reloads.shift();
-            if (reloads.length >= 3) return;
+            if (reloads.length >= 3) return void recover();
             reloads.push(now);
-            setTimeout(() => { if (win && !win.isDestroyed()) win.webContents.reload(); }, 500);
+            setTimeout(() => { if (!owner.isDestroyed() && !isQuitting()) owner.webContents.reload(); }, 500);
         });
         win.webContents.on('did-create-window', child => {
             child.setMenu(null);
@@ -323,12 +375,15 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
         win.webContents.on('did-finish-load', () => applyZoom());
         win.webContents.on('zoom-changed', (_event, direction) => setZoom(direction === 'in' ? 'in' : 'out')); // Ctrl + 滚轮
         ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'focus', 'blur'].forEach(name => win.on(name, () => { sendState(); scheduleSave(); }));
-        // 关闭 = 隐藏到托盘；托盘「退出」时才真正关闭
+        let closing = false;
         win.on('close', event => {
             writeState();
             if (isQuitting()) return;
             event.preventDefault();
-            if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide();
+            if (closing) return;
+            closing = true;
+            handleClose(owner).catch(error => console.warn('[Electron] Close failed:', error.message))
+                .finally(() => { closing = false; });
         });
         win.on('closed', () => { closeToolSurface(); win = null; });
         return win;
@@ -427,6 +482,8 @@ function createMainWindowController({ getBaseUrl, getIconPath, statePath, isQuit
     return {
         open,
         registerIpc,
+        get closeAction() { return closeAction; },
+        setCloseAction,
         get window() { return win && !win.isDestroyed() ? win : null; },
         isVisible: () => Boolean(win && !win.isDestroyed() && win.isVisible()),
         destroy() { if (win && !win.isDestroyed()) win.destroy(); win = null; },

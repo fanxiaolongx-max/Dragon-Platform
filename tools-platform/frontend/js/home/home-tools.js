@@ -135,6 +135,12 @@ window.HomeTools = { marketOpened: false };
                 'home.import.done': '完成',
                 'home.import.submit': '导入工具',
                 'home.import.submitting': '正在导入…',
+                'home.toast.renaming': '正在修改名称…',
+                'home.toast.removing': '正在移除工具…',
+                'home.toast.downloading': '正在准备下载…',
+                'home.toast.removed': '已从列表移除，可在应用市场恢复',
+                'home.toast.shareFailed': '导入成功，但未能全员开放。请在分享设置中重试。',
+                'home.toast.refreshFailed': '操作已完成，但列表刷新失败。请刷新页面，无需重复提交。',
                 'home.import.updateTitle': '更新工具 · {name}',
                 'home.import.updateSubmit': '更新工具',
                 'home.import.toolUpdated': '已成功更新工具：{name}',
@@ -311,6 +317,12 @@ window.HomeTools = { marketOpened: false };
                 'home.import.done': 'Done',
                 'home.import.submit': 'Import Tool',
                 'home.import.submitting': 'Importing…',
+                'home.toast.renaming': 'Renaming…',
+                'home.toast.removing': 'Removing tool…',
+                'home.toast.downloading': 'Preparing download…',
+                'home.toast.removed': 'Removed from your list. Restore it from the market.',
+                'home.toast.shareFailed': 'Imported, but sharing failed. Retry in sharing settings.',
+                'home.toast.refreshFailed': 'Changes saved. Refresh the page to update the list. No need to submit again.',
                 'home.import.updateTitle': 'Update Tool · {name}',
                 'home.import.updateSubmit': 'Update Tool',
                 'home.import.toolUpdated': 'Tool updated successfully: {name}',
@@ -1178,12 +1190,29 @@ window.HomeTools = { marketOpened: false };
         }
 
         async function loadCustomTools() {
+            let loaded = false;
             try {
                 const tools = await API.get('/api/custom-tools');
                 renderCustomToolCards(tools);
+                loaded = true;
             } catch (e) {
             }
             syncPlatformPageCards();
+            return loaded;
+        }
+
+        async function finishToolChange(message, shareFailed = false) {
+            let refreshed = false;
+            try {
+                refreshed = await loadCustomTools();
+                if (window.refreshCustomToolNavLinks) await window.refreshCustomToolNavLinks();
+                window.dispatchEvent(new CustomEvent('home:tools-updated'));
+            } catch { refreshed = false; }
+            const notices = [];
+            if (shareFailed) notices.push(t('home.toast.shareFailed'));
+            if (!refreshed) notices.push(t('home.toast.refreshFailed'));
+            if (notices.length) showToast(notices.join(' '), 'warning', 8500);
+            else showToast(message);
         }
 
         function setupCustomToolUpload() {
@@ -1651,24 +1680,29 @@ window.HomeTools = { marketOpened: false };
             form.addEventListener('submit', async event => {
                 event.preventDefault();
                 if (submitBtn.dataset.completed === 'true') { closeImportModal(); return; }
+                if (submitBtn.disabled) return;
                 clearImportError();
                 const file = input.files && input.files[0];
+                let finish;
+                let shareFailed = false;
                 try {
                     if (!file) throw new Error(t(importMode === 'skill' ? 'home.import.skillRequired' : 'home.import.fileRequired'));
                     if (skillImport) {
                         if (!nameInput.value.trim()) throw new Error(t('home.validation.nameRequired'));
                         submitBtn.disabled = true;
                         submitBtn.textContent = t('home.import.submitting');
+                        finish = window.beginOperationFeedback(t('home.import.submitting'));
                         const skill = await importSkill();
                         if (shareCheckbox && shareCheckbox.checked && isSuperAdminUser() && skill?.id) {
                             try {
                                 await API.patch('/api/distribution', { kind: 'skill', id: skill.id, sharedAccess: true });
                             } catch (e) {
-                                console.warn('[import] auto share skill failed:', e);
+                                shareFailed = true;
                             }
                         }
                         submitBtn.dataset.completed = 'true';
-                        showToast(t('home.import.skillImported', { id: skill.id }));
+                        if (shareFailed) showToast(t('home.toast.shareFailed'), 'warning');
+                        else showToast(t('home.import.skillImported', { id: skill.id }));
                         window.dispatchEvent(new CustomEvent('skills:changed', { detail: { id: skill.id } }));
                         return;
                     }
@@ -1691,6 +1725,7 @@ window.HomeTools = { marketOpened: false };
                     if (pythonImport && !pythonImport.updateSlug && !(await AppDialog.confirm(t('home.import.pyConfirm'), { title: t('home.import.pyConfirmTitle'), confirmText: t('home.import.pySubmit') }))) return;
                     submitBtn.disabled = true;
                     submitBtn.textContent = t('home.import.submitting');
+                    finish = window.beginOperationFeedback(t('home.import.submitting'));
                     const payload = {
                         ...(updateSlug ? { updateSlug } : {}),
                         name,
@@ -1719,22 +1754,21 @@ window.HomeTools = { marketOpened: false };
                         try {
                             await API.patch(`/api/custom-tools/${encodeURIComponent(createdSlug)}/distribution`, { sharedAccess: true });
                         } catch (e) {
-                            console.warn('[import] auto share tool failed:', e);
+                            shareFailed = true;
                         }
                     }
                     try { window.CatalogUpdateAudit?.markUpdated?.('tool', currentUpdateTarget?.slug || payload.slug || name); } catch (_) {}
                     submitBtn.dataset.completed = 'true';
-                    showToast(t(pythonImport ? (pythonImport.updateSlug ? 'home.import.pyUpdated' : 'home.import.pyImported') : isToolUpdate ? 'home.import.toolUpdated' : 'home.toast.imported', { name }));
+                    const success = t(pythonImport ? (pythonImport.updateSlug ? 'home.import.pyUpdated' : 'home.import.pyImported') : isToolUpdate ? 'home.import.toolUpdated' : 'home.toast.imported', { name });
                     if (currentUpdateTarget?.onUpdated) {
                         try { currentUpdateTarget.onUpdated(); } catch (_) {}
                     }
-                    await loadCustomTools();
-                    if (window.refreshCustomToolNavLinks) await window.refreshCustomToolNavLinks();
-                    window.dispatchEvent(new CustomEvent('home:tools-updated'));
+                    await finishToolChange(success, shareFailed);
                 } catch (e) {
                     logUpload({ message: t('home.alert.importFailed', { message: e.message }) });
                     showImportError(t('home.alert.importFailed', { message: e.message }));
                 } finally {
+                    finish?.();
                     submitBtn.disabled = false;
                     submitBtn.textContent = t(submitBtn.dataset.completed === 'true' ? 'home.import.done' : skillImport ? 'home.import.skillSubmit'
                         : pythonImport ? (pythonImport.updateSlug ? 'home.import.pyUpdateSubmit' : 'home.import.pySubmit')
@@ -2376,6 +2410,7 @@ window.HomeTools = { marketOpened: false };
 
         async function downloadCustomTool(slug) {
             const progress = showCardDownloadProgress(slug);
+            const finish = window.beginOperationFeedback(t('home.toast.downloading'));
             try {
                 const token = localStorage.getItem('tools_token');
                 const response = await fetch(`/api/custom-tools/${encodeURIComponent(slug)}/export`, {
@@ -2424,7 +2459,7 @@ window.HomeTools = { marketOpened: false };
             } catch (error) {
                 progress.fail();
                 showToast(t('home.custom.downloadFailed', { message: error.message }), 'error');
-            }
+            } finally { finish(); }
         }
 
         async function renameCustomTool(slug) {
@@ -2445,17 +2480,15 @@ window.HomeTools = { marketOpened: false };
                 showToast(t('home.alert.renameFailed', { message: t('home.validation.nameTooLong') }), 'warning');
                 return null;
             }
+            const finish = window.beginOperationFeedback(t('home.toast.renaming'));
             try {
                 await API.patch(`/api/custom-tools/${encodeURIComponent(slug)}/name`, english ? { name: tool.name, nameEn: name.trim() } : { name: name.trim() });
-                showToast(t('home.toast.renamed'));
-                await loadCustomTools();
-                if (window.refreshCustomToolNavLinks) await window.refreshCustomToolNavLinks();
-                window.dispatchEvent(new CustomEvent('home:tools-updated'));
+                await finishToolChange(t('home.toast.renamed'));
                 return name.trim();
             } catch (e) {
                 AppDialog.alert(t('home.alert.renameFailed', { message: e.message }), { title: t('home.dialog.failed'), tone: 'error' });
                 return null;
-            }
+            } finally { finish(); }
         }
 
         async function deleteCustomTool(slug) {
@@ -2464,17 +2497,15 @@ window.HomeTools = { marketOpened: false };
                 ? (window.ToolsI18n?.getLanguage?.() === 'en-US' ? 'Remove this tool from your list? You can restore it from the market.' : '从我的列表移除此工具？之后可在应用市场恢复。')
                 : t('home.confirm.delete');
             if (!await AppDialog.confirm(message, { title: t('home.dialog.deleteTitle'), tone: 'danger', confirmText: t('home.dialog.delete') })) return false;
+            const finish = window.beginOperationFeedback(t('home.toast.removing'));
             try {
-                await API.delete(`/api/custom-tools/${encodeURIComponent(slug)}`);
-                showToast(t('home.toast.deleted'));
-                await loadCustomTools();
-                if (window.refreshCustomToolNavLinks) await window.refreshCustomToolNavLinks();
-                window.dispatchEvent(new CustomEvent('home:tools-updated'));
+                const result = await API.delete(`/api/custom-tools/${encodeURIComponent(slug)}`);
+                await finishToolChange(t(result?.hidden ? 'home.toast.removed' : 'home.toast.deleted'));
                 return true;
             } catch (e) {
                 AppDialog.alert(t('home.alert.deleteFailed', { message: e.message }), { title: t('home.dialog.failed'), tone: 'error' });
                 return false;
-            }
+            } finally { finish(); }
         }
 
         window.reloadHomeCustomTools = loadCustomTools;

@@ -158,6 +158,51 @@ app.whenReady().then(async () => {
     await win.loadURL(`http://127.0.0.1:${server.address().port}/`);
 
     await until('window.HomeSkillHub&&document.querySelector("[data-v2-mode=tools]")&&document.getElementById("v2SkillHub")');
+    if (process.env.HOME_SEARCH_AUDIT) {
+        await evaluate(`(() => {
+            const trigger = document.getElementById('v2SearchBtn');
+            trigger.focus(); trigger.click();
+            const input = document.querySelector('.v2-search input');
+            window.enterQuery = value => { input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); };
+            window.pressSearch = (key, isComposing = false) => input.dispatchEvent(new KeyboardEvent('keydown', { key, isComposing, bubbles: true }));
+            const original = window.fetch;
+            window.fetch = (url, options) => {
+                if (String(url).includes('/api/ai/sessions?') && String(url).includes('query=fail')) return Promise.resolve(new Response('', {status:503}));
+                if (String(url).includes('/api/ai/sessions?') && String(url).includes('query=bb')) return new Promise(resolve => {
+                    window.resolveSearch = () => resolve(Response.json({ items: [{ title: 'late session' }] }));
+                });
+                return original(url, options);
+            };
+            document.querySelector('[data-search-tab=chats]').click();
+            enterQuery('研究');
+        })()`);
+        await until("document.querySelector('.v2-search-item')");
+        assert.ok(await evaluate("pressSearch('Enter', true); !!document.querySelector('.v2-search.is-open')"));
+        assert.ok(await evaluate("enterQuery('fail');pressSearch('Enter');!!document.querySelector('.v2-search.is-open') && !document.querySelector('.v2-search-item')"));
+        await until("document.querySelector('[data-search-retry]')");
+        assert.match(await evaluate("document.querySelector('.v2-search-status').innerText"), /搜索失败/);
+        await evaluate("document.querySelector('[data-search-tab=all]').click();enterQuery('bb')");
+        await until("window.resolveSearch && document.querySelector('.v2-search-item')?.innerText.includes('报表')");
+        await evaluate("resolveSearch()");
+        await until("document.querySelector('.v2-search-list').innerText.includes('late session')");
+        assert.match(await evaluate("document.querySelector('.v2-search-item.is-active').innerText"), /报表/);
+        assert.equal(await evaluate("pressSearch('Escape');document.activeElement.id"), 'v2SearchBtn');
+        await evaluate(`(() => {
+            AppDialog.confirm = async () => true;
+            API.delete = () => new Promise(resolve => { window.finishRemoval = () => resolve({ hidden: true }); });
+            API.get = async () => [];
+            window.refreshCustomToolNavLinks = async () => {};
+            window.removal = deleteCustomTool('fixture');
+        })()`);
+        await until("document.querySelector('#operationFeedback [role=status]')");
+        assert.ok(await evaluate("finishRemoval();removal"));
+        assert.match(await evaluate("document.getElementById('globalToast').innerText"), /恢复/);
+        assert.equal(await evaluate("document.querySelectorAll('#operationFeedback > div').length"), 0);
+        assert.ok(await evaluate("API.delete = async () => ({});API.get = async () => { throw Error('offline') };deleteCustomTool('fixture')"));
+        assert.match(await evaluate("document.getElementById('globalToast').innerText"), /无需重复提交/);
+        console.log('Search, IME, focus and operation feedback passed');
+        app.exit(0); return;
+    }
     if (builtinIconsAudit) {
         await until(`localStorage.getItem('tools_super') === '1'`);
         await evaluate(`AppDialog.confirm=async()=>true;window.showToast=()=>{};void 0`);
