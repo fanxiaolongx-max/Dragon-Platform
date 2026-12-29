@@ -89,14 +89,20 @@ function parse(snapshot) {
     };
 }
 // 输入框旁的模型按钮（不打开菜单，只看它当前显示的名字）；找不到唯一一个时返回空，交给原生切换流程确认
+const MODEL_EFFORT_SUFFIX = /(?:\s+(?:低|中|中等|高|超高|极高|最大|自动|low|medium|high|max|auto|需要(?:用|使)量额度|包含至\s+[\w\s-]+))+$/i;
 const MODEL_LABEL = /^(?:模型[：:]\s*|Model:\s*)?((?:Claude )?(?:Opus|Sonnet|Haiku|Fable) [0-9][\w. -]*|GPT[- ][\w. -]+|gpt[- ][\w. -]+)$/;
+function stripModelMeta(s) {
+    return String(s || '').trim().replace(MODEL_EFFORT_SUFFIX, '').trim();
+}
 function currentModel(elements) {
-    const found = elements.filter(e => ['AXButton', 'AXPopUpButton'].includes(e.role)).map(e => (e.title || e.desc || '').trim().match(MODEL_LABEL)?.[1]).filter(Boolean);
+    const found = elements.filter(e => ['AXButton', 'AXPopUpButton'].includes(e.role))
+        .map(e => stripModelMeta(e.title || e.desc || '').match(MODEL_LABEL)?.[1])
+        .filter(Boolean);
     return found.length === 1 ? found[0] : '';
 }
 // 与 Swift 读回校验同样严格：Opus 5 不等于 Opus 5.5
 function sameModel(shown, wanted) {
-    const key = s => String(s || '').toLowerCase().replace(/^claude /, '').replace(/[^a-z0-9.]/g, '');
+    const key = s => stripModelMeta(s).toLowerCase().replace(/^claude /, '').replace(/[^a-z0-9.]/g, '');
     return Boolean(shown && wanted) && key(shown) === key(wanted);
 }
 // Sub-sessions are listed as "<title> 由 Claude 从 <parent> 发起".

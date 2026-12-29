@@ -5,8 +5,9 @@ const multer = require('multer');
 const crypto = require('crypto');
 const repo = require('../models/chat-history-repository');
 const { getDataDir } = require('../models/store');
-const { requireAdmin, requireSuperAdmin } = require('../middleware/auth');
+const { requireAdmin, requireSuperAdmin, isSuperAdmin } = require('../middleware/auth');
 const wechatSync = require('../models/wechat-chat-sync');
+const wechatSender = require('../models/wechat-desktop-sender');
 const { getTenantId, runWithTenant } = require('../models/tenant-context');
 
 const router = express.Router();
@@ -44,6 +45,19 @@ function asyncRoute(handler) {
 router.get('/wechat/status', asyncRoute(async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json(await wechatSync.getStatus(req.user));
+}));
+
+router.get('/wechat/send-status', asyncRoute(async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!isSuperAdmin(req.user)) {
+        return res.json({ canSend: false, hidden: true, reason: '' });
+    }
+    const target = wechatSync.datasetPathFor(req.user);
+    if (!target) {
+        return res.json({ canSend: false, enabled: false, reason: '尚未开启「我的微信」同步' });
+    }
+    const st = await wechatSender.status();
+    res.json({ ...st, enabled: true });
 }));
 
 router.post('/wechat/enable', requireSuperAdmin, (req, res) => {
@@ -140,6 +154,15 @@ router.get('/conversations/:conversationId/messages', asyncRoute(async (req, res
         return res.status(404).json({ error: '会话不存在' });
     }
     res.json(await repo.listMessages(req.params.conversationId, currentUser(req), req.query || {}));
+}));
+
+router.post('/conversations/:conversationId/send', requireSuperAdmin, requireWechatDataset, asyncRoute(async (req, res) => {
+    const conversation = await repo.getConversation(req.params.conversationId, currentUser(req));
+    if (!conversation) return res.status(404).json({ error: '会话不存在' });
+    const text = req.body && typeof req.body.text === 'string' ? req.body.text : '';
+    const result = await wechatSender.sendToConversation(conversation, text);
+    wechatSync.syncAfterSend(req.user);
+    res.json({ success: true, ...result });
 }));
 
 router.put('/conversations/:conversationId/read', asyncRoute(async (req, res) => {

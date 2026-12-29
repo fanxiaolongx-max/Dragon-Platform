@@ -79,7 +79,17 @@ app.whenReady().then(async () => {
         histories[req.params.provider] = histories[req.params.provider]; newHistory[id] = [{ id: 'n1', role: 'user', content: req.body.text }];
     } res.status(202).json({ status: 'accepted', id }); });
     let uploads = 0;
-    web.post('/api/ai/uploads', (req, res) => { req.resume(); req.on('end', () => { uploads++; res.json({ files: [{ path: `/data/uploads/f${uploads}/截图 ${uploads}.png`, name: `截图 ${uploads}.png`, size: 3 }] }); }); });
+    // 第一次单次上传被“网络设备”用没有 code 的 403 页面拦下，网页应自动改走分块；其余正常
+    let intercepted = 0; const chunked = [];
+    web.post('/api/ai/uploads/chunk', express.json({ limit: '500kb' }), (req, res) => {
+        const chunks = require('../backend/models/chat-upload-chunks');
+        const progress = chunks.receive(req.body, 'fixture');
+        if (!progress.done) return res.json(progress);
+        const file = chunks.assemble(progress.uploadId, 'fixture');
+        chunked.push(file.buffer.toString()); uploads++;
+        res.json({ files: [{ path: `/data/uploads/f${uploads}/截图 ${uploads}.png`, name: `截图 ${uploads}.png`, size: 3 }] });
+    });
+    web.post('/api/ai/uploads', (req, res) => { req.resume(); req.on('end', () => { if (!intercepted++) return res.status(403).send('<html>blocked by proxy</html>'); uploads++; res.json({ files: [{ path: `/data/uploads/f${uploads}/截图 ${uploads}.png`, name: `截图 ${uploads}.png`, size: 3 }] }); }); });
     const exportCalls = [];
     web.get('/api/desktop-agents/:provider/sessions/:id/export', (req, res) => {
         exportCalls.push({ provider: req.params.provider, id: req.params.id });
@@ -167,6 +177,7 @@ app.whenReady().then(async () => {
     await evaluate('dcInput.value="";dcInput.dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("[data-desktop-provider=codex]").click()');
     await until('!dcInput.disabled&&/Codex/.test(dcInput.placeholder)');
     desktopDraft = '';
+    assert.deepEqual(chunked, ['abc'], 'a proxy 403 falls back to chunks and restores the same bytes');
     calls.length = 1; histories.codex.splice(-2);
     await evaluate('document.querySelector("[data-desktop-refresh]").click()');
     await until('!dcThread.textContent.includes("看看这两个")');

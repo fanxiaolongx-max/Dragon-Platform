@@ -11,7 +11,7 @@
     const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'svg', 'ico'];
     const VIDEO_EXT = ['mp4', 'webm', 'mov'];
     const OFFICE_EXT = new Set(['pptx', 'ppt', 'docx', 'doc', 'xlsx', 'xls', 'xlsm', 'odt', 'odp', 'ods', 'rtf']);
-    const TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'log', 'yaml', 'yml', 'xml', 'sql', 'ndjson', 'html', 'htm', 'py', 'js', 'ts', 'sh', 'ps1', 'css', 'jsx', 'tsx', 'vue', 'svelte', 'toml', 'ini', 'cfg', 'conf', 'c', 'h', 'cpp', 'hpp', 'java', 'kt', 'kts', 'swift', 'rb', 'go', 'rs', 'r', 'lua', 'bash', 'zsh']);
+    const TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'xml', 'sql', 'ndjson', 'html', 'htm', 'py', 'js', 'ts', 'cjs', 'mjs', 'sh', 'ps1', 'bat', 'cmd', 'css', 'scss', 'less', 'jsx', 'tsx', 'vue', 'svelte', 'toml', 'ini', 'cfg', 'conf', 'properties', 'plist', 'proto', 'graphql', 'c', 'h', 'cpp', 'hpp', 'cs', 'java', 'kt', 'kts', 'swift', 'rb', 'go', 'rs', 'r', 'lua', 'php', 'dart', 'bash', 'zsh']);
     // 正文里不带链接的裸路径只认常见产出物扩展名，避免把普通文字误判成文件
     const BARE_EXT = [...IMAGE_EXT, ...TEXT_EXT, 'pdf', 'xlsx', 'xls', 'xlsm', 'csv', 'tsv', 'docx', 'doc', 'pptx', 'ppt', 'zip', '7z', 'rar', 'gz', 'tgz', 'html', 'htm', 'md', 'txt', 'json', 'log', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'm4a'];
     const BARE_PATH_RE = new RegExp(String.raw`(^|[\s(（:：，,、"“'])((?:~\/|\/(?:Volumes|Users|private|tmp|home|var|opt|mnt|srv|data|root|Applications|workspace)\/)[^\s<>"'\`，。；、（）()\[\]{}|]*?\.(?:${BARE_EXT.join('|')}))((?::\d+){0,2})(?=$|[\s，。；、）),.:;!?！？"”'])`, 'gi');
@@ -25,6 +25,11 @@
             copyImageOk: '图片已复制到剪贴板，可直接粘贴发送',
             copyImageFailed: '复制图片失败，可右键图片复制或点击下载',
             copyImageInsecure: '当前非 HTTPS 页面，浏览器限制直接复制图片，请右键图片复制或点击下载',
+            copyPathHint: '点击复制本机路径',
+            copiedPathOk: '已复制文件路径',
+            badgePathOnly: '仅路径',
+            badgeRestricted: '受保护',
+            badgeMissing: '未找到',
             filePreview: '文件预览', loading: '正在读取…',
             unsupported: '此类型暂不支持内嵌预览，请下载查看', tooLarge: '文件超过 5 MB，请下载查看',
             officeConverting: '正在生成预览…', officeUnavailable: '预览 Office 文件需要本机安装免费的 LibreOffice，装好后重新点开即可预览，无需重启。现在也可以直接下载用 Office 打开。', officeInstall: '下载 LibreOffice',
@@ -45,6 +50,11 @@
             copyImageOk: 'Image copied to clipboard',
             copyImageFailed: 'Could not copy image. Right-click to copy or click Download.',
             copyImageInsecure: 'Direct image copy requires HTTPS. Right-click the image to copy or click Download.',
+            copyPathHint: 'Click to copy local path',
+            copiedPathOk: 'File path copied',
+            badgePathOnly: 'Path only',
+            badgeRestricted: 'Protected',
+            badgeMissing: 'Missing',
             filePreview: 'File preview', loading: 'Loading…',
             unsupported: 'Preview is unavailable for this file type. Download to view it.', tooLarge: 'File exceeds 5 MB. Download to view it.',
             officeConverting: 'Preparing preview…', officeUnavailable: 'Previewing Office files needs the free LibreOffice on this computer. Install it and open the file again, no restart needed. You can also download the file and open it in Office.', officeInstall: 'Get LibreOffice',
@@ -274,8 +284,8 @@
     }
     function statSingle(filePath) {
         return limited(() => fetch(`/api/agent-files/stat?path=${encodeURIComponent(filePath)}`, { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() }))
-            .then(response => response.ok ? response.json() : response.json().catch(() => ({})).then(data => ({ error: data.error || t('missing') })))
-            .catch(() => ({ error: t('missing') }));
+            .then(response => response.ok ? response.json() : response.json().catch(() => ({})).then(data => ({ error: data.error || t('missing'), code: data.code || '' })))
+            .catch(() => ({ error: t('missing'), code: '' }));
     }
     function flushStatBatch() {
         statBatchTimer = 0;
@@ -526,6 +536,21 @@
         });
     }
     let hydratingNow = false;
+    function hasInlineSiblings(chip) {
+        const parent = chip?.parentNode;
+        if (!parent || parent.nodeType !== 1) return false;
+        for (const node of parent.childNodes) {
+            if (node === chip) continue;
+            if (node.nodeType === 3 && node.textContent.trim()) return true;
+            if (node.nodeType === 1 && !['BR', 'DIV', 'P', 'UL', 'OL', 'PRE', 'BLOCKQUOTE', 'TABLE'].includes(node.tagName)) return true;
+        }
+        return false;
+    }
+    function missingShortTag(code) {
+        if (code === 'AGENT_FILE_HIDDEN' || code === 'AGENT_FILE_FORBIDDEN') return t('badgeRestricted');
+        if (code === 'AGENT_FILE_TYPE') return t('badgePathOnly');
+        return t('badgeMissing');
+    }
     function hydrate(root) {
         hydratingNow = true;
         try {
@@ -536,9 +561,17 @@
                 stat(chip.dataset.aiFile).then(info => {
                     const meta = chip.querySelector('.ai-file-chip-meta');
                     if (info.error) {
+                        const code = info.code || '';
+                        const inlineRef = !chip.classList.contains('ai-file-chip--compact') && hasInlineSiblings(chip);
                         chip.classList.add('is-missing');
-                        chip.title = info.error;
-                        if (meta) meta.textContent = info.error;
+                        chip.classList.toggle('ai-file-chip--inline-ref', inlineRef);
+                        if (code) chip.dataset.missingCode = code;
+                        chip.dataset.missingReason = info.error;
+                        const tip = `${chip.dataset.aiFile}\n${info.error} · ${t('copyPathHint')}`;
+                        chip.title = tip;
+                        const nameLink = chip.querySelector('.ai-file-chip-name');
+                        if (nameLink) nameLink.title = tip;
+                        if (meta) meta.textContent = inlineRef ? missingShortTag(code) : info.error;
                         return;
                     }
                     const remote = info.remote && !info.cached;
@@ -1115,6 +1148,19 @@
     }
 
     document.addEventListener('click', event => {
+        const missingChip = event.target.closest?.('.ai-file-chip.is-missing');
+        if (missingChip && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            const filePath = missingChip.dataset.aiFile || '';
+            if (filePath && navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(filePath).then(() => {
+                    missingChip.classList.add('is-copied');
+                    window.showToast?.(`${t('copiedPathOk')}：${filePath}`, 'success', 2200);
+                    setTimeout(() => missingChip.classList.remove('is-copied'), 1400);
+                }).catch(() => {});
+            }
+            return;
+        }
         const link = event.target.closest?.('.ai-file-chip-name');
         if (link && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
             event.preventDefault();
@@ -1274,7 +1320,21 @@
         .ai-file-chip-meta:empty { display: none; }
         .ai-file-chip a.ai-file-chip-download { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 600; text-decoration: none; color: #e2e8f0; background: rgba(148, 163, 184, 0.14); border: 1px solid rgba(148, 163, 184, 0.22); }
         .ai-file-chip a.ai-file-chip-download:hover { background: rgba(148, 163, 184, 0.24); color: #fff; }
-        .ai-file-chip.is-missing { opacity: .6; border-style: dashed; }
+        .ai-file-chip.is-missing { opacity: .88; border-style: solid; border-color: rgba(148, 163, 184, 0.2); background: rgba(148, 163, 184, 0.08); padding: 5px 11px 5px 8px; gap: 8px; cursor: pointer; }
+        .ai-file-chip.is-missing:hover { border-color: rgba(148, 163, 184, 0.36); background: rgba(148, 163, 184, 0.14); }
+        .ai-file-chip.is-missing.is-copied { border-color: rgba(52, 211, 153, 0.5); background: rgba(16, 185, 129, 0.12); }
+        .ai-file-chip.is-missing .ai-file-chip-icon { width: 22px; height: 22px; opacity: .72; }
+        .ai-file-chip.is-missing .ai-file-svg { width: 22px; height: 22px; }
+        .ai-file-chip.is-missing a.ai-file-chip-name { color: #cbd5e1; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 500; }
+        .ai-file-chip.is-missing a.ai-file-chip-name:hover { text-decoration: none; color: #f1f5f9; }
+        .ai-file-chip.is-missing a.ai-file-chip-download { display: none; }
+        /* 嵌入正文里的不可预览/受保护文件路径（如 ~/.pm2/dump.pm2）：优雅折成行内徽章，不打断句子、不把标点挤到下一行 */
+        .ai-file-chip.ai-file-chip--inline-ref { display: inline-flex; align-items: center; gap: 5px; margin: 0 3px; padding: 1px 8px 1px 6px; border-radius: 7px; vertical-align: -2px; line-height: 1.5; max-width: min(100%, 42ch); }
+        .ai-file-chip.ai-file-chip--inline-ref .ai-file-chip-icon { width: 15px; height: 15px; opacity: .68; }
+        .ai-file-chip.ai-file-chip--inline-ref .ai-file-svg { width: 15px; height: 15px; }
+        .ai-file-chip.ai-file-chip--inline-ref .ai-file-chip-text { flex-direction: row; align-items: center; gap: 6px; }
+        .ai-file-chip.ai-file-chip--inline-ref a.ai-file-chip-name { font-size: 0.9em; max-width: 28ch; }
+        .ai-file-chip.ai-file-chip--inline-ref .ai-file-chip-meta { font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: rgba(148, 163, 184, 0.14); color: #94a3b8; opacity: .9; flex: none; }
         .ai-file-chip.is-remote { border-style: dashed; flex-wrap: wrap; }
         .ai-remote-progress { display: flex; flex-basis: 100%; align-items: center; gap: 8px; margin-top: 4px; font-size: 11.5px; color: #94a3b8; }
         .ai-remote-track { position: relative; flex: 1 1 120px; min-width: 80px; height: 5px; border-radius: 99px; background: rgba(148, 163, 184, .22); overflow: hidden; }
@@ -1294,7 +1354,7 @@
         html.platform-home:not([data-theme="dark"]) .ai-remote-media { background: rgba(148, 163, 184, .08); }
         html.platform-home:not([data-theme="dark"]) .ai-remote-fetch { color: #1e293b; }
         html.platform-home:not([data-theme="dark"]) .ai-remote-track i { background: #2563eb; }
-        .ai-file-chip.is-missing a.ai-file-chip-download { pointer-events: none; opacity: .5; }
+        .ai-file-chip.is-missing a.ai-file-chip-download { display: none; }
         html .ai-file-chip.ai-file-chip--compact,
         html.platform-home:not([data-theme="dark"]) .ai-file-chip.ai-file-chip--compact {
             display: inline; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0;

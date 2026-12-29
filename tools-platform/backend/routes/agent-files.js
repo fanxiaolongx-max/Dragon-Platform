@@ -27,7 +27,7 @@ AGENT_MEDIA_DIRS.push(path.join(ANTIGRAVITY_MEDIA_ROOT, 'brain'));
 const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.avif': 'image/avif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const AUDIO_TYPES = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.flac': 'audio/flac' };
 const MEDIA_TYPES = { ...IMAGE_TYPES, ...AUDIO_TYPES, '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
-const TEXT_TYPES = new Set(['.txt', '.md', '.csv', '.tsv', '.json', '.log', '.yaml', '.yml', '.xml', '.sql', '.css', '.jsx', '.tsx', '.vue', '.svelte', '.toml', '.ini', '.cfg', '.conf', '.c', '.h', '.cpp', '.hpp', '.java', '.kt', '.kts', '.swift', '.rb', '.go', '.rs', '.r', '.lua', '.bash', '.zsh']);
+const TEXT_TYPES = new Set(['.txt', '.md', '.csv', '.tsv', '.json', '.jsonl', '.log', '.yaml', '.yml', '.xml', '.sql', '.css', '.scss', '.less', '.jsx', '.tsx', '.cjs', '.mjs', '.vue', '.svelte', '.toml', '.ini', '.cfg', '.conf', '.properties', '.plist', '.proto', '.graphql', '.c', '.h', '.cpp', '.hpp', '.cs', '.java', '.kt', '.kts', '.swift', '.rb', '.go', '.rs', '.r', '.lua', '.php', '.dart', '.bash', '.zsh', '.bat', '.cmd']);
 const DOWNLOAD_TYPES = new Set(['.pdf', '.xlsx', '.xls', '.xlsm', '.csv', '.docx', '.doc', '.pptx', '.ppt', '.zip', '.7z', '.rar', '.gz', '.tgz', '.tar', '.html', '.htm', '.mp4', '.mov', '.webm', '.mp3', '.wav', '.m4a', '.ndjson', '.py', '.js', '.ts', '.sh', '.ps1']);
 
 function allowedExtension(ext) {

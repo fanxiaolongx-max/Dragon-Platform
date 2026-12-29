@@ -2479,11 +2479,15 @@ html.platform-home:not([data-theme="dark"]) .ai-file-chip a.ai-file-chip-downloa
 
 html.platform-home:not([data-theme="dark"]) .ai-file-chip a.ai-file-chip-download:hover { background: var(--v2-hover); }
 
-html.platform-home:not([data-theme="dark"]) .ai-file-chip.is-missing { opacity: 1; border-style: dashed; background: var(--v2-side); }
+html.platform-home:not([data-theme="dark"]) .ai-file-chip.is-missing { opacity: 1; border-style: solid; border-color: var(--v2-line); background: var(--v2-side); box-shadow: none; }
 
-html.platform-home:not([data-theme="dark"]) .ai-file-chip.is-missing .ai-file-chip-icon { filter: grayscale(1); opacity: .45; }
+html.platform-home:not([data-theme="dark"]) .ai-file-chip.is-missing:hover { border-color: var(--v2-line-strong); background: var(--v2-hover); }
 
-html.platform-home:not([data-theme="dark"]) .ai-file-chip.is-missing a.ai-file-chip-name { color: var(--v2-ink3); }
+html.platform-home:not([data-theme="dark"]) .ai-file-chip.is-missing .ai-file-chip-icon { filter: grayscale(1); opacity: .55; }
+
+html.platform-home:not([data-theme="dark"]) .ai-file-chip.is-missing a.ai-file-chip-name { color: var(--v2-ink2); }
+
+html.platform-home:not([data-theme="dark"]) .ai-file-chip.ai-file-chip--inline-ref .ai-file-chip-meta { background: rgba(15, 23, 42, 0.06); color: var(--v2-ink3); }
 
 html.platform-home:not([data-theme="dark"]) .ai-md-image img { border-color: var(--v2-line); background: var(--v2-side); }
 /* 浅色主题下的 SVG 图标微色调适配 */

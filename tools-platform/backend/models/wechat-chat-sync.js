@@ -267,6 +267,24 @@ function syncNow(user) {
     syncOwner(owner, 'manual').catch(() => {});
 }
 
+// 发送微信消息后，realtime_sync.py 有约 1.5s 防抖；在 1.8s / 4s / 7s 自动补拉增量，让发出消息尽快入库显示
+const postSendTimers = new Map();
+function syncAfterSend(user) {
+    const owner = findOwner(user && user.username);
+    if (!owner || !owner.enabled || !vaultAvailable()) return;
+    const key = ownerKey(owner.tenantId, owner.username);
+    const existing = postSendTimers.get(key) || [];
+    existing.forEach(timer => clearTimeout(timer));
+    const timers = [1800, 4000, 7000].map(delay => {
+        const timer = setTimeout(() => {
+            syncOwner(owner, 'post-send').catch(() => {});
+        }, delay);
+        timer.unref();
+        return timer;
+    });
+    postSendTimers.set(key, timers);
+}
+
 // 调用方须在 dataset 上下文外：返回当前用户的私有库路径（未开启时为 null）
 function datasetPathFor(user) {
     const owner = findOwner(user && user.username);
@@ -421,4 +439,4 @@ async function avatar(username) {
     return data;
 }
 
-module.exports = { avatar, datasetPathFor, disable, enable, getStatus, mediaFile, publicMedia, removeData, resolveMedia, start, syncNow, vaultAvailable };
+module.exports = { avatar, datasetPathFor, disable, enable, getStatus, mediaFile, publicMedia, removeData, resolveMedia, start, syncAfterSend, syncNow, vaultAvailable };

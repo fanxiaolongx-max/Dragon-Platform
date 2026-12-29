@@ -1,14 +1,14 @@
 {
   "zh": [
-    "对着 AI Passport 或智能眼镜说的每句话，原声也留在对话里：提问上方多一个播放条，网页、桌面版和手机 App 都能听，只有本人能播放。",
-    "朗读音色全端统一：在硬件设备设置里选一次，网页、手机、AI Passport 和眼镜一起换；自建和收藏的 Fish Audio 声音也能选。",
-    "手机 App 能直接播放设备录音，图片查看支持双击放大、下滑关闭。",
-    "可以给桌面 Agent 的对话发附件；Antigravity 输入框里有没发出的话时，由你决定先发、放一边还是清空。"
+    "给对话添加较大的图片和文件时，会自动压缩并分成小包上传；整份上传被网络拦截时也会自动改用小包，不用重新添加。",
+    "聊天记录中心的「我的微信」可以直接回复：通过本机 Mac 微信发送，发送前会核对会话，仅超级管理员可用。",
+    "给 Claude 桌面版发消息、切换模型时，窗口与模型识别更准确，被其他窗口挡住时会自动恢复后再试。",
+    "对话里提到但打不开的文件，改成简洁的行内标记，点一下即可复制路径。"
   ],
   "en": [
-    "Everything you say to AI Passport or the glasses keeps its original sound: a player above the question on the web, desktop and phone apps, for you only.",
-    "One reading voice everywhere: choose it once under Hardware devices for the web, phones, AI Passport and glasses, including your own and saved Fish Audio voices.",
-    "The phone apps play device recordings, and the image viewer supports double-tap zoom and swipe down to close.",
-    "Attach files in desktop agent conversations. When Antigravity holds unsent text, you choose to send it first, set it aside or clear it."
+    "Large images and files added to a chat are compressed and uploaded in small parts; if the network blocks a whole upload, it switches to small parts by itself.",
+    "Reply from My WeChat in the chat history center: messages go out through WeChat on this Mac after the conversation is verified, for super admins only.",
+    "Sending to the Claude desktop app and switching its model recognise windows and models more reliably, and recover when another window is in the way.",
+    "Files mentioned in a chat that cannot be opened now show as a compact inline tag; click it to copy the path."
   ]
 }

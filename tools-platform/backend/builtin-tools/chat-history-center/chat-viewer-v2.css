@@ -140,11 +140,41 @@ h1{letter-spacing:.2px}
 .load-older{background:transparent!important;color:var(--accent)!important;font-weight:600;border-radius:999px!important;width:auto!important;display:block;margin:6px auto 10px;padding:7px 16px!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent);transition:background .2s ease}
 .load-older:hover{background:var(--accent-soft)!important}
 
-.jump-latest{position:absolute;right:22px;bottom:22px;width:42px;height:42px;border-radius:50%;border:0;z-index:6;font-size:18px;color:#fff;
+.jump-latest{position:absolute;right:22px;bottom:22px;min-width:42px;height:42px;padding:0 12px;border-radius:999px;border:0;z-index:6;font-size:16px;font-weight:700;color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;
     background:linear-gradient(135deg,var(--accent),var(--accent-2));box-shadow:0 10px 26px var(--accent-glow);
-    opacity:0;transform:translateY(14px) scale(.8);pointer-events:none;transition:opacity .25s ease,transform .35s var(--ease-spring)}
+    opacity:0;transform:translateY(14px) scale(.84);pointer-events:none;transition:opacity .24s ease,transform .32s var(--ease-spring),padding .22s ease}
 .jump-latest.show{opacity:1;transform:none;pointer-events:auto}
 .jump-latest:hover{transform:translateY(-2px)}
+.jump-latest.has-unread{padding:0 15px;font-size:12.5px;background:linear-gradient(135deg,#07c160,#05a753);box-shadow:0 10px 26px rgba(7,193,96,.34)}
+
+/* 增量到达的新消息丝滑气泡入场动画（类似微信 / WhatsApp） */
+.message-row.msg-incoming{animation:msgSlideInOther .28s cubic-bezier(.22,1,.36,1) both!important;animation-delay:calc(var(--inc-i,0) * 32ms)!important;transform-origin:left bottom}
+.message-row.mine.msg-incoming{animation-name:msgSlideInMine!important;transform-origin:right bottom}
+.message-row.system.msg-incoming{animation-name:msgSlideInSys!important;transform-origin:center bottom}
+@keyframes msgSlideInOther{from{opacity:0;transform:translate(-6px,10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes msgSlideInMine{from{opacity:0;transform:translate(6px,10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes msgSlideInSys{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+
+/* 会话列表增量原地更新（不整表重绘、不重载头像，仅对有新消息的会话做轻柔呼吸高亮与位移） */
+.conversation-item.is-patched{animation:none!important}
+.conversation-item.is-context-target{background:var(--surface-2)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 42%,transparent)!important}
+.conversation-item.conv-new-in{animation:convNewIn .32s cubic-bezier(.22,1,.36,1) both!important}
+@keyframes convNewIn{from{opacity:0;transform:translateY(-8px) scale(.985)}to{opacity:1;transform:none}}
+.conversation-item.conv-fresh-pulse{animation:convFreshPulse .95s ease-out!important}
+@keyframes convFreshPulse{0%{background:color-mix(in srgb,#07c160 18%,var(--surface))}100%{background:transparent}}
+.conversation-item.active.conv-fresh-pulse{animation:convFreshPulseActive .95s ease-out!important}
+@keyframes convFreshPulseActive{0%{background:color-mix(in srgb,#07c160 22%,var(--surface))}100%{background:linear-gradient(135deg,var(--accent-soft),transparent 120%)}}
+.badge.pop{animation:badgePop .38s var(--ease-spring)!important}
+
+/* 会话列表右键菜单（仿微信桌面端） */
+.conv-context-menu{position:fixed;z-index:2000;min-width:164px;padding:5px;border-radius:12px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:saturate(1.6) blur(16px);-webkit-backdrop-filter:saturate(1.6) blur(16px);border:1px solid var(--hairline);box-shadow:0 16px 40px rgba(18,38,52,.22),0 2px 8px rgba(18,38,52,.08);display:flex;flex-direction:column;gap:2px;animation:ctxMenuIn .14s var(--ease-out)}
+html.dark-theme .conv-context-menu{box-shadow:0 18px 46px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.06)}
+@keyframes ctxMenuIn{from{opacity:0;transform:scale(.95) translateY(-3px)}to{opacity:1;transform:none}}
+.conv-ctx-item{width:100%;border:0;background:transparent;color:var(--ink);font:inherit;font-size:12.5px;font-weight:500;padding:7px 11px;border-radius:8px;display:flex;align-items:center;gap:8px;text-align:left;cursor:pointer;transition:background .12s ease,color .12s ease}
+.conv-ctx-item:hover:not(:disabled){background:var(--accent-soft);color:var(--accent)}
+.conv-ctx-item:disabled{opacity:.48;cursor:not-allowed}
+.conv-ctx-item-icon{width:16px;text-align:center;flex-shrink:0;font-size:13px;line-height:1}
+.conv-ctx-sep{height:1px;margin:3px 6px;background:var(--hairline)}
 
 /* ---------- 媒体卡片 ---------- */
 .bubble.media-bubble{padding:0!important;overflow:hidden;background:transparent!important;box-shadow:none!important}
@@ -216,6 +246,70 @@ html.dark-theme .media-card.is-loading:after{background-image:linear-gradient(10
 /* ---------- 空状态 ---------- */
 .empty-state>span{display:inline-block;animation:floaty 3.2s ease-in-out infinite}
 @keyframes floaty{50%{transform:translateY(-8px)}}
+
+/* ---------- 微信实时发送输入框 ---------- */
+.chat-workspace:has(#wechatComposer:not([hidden])) .jump-latest{bottom:188px}
+.wechat-composer{flex-shrink:0;position:relative;z-index:8;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--hairline);padding:8px 16px 11px;display:flex;flex-direction:column;gap:6px;box-shadow:0 -8px 24px rgba(18,38,52,.04)}
+.wechat-composer-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:26px}
+.wechat-composer-tools{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.wechat-tool-btn{width:28px;height:28px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink-2);font-size:16px;display:grid;place-items:center;padding:0;transition:background .16s ease,border-color .16s ease,transform .16s var(--ease-out)}
+.wechat-tool-btn:hover,.wechat-tool-btn.active{background:var(--surface-2);border-color:var(--hairline)}
+.wechat-tool-btn:active{transform:scale(.94)}
+.wechat-status-pill{display:inline-flex;align-items:center;gap:6px;height:24px;max-width:100%;padding:0 9px;border-radius:999px;border:1px solid var(--hairline);background:var(--surface-2);color:var(--ink-2);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:border-color .18s ease,background .18s ease,color .18s ease}
+.wechat-status-pill:hover{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.wechat-status-pill span{overflow:hidden;text-overflow:ellipsis}
+.wechat-status-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:var(--ink-3)}
+.wechat-status-pill.is-ready{background:color-mix(in srgb,#07c160 10%,var(--surface));border-color:color-mix(in srgb,#07c160 28%,transparent);color:#06964b}
+html.dark-theme .wechat-status-pill.is-ready{color:#4ade80}
+.wechat-status-pill.is-ready .wechat-status-dot{background:#07c160;box-shadow:0 0 0 3px rgba(7,193,96,.2)}
+.wechat-status-pill.is-warn{background:color-mix(in srgb,#f59e0b 11%,var(--surface));border-color:color-mix(in srgb,#f59e0b 32%,transparent);color:#b45309}
+html.dark-theme .wechat-status-pill.is-warn{color:#fbbf24}
+.wechat-status-pill.is-warn .wechat-status-dot{background:#f59e0b}
+.wechat-composer-shortcut{font-size:11px;color:var(--ink-3);white-space:nowrap;flex-shrink:0;user-select:none}
+.wechat-composer-body{display:flex;align-items:stretch;border-radius:12px;border:1px solid var(--hairline);background:var(--surface-2);padding:7px 11px;transition:border-color .18s ease,box-shadow .18s ease,background .18s ease}
+.wechat-composer-body:focus-within{background:var(--surface);border-color:color-mix(in srgb,#07c160 55%,transparent);box-shadow:0 0 0 3px rgba(7,193,96,.12)}
+.wechat-composer-input{width:100%;min-height:42px;max-height:132px;resize:none;border:0;outline:none;background:transparent;color:var(--ink);font:inherit;font-size:13.5px;line-height:1.55;padding:0;overflow-y:auto}
+.wechat-composer-input::placeholder{color:var(--ink-3)}
+.wechat-composer-input:disabled{opacity:.65;cursor:not-allowed}
+.wechat-composer-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px}
+.wechat-composer-feedback{font-size:11.5px;color:var(--ink-3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wechat-composer-feedback.is-error{color:#e11d48}
+html.dark-theme .wechat-composer-feedback.is-error{color:#fb7185}
+.wechat-composer-feedback.is-ok{color:#06964b}
+html.dark-theme .wechat-composer-feedback.is-ok{color:#4ade80}
+.wechat-composer-actions{display:flex;align-items:center;gap:10px;flex-shrink:0;margin-left:auto}
+.wechat-char-count{font-size:11px;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.wechat-char-count.is-near{color:#d97706;font-weight:600}
+.wechat-send-btn{min-width:74px;height:31px;padding:0 16px;border:0;border-radius:8px;font-size:12.5px;font-weight:700;color:#fff;background:linear-gradient(135deg,#07c160,#05a753);box-shadow:0 4px 12px rgba(7,193,96,.24);display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:transform .16s var(--ease-out),filter .16s ease,box-shadow .18s ease,opacity .16s ease}
+.wechat-send-btn:hover:not(:disabled){filter:brightness(1.04);transform:translateY(-1px);box-shadow:0 6px 16px rgba(7,193,96,.32)}
+.wechat-send-btn:active:not(:disabled){transform:scale(.97)}
+.wechat-send-btn:disabled{opacity:.42;cursor:not-allowed;box-shadow:none;background:color-mix(in srgb,var(--ink-3) 35%,var(--surface-2));color:var(--ink-2)}
+.wechat-send-btn.is-sending:before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin .7s linear infinite}
+
+/* 微信常用表情浮层 */
+.wechat-emoji-popover{position:absolute;left:16px;bottom:calc(100% + 6px);width:min(352px,calc(100% - 32px));max-height:220px;overflow-y:auto;padding:8px;border-radius:14px;background:var(--surface);border:1px solid var(--hairline);box-shadow:0 16px 40px rgba(18,38,52,.2);display:grid;grid-template-columns:repeat(8,1fr);gap:3px;z-index:20;animation:emojiPop .16s var(--ease-out)}
+@keyframes emojiPop{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.wechat-emoji-item{border:0;background:transparent;border-radius:8px;height:34px;font-size:19px;display:grid;place-items:center;padding:0;transition:background .12s ease,transform .14s var(--ease-spring)}
+.wechat-emoji-item:hover{background:var(--surface-2);transform:scale(1.16)}
+
+/* 乐观发送中/失败气泡状态 */
+.message-row.is-optimistic .bubble{opacity:.94}
+.message-row.is-optimistic.is-failed .bubble{background:linear-gradient(135deg,#e11d48,#be123c)!important;box-shadow:0 6px 16px rgba(225,29,72,.28)!important}
+.optimistic-status{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-3);white-space:nowrap;flex-shrink:0}
+.optimistic-status.is-sending:before{content:"";width:11px;height:11px;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 25%,transparent);border-top-color:var(--accent);animation:spin .7s linear infinite}
+.optimistic-status.is-sent{color:#06964b;font-weight:600}
+html.dark-theme .optimistic-status.is-sent{color:#4ade80}
+.optimistic-status.is-failed{color:#e11d48;font-weight:600}
+html.dark-theme .optimistic-status.is-failed{color:#fb7185}
+.optimistic-retry-btn{border:1px solid color-mix(in srgb,#e11d48 35%,transparent);background:color-mix(in srgb,#e11d48 8%,var(--surface));color:#e11d48;border-radius:6px;padding:1px 7px;font-size:10.5px;font-weight:700;cursor:pointer}
+html.dark-theme .optimistic-retry-btn{color:#fb7185}
+.optimistic-retry-btn:hover{background:color-mix(in srgb,#e11d48 16%,var(--surface))}
+
+@media(max-width:760px){
+    .wechat-composer{padding:8px 10px 10px}
+    .wechat-composer-shortcut{display:none}
+    .chat-workspace:has(#wechatComposer:not([hidden])) .jump-latest{bottom:178px}
+}
 
 @media (prefers-reduced-motion:reduce){
     *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}

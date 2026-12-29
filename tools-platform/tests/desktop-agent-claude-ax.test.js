@@ -225,6 +225,20 @@ test('Claude skips the native model menu when the composer already shows the cho
     assert(other.calls.includes('model'),'Sonnet 5 must not count as Sonnet 5.5');
     assert.equal(claude.sameModel('Claude Opus 5.5','Opus 5.5'),true);
     assert.equal(claude.sameModel('','Opus 5.5'),false);
+    // Claude Desktop appends effort labels such as "模型：Opus 4.8 中等" or "Model: Opus 4.8 Medium"
+    const withEffort = fakeWindow({ current: TARGET.title, modelLabel: '模型：Opus 4.8 中等' });
+    withEffort.driver.setModel = async () => { withEffort.calls.push('model'); };
+    await claude.send(TARGET, 'Same model with effort', { driver: withEffort.driver, model: 'Opus 4.8' });
+    assert(!withEffort.calls.includes('model'), 'effort suffix must not trigger an unnecessary native model switch');
+    assert(withEffort.calls.includes('paste'));
+    const enEffort = fakeWindow({ current: TARGET.title, modelLabel: 'Model: Opus 4.8 High' });
+    enEffort.driver.setModel = async () => { enEffort.calls.push('model'); };
+    await claude.send(TARGET, 'Same model English effort', { driver: enEffort.driver, model: 'Opus 4.8' });
+    assert(!enEffort.calls.includes('model'));
+    assert.equal(claude.sameModel('Opus 4.8 中等', 'Opus 4.8'), true);
+    assert.equal(claude.sameModel('Opus 4.8 Medium', 'Opus 4.8'), true);
+    assert.equal(claude.sameModel('Opus 4.8 中等', 'Opus 5.6'), false);
+    assert.equal(claude.sameModel('Fable 5.2 需要用量额度', 'Fable 5.2'), true);
 });
 
 test('opens a hidden session by local ID and verifies its heading before pasting', async () => {

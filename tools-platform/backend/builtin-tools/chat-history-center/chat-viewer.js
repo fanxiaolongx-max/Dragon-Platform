@@ -52,7 +52,13 @@
         activeView: 'chat',
         groupAnalysis: null,
         personaStyleSaving: false,
-        theme: localStorage.getItem('chat_history_theme') || 'system'
+        theme: localStorage.getItem('chat_history_theme') || 'system',
+        wechatSendStatus: null,
+        drafts: new Map(),
+        pendingMessages: new Map(),
+        sendingWechat: false,
+        unreadIncomingCount: 0,
+        pinningIds: new Set()
     };
     const $ = id => document.getElementById(id);
     const typeLabels = { single: '单聊', group: '群组', discussion: '讨论组', other: '其他' };
@@ -900,6 +906,113 @@
         renderConversations();
     }
 
+    function createConversationElement(item, index = -1, { animate = true } = {}) {
+        const button = document.createElement('button');
+        const isActive = state.activeConversation && state.activeConversation.id === item.id;
+        button.className = `conversation-item${isActive ? ' active' : ''}${animate ? '' : ' is-patched'}`;
+        button.dataset.id = item.id;
+        button.type = 'button';
+        const avatar = makeAvatar(item.display_name, wechatUsername(item.relative_path), 'conv-avatar');
+        if (animate && index >= 0 && index < 24) button.style.setProperty('--i', index);
+        const body = document.createElement('span');
+        body.className = 'conv-body';
+        const top = document.createElement('span');
+        top.className = 'conv-top';
+        const name = document.createElement('span');
+        name.className = 'conv-name';
+        name.textContent = `${item.pinned ? '📌 ' : ''}${item.display_name}`;
+        const time = document.createElement('span');
+        time.className = 'conv-time';
+        time.textContent = shortTime(item.last_message_time);
+        top.append(name, time);
+        const bottom = document.createElement('span');
+        bottom.className = 'conv-bottom';
+        const preview = document.createElement('span');
+        preview.className = 'conv-preview';
+        preview.textContent = compactText(item.last_message || '暂无消息');
+        const type = document.createElement('span');
+        type.className = 'type-dot';
+        type.textContent = typeLabels[item.conversation_type] || '其他';
+        bottom.append(preview, type);
+        if (!isActive && Number(item.unread_count) > 0) {
+            const badge = document.createElement('span');
+            badge.className = 'badge';
+            badge.textContent = Number(item.unread_count) > 99 ? '99+' : item.unread_count;
+            bottom.append(badge);
+        }
+        body.append(top, bottom);
+        button.append(avatar, body);
+        button.addEventListener('click', () => openConversation(item.id));
+        button.addEventListener('mouseenter', () => {
+            if (!state.conversationCache.has(item.id)) {
+                fetchConversationData(item.id).catch(() => {});
+            }
+        });
+        return button;
+    }
+
+    function updateConversationRowDom(button, item, prevItem = null) {
+        if (!button || !item) return false;
+        const isActive = Boolean(state.activeConversation && state.activeConversation.id === item.id);
+        button.classList.add('is-patched');
+        button.classList.toggle('active', isActive);
+        const nextName = `${item.pinned ? '📌 ' : ''}${item.display_name}`;
+        const nameEl = button.querySelector('.conv-name');
+        if (nameEl && nameEl.textContent !== nextName) nameEl.textContent = nextName;
+        const nextTime = shortTime(item.last_message_time);
+        const timeEl = button.querySelector('.conv-time');
+        if (timeEl && timeEl.textContent !== nextTime) timeEl.textContent = nextTime;
+        const nextPreview = compactText(item.last_message || '暂无消息');
+        const previewEl = button.querySelector('.conv-preview');
+        if (previewEl && previewEl.textContent !== nextPreview) previewEl.textContent = nextPreview;
+        const nextType = typeLabels[item.conversation_type] || '其他';
+        const typeEl = button.querySelector('.type-dot');
+        if (typeEl && typeEl.textContent !== nextType) typeEl.textContent = nextType;
+
+        const bottom = button.querySelector('.conv-bottom');
+        const unread = isActive ? 0 : Number(item.unread_count || 0);
+        const prevUnread = prevItem ? Number(prevItem.unread_count || 0) : 0;
+        let badge = bottom?.querySelector('.badge');
+        if (unread > 0) {
+            const label = unread > 99 ? '99+' : String(unread);
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'badge pop';
+                badge.textContent = label;
+                bottom?.append(badge);
+            } else if (badge.textContent !== label) {
+                badge.textContent = label;
+                badge.classList.remove('pop');
+                void badge.offsetWidth;
+                badge.classList.add('pop');
+            }
+        } else if (badge) {
+            badge.remove();
+        }
+        const changed = Boolean(prevItem && (
+            prevItem.last_message_time !== item.last_message_time
+            || prevItem.last_message !== item.last_message
+            || unread > prevUnread
+        ));
+        if (changed) {
+            button.classList.remove('conv-fresh-pulse');
+            void button.offsetWidth;
+            button.classList.add('conv-fresh-pulse');
+            setTimeout(() => button.classList.remove('conv-fresh-pulse'), 1000);
+        }
+        return changed;
+    }
+
+    function patchConversationRow(id, patch) {
+        const idx = state.conversations.findIndex(c => c.id === id);
+        if (idx < 0) return;
+        const prev = { ...state.conversations[idx] };
+        const next = Object.assign(state.conversations[idx], patch);
+        const host = $('conversationList');
+        const el = host?.querySelector(`.conversation-item[data-id="${CSS.escape(id)}"]`);
+        if (el) updateConversationRowDom(el, next, prev);
+    }
+
     function renderConversations() {
         const host = $('conversationList');
         host.replaceChildren();
@@ -910,47 +1023,7 @@
             host.append(empty);
         }
         state.conversations.forEach((item, index) => {
-            const button = document.createElement('button');
-            button.className = `conversation-item${state.activeConversation && state.activeConversation.id === item.id ? ' active' : ''}`;
-            button.dataset.id = item.id;
-            button.type = 'button';
-            const avatar = makeAvatar(item.display_name, wechatUsername(item.relative_path), 'conv-avatar');
-            if (index < 24) button.style.setProperty('--i', index);
-            const body = document.createElement('span');
-            body.className = 'conv-body';
-            const top = document.createElement('span');
-            top.className = 'conv-top';
-            const name = document.createElement('span');
-            name.className = 'conv-name';
-            name.textContent = `${item.pinned ? '📌 ' : ''}${item.display_name}`;
-            const time = document.createElement('span');
-            time.className = 'conv-time';
-            time.textContent = shortTime(item.last_message_time);
-            top.append(name, time);
-            const bottom = document.createElement('span');
-            bottom.className = 'conv-bottom';
-            const preview = document.createElement('span');
-            preview.className = 'conv-preview';
-            preview.textContent = compactText(item.last_message || '暂无消息');
-            const type = document.createElement('span');
-            type.className = 'type-dot';
-            type.textContent = typeLabels[item.conversation_type] || '其他';
-            bottom.append(preview, type);
-            if (Number(item.unread_count) > 0) {
-                const badge = document.createElement('span');
-                badge.className = 'badge';
-                badge.textContent = Number(item.unread_count) > 99 ? '99+' : item.unread_count;
-                bottom.append(badge);
-            }
-            body.append(top, bottom);
-            button.append(avatar, body);
-            button.addEventListener('click', () => openConversation(item.id));
-            button.addEventListener('mouseenter', () => {
-                if (!state.conversationCache.has(item.id)) {
-                    fetchConversationData(item.id).catch(() => {});
-                }
-            });
-            host.append(button);
+            host.append(createConversationElement(item, index, { animate: true }));
         });
         const hasMoreConvs = state.conversations.length < state.conversationTotal;
         $('loadMoreConversations').hidden = !hasMoreConvs;
@@ -960,11 +1033,102 @@
         preloadConversations(state.conversations);
     }
 
+    // 定时同步时原地差量更新会话列表：保留既有 DOM 与头像不重载，仅平滑移动与高亮有新消息的会话（FLIP 位移）
+    async function loadConversationsIncremental() {
+        const filters = { ...conversationFilters(), offset: 0, limit: Math.max(40, Math.min(120, state.conversations.length || 40)) };
+        const data = await API.get(`/api/chat-history/conversations?${queryString(filters)}`);
+        state.settings.mySenderId = data.mySenderId || state.settings.mySenderId;
+        const freshItems = Array.isArray(data.items) ? data.items : [];
+        const prevMap = new Map(state.conversations.map(item => [item.id, item]));
+        const host = $('conversationList');
+        const existingEls = new Map();
+        host.querySelectorAll('.conversation-item[data-id]').forEach(el => existingEls.set(el.dataset.id, el));
+
+        if (!existingEls.size || !freshItems.length) {
+            state.conversations = freshItems;
+            state.conversationTotal = data.total;
+            state.conversationOffset = freshItems.length;
+            renderConversations();
+            return freshItems;
+        }
+
+        // 记录移动前的纵向坐标用于 FLIP 丝滑重排动画
+        const beforeTop = new Map();
+        existingEls.forEach((el, id) => beforeTop.set(id, el.getBoundingClientRect().top));
+
+        const keepIds = new Set(freshItems.map(item => item.id));
+        if (state.conversations.length <= filters.limit) {
+            existingEls.forEach((el, id) => {
+                if (!keepIds.has(id)) el.remove();
+            });
+        }
+        const emptyEl = host.querySelector(':scope > .empty-state');
+        if (emptyEl) emptyEl.remove();
+
+        const movedEls = [];
+        freshItems.forEach((item, index) => {
+            const prevItem = prevMap.get(item.id) || null;
+            let el = existingEls.get(item.id);
+            if (el) {
+                updateConversationRowDom(el, item, prevItem);
+            } else {
+                el = createConversationElement(item, -1, { animate: false });
+                el.classList.add('conv-new-in');
+                setTimeout(() => el.classList.remove('conv-new-in'), 450);
+            }
+            const currentAtIndex = host.children[index];
+            if (currentAtIndex !== el) {
+                host.insertBefore(el, currentAtIndex || null);
+                if (beforeTop.has(item.id)) movedEls.push({ el, prevTop: beforeTop.get(item.id) });
+            }
+        });
+
+        // FLIP 过渡：让收到新消息上浮的会话行平滑滑到新位置
+        if (movedEls.length && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            movedEls.forEach(({ el, prevTop }) => {
+                const deltaY = prevTop - el.getBoundingClientRect().top;
+                if (Math.abs(deltaY) < 1 || Math.abs(deltaY) > 900) return;
+                el.style.transition = 'none';
+                el.style.transform = `translateY(${deltaY}px)`;
+                void el.offsetHeight;
+                el.style.transition = 'transform .32s cubic-bezier(.22,1,.36,1)';
+                el.style.transform = '';
+                setTimeout(() => {
+                    el.style.transition = '';
+                    el.style.transform = '';
+                }, 360);
+            });
+        }
+
+        state.conversations = freshItems;
+        state.conversationTotal = data.total;
+        state.conversationOffset = freshItems.length;
+        const hasMoreConvs = state.conversations.length < state.conversationTotal;
+        $('loadMoreConversations').hidden = !hasMoreConvs;
+        if (hasMoreConvs) {
+            $('loadMoreConversations').textContent = `加载更多会话 (${state.conversations.length} / ${state.conversationTotal})`;
+        }
+        return freshItems;
+    }
+
+    function updateJumpLatestButton() {
+        const btn = $('jumpToLatest');
+        const scroller = $('messageScroller');
+        if (!btn || !scroller) return;
+        const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+        if (distance < 80) state.unreadIncomingCount = 0;
+        const hasUnread = state.unreadIncomingCount > 0 && distance >= 80;
+        btn.classList.toggle('has-unread', hasUnread);
+        btn.classList.toggle('show', hasUnread || distance > 700);
+        btn.textContent = hasUnread ? `↓ ${state.unreadIncomingCount} 条新消息` : '↓';
+    }
+
     function applyConversationData(data, id, focusId, fromSearch, updateScroll = true) {
         const { conversation, messages, hasMore, nextBefore } = data;
         state.activeConversation = conversation;
         state.messages = messages;
         state.nextBefore = nextBefore;
+        state.unreadIncomingCount = 0;
         $('chatEmpty').hidden = true;
         $('chatWorkspace').hidden = false;
         document.body.classList.add('has-chat');
@@ -976,9 +1140,11 @@
         $('chatMeta').textContent = `${typeLabels[conversation.conversation_type] || '其他'} · ${formatNumber(conversation.message_count)} 条消息 · ${formatNumber(conversation.participant_count)} 人`;
         $('pinButton').classList.toggle('active', Boolean(conversation.pinned));
         $('loadOlderMessages').hidden = !hasMore;
+        reconcilePendingWechatMessages(id, messages);
         renderMessages(state.messages, fromSearch && state.lastSearch ? state.lastSearch.keyword : '', focusId);
         if (updateScroll && !focusId) playMessageEntrance();
         renderConversationDetail(conversation);
+        updateWechatComposer();
         document.querySelectorAll('.conversation-item').forEach(el => {
             const isTarget = el.dataset.id === id;
             el.classList.toggle('active', isTarget);
@@ -1003,6 +1169,7 @@
                     const saved = localStorage.getItem(`chat-history-scroll:${id}`);
                     scroller.scrollTop = saved === null ? scroller.scrollHeight : Number(saved);
                 }
+                updateJumpLatestButton();
             });
         }
     }
@@ -1010,6 +1177,9 @@
     async function openConversation(id, focusId = null, fromSearch = false) {
         if (state.activeConversation && state.activeConversation.id !== id) {
             localStorage.setItem(`chat-history-scroll:${state.activeConversation.id}`, String($('messageScroller').scrollTop));
+            const composerInput = $('wechatComposerInput');
+            if (composerInput) state.drafts.set(state.activeConversation.id, composerInput.value);
+            closeWechatEmojiPopover();
             state.chatHits = [];
             $('chatSearch').value = '';
             if ($('clearChatInputBtn')) $('clearChatInputBtn').hidden = true;
@@ -1053,7 +1223,7 @@
             if (Date.now() - cached.fetchedAt > 20000) {
                 fetchConversationData(id).then(fresh => {
                     if (state.activeConversation && state.activeConversation.id === id && !focusId) {
-                        applyConversationData(fresh, id, null, fromSearch, false);
+                        applyConversationIncremental(fresh, id);
                     }
                 }).catch(() => {});
             }
@@ -1066,6 +1236,7 @@
                 $('chatAvatar').dataset.for = convSummary.id;
                 $('chatAvatar').replaceChildren(makeAvatar(convSummary.display_name, wechatUsername(convSummary.relative_path), 'fill'));
                 $('chatMeta').textContent = `${typeLabels[convSummary.conversation_type] || '其他'} · ${formatNumber(convSummary.message_count)} 条消息`;
+                updateWechatComposer();
             }
             try {
                 const data = await fetchConversationData(id, focusId);
@@ -1139,6 +1310,95 @@
         return item.sender_name === '系统消息' || /^\[系统消息\]/.test(String(item.content || ''));
     }
 
+    function createMessageRow(item, { isGroup = false, continued = false, nextContinues = false, keyword = '', focusId = null } = {}) {
+        if (isSystemMessage(item)) {
+            const row = document.createElement('div');
+            row.className = 'message-row system';
+            row.dataset.messageId = item.id;
+            const pill = document.createElement('span');
+            pill.className = 'system-pill';
+            appendMarks(pill, String(item.content || '').replace(/^\[系统消息\]\s*/, ''), keyword);
+            row.append(pill);
+            return row;
+        }
+        const mine = state.settings.mySenderId && String(item.sender_id) === String(state.settings.mySenderId);
+        const row = document.createElement('div');
+        row.className = `message-row ${mine ? 'mine' : 'other'}${continued ? ' cont' : ' first'}${nextContinues ? '' : ' tail'}`;
+        row.dataset.messageId = item.id;
+        const slot = document.createElement('div');
+        slot.className = 'ava-slot';
+        if (!continued) slot.append(makeAvatar(mine ? '我' : (item.sender_name || item.sender_id), wechatUsername(item.sender_id)));
+        const column = document.createElement('div');
+        column.className = 'msg-col';
+        if (!continued) {
+            const meta = document.createElement('div');
+            meta.className = 'message-meta';
+            const timeText = String(item.message_time || '').slice(11, 16);
+            if (isGroup && !mine) {
+                const name = document.createElement('b');
+                name.textContent = item.sender_name || item.sender_id || '未知';
+                meta.append(name, document.createTextNode(` ${timeText}`));
+            } else {
+                meta.textContent = timeText;
+            }
+            column.append(meta);
+        }
+        const wrap = document.createElement('div');
+        wrap.className = 'bubble-wrap';
+        wrap.title = String(item.message_time || '');
+        const media = mediaKindOf(item);
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        if (media && media.kind === 'link') {
+            // 分享卡片：先显示标题，取到网址后变成可点击；取不到（引用、视频号等）保持普通文字
+            const card = document.createElement('span');
+            card.className = 'media-card kind-link';
+            card.dataset.mediaKey = item.stable_key;
+            card.dataset.mediaKind = 'link';
+            appendLinkified(card, item.content, keyword, emojify);
+            bubble.append(card);
+        } else if (media) {
+            bubble.classList.add('media-bubble', `media-${media.kind}`);
+            bubble.append(buildMediaCard(item, media));
+        } else if (keyword) {
+            appendLinkified(bubble, item.content, keyword);
+        } else {
+            const text = emojify(item.content);
+            appendLinkified(bubble, item.content, '', emojify);
+            if (/^\s*(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(text)) bubble.classList.add('emoji-only');
+        }
+        if (Number(item.id) === Number(focusId)) bubble.classList.add('focus-hit');
+        bubble.addEventListener('contextmenu', async event => {
+            event.preventDefault();
+            try {
+                await navigator.clipboard.writeText(item.content || '');
+                showToast('已复制消息');
+            } catch (_error) {
+                showToast('复制失败', true);
+            }
+        });
+        const favorite = document.createElement('button');
+        favorite.className = `favorite-btn${item.favorite ? ' active' : ''}`;
+        favorite.textContent = item.favorite ? '★' : '☆';
+        favorite.title = item.favorite ? '取消收藏' : '收藏';
+        favorite.addEventListener('click', async () => {
+            const nextFavorite = !Boolean(item.favorite);
+            try {
+                await API.put(`/api/chat-history/favorites/${encodeURIComponent(item.stable_key)}`, { favorite: nextFavorite });
+                item.favorite = nextFavorite ? 1 : 0;
+                favorite.classList.toggle('active', nextFavorite);
+                favorite.textContent = nextFavorite ? '★' : '☆';
+                favorite.classList.remove('pop');
+                void favorite.offsetWidth;
+                favorite.classList.add('pop');
+            } catch (error) { showToast(error.message, true); }
+        });
+        wrap.append(bubble, favorite);
+        column.append(wrap);
+        row.append(slot, column);
+        return row;
+    }
+
     function renderMessages(items, keyword = '', focusId = null) {
         const host = $('messageList');
         host.replaceChildren();
@@ -1158,107 +1418,175 @@
                 prev = null;
             }
             if (isSystemMessage(item)) {
-                const row = document.createElement('div');
-                row.className = 'message-row system';
-                row.dataset.messageId = item.id;
-                const pill = document.createElement('span');
-                pill.className = 'system-pill';
-                appendMarks(pill, String(item.content || '').replace(/^\[系统消息\]\s*/, ''), keyword);
-                row.append(pill);
-                host.append(row);
+                host.append(createMessageRow(item, { isGroup, keyword, focusId }));
                 prev = null;
                 return;
             }
-            const mine = state.settings.mySenderId && String(item.sender_id) === String(state.settings.mySenderId);
             const senderKey = `${item.sender_id || ''}|${item.sender_name || ''}`;
             const continued = prev && prev.senderKey === senderKey && minutesOf(item.message_time) - prev.minutes <= 3;
             const next = items[index + 1];
             const nextContinues = next && !isSystemMessage(next) && String(next.message_time || '').slice(0, 10) === day
                 && `${next.sender_id || ''}|${next.sender_name || ''}` === senderKey && minutesOf(next.message_time) - minutesOf(item.message_time) <= 3;
-            const row = document.createElement('div');
-            row.className = `message-row ${mine ? 'mine' : 'other'}${continued ? ' cont' : ' first'}${nextContinues ? '' : ' tail'}`;
-            row.dataset.messageId = item.id;
-            const slot = document.createElement('div');
-            slot.className = 'ava-slot';
-            if (!continued) slot.append(makeAvatar(mine ? '我' : (item.sender_name || item.sender_id), wechatUsername(item.sender_id)));
-            const column = document.createElement('div');
-            column.className = 'msg-col';
-            if (!continued) {
-                const meta = document.createElement('div');
-                meta.className = 'message-meta';
-                const timeText = String(item.message_time || '').slice(11, 16);
-                if (isGroup && !mine) {
-                    const name = document.createElement('b');
-                    name.textContent = item.sender_name || item.sender_id || '未知';
-                    meta.append(name, document.createTextNode(` ${timeText}`));
-                } else {
-                    meta.textContent = timeText;
-                }
-                column.append(meta);
-            }
-            const wrap = document.createElement('div');
-            wrap.className = 'bubble-wrap';
-            wrap.title = String(item.message_time || '');
-            const media = mediaKindOf(item);
-            const bubble = document.createElement('div');
-            bubble.className = 'bubble';
-            if (media && media.kind === 'link') {
-                // 分享卡片：先显示标题，取到网址后变成可点击；取不到（引用、视频号等）保持普通文字
-                const card = document.createElement('span');
-                card.className = 'media-card kind-link';
-                card.dataset.mediaKey = item.stable_key;
-                card.dataset.mediaKind = 'link';
-                appendLinkified(card, item.content, keyword, emojify);
-                bubble.append(card);
-            } else if (media) {
-                bubble.classList.add('media-bubble', `media-${media.kind}`);
-                bubble.append(buildMediaCard(item, media));
-            } else if (keyword) {
-                appendLinkified(bubble, item.content, keyword);
-            } else {
-                const text = emojify(item.content);
-                appendLinkified(bubble, item.content, '', emojify);
-                if (/^\s*(\p{Extended_Pictographic}|‍|️|\s){1,8}$/u.test(text)) bubble.classList.add('emoji-only');
-            }
-            if (Number(item.id) === Number(focusId)) bubble.classList.add('focus-hit');
-            bubble.addEventListener('contextmenu', async event => {
-                event.preventDefault();
-                try {
-                    await navigator.clipboard.writeText(item.content || '');
-                    showToast('已复制消息');
-                } catch (_error) {
-                    showToast('复制失败', true);
-                }
-            });
-            const favorite = document.createElement('button');
-            favorite.className = `favorite-btn${item.favorite ? ' active' : ''}`;
-            favorite.textContent = item.favorite ? '★' : '☆';
-            favorite.title = item.favorite ? '取消收藏' : '收藏';
-            favorite.addEventListener('click', async () => {
-                const nextFavorite = !Boolean(item.favorite);
-                try {
-                    await API.put(`/api/chat-history/favorites/${encodeURIComponent(item.stable_key)}`, { favorite: nextFavorite });
-                    item.favorite = nextFavorite ? 1 : 0;
-                    favorite.classList.toggle('active', nextFavorite);
-                    favorite.textContent = nextFavorite ? '★' : '☆';
-                    favorite.classList.remove('pop');
-                    void favorite.offsetWidth;
-                    favorite.classList.add('pop');
-                } catch (error) { showToast(error.message, true); }
-            });
-            wrap.append(bubble, favorite);
-            column.append(wrap);
-            row.append(slot, column);
-            host.append(row);
+            host.append(createMessageRow(item, { isGroup, continued, nextContinues, keyword, focusId }));
             prev = { senderKey, minutes: minutesOf(item.message_time) };
         });
-        if (!items.length) {
+        if (!items.length && !(dataset === 'wechat' && !keyword && state.activeConversation && (state.pendingMessages.get(state.activeConversation.id) || []).length)) {
             const empty = document.createElement('div');
             empty.className = 'empty-state';
             empty.innerHTML = '<span>🔎</span><h2>没有匹配的消息</h2>';
             host.append(empty);
         }
+        if (dataset === 'wechat' && !keyword && !focusId && state.activeConversation) {
+            appendPendingWechatMessages(host, state.activeConversation.id);
+        }
         observeMediaCards(host);
+    }
+
+    // 增量向当前会话尾部追加新消息：不动已有 DOM / 媒体 / 音频播放 / 滚动位置，仅给新增气泡播放丝滑入场动画
+    function applyConversationIncremental(fresh, id) {
+        if (!fresh || !state.activeConversation || state.activeConversation.id !== id) return 0;
+        const { conversation, messages } = fresh;
+        const incoming = Array.isArray(messages) ? messages : [];
+        const existingKeys = new Set();
+        state.messages.forEach(m => {
+            if (m.id != null) existingKeys.add(`id:${m.id}`);
+            if (m.stable_key) existingKeys.add(`k:${m.stable_key}`);
+        });
+
+        const newMessages = incoming.filter(m =>
+            !(m.id != null && existingKeys.has(`id:${m.id}`))
+            && !(m.stable_key && existingKeys.has(`k:${m.stable_key}`))
+        );
+
+        // 仅更新会话元信息（计数、最新消息时间），不动头像/标题/输入框
+        if (conversation) {
+            state.activeConversation = { ...state.activeConversation, ...conversation };
+            $('chatMeta').textContent = `${typeLabels[conversation.conversation_type] || '其他'} · ${formatNumber(conversation.message_count)} 条消息 · ${formatNumber(conversation.participant_count)} 人`;
+            if (!$('detailPane').hidden) renderConversationDetail(state.activeConversation);
+        }
+        if (!newMessages.length) {
+            // 仍检查一次是否有已发出的乐观消息可平滑衔接
+            const reconciled = reconcilePendingWechatMessages(id, incoming);
+            if (reconciled.length) {
+                reconciled.forEach(p => document.querySelector(`.message-row[data-pending-id="${CSS.escape(p.id)}"]`)?.remove());
+            }
+            return 0;
+        }
+
+        // 若新消息完全早于当前末尾（非尾部增量），安全回退并保持滚动位置
+        const lastExisting = state.messages[state.messages.length - 1] || null;
+        const host = $('messageList');
+        const emptyEl = host.querySelector(':scope > .empty-state');
+        if (emptyEl) emptyEl.remove();
+
+        const scroller = $('messageScroller');
+        const wasNearBottom = scroller ? (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140) : true;
+        const isGroup = state.activeConversation.conversation_type !== 'single';
+
+        let lastDay = lastExisting ? String(lastExisting.message_time || '').slice(0, 10) : '';
+        let prev = lastExisting && !isSystemMessage(lastExisting)
+            ? { senderKey: `${lastExisting.sender_id || ''}|${lastExisting.sender_name || ''}`, minutes: minutesOf(lastExisting.message_time), id: lastExisting.id }
+            : null;
+
+        // 先匹配哪些新消息正好对应刚通过网页发出的乐观气泡（原地无闪烁替换）
+        const pendingList = state.pendingMessages.get(id) || [];
+        const matchedPendingByMsg = new Map();
+        const consumedPendingIds = new Set();
+        newMessages.forEach(msg => {
+            const isMine = !state.settings.mySenderId || String(msg.sender_id) === String(state.settings.mySenderId);
+            if (!isMine) return;
+            const targetText = normalizePendingText(msg.content);
+            const hit = pendingList.find(p =>
+                p.status === 'sent'
+                && !consumedPendingIds.has(p.id)
+                && normalizePendingText(p.text) === targetText
+                && (msg.id == null || !p.afterMessageId || Number(msg.id) > Number(p.afterMessageId))
+            );
+            if (hit) {
+                consumedPendingIds.add(hit.id);
+                matchedPendingByMsg.set(msg, hit);
+            }
+        });
+        if (consumedPendingIds.size) {
+            const left = pendingList.filter(p => !consumedPendingIds.has(p.id));
+            if (left.length) state.pendingMessages.set(id, left);
+            else state.pendingMessages.delete(id);
+        }
+
+        const firstPendingEl = host.querySelector('.message-row.is-optimistic');
+        const insertedRows = [];
+        let animIndex = 0;
+
+        newMessages.forEach((item, index) => {
+            const day = String(item.message_time || '').slice(0, 10);
+            if (day && day !== lastDay) {
+                const separator = document.createElement('div');
+                separator.className = 'date-sep';
+                const label = document.createElement('span');
+                label.textContent = dayLabel(item.message_time);
+                separator.append(label);
+                host.insertBefore(separator, firstPendingEl || null);
+                lastDay = day;
+                prev = null;
+            }
+            const senderKey = `${item.sender_id || ''}|${item.sender_name || ''}`;
+            const continued = Boolean(prev && !isSystemMessage(item) && prev.senderKey === senderKey && minutesOf(item.message_time) - prev.minutes <= 3);
+            if (continued && prev && prev.id != null) {
+                const prevRowEl = host.querySelector(`.message-row[data-message-id="${CSS.escape(String(prev.id))}"]`);
+                if (prevRowEl) prevRowEl.classList.remove('tail');
+            }
+            const next = newMessages[index + 1];
+            const nextContinues = Boolean(next && !isSystemMessage(item) && !isSystemMessage(next)
+                && String(next.message_time || '').slice(0, 10) === day
+                && `${next.sender_id || ''}|${next.sender_name || ''}` === senderKey
+                && minutesOf(next.message_time) - minutesOf(item.message_time) <= 3);
+
+            const row = createMessageRow(item, { isGroup, continued, nextContinues });
+            const matchedPending = matchedPendingByMsg.get(item);
+            const existingPendingEl = matchedPending
+                ? host.querySelector(`.message-row[data-pending-id="${CSS.escape(matchedPending.id)}"]`)
+                : null;
+
+            if (existingPendingEl) {
+                // 乐观气泡原地无缝转正为真实消息，无二次跳动动画
+                existingPendingEl.replaceWith(row);
+            } else {
+                row.classList.add('msg-incoming');
+                row.style.setProperty('--inc-i', Math.min(animIndex, 6));
+                animIndex += 1;
+                const anchor = host.querySelector('.message-row.is-optimistic');
+                host.insertBefore(row, anchor || null);
+                setTimeout(() => { row.classList.remove('msg-incoming'); row.style.removeProperty('--inc-i'); }, 650);
+            }
+            insertedRows.push(row);
+            prev = isSystemMessage(item) ? null : { senderKey, minutes: minutesOf(item.message_time), id: item.id };
+        });
+
+        state.messages = state.messages.concat(newMessages);
+        // 仅对新增行注册媒体按需加载观察器
+        insertedRows.forEach(row => observeMediaCards(row));
+
+        // 同步缓存，避免下次切换回来读到旧快照
+        const cached = state.conversationCache.get(id);
+        if (cached) {
+            cached.conversation = state.activeConversation;
+            cached.messages = state.messages;
+            cached.fetchedAt = Date.now();
+        }
+
+        if (wasNearBottom && scroller) {
+            requestAnimationFrame(() => {
+                scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+            });
+            API.put(`/api/chat-history/conversations/${encodeURIComponent(id)}/read`, {}).catch(() => {});
+        } else {
+            const genuinelyNewCount = newMessages.length - consumedPendingIds.size;
+            if (genuinelyNewCount > 0) {
+                state.unreadIncomingCount += genuinelyNewCount;
+                updateJumpLatestButton();
+            }
+        }
+        return newMessages.length;
     }
 
     // 打开会话时最后一屏消息依次浮现；加载更早记录、实时刷新时不重复播放
@@ -2894,37 +3222,404 @@
             if (status && status.running) return watchWechatSync();
             $('wechatSyncButton').classList.remove('syncing');
             $('wechatSyncButton').textContent = '立即同步';
-            await loadConversations(true).catch(() => {});
+            const freshList = await loadConversationsIncremental().catch(() => null);
+            const active = state.activeConversation;
+            if (active && !state.chatHits.length && $('searchReturnBanner').hidden) {
+                const updatedSummary = Array.isArray(freshList) ? freshList.find(c => c.id === active.id) : null;
+                if (!updatedSummary || updatedSummary.last_message_time !== active.last_message_time || Number(updatedSummary.message_count) !== Number(active.message_count)) {
+                    const fresh = await fetchConversationData(active.id).catch(() => null);
+                    if (fresh) applyConversationIncremental(fresh, active.id);
+                }
+            }
             if (status && status.lastError && !/SQLITE_BUSY|database is locked/i.test(status.lastError)) showToast(status.lastError, true);
             lastWechatSyncAt = status && status.lastSyncAt || lastWechatSyncAt;
         }, 3000);
     }
 
-    // 「我的微信」后台每 20 秒自动增量同步；页面这边定时看一下，有新消息就刷新列表和当前会话
-    let lastWechatSyncAt = '';
-    async function refreshWechatLive() {
-        if (dataset !== 'wechat' || document.hidden || $('wechatSyncButton').classList.contains('syncing')) return;
-        const status = await API.get('/api/chat-history/wechat/status').catch(() => null);
-        if (!status) return;
-        if (state.user) $('tenantHint').textContent = wechatHint(state.user.username, status);
-        if (!status.lastSyncAt || status.lastSyncAt === lastWechatSyncAt) return;
-        const first = !lastWechatSyncAt;
-        lastWechatSyncAt = status.lastSyncAt;
-        if (first) return;
-        const list = $('conversationList');
-        if (list.scrollTop < 80 && state.conversationOffset <= 40) await loadConversations(true).catch(() => {});
-        const active = state.activeConversation;
+    // ---------- 微信实时发送输入框与乐观消息 ----------
+    const WECHAT_QUICK_EMOJIS = [
+        '微笑', '呲牙', '破涕为笑', '偷笑', '憨笑', '得意', '害羞', '愉快',
+        '旺柴', '好的', '666', '强', '鼓掌', '握手', '抱拳', '合十',
+        '爱心', '玫瑰', '庆祝', '礼物', '红包', '啤酒', '咖啡', '蛋糕',
+        '捂脸', '吃瓜', '机智', '加油', '耶', 'OK', 'Emm', '社会社会',
+        '流泪', '委屈', '快哭了', '尴尬', '汗', '裂开', '发怒', '再见'
+    ];
+    const postSendRefreshTimers = new Map();
+
+    function formatLocalTimeHHMM(iso) {
+        const d = iso ? new Date(iso) : new Date();
+        if (Number.isNaN(d.getTime())) return '';
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatLocalTimestamp(iso) {
+        const d = iso ? new Date(iso) : new Date();
+        if (Number.isNaN(d.getTime())) return '';
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function normalizePendingText(text) {
+        return String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+    }
+
+    function reconcilePendingWechatMessages(conversationId, syncedMessages) {
+        const list = state.pendingMessages.get(conversationId);
+        if (!list || !list.length || !Array.isArray(syncedMessages)) return [];
+        const recent = syncedMessages.slice(-40);
+        const removed = [];
+        const remaining = list.filter(pending => {
+            if (pending.status !== 'sent') return true;
+            const targetText = normalizePendingText(pending.text);
+            const matched = recent.some(msg => {
+                const isMine = !state.settings.mySenderId || String(msg.sender_id) === String(state.settings.mySenderId);
+                if (!isMine) return false;
+                if (normalizePendingText(msg.content) !== targetText) return false;
+                return msg.id == null || !pending.afterMessageId || Number(msg.id) > Number(pending.afterMessageId);
+            });
+            if (matched) removed.push(pending);
+            return !matched;
+        });
+        if (remaining.length) state.pendingMessages.set(conversationId, remaining);
+        else state.pendingMessages.delete(conversationId);
+        return removed;
+    }
+
+    function updatePendingWechatRowDom(row, item) {
+        if (!row || !item) return;
+        row.className = `message-row mine first tail is-optimistic is-${item.status}`;
+        const meta = row.querySelector('.message-meta');
+        if (meta) meta.textContent = formatLocalTimeHHMM(item.sentAt || item.createdAt);
+        const statusEl = row.querySelector('.optimistic-status');
+        if (!statusEl) return;
+        statusEl.className = `optimistic-status is-${item.status}`;
+        statusEl.replaceChildren();
+        statusEl.removeAttribute('title');
+        if (item.status === 'sending') {
+            statusEl.textContent = '发送中…';
+        } else if (item.status === 'sent') {
+            statusEl.textContent = '✓ 已发送';
+        } else {
+            statusEl.textContent = '发送失败';
+            if (item.error) statusEl.title = item.error;
+            const retryBtn = document.createElement('button');
+            retryBtn.type = 'button';
+            retryBtn.className = 'optimistic-retry-btn';
+            retryBtn.textContent = '重试';
+            retryBtn.addEventListener('click', () => { void sendWechatMessage(item.text, item); });
+            statusEl.append(retryBtn);
+        }
+    }
+
+    function createPendingWechatRow(item, { animate = false } = {}) {
+        const row = document.createElement('div');
+        row.className = `message-row mine first tail is-optimistic is-${item.status}${animate ? ' msg-incoming' : ''}`;
+        row.dataset.pendingId = item.id;
+        const slot = document.createElement('div');
+        slot.className = 'ava-slot';
+        slot.append(makeAvatar('我', wechatUsername(state.settings.mySenderId)));
+        const column = document.createElement('div');
+        column.className = 'msg-col';
+        const meta = document.createElement('div');
+        meta.className = 'message-meta';
+        meta.textContent = formatLocalTimeHHMM(item.sentAt || item.createdAt);
+        column.append(meta);
+        const wrap = document.createElement('div');
+        wrap.className = 'bubble-wrap';
+        const bubble = document.createElement('div');
+        bubble.className = 'bubble';
+        appendLinkified(bubble, item.text, '', emojify);
+        const statusEl = document.createElement('span');
+        statusEl.className = `optimistic-status is-${item.status}`;
+        wrap.append(bubble, statusEl);
+        column.append(wrap);
+        row.append(slot, column);
+        updatePendingWechatRowDom(row, item);
+        if (animate) {
+            row.classList.add('msg-incoming');
+            setTimeout(() => row.classList.remove('msg-incoming'), 500);
+        }
+        return row;
+    }
+
+    function appendPendingWechatMessages(host, conversationId) {
+        const list = state.pendingMessages.get(conversationId);
+        if (!list || !list.length) return;
+        list.forEach(item => host.append(createPendingWechatRow(item, { animate: false })));
+    }
+
+    function closeWechatEmojiPopover() {
+        const pop = $('wechatEmojiPopover');
+        const btn = $('wechatEmojiBtn');
+        if (pop) pop.hidden = true;
+        if (btn) btn.classList.remove('active');
+    }
+
+    function renderWechatEmojiPopover() {
+        const pop = $('wechatEmojiPopover');
+        if (!pop || pop.dataset.built === '1') return;
+        pop.dataset.built = '1';
+        WECHAT_QUICK_EMOJIS.forEach(key => {
+            const glyph = WECHAT_EMOJI[key];
+            if (!glyph) return;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'wechat-emoji-item';
+            btn.textContent = glyph;
+            btn.title = `[${key}]`;
+            btn.addEventListener('click', () => {
+                insertAtWechatCursor(`[${key}]`);
+                closeWechatEmojiPopover();
+            });
+            pop.append(btn);
+        });
+    }
+
+    function insertAtWechatCursor(snippet) {
+        const input = $('wechatComposerInput');
+        if (!input || input.disabled) return;
+        const start = typeof input.selectionStart === 'number' ? input.selectionStart : input.value.length;
+        const end = typeof input.selectionEnd === 'number' ? input.selectionEnd : input.value.length;
+        input.value = input.value.slice(0, start) + snippet + input.value.slice(end);
+        const nextPos = start + snippet.length;
+        input.focus();
+        input.setSelectionRange(nextPos, nextPos);
+        if (state.activeConversation) state.drafts.set(state.activeConversation.id, input.value);
+        autoResizeWechatInput();
+        updateWechatSendButtonState();
+    }
+
+    function autoResizeWechatInput() {
+        const input = $('wechatComposerInput');
+        if (!input) return;
+        input.style.height = 'auto';
+        input.style.height = `${Math.max(42, Math.min(132, input.scrollHeight))}px`;
+    }
+
+    function setWechatComposerFeedback(message = '', tone = '') {
+        const el = $('wechatComposerFeedback');
+        if (!el) return;
+        el.textContent = message;
+        el.className = `wechat-composer-feedback${tone ? ` is-${tone}` : ''}`;
+    }
+
+    function updateWechatSendButtonState() {
+        const input = $('wechatComposerInput');
+        const btn = $('wechatSendBtn');
+        const countEl = $('wechatCharCount');
+        if (!input || !btn) return;
+        const len = input.value.length;
+        const hasText = Boolean(input.value.trim());
+        const canSend = Boolean(state.wechatSendStatus && state.wechatSendStatus.canSend);
+        btn.disabled = state.sendingWechat || !canSend || !hasText;
+        btn.classList.toggle('is-sending', state.sendingWechat);
+        btn.textContent = state.sendingWechat ? '发送中…' : '发送';
+        if (countEl) {
+            countEl.hidden = len < 500;
+            countEl.textContent = `${len} / 4000`;
+            countEl.classList.toggle('is-near', len >= 3600);
+        }
+    }
+
+    function updateWechatComposer() {
+        const host = $('wechatComposer');
+        if (!host) return;
+        const st = state.wechatSendStatus;
+        const conv = state.activeConversation;
+        const visible = dataset === 'wechat' && Boolean(conv) && Boolean(st && !st.hidden);
+        host.hidden = !visible;
+        if (!visible) return;
+
+        const badge = $('wechatSendStatusBadge');
+        const statusText = $('wechatSendStatusText');
+        const input = $('wechatComposerInput');
+        const canSend = Boolean(st && st.canSend);
+
+        if (badge && statusText) {
+            badge.classList.toggle('is-ready', canSend);
+            badge.classList.toggle('is-warn', !canSend);
+            statusText.textContent = canSend ? 'Mac 微信就绪' : 'Mac 微信未就绪 · 点击重检';
+            badge.title = st && st.reason ? `${st.reason}（点击重新检测）` : '点击重新检测 Mac 微信连接状态';
+        }
+        if (input) {
+            const convId = conv.id;
+            if (input.dataset.forConversation !== convId) {
+                input.dataset.forConversation = convId;
+                input.value = state.drafts.get(convId) || '';
+                setWechatComposerFeedback(canSend ? '' : (st && st.reason ? st.reason : ''), canSend ? '' : 'error');
+            }
+            input.placeholder = canSend
+                ? `给「${conv.display_name || '对方'}」发微信消息…`
+                : (st && st.reason ? st.reason : 'Mac 微信未就绪，暂时无法发送');
+            input.disabled = !canSend && !input.value;
+            autoResizeWechatInput();
+        }
+        updateWechatSendButtonState();
+    }
+
+    async function refreshWechatSendStatus(silent = true) {
+        if (dataset !== 'wechat') return null;
+        try {
+            const st = await API.get(`/api/chat-history/wechat/send-status?_=${Date.now()}`);
+            state.wechatSendStatus = st;
+            updateWechatComposer();
+            if (!silent) {
+                showToast(st.canSend ? 'Mac 微信已就绪，可直接发送消息' : (st.reason || 'Mac 微信暂不可用'), !st.canSend);
+            }
+            return st;
+        } catch (error) {
+            if (!silent) showToast(error.message || '检测 Mac 微信状态失败', true);
+            return null;
+        }
+    }
+
+    function schedulePostSendRefresh(conversationId) {
+        const old = postSendRefreshTimers.get(conversationId) || [];
+        old.forEach(t => clearTimeout(t));
+        const timers = [2200, 4800, 8200].map(delay => setTimeout(async () => {
+            if (dataset !== 'wechat') return;
+            try {
+                const fresh = await fetchConversationData(conversationId);
+                if (state.activeConversation && state.activeConversation.id === conversationId
+                    && !state.chatHits.length && $('searchReturnBanner').hidden) {
+                    applyConversationIncremental(fresh, conversationId);
+                }
+                await loadConversationsIncremental().catch(() => {});
+            } catch (_err) { /* ignore transient sync poll errors */ }
+        }, delay));
+        postSendRefreshTimers.set(conversationId, timers);
+    }
+
+    async function sendWechatMessage(overrideText = null, retryItem = null) {
+        const conv = state.activeConversation;
+        const input = $('wechatComposerInput');
+        if (!conv || dataset !== 'wechat' || state.sendingWechat) return;
+        const text = overrideText !== null ? String(overrideText) : (input ? input.value : '');
+        if (!text.trim()) return;
+        if (!state.wechatSendStatus || !state.wechatSendStatus.canSend) {
+            const refreshed = await refreshWechatSendStatus(true);
+            if (!refreshed || !refreshed.canSend) {
+                const msg = (refreshed && refreshed.reason) || 'Mac 微信未就绪，请先打开并登录微信';
+                setWechatComposerFeedback(msg, 'error');
+                showToast(msg, true);
+                return;
+            }
+        }
+
+        const convId = conv.id;
+        const list = state.pendingMessages.get(convId) || [];
+        let pending = retryItem;
+        const host = $('messageList');
+        if (pending) {
+            pending.status = 'sending';
+            pending.error = '';
+            const existingRow = host?.querySelector(`.message-row[data-pending-id="${CSS.escape(pending.id)}"]`);
+            if (existingRow) updatePendingWechatRowDom(existingRow, pending);
+        } else {
+            const maxMsgId = state.messages.reduce((max, m) => Math.max(max, Number(m.id) || 0), 0);
+            pending = {
+                id: `pending_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                text,
+                status: 'sending',
+                error: '',
+                createdAt: new Date().toISOString(),
+                sentAt: null,
+                afterMessageId: maxMsgId
+            };
+            list.push(pending);
+            state.pendingMessages.set(convId, list);
+            if (input) {
+                input.value = '';
+                state.drafts.delete(convId);
+                autoResizeWechatInput();
+            }
+            if (host) {
+                host.querySelector(':scope > .empty-state')?.remove();
+                host.append(createPendingWechatRow(pending, { animate: true }));
+            }
+        }
+
+        state.sendingWechat = true;
+        closeWechatEmojiPopover();
+        setWechatComposerFeedback('正在通过 Mac 微信核验并发送…');
+        updateWechatSendButtonState();
         const scroller = $('messageScroller');
-        const atBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
-        if (active && atBottom && !state.chatHits.length && $('searchReturnBanner').hidden) {
-            const fresh = await fetchConversationData(active.id).catch(() => null);
-            if (fresh && state.activeConversation && state.activeConversation.id === active.id
-                && fresh.conversation.last_message_time !== active.last_message_time) {
-                applyConversationData(fresh, active.id, null, false);
+        if (scroller) scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+
+        try {
+            const resp = await API.post(`/api/chat-history/conversations/${encodeURIComponent(convId)}/send`, { text });
+            pending.status = 'sent';
+            pending.sentAt = resp.sentAt || new Date().toISOString();
+            const nowText = formatLocalTimestamp(pending.sentAt);
+            patchConversationRow(convId, { last_message: text, last_message_time: nowText });
+            setWechatComposerFeedback('已通过 Mac 微信发送，正在同步记录…', 'ok');
+            const pendingRow = host?.querySelector(`.message-row[data-pending-id="${CSS.escape(pending.id)}"]`);
+            if (pendingRow) updatePendingWechatRowDom(pendingRow, pending);
+            schedulePostSendRefresh(convId);
+            setTimeout(() => {
+                if ($('wechatComposerFeedback')?.classList.contains('is-ok')) setWechatComposerFeedback('');
+            }, 3500);
+        } catch (error) {
+            const errMsg = error && error.message ? error.message : '发送失败，请检查 Mac 微信后重试';
+            pending.status = 'failed';
+            pending.error = errMsg;
+            setWechatComposerFeedback(errMsg, 'error');
+            showToast(errMsg, true);
+            if (input && !input.value && state.activeConversation && state.activeConversation.id === convId) {
+                input.value = text;
+                state.drafts.set(convId, text);
+                autoResizeWechatInput();
+            }
+            const pendingRow = host?.querySelector(`.message-row[data-pending-id="${CSS.escape(pending.id)}"]`);
+            if (pendingRow) updatePendingWechatRowDom(pendingRow, pending);
+            if (/未运行|权限|锁定|未登录/.test(errMsg)) {
+                void refreshWechatSendStatus(true);
+            }
+        } finally {
+            state.sendingWechat = false;
+            updateWechatSendButtonState();
+            if (input && !input.disabled && state.activeConversation && state.activeConversation.id === convId) {
+                input.focus();
             }
         }
     }
-    setInterval(() => void refreshWechatLive(), 20000);
+
+    // 「我的微信」后台实时增量同步：只差量更新有变化的会话行与当前会话新增气泡（绝不整页重绘）
+    let lastWechatSyncAt = '';
+    let liveRefreshRunning = false;
+    async function refreshWechatLive() {
+        if (dataset !== 'wechat' || document.hidden || liveRefreshRunning || $('wechatSyncButton').classList.contains('syncing')) return;
+        liveRefreshRunning = true;
+        try {
+            const status = await API.get('/api/chat-history/wechat/status').catch(() => null);
+            if (!status) return;
+            if (state.user) $('tenantHint').textContent = wechatHint(state.user.username, status);
+            if (!status.lastSyncAt || status.lastSyncAt === lastWechatSyncAt) return;
+            const first = !lastWechatSyncAt;
+            lastWechatSyncAt = status.lastSyncAt;
+            if (first) return;
+
+            const freshList = await loadConversationsIncremental().catch(() => null);
+            const active = state.activeConversation;
+            if (active && !state.chatHits.length && $('searchReturnBanner').hidden) {
+                const updatedSummary = Array.isArray(freshList) ? freshList.find(c => c.id === active.id) : null;
+                const hasPending = Boolean((state.pendingMessages.get(active.id) || []).length);
+                const activeChanged = !updatedSummary
+                    || updatedSummary.last_message_time !== active.last_message_time
+                    || Number(updatedSummary.message_count) !== Number(active.message_count)
+                    || hasPending;
+                if (activeChanged) {
+                    const fresh = await fetchConversationData(active.id).catch(() => null);
+                    if (fresh && state.activeConversation && state.activeConversation.id === active.id) {
+                        applyConversationIncremental(fresh, active.id);
+                    }
+                }
+            }
+        } finally {
+            liveRefreshRunning = false;
+        }
+    }
+    setInterval(() => void refreshWechatLive(), 5000);
 
     // 往上翻得较远时出现「回到最新」按钮；停在底部时，图片等内容加载撑高后自动保持贴底
     let stickToBottom = true;
@@ -2932,15 +3627,20 @@
         const scroller = $('messageScroller');
         const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
         stickToBottom = distance < 80;
-        $('jumpToLatest').classList.toggle('show', distance > 700);
+        updateJumpLatestButton();
     }, { passive: true });
     new ResizeObserver(() => {
         const scroller = $('messageScroller');
         if (stickToBottom && !state.chatHits.length) scroller.scrollTop = scroller.scrollHeight;
     }).observe($('messageList'));
     $('jumpToLatest').addEventListener('click', () => {
+        state.unreadIncomingCount = 0;
+        updateJumpLatestButton();
         const scroller = $('messageScroller');
         scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' });
+        if (state.activeConversation) {
+            API.put(`/api/chat-history/conversations/${encodeURIComponent(state.activeConversation.id)}/read`, {}).catch(() => {});
+        }
     });
 
     $('wechatSyncButton').addEventListener('click', async () => {
@@ -2949,6 +3649,35 @@
             watchWechatSync();
         } catch (error) {
             showToast(error.message, true);
+        }
+    });
+
+    $('wechatComposerInput')?.addEventListener('input', () => {
+        if (state.activeConversation) state.drafts.set(state.activeConversation.id, $('wechatComposerInput').value);
+        autoResizeWechatInput();
+        updateWechatSendButtonState();
+    });
+    $('wechatComposerInput')?.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+            event.preventDefault();
+            void sendWechatMessage();
+        }
+    });
+    $('wechatSendBtn')?.addEventListener('click', () => { void sendWechatMessage(); });
+    $('wechatSendStatusBadge')?.addEventListener('click', () => { void refreshWechatSendStatus(false); });
+    $('wechatEmojiBtn')?.addEventListener('click', event => {
+        event.stopPropagation();
+        renderWechatEmojiPopover();
+        const pop = $('wechatEmojiPopover');
+        if (!pop) return;
+        const willOpen = pop.hidden;
+        pop.hidden = !willOpen;
+        $('wechatEmojiBtn').classList.toggle('active', willOpen);
+    });
+    document.addEventListener('click', event => {
+        const pop = $('wechatEmojiPopover');
+        if (pop && !pop.hidden && !pop.contains(event.target) && event.target !== $('wechatEmojiBtn')) {
+            closeWechatEmojiPopover();
         }
     });
 
@@ -2984,7 +3713,10 @@
             $('tenantHint').textContent = dataset === 'wechat'
                 ? wechatHint(user.username, wechat)
                 : `${user.username} · 租户共享数据 · 个人状态独立`;
-            if (dataset === 'wechat' && wechat) lastWechatSyncAt = wechat.lastSyncAt || '';
+            if (dataset === 'wechat' && wechat) {
+                lastWechatSyncAt = wechat.lastSyncAt || '';
+                void refreshWechatSendStatus(true);
+            }
             if (dataset === 'wechat' && wechat && wechat.running) watchWechatSync();
             $('mySenderId').value = settings.mySenderId || '';
             await loadConversations(true);
@@ -3043,17 +3775,139 @@
         state.chatHits = [];
         if (state.activeConversation) openConversation(state.activeConversation.id);
     });
-    $('pinButton').addEventListener('click', async () => {
-        if (!state.activeConversation) return;
-        const next = !Boolean(state.activeConversation.pinned);
-        await API.put(`/api/chat-history/conversations/${encodeURIComponent(state.activeConversation.id)}/pin`, { pinned: next });
-        state.activeConversation.pinned = next ? 1 : 0;
-        $('pinButton').classList.toggle('active', next);
-        if (state.conversationCache.has(state.activeConversation.id)) {
-            const cached = state.conversationCache.get(state.activeConversation.id);
-            if (cached && cached.conversation) cached.conversation.pinned = next ? 1 : 0;
+    function closeConvContextMenu() {
+        const menu = $('convContextMenu');
+        if (menu) {
+            menu.hidden = true;
+            menu.replaceChildren();
         }
-        loadConversations(true);
+        document.querySelectorAll('.conversation-item.is-context-target').forEach(el => el.classList.remove('is-context-target'));
+    }
+
+    async function toggleConversationPin(conversationId, explicitNext = null) {
+        if (!conversationId || state.pinningIds.has(conversationId)) return;
+        const listItem = state.conversations.find(c => c.id === conversationId) || null;
+        const isActive = Boolean(state.activeConversation && state.activeConversation.id === conversationId);
+        const currentPinned = Boolean(
+            (isActive ? state.activeConversation.pinned : undefined)
+            ?? (listItem ? listItem.pinned : undefined)
+        );
+        const next = explicitNext === null ? !currentPinned : Boolean(explicitNext);
+        const displayName = (isActive && state.activeConversation.display_name) || (listItem && listItem.display_name) || '该会话';
+
+        state.pinningIds.add(conversationId);
+        // 乐观立即更新按钮与行状态，避免等待接口时误以为没点中而连点
+        const applyLocalPin = pinnedBool => {
+            const val = pinnedBool ? 1 : 0;
+            if (state.activeConversation && state.activeConversation.id === conversationId) {
+                state.activeConversation.pinned = val;
+                $('pinButton')?.classList.toggle('active', pinnedBool);
+            }
+            if (listItem) listItem.pinned = val;
+            patchConversationRow(conversationId, { pinned: val });
+            const cached = state.conversationCache.get(conversationId);
+            if (cached && cached.conversation) cached.conversation.pinned = val;
+        };
+        applyLocalPin(next);
+
+        try {
+            await API.put(`/api/chat-history/conversations/${encodeURIComponent(conversationId)}/pin`, { pinned: next });
+            showToast(next ? `📌 已置顶「${displayName}」` : `已取消置顶「${displayName}」`);
+            await loadConversationsIncremental().catch(() => loadConversations(true));
+        } catch (error) {
+            applyLocalPin(currentPinned);
+            showToast(error?.message || '置顶操作失败，请稍后重试', true);
+        } finally {
+            state.pinningIds.delete(conversationId);
+        }
+    }
+
+    function openConvContextMenu(event, conversationId) {
+        const item = state.conversations.find(c => c.id === conversationId);
+        const menu = $('convContextMenu');
+        if (!item || !menu) return;
+        event.preventDefault();
+        closeConvContextMenu();
+
+        const rowEl = $('conversationList')?.querySelector(`.conversation-item[data-id="${CSS.escape(conversationId)}"]`);
+        rowEl?.classList.add('is-context-target');
+
+        const isPinned = Boolean(item.pinned);
+        const isActive = Boolean(state.activeConversation && state.activeConversation.id === conversationId);
+        const unread = Number(item.unread_count || 0);
+
+        const addItem = (icon, label, onClick, disabled = false) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'conv-ctx-item';
+            btn.setAttribute('role', 'menuitem');
+            btn.disabled = disabled;
+            const ic = document.createElement('span');
+            ic.className = 'conv-ctx-item-icon';
+            ic.setAttribute('aria-hidden', 'true');
+            ic.textContent = icon;
+            const tx = document.createElement('span');
+            tx.textContent = label;
+            btn.append(ic, tx);
+            btn.addEventListener('click', () => {
+                closeConvContextMenu();
+                onClick();
+            });
+            menu.append(btn);
+        };
+
+        addItem('📌', isPinned ? '取消置顶' : '置顶会话', () => { void toggleConversationPin(conversationId, !isPinned); }, state.pinningIds.has(conversationId));
+        if (unread > 0) {
+            addItem('✓', '标为已读', async () => {
+                try {
+                    await API.put(`/api/chat-history/conversations/${encodeURIComponent(conversationId)}/read`, {});
+                    patchConversationRow(conversationId, { unread_count: 0 });
+                    showToast(`已标为已读：${item.display_name}`);
+                } catch (error) {
+                    showToast(error?.message || '标记已读失败', true);
+                }
+            });
+        }
+        if (!isActive) {
+            addItem('💬', '打开会话', () => { void openConversation(conversationId); });
+        }
+        const sep = document.createElement('div');
+        sep.className = 'conv-ctx-sep';
+        menu.append(sep);
+        addItem('📋', '复制会话名称', async () => {
+            try {
+                await navigator.clipboard.writeText(item.display_name || '');
+                showToast(`已复制：${item.display_name}`);
+            } catch (_err) {
+                showToast('复制失败', true);
+            }
+        });
+
+        menu.hidden = false;
+        const rect = menu.getBoundingClientRect();
+        const pad = 8;
+        const left = Math.min(Math.max(pad, event.clientX), Math.max(pad, window.innerWidth - rect.width - pad));
+        const top = Math.min(Math.max(pad, event.clientY), Math.max(pad, window.innerHeight - rect.height - pad));
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+    }
+
+    $('conversationList')?.addEventListener('contextmenu', event => {
+        const row = event.target.closest?.('.conversation-item[data-id]');
+        if (!row) return;
+        openConvContextMenu(event, row.dataset.id);
+    });
+    $('conversationList')?.addEventListener('scroll', closeConvContextMenu, { passive: true });
+    document.addEventListener('click', event => {
+        const menu = $('convContextMenu');
+        if (menu && !menu.hidden && !menu.contains(event.target)) closeConvContextMenu();
+    });
+    window.addEventListener('blur', closeConvContextMenu);
+    window.addEventListener('resize', closeConvContextMenu);
+
+    $('pinButton').addEventListener('click', () => {
+        if (!state.activeConversation) return;
+        void toggleConversationPin(state.activeConversation.id);
     });
     $('detailButton').addEventListener('click', () => { $('detailPane').hidden = false; });
     $('closeDetail').addEventListener('click', () => { $('detailPane').hidden = true; });
@@ -3292,6 +4146,14 @@
 
     window.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
+            if ($('convContextMenu') && !$('convContextMenu').hidden) {
+                closeConvContextMenu();
+                return;
+            }
+            if ($('wechatEmojiPopover') && !$('wechatEmojiPopover').hidden) {
+                closeWechatEmojiPopover();
+                return;
+            }
             if ($('appConfirmDialog')?.open) return;
             const dlg = $('groupAnalysisDialog');
             if (dlg && dlg.open) {

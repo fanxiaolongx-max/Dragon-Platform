@@ -3028,13 +3028,14 @@
         renderAttachments();
         await Promise.all(items.map(async item => {
             try {
-                const form = new FormData();
-                if (!external.active && state.sessionId) form.append('sessionId', state.sessionId);
-                if (!external.active && window.DragonClawWorkspace?.isSharedLocked?.()) form.append('expectSharedWorkspace', '1');
-                form.append('files', item.file, item.file.name);
-                const res = await fetch('/api/ai/uploads', { method: 'POST', headers: authHeaders(), body: form });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.files?.[0]) throw new Error(data.error || `HTTP ${res.status}`);
+                // 小文件走单次 multipart；大于约 450KB（或单次失败）时，回退到 base64 分块，每包 <500KB，绕开网络对请求体大小的限制
+                const data = item.file.size >= SINGLE_UPLOAD_MAX
+                    ? await uploadChunked(item.file)
+                    : await uploadSingle(item.file).catch(error => {
+                        if (error?.fatal) throw error; // 文件类型/额度等明确错误不必再试分块
+                        return uploadChunked(item.file);
+                    });
+                if (!data.files?.[0]) throw new Error(data.error || '上传失败');
                 Object.assign(item, {
                     status: 'ready',
                     path: data.files[0].path,
@@ -3051,6 +3052,71 @@
                 renderAttachments();
             }
         }));
+    }
+    const SINGLE_UPLOAD_MAX = 450 * 1024;   // 单次请求体安全上限（<500KB）
+    const CHUNK_CHARS = 360 * 1000;         // 每个分块的 base64 字符数，留足请求体余量
+    function uploadFields() {
+        const fields = {};
+        if (!external.active && state.sessionId) fields.sessionId = state.sessionId;
+        if (!external.active && window.DragonClawWorkspace?.isSharedLocked?.()) fields.expectSharedWorkspace = '1';
+        return fields;
+    }
+    async function uploadSingle(file) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(uploadFields())) form.append(key, value);
+        form.append('files', file, file.name);
+        const res = await fetch('/api/ai/uploads', { method: 'POST', headers: authHeaders(), body: form });
+        const data = await res.json().catch(() => ({}));
+        // 只有平台自己明确拒绝（带 code，如类型不支持、共享失效）才不再试；网络设备拦截的 403/413 没有 code，要改走分块
+        if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { fatal: Boolean(data.code) && [400, 403].includes(res.status) });
+        return data;
+    }
+    async function toGzipBase64(file) {
+        const raw = new Uint8Array(await file.arrayBuffer());
+        let bytes = raw, gzip = false;
+        if (typeof CompressionStream === 'function') {
+            try {
+                const stream = new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip')));
+                bytes = new Uint8Array(await stream.arrayBuffer());
+                gzip = true;
+            } catch (_) { bytes = raw; gzip = false; }
+        }
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        const base64 = btoa(binary);
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+        return { base64, gzip, sha256 };
+    }
+    async function postChunk(payload, attempt = 0) {
+        try {
+            const res = await fetch('/api/ai/uploads/chunk', {
+                method: 'POST',
+                headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { fatal: Boolean(data.code) && [400, 403, 404, 413].includes(res.status) });
+            return data;
+        } catch (error) {
+            if (error.fatal || attempt >= 3) throw error; // 每个小包最多重试 3 次，优雅回退
+            await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+            return postChunk(payload, attempt + 1);
+        }
+    }
+    async function uploadChunked(file) {
+        const { base64, gzip, sha256 } = await toGzipBase64(file);
+        const total = Math.max(1, Math.ceil(base64.length / CHUNK_CHARS));
+        const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        let result = null;
+        for (let index = 0; index < total; index++) {
+            const data = base64.slice(index * CHUNK_CHARS, (index + 1) * CHUNK_CHARS);
+            const payload = index === 0
+                ? { uploadId, index, total, data, name: file.name, gzip, sha256, ...uploadFields() }
+                : { uploadId, index, data, ...uploadFields() };
+            result = await postChunk(payload);
+        }
+        return result || {};
     }
     let attachmentSeq = 0;
 

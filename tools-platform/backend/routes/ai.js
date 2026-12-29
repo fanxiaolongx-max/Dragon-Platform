@@ -2097,47 +2097,68 @@ function uploadFilename(value) {
  * POST /api/ai/uploads：首页对话的附件。存进本人附件目录（只有本人能读），返回完整路径；
  * 前端把路径写进用户消息，模型用 read_document / query_data 等只读工具读取。
  */
+// 把若干 { originalname, buffer } 落进本人附件目录；共享对话时再复制一份到发起者的共享工作区。
+async function persistUploads(req, files) {
+    if (!files.length) throw Object.assign(new Error('没有收到文件'), { statusCode: 400, code: 'AGENT_UPLOAD_EMPTY' });
+    const owner = agentRunManager.ownerKey(req.user, getTenantId());
+    const sessionId = String(req.body?.sessionId || '').trim();
+    const sharedWs = sessionId
+        ? await require('../models/shared-conversations').resolveSharedWorkspace({ tenantId: getTenantId(), username: req.user?.username || '', sessionId }).catch(() => null)
+        : null;
+    if (String(req.body?.expectSharedWorkspace || '') === '1' && !sharedWs) {
+        throw Object.assign(new Error('共享对话或共享工作区已结束，无法继续上传到发起者目录'), { statusCode: 403, code: 'SHARE_WORKSPACE_REVOKED' });
+    }
+    const saved = [];
+    const guard = require('../models/agent-path-guard');
+    const fsp = require('fs/promises');
+    for (const file of files) {
+        const cleanName = uploadFilename(file.originalname);
+        const item = await agentArtifacts.saveUpload(owner, { originalname: cleanName, buffer: file.buffer });
+        if (sharedWs?.root) {
+            const safeBase = path.basename(cleanName).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, 'u_') || 'upload.bin';
+            const dir = path.join(sharedWs.root, 'shared-uploads');
+            await fsp.mkdir(dir, { recursive: true });
+            let destName = safeBase;
+            let destAbs = guard.resolveInsideRoot(sharedWs.root, path.join('shared-uploads', destName));
+            if (require('fs').existsSync(destAbs)) {
+                const ext = path.extname(safeBase);
+                const stem = path.basename(safeBase, ext);
+                destName = `${stem}-${Date.now().toString(36)}${ext}`;
+                destAbs = guard.resolveInsideRoot(sharedWs.root, path.join('shared-uploads', destName));
+            }
+            guard.assertNotSecretFile(destAbs);
+            await fsp.writeFile(destAbs, file.buffer);
+            item.workspacePath = `shared-uploads/${destName}`;
+            item.sharedOwner = sharedWs.ownerName;
+        }
+        saved.push(item);
+    }
+    return { files: saved, ...(sharedWs ? { sharedWorkspace: { folderName: sharedWs.folderName, ownerName: sharedWs.ownerName } } : {}) };
+}
+
+const chatUploadChunks = require('../models/chat-upload-chunks');
+/**
+ * POST /api/ai/uploads/chunk：大文件或单次上传失败时的回退通道。
+ * 网页侧把文件（可选 gzip）编码成 base64，切成 <500KB 的小包逐个传来；收齐后还原落盘，返回与 /uploads 相同的 files。
+ */
+router.post('/uploads/chunk', checkAuth, async (req, res) => {
+    try {
+        const progress = chatUploadChunks.receive(req.body || {}, agentRunManager.ownerKey(req.user, getTenantId()));
+        if (!progress.done) return res.json(progress);
+        const file = chatUploadChunks.assemble(progress.uploadId, agentRunManager.ownerKey(req.user, getTenantId()));
+        res.json(await persistUploads(req, [file]));
+    } catch (error) {
+        res.status(error.statusCode || 500).json({ code: error.code || 'AGENT_UPLOAD_FAILED', error: error.message });
+    }
+});
+
 router.post('/uploads', checkAuth, (req, res, next) => multer({ storage: multer.memoryStorage(), limits: { fileSize: agentArtifacts.UPLOAD_LIMITS.fileBytes, files: agentArtifacts.UPLOAD_LIMITS.files } })
     .array('files', agentArtifacts.UPLOAD_LIMITS.files)(req, res, error => (error
         ? res.status(400).json({ code: error.code, error: error.code === 'LIMIT_FILE_SIZE' ? '单个文件不能超过 20MB' : error.code === 'LIMIT_FILE_COUNT' || error.code === 'LIMIT_UNEXPECTED_FILE' ? '一次最多上传 5 个文件' : error.message })
         : next())), async (req, res) => {
     try {
-        const files = Array.isArray(req.files) ? req.files : [];
-        if (!files.length) return res.status(400).json({ code: 'AGENT_UPLOAD_EMPTY', error: '没有收到文件' });
-        const owner = agentRunManager.ownerKey(req.user, getTenantId());
-        const sessionId = String(req.body?.sessionId || '').trim();
-        const sharedWs = sessionId
-            ? await require('../models/shared-conversations').resolveSharedWorkspace({ tenantId: getTenantId(), username: req.user?.username || '', sessionId }).catch(() => null)
-            : null;
-        if (String(req.body?.expectSharedWorkspace || '') === '1' && !sharedWs) {
-            return res.status(403).json({ code: 'SHARE_WORKSPACE_REVOKED', error: '共享对话或共享工作区已结束，无法继续上传到发起者目录' });
-        }
-        const saved = [];
-        const guard = require('../models/agent-path-guard');
-        const fsp = require('fs/promises');
-        for (const file of files) {
-            const cleanName = uploadFilename(file.originalname);
-            const item = await agentArtifacts.saveUpload(owner, { originalname: cleanName, buffer: file.buffer });
-            if (sharedWs?.root) {
-                const safeBase = path.basename(cleanName).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '_').replace(/^\.+/, 'u_') || 'upload.bin';
-                const dir = path.join(sharedWs.root, 'shared-uploads');
-                await fsp.mkdir(dir, { recursive: true });
-                let destName = safeBase;
-                let destAbs = guard.resolveInsideRoot(sharedWs.root, path.join('shared-uploads', destName));
-                if (require('fs').existsSync(destAbs)) {
-                    const ext = path.extname(safeBase);
-                    const stem = path.basename(safeBase, ext);
-                    destName = `${stem}-${Date.now().toString(36)}${ext}`;
-                    destAbs = guard.resolveInsideRoot(sharedWs.root, path.join('shared-uploads', destName));
-                }
-                guard.assertNotSecretFile(destAbs);
-                await fsp.writeFile(destAbs, file.buffer);
-                item.workspacePath = `shared-uploads/${destName}`;
-                item.sharedOwner = sharedWs.ownerName;
-            }
-            saved.push(item);
-        }
-        res.json({ files: saved, ...(sharedWs ? { sharedWorkspace: { folderName: sharedWs.folderName, ownerName: sharedWs.ownerName } } : {}) });
+        const files = (Array.isArray(req.files) ? req.files : []).map(file => ({ originalname: file.originalname, buffer: file.buffer }));
+        res.json(await persistUploads(req, files));
     } catch (error) {
         res.status(error.statusCode || 500).json({ code: error.code || 'AGENT_UPLOAD_FAILED', error: error.message });
     }

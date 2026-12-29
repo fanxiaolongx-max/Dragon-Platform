@@ -33,11 +33,41 @@ func text(_ element: AXUIElement, _ name: String) -> String {
 func claudeApp() -> NSRunningApplication? {
     NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first
 }
+func windowTitleMatches(_ windowTitle: String, expected: String) -> Bool {
+    if expected.isEmpty || windowTitle == expected { return true }
+    for suffix in [" — Claude", " - Claude", " — Claude Code", " - Claude Code", " — Codex", " - Codex", " — ChatGPT", " - ChatGPT"] {
+        if windowTitle == expected + suffix { return true }
+    }
+    return false
+}
+func windowSessionHeading(_ window: AXUIElement) -> String {
+    return collect(window, roles: ["AXHeading"]).first { _, item in
+        let desc = item["desc"] as? String ?? ""
+        let title = item["title"] as? String ?? ""
+        return !desc.isEmpty && (title.isEmpty || title == desc)
+    }?.1["desc"] as? String ?? ""
+}
+func windowMatchesTarget(_ window: AXUIElement, expected: String) -> Bool {
+    if expected.isEmpty { return true }
+    let winTitle = text(window, kAXTitleAttribute)
+    if windowTitleMatches(winTitle, expected: expected) { return true }
+    let genericTitles: Set<String> = ["Claude", "Claude Code", "Codex", "ChatGPT"]
+    if genericTitles.contains(winTitle) {
+        let heading = windowSessionHeading(window)
+        if !heading.isEmpty { return heading == expected }
+        let wt = webAreaTitle(window)
+        if !wt.isEmpty { return windowTitleMatches(wt, expected: expected) }
+        return true
+    }
+    let heading = windowSessionHeading(window)
+    if !heading.isEmpty && heading == expected { return true }
+    return false
+}
 func mainWindow(_ app: NSRunningApplication, title: String? = nil) -> AXUIElement? {
     let root = AXUIElementCreateApplication(app.processIdentifier)
     let windows = (attr(root, kAXWindowsAttribute) as? [AXUIElement]) ?? []
     if let title = title, !title.isEmpty {
-        if let match = windows.first(where: { text($0, kAXTitleAttribute) == title }) {
+        if let match = windows.first(where: { windowTitleMatches(text($0, kAXTitleAttribute), expected: title) }) {
             AXUIElementPerformAction(match, kAXRaiseAction as CFString)
             return match
         }
@@ -159,6 +189,38 @@ func owns(_ row: AXUIElement, _ point: CGPoint) -> Bool {
         node = parent as! AXUIElement
     }
     return false
+}
+func hitsSameApp(_ point: CGPoint, pid: pid_t) -> Bool {
+    var hit: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit) == .success, let node = hit else { return false }
+    var hitPid: pid_t = 0
+    return AXUIElementGetPid(node, &hitPid) == .success && hitPid == pid
+}
+func candidatePoints(in box: CGRect, fractions: [CGFloat] = [0.5, 0.25, 0.75, 0.15, 0.85]) -> [CGPoint] {
+    guard box.width > 4, box.height > 4 else { return [] }
+    let insetX = min(12.0, box.width * 0.15)
+    let minX = box.minX + insetX, maxX = box.maxX - insetX
+    let span = max(0, maxX - minX)
+    return fractions.map { f in CGPoint(x: minX + span * f, y: box.midY) }
+}
+func safeClickPoint(for element: AXUIElement, app: NSRunningApplication, window: AXUIElement, allowSameAppPortal: Bool = false, fractions: [CGFloat] = [0.5, 0.25, 0.75, 0.15, 0.85]) -> CGPoint? {
+    func findPoint() -> CGPoint? {
+        guard let box = frame(element), box.width > 4, box.height > 4 else { return nil }
+        let pts = candidatePoints(in: box, fractions: fractions)
+        if let exact = pts.first(where: { owns(element, $0) }) { return exact }
+        // Chromium/Electron Radix UI Portals do not respect CSS z-index in macOS
+        // AXUIElementCopyElementAtPosition, so hits fall through to Claude's own
+        // background nodes while still accurately reporting foreign apps covering the pixel.
+        if allowSameAppPortal, let sameApp = pts.first(where: { hitsSameApp($0, pid: app.processIdentifier) }) { return sameApp }
+        return nil
+    }
+    if let pt = findPoint() { return pt }
+    // Auto-recover from transient window occlusion: re-activate and re-raise the target window once.
+    AXUIElementPerformAction(element, "AXScrollToVisible" as CFString)
+    app.activate()
+    AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+    pause(0.15)
+    return findPoint()
 }
 func click(_ point: CGPoint) {
     let saved = CGEvent(source: nil)?.location
@@ -346,8 +408,8 @@ case "usage":
     emit(["ok": true, "usage": usagePanel()])
 case "models", "set-model":
     let expected = argument["windowTitle"] as? String
-    let (_, window, previous) = prepareWindow(targetTitle: expected)
-    if let expected = expected, !expected.isEmpty, text(window, kAXTitleAttribute) != expected && text(window, kAXTitleAttribute) != "Claude" {
+    let (app, window, previous) = prepareWindow(targetTitle: expected)
+    if let expected = expected, !expected.isEmpty, !windowMatchesTarget(window, expected: expected) {
         activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "模型切换目标窗口已变化，未发送")
     }
     let modelPattern = "^(?:(?:Claude )?(?:Opus|Sonnet|Haiku|Fable) [0-9]|GPT[- ]|gpt[- ])"
@@ -361,12 +423,6 @@ case "models", "set-model":
         }
         return buttons.count == 1 ? buttons[0].0 : nil
     }
-    guard let button = modelButton() else { activate(previous); fail("DESKTOP_MODEL_UNAVAILABLE", "未找到唯一的原生模型选择器") }
-    guard let buttonBox = frame(button), owns(button, CGPoint(x: buttonBox.midX, y: buttonBox.midY)) else {
-        activate(previous); fail("DESKTOP_MODEL_UNAVAILABLE", "原生模型选择器被遮挡，请在桌面关闭弹窗后重试")
-    }
-    click(CGPoint(x: buttonBox.midX, y: buttonBox.midY))
-    pause(0.2)
     func options() -> [(AXUIElement, String)] {
         return collect(window, includeText: true).compactMap { node, item in
             let role = item["role"] as? String ?? ""
@@ -376,18 +432,51 @@ case "models", "set-model":
             let child = collect(node, includeText: true).first { $0.1["role"] as? String == "AXStaticText" && isModel(label($0.1)) }
             let s = child.map { label($0.1) } ?? label(item)
             guard isModel(s) else { return nil }
-            let clean = s.replacingOccurrences(of: " 需要使用额度", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let clean = s
+                .replacingOccurrences(of: " 需要使用额度", with: "")
+                .replacingOccurrences(of: " 需要用量额度", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             return (node, clean)
         }
     }
-    var choices = options()
+    func readbackMatches(_ wanted: String) -> Bool {
+        let readback = modelButton().map { node in text(node, kAXTitleAttribute) + text(node, kAXDescriptionAttribute) + collect(node, includeText: true).filter { $0.1["role"] as? String == "AXStaticText" }.map { label($0.1) }.joined(separator: " ") } ?? ""
+        let value = normalized(readback), target = normalized(wanted)
+        guard !target.isEmpty, let r = value.range(of: target) else { return false }
+        // Opus 5 is not Opus 5.5. Do not accept a version-prefix readback.
+        return r.upperBound == value.endIndex || !".0123456789".contains(value[r.upperBound])
+    }
+    guard let button = modelButton() else { activate(previous); fail("DESKTOP_MODEL_UNAVAILABLE", "未找到唯一的原生模型选择器") }
+    // Open the native model menu: prefer occlusion-free AXPress first, then fall back to an auto-raised multi-point click.
+    var choices: [(AXUIElement, String)] = []
+    if AXUIElementPerformAction(button, kAXPressAction as CFString) == .success {
+        pause(0.24)
+        choices = options()
+    }
+    if choices.isEmpty {
+        // Dismiss any stale internal popover and try clicking an unobstructed point on the model button.
+        if let pt = safeClickPoint(for: button, app: app, window: window, allowSameAppPortal: true) {
+            click(pt)
+            pause(0.24)
+            choices = options()
+        } else {
+            key(53); pause(0.12)
+            if let freshBtn = modelButton(), let pt = safeClickPoint(for: freshBtn, app: app, window: window, allowSameAppPortal: true) {
+                click(pt)
+                pause(0.24)
+                choices = options()
+            } else {
+                activate(previous); fail("DESKTOP_MODEL_UNAVAILABLE", "原生模型选择器被遮挡，已尝试自动处理仍无法打开，请关闭置顶弹窗后重试")
+            }
+        }
+    }
     let wanted = argument["model"] as? String ?? ""
     let more = collect(window, includeText: true).first { ["更多模型", "More models"].contains(label($0.1)) }
     if let more = more, (command == "models" || !choices.contains(where: { normalized($0.1) == normalized(wanted) })) {
         AXUIElementPerformAction(more.0, kAXPressAction as CFString)
         AXUIElementSetAttributeValue(more.0, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         key(124)
-        pause(0.2)
+        pause(0.22)
         choices += options()
     }
     if command == "models" {
@@ -399,22 +488,42 @@ case "models", "set-model":
     // Main-menu items may be seen again after opening a submenu. Deduplicate AX nodes.
     var unique: [(AXUIElement, String)] = []
     for m in matches { if !unique.contains(where: { CFEqual($0.0, m.0) }) { unique.append(m) } }
-    guard unique.count == 1, text(window, kAXTitleAttribute) == (expected ?? text(window, kAXTitleAttribute)) else {
+    if let expected = expected, !expected.isEmpty, !windowMatchesTarget(window, expected: expected) {
+        key(53); key(53); activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "模型切换目标窗口已变化，未发送")
+    }
+    guard unique.count == 1 else {
         key(53); key(53); activate(previous); fail("DESKTOP_MODEL_UNAVAILABLE", "原生客户端未提供这个模型，消息未发送")
     }
-    guard let optionBox = frame(unique[0].0), owns(unique[0].0, CGPoint(x: optionBox.midX, y: optionBox.midY)) else {
-        key(53); key(53); activate(previous); fail("DESKTOP_MODEL_UNCONFIRMED", "原生模型选项被遮挡，消息未发送")
+    // Tier 1: Direct AXPress on the AXMenuItem — bypasses both external window occlusion
+    // and Chromium's Radix Portal hit-test fall-through bug completely.
+    var confirmed = false
+    if AXUIElementPerformAction(unique[0].0, kAXPressAction as CFString) == .success {
+        pause(0.24)
+        confirmed = readbackMatches(wanted)
     }
-    click(CGPoint(x: optionBox.midX, y: optionBox.midY))
-    pause(0.2)
+    // Tier 2: Keyboard focus + Return — also completely immune to screen occlusion.
+    if !confirmed {
+        AXUIElementSetAttributeValue(unique[0].0, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+        pause(0.06)
+        if frontmostId() == bundleId {
+            key(36)
+            pause(0.24)
+            confirmed = readbackMatches(wanted)
+        }
+    }
+    // Tier 3: Occlusion-aware multi-point click (with Chromium portal z-index awareness;
+    // still refuses to click through a foreign app's window).
+    if !confirmed {
+        if let pt = safeClickPoint(for: unique[0].0, app: app, window: window, allowSameAppPortal: true) {
+            click(pt)
+            pause(0.24)
+            confirmed = readbackMatches(wanted)
+        }
+    }
     key(53); key(53)
-    let readback = modelButton().map { node in text(node, kAXTitleAttribute) + text(node, kAXDescriptionAttribute) + collect(node, includeText: true).filter { $0.1["role"] as? String == "AXStaticText" }.map { label($0.1) }.joined(separator: " ") } ?? ""
+    if !confirmed { confirmed = readbackMatches(wanted) }
     activate(previous)
-    let value = normalized(readback), target = normalized(wanted)
-    let match = value.range(of: target)
-    // Opus 5 is not Opus 5.5. Do not accept a version-prefix readback.
-    let exactVersion = match.map { r in r.upperBound == value.endIndex || !".0123456789".contains(value[r.upperBound]) } ?? false
-    guard exactVersion else { fail("DESKTOP_MODEL_UNCONFIRMED", "模型选择未通过读回确认，消息未发送") }
+    guard confirmed else { fail("DESKTOP_MODEL_UNCONFIRMED", "模型选择未通过读回确认，消息未发送") }
     emit(["ok": true])
 case "interaction", "choose":
     let title = argument["title"] as? String ?? ""
@@ -434,11 +543,23 @@ case "interaction", "choose":
     guard let fresh = sessionWindow(title), CFEqual(window, fresh),
           let choice = sessionChoice(fresh), choice.0 == argument["prompt"] as? String,
           let option = choice.1.first(where: { $0.1 == argument["option"] as? String }),
-          let box = frame(option.0), box.width > 8, box.height > 8,
-          frontmostId() == bundleId, owns(option.0, CGPoint(x: box.midX, y: box.midY)) else {
+          frontmostId() == bundleId else {
         activate(previous); fail("DESKTOP_CHOICE_STALE", "Claude 的问题或目标已变化，请刷新后重新选择")
     }
-    click(CGPoint(x: box.midX, y: box.midY))
+    // Prefer occlusion-free AXPress first, then fall back to an unobstructed click point.
+    var clicked = AXUIElementPerformAction(option.0, kAXPressAction as CFString) == .success
+    if clicked {
+        for _ in 0..<8 {
+            pause(0.1)
+            if sessionChoice(fresh)?.0 != choice.0 {
+                activate(previous); emit(["ok": true, "status": "accepted"])
+            }
+        }
+    }
+    guard let pt = safeClickPoint(for: option.0, app: app, window: fresh, allowSameAppPortal: true) else {
+        activate(previous); fail("DESKTOP_CHOICE_STALE", "Claude 的问题或目标已变化或被遮挡，请刷新后重新选择")
+    }
+    click(pt)
     for _ in 0..<15 {
         pause(0.1)
         if sessionChoice(fresh)?.0 != choice.0 {
@@ -478,7 +599,7 @@ case "submit-text":
 case "press":
     // Press the one button whose title is exactly argument.title (a sidebar session row).
     // Claude ignores the press while it is in the background, so bring it forward first.
-    let (_, window, previous) = prepareWindow()
+    let (app, window, previous) = prepareWindow()
     let wanted = argument["title"] as? String ?? ""
     let matches = collect(window).filter { $0.1["role"] as? String == "AXButton" && $0.1["title"] as? String == wanted }
     guard matches.count == 1 else { activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "Claude 侧栏中找到 \(matches.count) 个同名会话") }
@@ -486,8 +607,14 @@ case "press":
     AXUIElementPerformAction(row, "AXScrollToVisible" as CFString)
     pause(0.25)
     guard let box = frame(row), box.width > 20, box.height > 8 else { activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "无法定位 Claude 侧栏中的会话") }
-    let point = CGPoint(x: box.minX + min(box.width * 0.35, 90), y: box.midY) // 避开行右侧悬停出现的按钮
-    guard owns(row, point) else { activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "Claude 侧栏中的会话被遮挡，已停止") }
+    // Try multiple points on the left-to-middle region of the row (avoiding right-edge hover icons)
+    // and auto-raise the window once if a transient popup/overlay covered the first point.
+    var targetPoint = safeClickPoint(for: row, app: app, window: window, allowSameAppPortal: false, fractions: [0.35, 0.20, 0.50, 0.12, 0.62])
+    if targetPoint == nil {
+        key(53); pause(0.12) // Dismiss stray Claude popover if any
+        targetPoint = safeClickPoint(for: row, app: app, window: window, allowSameAppPortal: false, fractions: [0.35, 0.20, 0.50, 0.12, 0.62])
+    }
+    guard let point = targetPoint else { activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "Claude 侧栏中的会话被遮挡，已尝试自动处理仍被外部窗口覆盖") }
     click(point)
     emit(["ok": true, "previous": previous])
 case "open-route":
