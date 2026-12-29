@@ -1215,6 +1215,55 @@ class DragonClawApiClient(
         return decodeOrThrow(response, "Failed to load approval inbox")
     }
 
+    // --- Unified Fish Audio Read-Aloud Voices & Device Favorite Voices ---
+
+    suspend fun getReadAloudStatus(token: String): ReadAloudStatusResponse {
+        val response = client.get("$baseUrl/api/ai/speech/read-aloud") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load reading voices")
+    }
+
+    suspend fun saveReadAloudVoice(token: String, voiceId: String): ReadAloudStatusResponse {
+        val response = client.put("$baseUrl/api/ai/speech/read-aloud/voice") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(SaveReadAloudVoiceRequest(voiceId = voiceId))
+        }
+        return decodeOrThrow(response, "Failed to save default reading voice")
+    }
+
+    suspend fun getDeviceVoices(token: String): DeviceVoicesListResponse {
+        val response = client.get("$baseUrl/api/device-keys/voices") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to load device voices")
+    }
+
+    suspend fun findDeviceFavoriteVoice(token: String, link: String): DeviceFavoriteVoiceItem {
+        val response = client.get("$baseUrl/api/device-keys/voices/find") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            url { parameters.append("link", link) }
+        }
+        return decodeOrThrow(response, "Failed to find Fish Audio voice")
+    }
+
+    suspend fun addDeviceFavoriteVoice(token: String, link: String): DeviceFavoriteVoiceItem {
+        val response = client.post("$baseUrl/api/device-keys/voices") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+            contentType(ContentType.Application.Json)
+            setBody(AddDeviceFavoriteVoiceRequest(link = link))
+        }
+        return decodeOrThrow(response, "Failed to add favorite voice")
+    }
+
+    suspend fun removeDeviceFavoriteVoice(token: String, voiceId: String): SimpleSuccessResponse {
+        val response = client.delete("$baseUrl/api/device-keys/voices/${voiceId.encodeUrlPathSegment()}") {
+            header("Authorization", DragonClawHelpers.normalizeBearerHeader(token))
+        }
+        return decodeOrThrow(response, "Failed to remove favorite voice")
+    }
+
     suspend fun getApprovalPushSettings(token: String): ApprovalPushOverview =
         getJson(token, "/api/agent-workspace/inbox/settings", "Failed to load approval push settings")
 

@@ -1,8 +1,14 @@
 {
   "zh": [
-    "硬件设备里「录音里的人」重新整理：一段录音一行，点 ▶ 试听、点名字起名，只露出还没起名的人，其余收起。"
+    "对着 AI Passport 或智能眼镜说的每句话，原声也留在对话里：提问上方多一个播放条，网页、桌面版和手机 App 都能听，只有本人能播放。",
+    "朗读音色全端统一：在硬件设备设置里选一次，网页、手机、AI Passport 和眼镜一起换；自建和收藏的 Fish Audio 声音也能选。",
+    "手机 App 能直接播放设备录音，图片查看支持双击放大、下滑关闭。",
+    "可以给桌面 Agent 的对话发附件；Antigravity 输入框里有没发出的话时，由你决定先发、放一边还是清空。"
   ],
   "en": [
-    "People in recordings, under Hardware devices, is tidier: one line per recording, press ▶ to listen or a name to rename, with only unnamed people in front."
+    "Everything you say to AI Passport or the glasses keeps its original sound: a player above the question on the web, desktop and phone apps, for you only.",
+    "One reading voice everywhere: choose it once under Hardware devices for the web, phones, AI Passport and glasses, including your own and saved Fish Audio voices.",
+    "The phone apps play device recordings, and the image viewer supports double-tap zoom and swipe down to close.",
+    "Attach files in desktop agent conversations. When Antigravity holds unsent text, you choose to send it first, set it aside or clear it."
   ]
 }

@@ -1719,6 +1719,72 @@ class DragonClawSdk(
         onError = onError
     )
 
+    // --- Unified Fish Audio Read-Aloud Voices & Device Favorite Voices ---
+
+    fun fetchReadAloudStatus(
+        token: String,
+        onSuccess: (ReadAloudStatusResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getReadAloudStatus(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun saveReadAloudVoice(
+        token: String,
+        voiceId: String,
+        onSuccess: (ReadAloudStatusResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.saveReadAloudVoice(it, voiceId) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun fetchDeviceVoices(
+        token: String,
+        onSuccess: (DeviceVoicesListResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.getDeviceVoices(it) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun findDeviceFavoriteVoice(
+        token: String,
+        link: String,
+        onSuccess: (DeviceFavoriteVoiceItem) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.findDeviceFavoriteVoice(it, link) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun addDeviceFavoriteVoice(
+        token: String,
+        link: String,
+        onSuccess: (DeviceFavoriteVoiceItem) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.addDeviceFavoriteVoice(it, link) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
+    fun removeDeviceFavoriteVoice(
+        token: String,
+        voiceId: String,
+        onSuccess: (SimpleSuccessResponse) -> Unit,
+        onError: (String) -> Unit
+    ): TaskHandle = runAsync(
+        block = { withSilentReauth(token) { api.removeDeviceFavoriteVoice(it, voiceId) } },
+        onSuccess = onSuccess,
+        onError = onError
+    )
+
     fun fetchApprovalPushSettings(
         token: String,
         onSuccess: (ApprovalPushOverview) -> Unit,

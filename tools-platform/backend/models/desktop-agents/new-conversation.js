@@ -37,7 +37,7 @@ async function receipt(provider,before,text,{readRows=nativeRows,readTranscript=
 }
 async function createAndSend(provider,text,options={}){
  const {driver=ui,readRows=nativeRows,readReceipt=receipt,open=uri=>exec('/usr/bin/open',['-g',uri]),wait=ms=>new Promise(r=>setTimeout(r,ms)),platform=process.platform,model='',requestId='',cwd='',codexCreate}=options;
- if(provider==='antigravity')return ag.createAndSend(text,{model});
+ if(provider==='antigravity')return ag.createAndSend(text,{model,draftAction:options.draftAction});
  if(provider==='workbuddy')return wb.createAndSend(text,{model});
  if(!['codex','claudecode'].includes(provider))throw failure('DESKTOP_UNAVAILABLE','未知桌面成员');
  const useCodexDaemon=provider==='codex'&&(typeof codexCreate==='function'||(platform!=='win32'&&!options.driver&&!options.open&&codex.usesDaemon()));

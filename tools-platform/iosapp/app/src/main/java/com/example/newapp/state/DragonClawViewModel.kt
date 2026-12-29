@@ -302,6 +302,10 @@ class DragonClawViewModel : ViewModel() {
     var metricsBackStack by mutableStateOf<List<MetricsRoute>>(listOf(MetricsRoute.Dashboard))
 
     // Single-message Fish Audio Read-Aloud State
+    var readAloudVoices by mutableStateOf<List<FishReadAloudVoice>>(emptyList())
+        private set
+    var isReadAloudEnabled by mutableStateOf(false)
+        private set
     var speakingMessageId by mutableStateOf<String?>(null)
         private set
     var loadingSpeechMessageId by mutableStateOf<String?>(null)
@@ -472,10 +476,47 @@ class DragonClawViewModel : ViewModel() {
         sdk.saveSelectedModelId(modelId)
     }
 
+    val selectedVoiceDisplayName: String
+        get() {
+            val hit = readAloudVoices.firstOrNull { it.id.equals(selectedVoicePersona, ignoreCase = true) }
+            if (hit != null) return hit.localizedName(language)
+            return VoicePersonaCatalog.optionFor(selectedVoicePersona).id
+        }
+
     fun updateVoicePersona(voiceId: String) {
         val normalized = VoicePersonaCatalog.normalizeVoiceId(voiceId)
         selectedVoicePersona = normalized
         sdk.saveVoicePersonaId(normalized)
+        if (token.isBlank()) return
+        sdk.saveReadAloudVoice(
+            token = token,
+            voiceId = normalized,
+            onSuccess = { res ->
+                readAloudVoices = res.voices
+                isReadAloudEnabled = res.enabled
+                if (res.selectedVoiceId.isNotBlank()) {
+                    selectedVoicePersona = res.selectedVoiceId
+                    sdk.saveVoicePersonaId(res.selectedVoiceId)
+                }
+            },
+            onError = {}
+        )
+    }
+
+    fun loadReadAloudVoices() {
+        if (token.isBlank()) return
+        sdk.fetchReadAloudStatus(
+            token = token,
+            onSuccess = { res ->
+                readAloudVoices = res.voices
+                isReadAloudEnabled = res.enabled
+                if (res.selectedVoiceId.isNotBlank() && res.voices.any { it.id == res.selectedVoiceId }) {
+                    selectedVoicePersona = res.selectedVoiceId
+                    sdk.saveVoicePersonaId(res.selectedVoiceId)
+                }
+            },
+            onError = {}
+        )
     }
 
     fun loadDesktopModels(provider: String, forceLive: Boolean = false, pickerOpen: Boolean = false) {
@@ -735,6 +776,8 @@ class DragonClawViewModel : ViewModel() {
         approvalInboxCanApprove = false
         approvalInboxError = null
         resolvingInboxApprovalIds = emptySet()
+        readAloudVoices = emptyList()
+        isReadAloudEnabled = false
         sessionLoadJob?.cancel()
         sessionLoadJob = null
         olderLoadJob?.cancel()
@@ -803,6 +846,7 @@ class DragonClawViewModel : ViewModel() {
         loadToolsCatalog()
         loadAlertSummary()
         loadApprovalInbox()
+        loadReadAloudVoices()
         sharing.start()
         loadSkills()
         loadSchedules()

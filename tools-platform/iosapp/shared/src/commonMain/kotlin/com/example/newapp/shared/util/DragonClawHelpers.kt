@@ -529,6 +529,16 @@ object DragonClawHelpers {
                 rawContent = item.content,
                 baseUrl = baseUrl
             )
+            val recordingAttachments = extractRecordingAttachments(
+                events = item.events,
+                baseUrl = baseUrl,
+                titleHint = cleanedText
+            )
+            val allAttachments = if (recordingAttachments.isEmpty()) {
+                extractedAttachments
+            } else {
+                recordingAttachments + extractedAttachments
+            }
             val uniqueId = ensureUniqueMessageId(
                 rawId = item.id,
                 fallbackPrefix = "${item.created_at.orEmpty()}_${role}_${item.content.hashCode()}",
@@ -542,7 +552,7 @@ object DragonClawHelpers {
                 thinking = thinking,
                 createdAt = item.created_at,
                 toolCalls = traces,
-                attachments = extractedAttachments,
+                attachments = allAttachments,
                 rawContent = item.content,
                 inputTokens = item.input_tokens,
                 outputTokens = item.output_tokens,
@@ -569,6 +579,40 @@ object DragonClawHelpers {
             return author to name
         }
         return null
+    }
+
+    /**
+     * 硬件设备录音挂在用户消息 events 里（{ type: 'recording', id }），转为可播放的音频附件。
+     * voice: true 是按住说的一句话的原声：问题文字就在下面，标题不再重复。录音只有本人能取，别人共享来的不显示。
+     */
+    fun extractRecordingAttachments(
+        events: JsonArray?,
+        baseUrl: String = "",
+        titleHint: String = ""
+    ): List<ChatAttachment> {
+        if (events == null || extractSharedAuthor(events) != null) return emptyList()
+        val seen = linkedSetOf<String>()
+        val result = mutableListOf<ChatAttachment>()
+        val validHexId = Regex("^[0-9a-f]{16}$")
+        val label = titleHint.trim().lineSequence().firstOrNull()?.trim().orEmpty().ifEmpty { "硬件录音" }
+        for (el in events) {
+            val obj = el as? JsonObject ?: continue
+            if ((obj["type"] as? JsonPrimitive)?.contentOrNull != "recording") continue
+            val id = (obj["id"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (!validHexId.matches(id) || !seen.add(id)) continue
+            val isVoice = (obj["voice"] as? JsonPrimitive)?.contentOrNull == "true"
+            val relative = "/api/device-recordings/$id"
+            val resolved = if (baseUrl.isNotBlank()) resolveImageSourceUrl(baseUrl, relative) else relative
+            result.add(
+                ChatAttachment(
+                    path = relative,
+                    name = if (isVoice) "语音原声" else label,
+                    mimeType = "audio/mp4",
+                    url = resolved
+                )
+            )
+        }
+        return result
     }
 
     /** 对话标题里的附件链接 [名称](<路径>) 只保留名称，末尾被截断的 "[..." 去掉 */
@@ -1308,9 +1352,12 @@ object VoicePersonaCatalog {
         )
     )
 
+    private val FISH_VOICE_ID_REGEX = Regex("^[0-9a-fA-F]{32}$")
+
     fun normalizeVoiceId(raw: String?): String {
         val candidate = raw?.trim().orEmpty()
         if (candidate.isEmpty()) return DEFAULT_VOICE_ID
+        if (FISH_VOICE_ID_REGEX.matches(candidate)) return candidate.lowercase()
         return presets.firstOrNull { it.id.equals(candidate, ignoreCase = true) }?.id ?: DEFAULT_VOICE_ID
     }
 

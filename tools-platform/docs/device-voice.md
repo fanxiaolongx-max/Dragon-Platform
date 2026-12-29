@@ -196,6 +196,10 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 
 录音存在账号团队数据目录的 `device-recordings/`（有 ffmpeg 时为 m4a，一小时约 15 MB，否则为 WAV），不进平台备份。录音挂在那条用户消息的 `events` 里（`{type:'recording',id}`），消息文字仍是“录音 + 时间，时长”；网页在用户气泡里显示播放器，对话一出现就能播放，不等总结。回复里只有总结、说话的人、缺失说明和完整文字（早先的录音对话播放器还在回复里，照常能用）。共享对话的其他成员没有权限，不显示播放器。网页用 `GET /api/device-recordings/<id>` 播放，需要登录且只给本人。对话删除后，录音在下次整理录音或服务启动时清理。
 
+### 每句话的原声
+
+在设备上按住说的每句话（卡片和眼镜），原声也留在对话里（`models/device-voice-clips.js`）：挂在那条提问的 `events` 里（`{type:'recording',id,voice:true}`），文字下面照旧，上方多一个播放器，播放地址与长录音相同，也只给本人。存文件在后台做，存不成不影响对话。文件在账号团队数据目录的 `device-voice-clips/`，10 秒约 40 KB，不进平台备份；对话删除后就取不到，文件每天清理一次。快捷指令、直接定好的提醒没有原声；说给桌面 Agent（Codex 等）的话发进对方自己的对话，也不留原声。
+
 ## /api/device/library（看书和听歌）
 
 书和歌只存在服务器（数据目录的 `device-books/`、`device-music/`），设备用设备钥匙在线读取，只能看到绑定账号自己的。上传、删除、配歌词在登录后的 `/api/device-library`（网页「设置 › 硬件设备」）。全部是 GET，失败时返回 JSON 错误。

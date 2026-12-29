@@ -15,7 +15,7 @@
     const identity = () => ['tools_user', 'tools_tenant_id', 'tools_token'].map(k => localStorage.getItem(k) || sessionStorage.getItem(k) || '').join('|');
     const key = s => s.provider + ':' + s.id;
     async function request(method, url, body, signal) { const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token'); const response = await fetch(API + url, { method, signal, credentials: 'same-origin', cache: 'no-store', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); const data = await response.json().catch(() => ({})); if (!response.ok)
-        throw Object.assign(new Error(data.error || (response.status === 504 ? L('桌面端未及时确认，请先查看原会话，避免重复发送', 'Desktop did not acknowledge in time. Check the desktop session before resending.') : `HTTP ${response.status}`)), { status: response.status, code: data.code }); return data; }
+        throw Object.assign(new Error(data.error || (response.status === 504 ? L('桌面端未及时确认，请先查看原会话，避免重复发送', 'Desktop did not acknowledge in time. Check the desktop session before resending.') : `HTTP ${response.status}`)), { status: response.status, code: data.code, draft: data.draft, draftLost: data.draftLost }); return data; }
     // 与后端上限一致：超长时不发请求，直接说明字数（保留输入框里的内容）
     const MAX_MESSAGE = 20000;
     function tooLong(text) { if (String(text || '').length > MAX_MESSAGE)
@@ -194,7 +194,7 @@
         const provider = state.provider, name = names[provider], status = state.providers.find(p => p.id === provider), canSend = Boolean(status?.canSend);
         if(force&&(!status?.enabled||!status.connected||!canSend||!state.settings.allowSend||!state.settings.providers?.[provider]||provider==='claudecode'&&!state.settings.claudeAutomation))return false;
         let api;
-        const create = async text => {
+        const create = async (text, { draftAction = '' } = {}) => {
             const epoch = state.viewEpoch, thread = api.thread;
             tooLong(text);
             const pending = api.addMessage('user', text), working = api.addMessage('ai', '');
@@ -203,7 +203,8 @@
             working.querySelector('.dc-msg-main').insertAdjacentHTML('beforeend', `<div class="dc-activity" role="status"><span class="dc-activity-orbit" aria-hidden="true"><i></i><i></i><i></i></span><span class="dc-activity-text">${esc(L(`正在 ${name} 中新建会话…`, `Creating a ${name} session…`))}</span></div>`);
             api.scrollToBottom();
             try {
-                const result = await request('POST', `/${provider}/new`, { text, requestId: crypto.randomUUID(), model: window.HomeDesktopModels?.forProvider?.(provider)||'' });
+                const result = await request('POST', `/${provider}/new`, { text, requestId: crypto.randomUUID(), model: window.HomeDesktopModels?.forProvider?.(provider)||'', draftAction });
+                keepLostDraft(result.draftLost);
                 if (epoch !== state.viewEpoch)
                     return true;
                 if (result.status !== 'accepted' || !result.id)
@@ -219,8 +220,9 @@
                 if (epoch === state.viewEpoch && thread.isConnected) {
                     pending.remove();
                     working.remove();
-                    api.toast(error.message);
+                    if (!error.draft) api.toast(error.message);
                 }
+                keepLostDraft(error.draftLost);
                 throw error;
             }
         };
@@ -364,7 +366,7 @@
         morph(node.querySelector('.dc-msg-body'), state.api.renderMarkdown(item.content) + (typeof item.widget?.html === 'string' ? widgetHtml(item.widget) : ''));
     }
     else
-        node.querySelector('.dc-msg-body').textContent = item.content; const copy = node.querySelector('[data-dc-copy]'); if (copy)
+        node.querySelector('.dc-msg-body').textContent = state.api.splitAttachments?.(item.content).text ?? item.content; const copy = node.querySelector('[data-dc-copy]'); if (copy)
         copy.dataset.dcCopy = item.content;
         const main = node.querySelector('.dc-msg-main');
         const files = (item.attachments || []).filter(file => window.ChatFiles?.isLocalFile(file.path));
@@ -747,15 +749,21 @@
             if (readingEpoch === epoch) readingEpoch = null;
         }
     }
-    async function send(text) { const session = state.active; if (!session || !session.canSend || state.sending || state.unknown.has(key(session)))
+    // 桌面草稿没能放回去：弹窗里给出原文，可以直接复制
+    function keepLostDraft(text) {
+        if (text) window.AppDialog?.prompt?.(L('桌面上没发出的内容没能放回输入框，请复制保存：', 'Your unsent desktop text could not be put back. Copy it here:'), { title: L('桌面草稿', 'Desktop draft'), defaultValue: text, multiline: true });
+    }
+    // typed：输入框里原来的字（text 可能多了附件路径），用来清掉对应的草稿
+    async function send(text, { typed = text, draftAction = '' } = {}) { const session = state.active; if (!session || !session.canSend || state.sending || state.unknown.has(key(session)))
         return false; tooLong(text); const epoch = state.viewEpoch, account = state.identity, mode = state.detail?.busy || state.pending ? busyMode() : 'send'; state.sending = true; try {
         window.HomeDesktopModels?.validate?.();
         const model=window.HomeDesktopModels?.forProvider?.(session.provider)||'';
-        const result = await request('POST', `/${session.provider}/sessions/${encodeURIComponent(session.id)}/messages`, { text, requestId: crypto.randomUUID(), mode: model&&mode==='steer'?'queue':mode, model });
+        const result = await request('POST', `/${session.provider}/sessions/${encodeURIComponent(session.id)}/messages`, { text, requestId: crypto.randomUUID(), mode: model&&mode==='steer'?'queue':mode, model, draftAction });
+        keepLostDraft(result.draftLost);
         if (account !== state.identity || account !== identity())
             return false;
         if (result.status === 'queued') {
-            if ((state.drafts.get(key(session)) || '').trim() === text)
+            if ((state.drafts.get(key(session)) || '').trim() === typed)
                 state.drafts.delete(key(session));
             if (current(epoch, session) && state.detail) {
                 state.detail.queue = result.queue;
@@ -768,7 +776,7 @@
                 state.unknown.add(key(session));
             throw Error(result.error || L('桌面尚未确认接收', 'Desktop has not acknowledged delivery'));
         }
-        if ((state.drafts.get(key(session)) || '').trim() === text)
+        if ((state.drafts.get(key(session)) || '').trim() === typed)
             state.drafts.delete(key(session));
         if (!current(epoch, session))
             return true;
@@ -783,8 +791,9 @@
             state.unknown.add(key(session));
         if (current(epoch, session)) {
             state.api.setComposer(composer(state.active));
-            state.api.toast(error.message);
+            if (!error.draft) state.api.toast(error.message);
         }
+        keepLostDraft(error.draftLost);
         throw error;
     }
     finally {

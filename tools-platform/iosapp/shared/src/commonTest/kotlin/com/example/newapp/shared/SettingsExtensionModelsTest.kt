@@ -170,4 +170,77 @@ class SettingsExtensionModelsTest {
         assertFalse(secEncoded.contains("\"enabled\""))
         assertTrue(secEncoded.contains("\"sessionMaxAgeHours\":720"))
     }
+
+    @Test
+    fun extractsDeviceRecordingEventAsAudioAttachment() {
+        val events = json.parseToJsonElement(
+            """[{"type":"recording","id":"0123456789abcdef"},{"type":"recording","id":"0123456789abcdef"},{"type":"recording","id":"invalid-id"}]"""
+        ) as kotlinx.serialization.json.JsonArray
+        val mapped = DragonClawHelpers.mapStoredMessages(
+            items = listOf(
+                SessionMessageItem(
+                    id = "m_rec_1",
+                    role = "user",
+                    content = "录音 12月28日 21:38，11 秒",
+                    events = events
+                )
+            ),
+            baseUrl = "https://cs.fanxiaolong.uk"
+        )
+        assertEquals(1, mapped.size)
+        val msg = mapped.first()
+        assertEquals(1, msg.attachments.size)
+        val att = msg.attachments.first()
+        assertTrue(att.isAudio)
+        assertFalse(att.isImage)
+        assertFalse(att.isVideo)
+        assertEquals("https://cs.fanxiaolong.uk/api/device-recordings/0123456789abcdef", att.url)
+        assertEquals("录音 12月28日 21:38，11 秒", att.displayName)
+    }
+
+    @Test
+    fun spokenQuestionKeepsItsTextAndPlaysItsSound() {
+        fun map(events: String) = DragonClawHelpers.mapStoredMessages(
+            items = listOf(
+                SessionMessageItem(
+                    id = "m_voice_1", role = "user", content = "今天天气怎么样",
+                    events = json.parseToJsonElement(events) as kotlinx.serialization.json.JsonArray
+                )
+            ),
+            baseUrl = "https://cs.fanxiaolong.uk"
+        ).first()
+        val msg = map("""[{"type":"speaker","name":"小王"},{"type":"recording","id":"0123456789abcdef","voice":true}]""")
+        assertEquals("今天天气怎么样", msg.content)
+        assertEquals("语音原声", msg.attachments.single().displayName)
+        assertTrue(msg.attachments.single().isAudio)
+        val shared = map("""[{"type":"recording","id":"0123456789abcdef","voice":true},{"type":"shared_author","author":"bob"}]""")
+        assertTrue(shared.attachments.isEmpty())
+    }
+
+    @Test
+    fun decodesUnifiedFishVoicesAndPreserves32HexVoiceId() {
+        val fishId = "74c6aba5cbf94a15bbdc547ffce5cb38"
+        assertEquals(fishId, com.example.newapp.shared.util.VoicePersonaCatalog.normalizeVoiceId(fishId.uppercase()))
+        assertEquals("Kore", com.example.newapp.shared.util.VoicePersonaCatalog.normalizeVoiceId("kore"))
+
+        val payload = """
+            {
+              "enabled": true,
+              "allowed": true,
+              "hasKey": true,
+              "provider": "fish-audio",
+              "defaultVoiceId": "$fishId",
+              "selectedVoiceId": "11111111111111111111111111111111",
+              "voices": [
+                {"id": "$fishId", "name": "语彤", "nameEn": "Yutong", "gender": "女性", "accent": "大陆普通话", "source": "official", "isDefault": true},
+                {"id": "11111111111111111111111111111111", "name": "温柔主播", "source": "favorite", "author": "alice", "sample": "https://cdn.fish.audio/demo.mp3"}
+              ]
+            }
+        """.trimIndent()
+        val status = json.decodeFromString(ReadAloudStatusResponse.serializer(), payload)
+        assertTrue(status.enabled)
+        assertEquals("11111111111111111111111111111111", status.selectedVoiceId)
+        assertEquals(2, status.voices.size)
+        assertTrue(status.voices[1].localizedLabel("zh").contains("收藏"))
+    }
 }

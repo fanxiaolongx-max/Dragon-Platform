@@ -95,6 +95,7 @@ async function createKey({ username, name, kind = '', key = KEY_PREFIX + crypto.
     if (!user) throw serviceError('DEVICE_KEY_USER', '账号不存在', 404);
     const active = await get('SELECT COUNT(*) AS count FROM device_keys WHERE username = ? AND revoked_at IS NULL', [user.username]);
     if (active.count >= MAX_KEYS_PER_USER) throw serviceError('DEVICE_KEY_LIMIT', `每个账号最多 ${MAX_KEYS_PER_USER} 把有效的设备钥匙`, 409);
+    const defaultVoiceId = await require('./device-favorite-voices').shared.getSelectedVoice(user.username).catch(() => '');
     const row = {
         id: crypto.randomUUID(),
         username: user.username,
@@ -102,10 +103,11 @@ async function createKey({ username, name, kind = '', key = KEY_PREFIX + crypto.
         kind: kind === 'glasses' ? 'glasses' : '',
         key_hash: hashKey(key),
         key_hint: `${key.slice(0, 8)}…${key.slice(-4)}`,
+        voice_id: defaultVoiceId || null,
         created_at: Date.now()
     };
-    await run('INSERT INTO device_keys (id, username, name, kind, key_hash, key_hint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [row.id, row.username, row.name, row.kind, row.key_hash, row.key_hint, row.created_at]);
+    await run('INSERT INTO device_keys (id, username, name, kind, key_hash, key_hint, voice_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [row.id, row.username, row.name, row.kind, row.key_hash, row.key_hint, row.voice_id, row.created_at]);
     return { key, device: publicKey(row) };
 }
 
@@ -146,8 +148,9 @@ async function authenticate(key) {
     if (!row.last_used_at || now - row.last_used_at > 60 * 1000) {
         await run('UPDATE device_keys SET last_used_at = ? WHERE id = ?', [now, row.id]).catch(() => {});
     }
+    const effectiveVoiceId = row.voice_id || (await require('./device-favorite-voices').shared.getSelectedVoice(account.username).catch(() => '')) || '';
     return {
-        device: { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null, voiceId: row.voice_id || '', alertSeen: row.alert_seen_id || 0 },
+        device: { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null, voiceId: effectiveVoiceId, alertSeen: row.alert_seen_id || 0 },
         user: {
             username: account.username,
             role: account.role,
@@ -175,10 +178,16 @@ async function setVoice(id, voiceId) {
     await run('UPDATE device_keys SET voice_id = ? WHERE id = ?', [voiceId ? String(voiceId) : null, String(id || '')]);
 }
 
+/** 四端统一音色：同步更新该账号名下所有有效硬件设备（眼镜 / AI Passport）的朗读音色。 */
+async function setVoiceForUser(username, voiceId) {
+    await ensureReady();
+    await run('UPDATE device_keys SET voice_id = ? WHERE username = ? AND revoked_at IS NULL', [voiceId ? String(voiceId) : null, String(username || '')]);
+}
+
 /** 设备报告看过的提醒，只会往后走。 */
 async function setAlertSeen(id, seen) {
     await ensureReady();
     await run('UPDATE device_keys SET alert_seen_id = ? WHERE id = ? AND alert_seen_id < ?', [seen, String(id || ''), seen]);
 }
 
-module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setAlertSeen, setChatSession, setDisabled, setVoice };
+module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setAlertSeen, setChatSession, setDisabled, setVoice, setVoiceForUser };

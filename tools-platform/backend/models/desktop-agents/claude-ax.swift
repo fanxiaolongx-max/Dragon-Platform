@@ -8,8 +8,9 @@ import ApplicationServices
 import CryptoKit
 import Foundation
 
-// The shared accessibility transport only addresses these two desktop clients.
-let bundleId = ProcessInfo.processInfo.environment["DRAGON_AX_APP"] == "codex" ? "com.openai.codex" : "com.anthropic.claudefordesktop"
+// The shared accessibility transport only addresses these three desktop clients.
+let bundleIds = ["codex": "com.openai.codex", "antigravity": "com.google.antigravity"]
+let bundleId = bundleIds[ProcessInfo.processInfo.environment["DRAGON_AX_APP"] ?? ""] ?? "com.anthropic.claudefordesktop"
 let keptRoles: Set<String> = ["AXButton", "AXHeading", "AXTextArea", "AXRadioButton", "AXPopUpButton", "AXMenuItem", "AXMenuItemRadio"]
 
 func emit(_ value: [String: Any]) -> Never {
@@ -82,6 +83,16 @@ func webAreaTitle(_ window: AXUIElement) -> String {
         if let children = attr(element, kAXChildrenAttribute) as? [AXUIElement] { stack.append(contentsOf: children.reversed()) }
     }
     return ""
+}
+
+// Antigravity's page is served locally and its address names the open conversation.
+func localPath(_ element: AXUIElement) -> String {
+    guard let url = attr(element, "AXURL") as? URL, ["127.0.0.1", "localhost"].contains(url.host ?? "") else { return "" }
+    return url.path
+}
+func webAreaPath(_ window: AXUIElement) -> String {
+    let paths = collect(window, roles: ["AXWebArea"]).map { localPath($0.0) }.filter { !$0.isEmpty }
+    return paths.count == 1 ? paths[0] : ""
 }
 
 func requireWindow(targetTitle: String? = nil) -> (NSRunningApplication, AXUIElement) {
@@ -440,7 +451,7 @@ case "status":
     emit(["ok": true, "trusted": AXIsProcessTrusted(), "running": claudeApp() != nil])
 case "snapshot":
     let (_, window) = requireWindow()
-    emit(["ok": true, "frontmost": frontmostId() == bundleId, "windowTitle": text(window, kAXTitleAttribute), "webTitle": webAreaTitle(window), "elements": collect(window).map { $0.1 }])
+    emit(["ok": true, "frontmost": frontmostId() == bundleId, "windowTitle": text(window, kAXTitleAttribute), "webTitle": webAreaTitle(window), "webPath": bundleId == "com.google.antigravity" ? webAreaPath(window) : "", "elements": collect(window).map { $0.1 }])
 case "prepare":
     let (_, _, previous) = prepareWindow()
     emit(["ok": true, "previous": previous])
@@ -458,6 +469,7 @@ case "submit-text":
     let previous = frontmostId()
     guard waitFrontmost(app) else { fail("DESKTOP_FOCUS", "无法激活桌面客户端") }
     AXUIElementSetAttributeValue(matches[0].0, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    if let route = argument["route"] as? String, webAreaPath(window) != route { activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "发送前会话已切换，已停止") }
     guard frontmostId() == bundleId, normalize(text(matches[0].0, kAXValueAttribute)) == normalize(expected) else { activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "发送前输入目标发生变化，已停止") }
     key(36)
     pause(0.2)
@@ -478,6 +490,23 @@ case "press":
     guard owns(row, point) else { activate(previous); fail("DESKTOP_TARGET_UNCONFIRMED", "Claude 侧栏中的会话被遮挡，已停止") }
     click(point)
     emit(["ok": true, "previous": previous])
+case "open-route":
+    // Open the sidebar row that links to exactly argument.route (Antigravity only).
+    let (_, window, _) = prepareWindow()
+    let route = argument["route"] as? String ?? ""
+    guard bundleId == "com.google.antigravity", route.hasPrefix("/c/") else { fail("DESKTOP_PROTOCOL", "未知会话地址") }
+    guard let row = collect(window, roles: ["AXLink"]).first(where: { localPath($0.0) == route })?.0 else {
+        fail("DESKTOP_TARGET_UNCONFIRMED", "Claude 侧栏里没有显示这个会话，请先在桌面打开它")
+    }
+    AXUIElementPerformAction(row, "AXScrollToVisible" as CFString)
+    pause(0.25)
+    AXUIElementPerformAction(row, kAXPressAction as CFString)
+    for _ in 0..<10 { if webAreaPath(window) == route { emit(["ok": true]) }; pause(0.1) }
+    guard let box = frame(row), box.width > 20, box.height > 8 else { fail("DESKTOP_TARGET_UNCONFIRMED", "无法定位侧栏中的会话") }
+    let point = CGPoint(x: box.minX + min(box.width * 0.35, 90), y: box.midY)
+    guard owns(row, point) else { fail("DESKTOP_TARGET_UNCONFIRMED", "侧栏中的会话被遮挡，已停止") }
+    click(point)
+    emit(["ok": true])
 case "paste":
     // Bring Claude forward, focus the only composer and paste argument.text. The
     // previous clipboard is restored; the caller reads the composer back before sending.

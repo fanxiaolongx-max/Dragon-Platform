@@ -63,7 +63,8 @@ test('getReadAloudStatus strictly gates non-admins without voice-creator and ret
         hasKey: false,
         provider: 'fish-audio',
         voices: [],
-        defaultVoiceId: ''
+        defaultVoiceId: '',
+        selectedVoiceId: ''
     });
 
     const missingKey = await fishTts.getReadAloudStatus(

@@ -4,6 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
+// 工具会过滤离今天过远的日期行，样例日期必须跟随当前日期，否则测试会随时间失效。
+const RECENT = new Date();
+const RECENT_SERIAL = Math.round(Date.UTC(RECENT.getFullYear(), RECENT.getMonth(), RECENT.getDate()) / 864e5) + 25569; // Excel 日期序列号
+const RECENT_TEXT = `${RECENT.getFullYear()}/${RECENT.getMonth() + 1}/${RECENT.getDate()}`;
+
 const htmlPath = path.join(__dirname, '../backend/builtin-tools/tool-mtpx4vtr/index.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
 const scriptMatches = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
@@ -168,13 +173,13 @@ test('餐单核验: 内置示例数据兼容性测试', () => {
   const collector = [];
   const mockRawGrid1 = [
     ['无效列', 'DATE', 'BIG SERIES', 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量', '厨师备注', '总价'],
-    ['-', 46295, '干货类', '南北干货', '干海带', '公斤', '4', '多重大类合并去重测试', '100'],
-    ['-', 46295, '调料类', '调料类', '', '斤', '5', '品名空缺自动以大分类补全测试', '30'],
-    ['-', 46295, '蔬菜类', '蔬菜类', '公斤', '花菜', '15', '品名与单位反转调换测试', '60'],
+    ['-', RECENT_SERIAL, '干货类', '南北干货', '干海带', '公斤', '4', '多重大类合并去重测试', '100'],
+    ['-', RECENT_SERIAL, '调料类', '调料类', '', '斤', '5', '品名空缺自动以大分类补全测试', '30'],
+    ['-', RECENT_SERIAL, '蔬菜类', '蔬菜类', '公斤', '花菜', '15', '品名与单位反转调换测试', '60'],
     ['-', 46002, '蔬菜类', '蔬菜类', '过期大白菜', '斤', '10', '历史日期偏差过大自动过滤测试(2025/12/11)', '50'],
     ['-', '', '蔬菜类', '蔬菜类', '无日期生菜', '斤', '8', '数据行无送货日期自动忽略测试', '30'],
     ['', '', '', '', '', '', '', '', ''],
-    ['-', 46295, '', '', '', '斤', '10', '品名与分类皆空不可纠错测试', '50'],
+    ['-', RECENT_SERIAL, '', '', '', '斤', '10', '品名与分类皆空不可纠错测试', '50'],
   ];
 
   const cleaned = ctx.cleanAndFilterData(mockRawGrid1, false, { sourceName: '标准源表格', fileName: 'demo.xlsx', sheetName: 'Sheet1' }, collector);
@@ -196,23 +201,23 @@ test('餐单核验: Case 5 日期列含 Excel 序列号且表头列名错位，�
   const collector = [];
   const case5Grid = [
     ['DATE', "SUPPLIER'S NAME", 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-    [46295, '蔬菜', '老豆腐', 'pcs', '', 20],
-    [46295, '蔬菜', '韭菜', 'kg', '', 8],
-    [46295, '蔬菜', '空心菜', 'kg', '', 20],
-    [46295, '蔬菜', '嫩豆腐', 'pcs', '', 18],
-    [46295, '蔬菜', '瓢子瓜', 'kg', '', 15],
-    [46295, '蔬菜', '菜心', 'kg', '', 25]
+    [RECENT_SERIAL, '蔬菜', '老豆腐', 'pcs', '', 20],
+    [RECENT_SERIAL, '蔬菜', '韭菜', 'kg', '', 8],
+    [RECENT_SERIAL, '蔬菜', '空心菜', 'kg', '', 20],
+    [RECENT_SERIAL, '蔬菜', '嫩豆腐', 'pcs', '', 18],
+    [RECENT_SERIAL, '蔬菜', '瓢子瓜', 'kg', '', 15],
+    [RECENT_SERIAL, '蔬菜', '菜心', 'kg', '', 25]
   ];
 
   const cleaned = ctx.cleanAndFilterData(case5Grid, false, { sourceName: '核心标准源', fileName: 'test5.xlsx', sheetName: 'Sheet1' }, collector);
   assert.ok(cleaned.length > 0);
   assert.deepEqual(Array.from(cleaned[0]), ['DATE', 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量']);
-  assert.equal(cleaned[1][0], '2026/9/30');
+  assert.equal(cleaned[1][0], RECENT_TEXT);
   assert.equal(cleaned[1][1], '蔬菜');
   assert.equal(cleaned[1][2], '老豆腐');
   assert.equal(cleaned[1][3], 'pcs');
   assert.equal(cleaned[1][4], 20);
-  assert.notEqual(cleaned[1][4], 46295);
+  assert.notEqual(cleaned[1][4], RECENT_SERIAL);
 });
 
 test('餐单核验: Case 7 数据行没有有效日期时自动忽略过滤该行', () => {
@@ -220,10 +225,10 @@ test('餐单核验: Case 7 数据行没有有效日期时自动忽略过滤该�
   const collector = [];
   const case7Grid = [
     ['DATE', "SUPPLIER'S NAME", 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-    ['2026/10/5', '蔬菜', '老豆腐', 'pcs', '', 20],
+    [RECENT_TEXT, '蔬菜', '老豆腐', 'pcs', '', 20],
     ['', '蔬菜', '无日期空心菜', 'kg', '', 10],
     [null, '蔬菜', '空日期生菜', 'kg', '', 15],
-    ['2026/10/5', '蔬菜', '韭菜', 'kg', '', 8],
+    [RECENT_TEXT, '蔬菜', '韭菜', 'kg', '', 8],
     ['-', '蔬菜', '横杠日期番茄', 'kg', '', 20],
     ['合计', '蔬菜', '小计统计行', 'kg', '', 50]
   ];
@@ -244,9 +249,9 @@ test('餐单核验: Case 8 识别到WK周数列（包含WK且其余全是数字�
   const collector = [];
   const case8Grid = [
     ['DATE', 'WK 1', "SUPPLIER'S NAME", 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-    ['2026/10/5', 1, '晨光蔬菜', '蔬菜', '老豆腐', 'pcs', 20],
-    ['2026/10/5', 1, '晨光蔬菜', '蔬菜', '韭菜', 'kg', 8],
-    ['2026/10/5', 1, '晨光蔬菜', '蔬菜', '空心菜', 'kg', 15]
+    [RECENT_TEXT, 1, '晨光蔬菜', '蔬菜', '老豆腐', 'pcs', 20],
+    [RECENT_TEXT, 1, '晨光蔬菜', '蔬菜', '韭菜', 'kg', 8],
+    [RECENT_TEXT, 1, '晨光蔬菜', '蔬菜', '空心菜', 'kg', 15]
   ];
 
   const cleaned = ctx.cleanAndFilterData(case8Grid, true, { sourceName: '待核对目标表', fileName: 'test8.xlsx', sheetName: 'Sheet1' }, collector);
@@ -265,8 +270,8 @@ test('餐单核验: Case 8 识别到WK周数列（包含WK且其余全是数字�
   // 进一步测试：采购量表头缺失时，WK列也不会抢占采购量
   const case8Shifted = [
     ['DATE', 'WK', 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', ''],
-    ['2026/10/5', 2, '蔬菜', '土豆', 'kg', 50],
-    ['2026/10/5', 2, '蔬菜', '番茄', 'kg', 35]
+    [RECENT_TEXT, 2, '蔬菜', '土豆', 'kg', 50],
+    [RECENT_TEXT, 2, '蔬菜', '番茄', 'kg', 35]
   ];
   const collector2 = [];
   const cleanedShifted = ctx.cleanAndFilterData(case8Shifted, true, { sourceName: '待核对目标表', fileName: 'test8-shifted.xlsx', sheetName: 'Sheet1' }, collector2);
@@ -281,12 +286,12 @@ test('餐单核验: Case 9 源表中采购量为0（或0.0、0kg等）自动忽�
   const collector = [];
   const case9Grid = [
     ['DATE', 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-    ['2026/10/5', '蔬菜', '老豆腐', 'pcs', 20],
-    ['2026/10/5', '蔬菜', '零采购韭菜', 'kg', 0],
-    ['2026/10/5', '蔬菜', '零采购空心菜', 'kg', '0'],
-    ['2026/10/5', '蔬菜', '零浮点白菜', 'kg', '0.0'],
-    ['2026/10/5', '蔬菜', '零单位菠菜', 'kg', '0kg'],
-    ['2026/10/5', '蔬菜', '正常番茄', 'kg', 15]
+    [RECENT_TEXT, '蔬菜', '老豆腐', 'pcs', 20],
+    [RECENT_TEXT, '蔬菜', '零采购韭菜', 'kg', 0],
+    [RECENT_TEXT, '蔬菜', '零采购空心菜', 'kg', '0'],
+    [RECENT_TEXT, '蔬菜', '零浮点白菜', 'kg', '0.0'],
+    [RECENT_TEXT, '蔬菜', '零单位菠菜', 'kg', '0kg'],
+    [RECENT_TEXT, '蔬菜', '正常番茄', 'kg', 15]
   ];
 
   const cleaned = ctx.cleanAndFilterData(case9Grid, false, { sourceName: '核心标准源', fileName: 'test9.xlsx', sheetName: 'Sheet1' }, collector);
@@ -440,8 +445,8 @@ test('餐单核验: Case 13 自动去除品名和单位中的残留括号并完�
   const collector = [];
   const rawExcelGrid = [
     ["DATE", "DESCRIPTION OF GOODS", "采购量", "UNIT"],
-    ["2026/10/5", "黄豆酱2件(", "12", "瓶)"],
-    ["2026/10/5", "老豆腐（", "10", "（块）"]
+    [RECENT_TEXT, "黄豆酱2件(", "12", "瓶)"],
+    [RECENT_TEXT, "老豆腐（", "10", "（块）"]
   ];
   const cleanedGrid = ctx.cleanAndFilterData(rawExcelGrid, false, { sourceName: '核心表', fileName: 'test.xlsx', sheetName: 'Sheet1' }, collector);
   assert.equal(cleanedGrid[1][1], '黄豆酱2件', 'Item name should be cleaned of trailing bracket');

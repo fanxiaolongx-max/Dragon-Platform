@@ -40,19 +40,27 @@ function createFavoriteVoices({ fetchImpl = (...args) => fetch(...args), directo
     let writing = Promise.resolve();
     const exclusive = work => { const run = writing.then(work); writing = run.catch(() => {}); return run; };
 
-    async function read(username) {
+    async function readRecord(username) {
         try {
             const saved = JSON.parse(await fsp.readFile(file(username), 'utf8'));
-            return Array.isArray(saved.voices) ? saved.voices.filter(item => ID_RE.test(item?.id) && item.name) : [];
+            const voices = Array.isArray(saved.voices) ? saved.voices.filter(item => ID_RE.test(item?.id) && item.name) : [];
+            const selectedVoiceId = ID_RE.test(String(saved.selectedVoiceId || '').trim().toLowerCase())
+                ? String(saved.selectedVoiceId).trim().toLowerCase()
+                : '';
+            return { voices, selectedVoiceId };
         } catch (error) {
-            if (error.code === 'ENOENT') return [];
+            if (error.code === 'ENOENT') return { voices: [], selectedVoiceId: '' };
             throw error;
         }
     }
-    async function write(username, voices) {
+    async function read(username) {
+        return (await readRecord(username)).voices;
+    }
+    async function writeRecord(username, { voices, selectedVoiceId = '' }) {
         await fsp.mkdir(directory(), { recursive: true, mode: 0o700 });
         const temp = `${file(username)}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-        await fsp.writeFile(temp, JSON.stringify({ voices }), { mode: 0o600 });
+        const payload = selectedVoiceId ? { voices, selectedVoiceId } : { voices };
+        await fsp.writeFile(temp, JSON.stringify(payload), { mode: 0o600 });
         await fsp.rename(temp, file(username));
     }
 
@@ -77,21 +85,30 @@ function createFavoriteVoices({ fetchImpl = (...args) => fetch(...args), directo
     async function add(username, text, own = []) {
         const voice = await find(text);
         return exclusive(async () => {
-            const voices = await read(username);
-            if (voices.some(item => item.id === voice.id) || own.some(item => item.id === voice.id)) throw failure(409, 'VOICE_EXISTS', '这个声音已经在列表里了');
-            if (voices.length + own.length >= MAX_EXTRA) throw failure(409, 'VOICE_FULL', `自己做的和收藏的一共最多 ${MAX_EXTRA} 个，请先删掉一个`);
-            await write(username, [...voices, voice]);
+            const record = await readRecord(username);
+            if (record.voices.some(item => item.id === voice.id) || own.some(item => item.id === voice.id)) throw failure(409, 'VOICE_EXISTS', '这个声音已经在列表里了');
+            if (record.voices.length + own.length >= MAX_EXTRA) throw failure(409, 'VOICE_FULL', `自己做的和收藏的一共最多 ${MAX_EXTRA} 个，请先删掉一个`);
+            await writeRecord(username, { voices: [...record.voices, voice], selectedVoiceId: record.selectedVoiceId });
             return voice;
         });
     }
     const remove = (username, id) => exclusive(async () => {
-        const voices = await read(username);
-        const left = voices.filter(item => item.id !== id);
-        if (left.length === voices.length) return false;
-        await write(username, left);
+        const record = await readRecord(username);
+        const left = record.voices.filter(item => item.id !== id);
+        if (left.length === record.voices.length) return false;
+        const nextSelected = record.selectedVoiceId === id ? '' : record.selectedVoiceId;
+        await writeRecord(username, { voices: left, selectedVoiceId: nextSelected });
         return true;
     });
-    return { list: read, find, add, remove };
+    const getSelectedVoice = async username => (await readRecord(username)).selectedVoiceId;
+    const setSelectedVoice = (username, voiceId) => exclusive(async () => {
+        const clean = String(voiceId || '').trim().toLowerCase();
+        const nextSelected = ID_RE.test(clean) ? clean : '';
+        const record = await readRecord(username);
+        await writeRecord(username, { voices: record.voices, selectedVoiceId: nextSelected });
+        return nextSelected;
+    });
+    return { list: read, find, add, remove, getSelectedVoice, setSelectedVoice };
 }
 
 module.exports = { createFavoriteVoices, parseVoiceId, MAX_EXTRA, shared: createFavoriteVoices() };

@@ -204,6 +204,8 @@ final class DragonClawStore {
     // Voice & Skills State
     var skills: [AgentSkillItem] = []
     var selectedVoicePersona: String
+    var readAloudVoices: [FishReadAloudVoice] = []
+    var isReadAloudEnabled: Bool = false
     var speakingMessageId: String? = nil
     var loadingSpeechMessageId: String? = nil
     @ObservationIgnored private var messageSpeechHandle: TaskHandle? = nil
@@ -393,10 +395,47 @@ final class DragonClawStore {
         sdk.saveSelectedModelId(modelId: modelId)
     }
 
+    var selectedVoiceDisplayName: String {
+        if let hit = readAloudVoices.first(where: { $0.id.caseInsensitiveCompare(selectedVoicePersona) == .orderedSame }) {
+            return hit.localizedName(language: language)
+        }
+        return VoicePersonaCatalog.shared.optionFor(raw: selectedVoicePersona).id
+    }
+
     func updateVoicePersona(_ voiceId: String) {
         let normalized = VoicePersonaCatalog.shared.normalizeVoiceId(raw: voiceId)
         selectedVoicePersona = normalized
         sdk.saveVoicePersonaId(voiceId: normalized)
+        guard !token.isEmpty else { return }
+        let handle = sdk.saveReadAloudVoice(token: token, voiceId: normalized) { [weak self] res in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.readAloudVoices = res.voices
+                self.isReadAloudEnabled = res.enabled
+                if !res.selectedVoiceId.isEmpty {
+                    self.selectedVoicePersona = res.selectedVoiceId
+                    self.sdk.saveVoicePersonaId(voiceId: res.selectedVoiceId)
+                }
+            }
+        } onError: { _ in }
+        activeTaskHandles.append(handle)
+    }
+
+    func loadReadAloudVoices() {
+        guard !token.isEmpty else { return }
+        let handle = sdk.fetchReadAloudStatus(token: token) { [weak self] res in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.readAloudVoices = res.voices
+                self.isReadAloudEnabled = res.enabled
+                if !res.selectedVoiceId.isEmpty,
+                   res.voices.contains(where: { $0.id == res.selectedVoiceId }) {
+                    self.selectedVoicePersona = res.selectedVoiceId
+                    self.sdk.saveVoicePersonaId(voiceId: res.selectedVoiceId)
+                }
+            }
+        } onError: { _ in }
+        activeTaskHandles.append(handle)
     }
 
     func loadDesktopModels(provider: String, forceLive: Bool = false, pickerOpen: Bool = false) {
@@ -704,6 +743,8 @@ final class DragonClawStore {
         approvalInboxCanApprove = false
         approvalInboxError = nil
         resolvingInboxApprovalIds.removeAll()
+        readAloudVoices.removeAll()
+        isReadAloudEnabled = false
         sdk.clearConversationCache()
         sdk.clearSessionAuth(keepUsername: rememberMe)
         lastSessionsSyncedAtMs = 0
@@ -771,6 +812,7 @@ final class DragonClawStore {
         loadToolsCatalog()
         loadAlertSummary()
         loadApprovalInbox()
+        loadReadAloudVoices()
         sharing.start(store: self)
         loadSkills()
         loadSchedules()

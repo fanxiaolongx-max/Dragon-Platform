@@ -5,6 +5,8 @@
 
 const voiceCreator = require('./voice-creator-agent');
 const deviceVoice = require('./device-voice');
+const defaultOwnVoices = require('./device-own-voices').shared;
+const defaultFavoriteVoices = require('./device-favorite-voices').shared;
 
 const FISH_TTS_URL = 'https://api.fish.audio/v1/tts';
 const TTS_MODELS = ['s2.1-pro-free', 's3-pro-free'];
@@ -28,7 +30,7 @@ function cleanReadAloudText(raw, maxChars = MAX_READ_ALOUD_CHARS) {
     return plain.slice(0, Math.max(1, Number(maxChars) || MAX_READ_ALOUD_CHARS));
 }
 
-function publicVoice(item) {
+function publicVoice(item, source = 'official') {
     return {
         id: item.id,
         name: item.name,
@@ -37,26 +39,60 @@ function publicVoice(item) {
         gender: item.gender || '',
         age: item.age || '',
         accent: item.accent || '',
+        source: item.source || source,
+        author: item.author || '',
+        sample: item.sample || '',
         isDefault: Boolean(item.isDefault)
     };
+}
+
+async function listAvailableVoices(user, { creator = voiceCreator, ownVoices = defaultOwnVoices, favorites = defaultFavoriteVoices } = {}) {
+    const official = (creator.OFFICIAL_VOICES || []).map(item => publicVoice(item, 'official'));
+    const seen = new Set(official.map(item => item.id));
+    const extras = [];
+    if (user?.username) {
+        const [ownList, favList] = await Promise.all([
+            ownVoices?.list ? ownVoices.list(user).catch(() => []) : [],
+            favorites?.list ? favorites.list(user.username).catch(() => []) : []
+        ]);
+        for (const item of Array.isArray(ownList) ? ownList : []) {
+            if (!item?.id || seen.has(item.id)) continue;
+            seen.add(item.id);
+            extras.push(publicVoice({ id: item.id, name: item.name, title: item.title || item.name }, 'own'));
+        }
+        for (const item of Array.isArray(favList) ? favList : []) {
+            if (!item?.id || seen.has(item.id)) continue;
+            seen.add(item.id);
+            extras.push(publicVoice({
+                id: item.id,
+                name: item.name,
+                title: item.title || item.name,
+                author: item.author || '',
+                sample: item.sample || ''
+            }, 'favorite'));
+        }
+    }
+    return [...official, ...extras];
 }
 
 function resolveVoice(query, voices = voiceCreator.OFFICIAL_VOICES) {
     const list = Array.isArray(voices) && voices.length ? voices : voiceCreator.OFFICIAL_VOICES;
     if (query) {
-        const q = String(query).trim().toLowerCase();
+        const raw = String(query).trim().toLowerCase();
+        const aliased = (PERSONA_VOICES[raw] || raw).toLowerCase();
         const hit = list.find(v =>
-            String(v.id || '').toLowerCase() === q
-            || String(v.name || '').toLowerCase() === q
-            || String(v.nameEn || '').toLowerCase() === q
-            || String(v.title || '').toLowerCase().includes(q)
+            String(v.id || '').toLowerCase() === aliased
+            || String(v.name || '').toLowerCase() === aliased
+            || String(v.nameEn || '').toLowerCase() === aliased
+            || String(v.title || '').toLowerCase().includes(aliased)
         );
         if (hit) return hit;
     }
     return list.find(v => v.isDefault) || list[0];
 }
 
-async function getReadAloudStatus(user, { creator = voiceCreator } = {}) {
+async function getReadAloudStatus(user, deps = {}) {
+    const { creator = voiceCreator, favorites = defaultFavoriteVoices } = deps;
     const allowed = Boolean(await creator.canUseVoiceCreator(user));
     if (!allowed) {
         return {
@@ -65,21 +101,59 @@ async function getReadAloudStatus(user, { creator = voiceCreator } = {}) {
             hasKey: false,
             provider: 'fish-audio',
             voices: [],
-            defaultVoiceId: ''
+            defaultVoiceId: '',
+            selectedVoiceId: ''
         };
     }
-    const apiKey = String((await creator.getApiKey(user?.username)) || '').trim();
-    const hasKey = Boolean(apiKey);
-    const voices = (creator.OFFICIAL_VOICES || []).map(publicVoice);
-    const defaultVoice = resolveVoice('', creator.OFFICIAL_VOICES);
+    const [apiKey, voices, savedSelected] = await Promise.all([
+        creator.getApiKey(user?.username),
+        listAvailableVoices(user, deps),
+        user?.username && favorites?.getSelectedVoice ? favorites.getSelectedVoice(user.username).catch(() => '') : ''
+    ]);
+    const hasKey = Boolean(String(apiKey || '').trim());
+    const defaultVoice = resolveVoice('', voices);
+    const defaultVoiceId = defaultVoice?.id || '';
+    const selectedVoiceId = voices.some(v => v.id === savedSelected) ? savedSelected : defaultVoiceId;
     return {
         enabled: hasKey,
         allowed: true,
         hasKey,
         provider: 'fish-audio',
         voices,
-        defaultVoiceId: defaultVoice?.id || ''
+        defaultVoiceId,
+        selectedVoiceId
     };
+}
+
+async function setReadAloudVoice(user, voiceId, deps = {}) {
+    const {
+        creator = voiceCreator,
+        favorites = defaultFavoriteVoices,
+        deviceKeys = require('./device-keys-repository')
+    } = deps;
+    if (!user?.username || !(await creator.canUseVoiceCreator(user))) {
+        throw ttsError('VOICE_CREATOR_FORBIDDEN', '当前账号未开放语音朗读能力', 403);
+    }
+    const voices = await listAvailableVoices(user, deps);
+    const raw = String(voiceId || '').trim();
+    let targetId = '';
+    if (raw) {
+        const q = (PERSONA_VOICES[raw.toLowerCase()] || raw).toLowerCase();
+        const hit = voices.find(v =>
+            String(v.id || '').toLowerCase() === q
+            || String(v.name || '').toLowerCase() === q
+            || String(v.nameEn || '').toLowerCase() === q
+        );
+        if (!hit) throw ttsError('VOICE_NOT_FOUND', '未找到指定的朗读音色', 400);
+        targetId = hit.id;
+    }
+    if (favorites?.setSelectedVoice) {
+        await favorites.setSelectedVoice(user.username, targetId);
+    }
+    if (deviceKeys?.setVoiceForUser) {
+        await deviceKeys.setVoiceForUser(user.username, targetId).catch(() => {});
+    }
+    return getReadAloudStatus(user, deps);
 }
 
 async function openModelStream({ model, body, apiKey, signal, fetchImpl, firstChunkTimeoutMs }) {
@@ -184,8 +258,15 @@ async function openModelStream({ model, body, apiKey, signal, fetchImpl, firstCh
 
 async function synthesizeFishStream(
     { text, voice = '', user, format = 'mp3', signal } = {},
-    { creator = voiceCreator, fetchImpl = fetch, firstChunkTimeoutMs = FIRST_CHUNK_TIMEOUT_MS, now = () => Date.now() } = {}
+    deps = {}
 ) {
+    const {
+        creator = voiceCreator,
+        fetchImpl = fetch,
+        firstChunkTimeoutMs = FIRST_CHUNK_TIMEOUT_MS,
+        now = () => Date.now(),
+        favorites = defaultFavoriteVoices
+    } = deps;
     if (!(await creator.canUseVoiceCreator(user))) {
         throw ttsError('VOICE_CREATOR_FORBIDDEN', '当前账号未开放语音朗读能力', 403);
     }
@@ -197,7 +278,12 @@ async function synthesizeFishStream(
     if (!apiKey) {
         throw ttsError('FISH_AUDIO_NOT_CONFIGURED', '未配置 Fish Audio API 密钥', 503);
     }
-    const matched = resolveVoice(voice, creator.OFFICIAL_VOICES);
+    const voices = await listAvailableVoices(user, deps);
+    let requestedVoice = String(voice || '').trim();
+    if (!requestedVoice && user?.username && favorites?.getSelectedVoice) {
+        requestedVoice = await favorites.getSelectedVoice(user.username).catch(() => '');
+    }
+    const matched = resolveVoice(requestedVoice, voices);
     const cleanFormat = format === 'wav' ? 'wav' : 'mp3';
     const mimeType = cleanFormat === 'wav' ? 'audio/wav' : 'audio/mpeg';
     const body = JSON.stringify({
@@ -241,7 +327,7 @@ async function synthesizeFishAudio({ text, voice = '', user, signal } = {}, deps
     const chunks = [stream.firstChunk];
     for await (const chunk of stream.rest()) chunks.push(chunk);
     if (signal?.aborted) throw ttsError('FISH_AUDIO_TIMEOUT', 'Fish Audio 合成未完成', 504);
-    return { audio: Buffer.concat(chunks), mimeType: stream.mimeType, model: stream.model, voice: stream.voiceName };
+    return { audio: Buffer.concat(chunks), mimeType: stream.mimeType, provider: 'fish-audio', model: stream.model, voice: stream.voiceName };
 }
 
 function resetModelCooldowns() {
@@ -253,8 +339,10 @@ module.exports = {
     TTS_MODELS,
     MAX_READ_ALOUD_CHARS,
     cleanReadAloudText,
+    listAvailableVoices,
     resolveVoice,
     getReadAloudStatus,
+    setReadAloudVoice,
     synthesizeFishStream,
     synthesizeFishAudio,
     resetModelCooldowns

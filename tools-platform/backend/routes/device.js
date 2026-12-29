@@ -115,15 +115,18 @@ async function lastTurn({ user, device }, { chats = require('../models/ai-chat-r
     return { title: voice.plainText(question?.content).slice(0, 300) || '上一条回答', text: messages[at].content };
 }
 
-/** 以钥匙所属账号的身份走首页同一条对话链路；返回 { sessionId, reply }。 */
-async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device', inThread = false, speakerName = '' }) {
+/** 以钥匙所属账号的身份走首页同一条对话链路；sound 是这句话的原声（16 kHz PCM），留在对话里。返回 { sessionId, reply }。 */
+async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device', inThread = false, speakerName = '', sound = null }) {
     const aiRouter = require('./ai');
     const chatLiveRuns = require('../models/chat-live-runs');
     let streamed = '';
     let finalPayload = null;
     let failure = null;
     let currentSession = sessionId;
+    const clips = require('../models/device-voice-clips');
+    const clip = sound ? clips.keep({ username: user.username, pcm: sound, clean: origin === 'device' }) : null;
     const onEvent = event => {
+        if (event.sessionId) clip?.belongsTo(event.sessionId);
         if (event.type === 'start' && event.sessionId) currentSession = event.sessionId;
         else if (event.type === 'delta' && event.delta) {
             streamed += event.delta;
@@ -140,6 +143,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'devi
         user,
         deviceClient: true, // 设备对话完全访问（见 agent-run-manager.applyDeviceAccess）
         deviceSpeaker: speakerName, // 声纹认出的名字：跟提问一起保存，网页显示在气泡上
+        deviceClip: clip?.id || '', // 原声的编号，同上
         get: () => '',
         body: {
             messages: [{ role: 'user', content: text }],
@@ -152,7 +156,8 @@ async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'devi
             agent: 'dragon-claw-home',
             uiLanguage: 'zh-CN'
         }
-    }, aiRouter.handleChatRequest, { origin, onEvent, signal, speaker: speakerName });
+    }, aiRouter.handleChatRequest, { origin, onEvent, signal, speaker: speakerName, recording: clip?.id || '', voice: Boolean(clip) });
+    if (clip) clips.sweepSometimes();
     if (run.jsonResult?.status >= 400) failure = String(run.jsonResult.body?.error || `AI 回答失败（HTTP ${run.jsonResult.status}）`);
     if (failure) throw Object.assign(new Error(failure), { code: 'DEVICE_CHAT_FAILED' });
     if (signal.aborted && !finalPayload) throw Object.assign(new Error('回答超时'), { code: 'DEVICE_CHAT_TIMEOUT' });
@@ -384,7 +389,13 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 synth: ({ text, signal, onPcm }) => runWithTenant(user.tenantId, () => streamTts({ text, user, signal, onPcm, voiceId: chosen.id })),
                 sendAudio: data => send('A', adpcm.encode(outState, data)),
                 signal: controller.signal,
-                onFirstAudio: () => { saved = keys.setVoice(device.id, chosen.id).then(() => true, () => false); },
+                onFirstAudio: () => {
+                    saved = Promise.all([
+                        keys.setVoice(device.id, chosen.id),
+                        keys.setVoiceForUser ? keys.setVoiceForUser(user.username, chosen.id).catch(() => {}) : Promise.resolve(),
+                        favorites?.setSelectedVoice ? favorites.setSelectedVoice(user.username, chosen.id).catch(() => {}) : Promise.resolve()
+                    ]).then(() => true, () => false);
+                },
                 onError: error => console.warn('[device] voice sample failed:', error.message)
             });
             await speaker.finish(`你好，我是${chosen.name}，以后由我来回答你。`);
@@ -656,7 +667,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 // 设备正跟踪某个对话：只管送到，回答由设备自己去读（GET /thread），这边不念也不精简。
                 if (thread) {
                     try {
-                        send('S', await threads.send({ user, id: thread, text: transcript, speakerName, chat, origin: device.kind === 'glasses' ? 'glasses' : 'device' }));
+                        send('S', await threads.send({ user, id: thread, text: transcript, speakerName, chat, sound: pcm, origin: device.kind === 'glasses' ? 'glasses' : 'device' }));
                         send('D', JSON.stringify({ ok: true }));
                     } catch (error) {
                         console.warn('[device] thread message not sent:', error.code || error.message);
@@ -699,7 +710,7 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 let answer;
                 try {
                     answer = reminded ? { sessionId: '', reply: reminded } : await chat({
-                        user, text: transcript, sessionId, origin, speakerName, signal: controller.signal,
+                        user, text: transcript, sessionId, origin, speakerName, sound: pcm, signal: controller.signal,
                         onDelta: delta => { if (!streaming) return; speaker.push(delta); showStreamed(); }
                     });
                 } catch (error) {

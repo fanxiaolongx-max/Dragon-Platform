@@ -212,6 +212,28 @@ test('Codex native turn receipt confirms attachment sends before rollout persist
         assert.equal(res.body.status, 'accepted');
     } finally { ipc.send = original; }
 });
+test('sending the desktop draft first queues the Web message behind it, exactly once', async () => {
+    const ag = require('../backend/models/desktop-agents/antigravity-cdp'), saved = { list: ag.list, send: ag.send, canConnect: ag.canConnect };
+    const id = '99999999-9999-4999-8999-999999999999', sent = [];
+    ag.list = async () => [{ id, provider: 'antigravity', title: 'Draft chat', updatedAt: new Date().toISOString(), source: 'desktop-sidebar' }];
+    ag.canConnect = async () => true;
+    ag.send = async (_id, text, _model, options) => { sent.push([text, options.draftAction || '']); return options.draftAction === 'send' ? { queue: true } : { accepted: true }; };
+    const key = service.queueKey('alice', 'antigravity', id);
+    const providers = antigravity => ({ providers: { codex: true, claudecode: true, antigravity } });
+    try {
+        await auth('put', '/settings').send(providers(true)).expect(200);
+        await auth('post', '/sync').expect(200);
+        const res = (await auth('post', `/antigravity/sessions/${id}/messages`).send({ text: 'mine', requestId: cryptoId(), draftAction: 'send' }).expect(202)).body;
+        assert.equal(res.status, 'queued');
+        assert.deepEqual(res.queue.map(item => item.text), ['mine']);
+        await runWithTenant('default', () => service.drain(key, { read: async () => ({ busy: false }) }));
+        assert.equal(sent.length, 1, 'waits for the draft turn to start');
+        await runWithTenant('default', () => service.drain(key, { read: async () => ({ busy: true }) }));
+        await runWithTenant('default', () => service.drain(key, { read: async () => ({ busy: false }) }));
+        assert.deepEqual(sent, [['mine', 'send'], ['mine', '']]);
+        assert.deepEqual(service.queued('alice', 'antigravity', id), []);
+    } finally { Object.assign(ag, saved); await auth('put', '/settings').send(providers(false)).expect(200); }
+});
 test('uncertain delivery is retained and a repeated request never silently resends', async () => {
     const original = ipc.send;
     let calls = 0;

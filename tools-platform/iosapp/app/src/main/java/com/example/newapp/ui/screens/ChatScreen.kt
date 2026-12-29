@@ -3627,7 +3627,6 @@ fun VoiceConversationOverlay(vm: DragonClawViewModel) {
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     var showVoiceMenu by remember { mutableStateOf(false) }
-                    val currentPreset = VoicePersonaCatalog.optionFor(vm.selectedVoicePersona)
                     Box {
                         LiquidGlassSurface(
                             shape = CircleShape,
@@ -3656,7 +3655,7 @@ fun VoiceConversationOverlay(vm: DragonClawViewModel) {
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
-                                    text = "· ${currentPreset.id}",
+                                    text = "· ${vm.selectedVoiceDisplayName}",
                                     color = palette.accentStrong,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -3676,31 +3675,60 @@ fun VoiceConversationOverlay(vm: DragonClawViewModel) {
                             onDismissRequest = { showVoiceMenu = false },
                             modifier = Modifier.background(palette.elevatedSurface)
                         ) {
-                            VoicePersonaCatalog.presets.forEach { preset ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = preset.localizedLabel(lang),
-                                            color = if (vm.selectedVoicePersona == preset.id) palette.accentStrong else palette.inkPrimary,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (vm.selectedVoicePersona == preset.id) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        if (vm.selectedVoicePersona == preset.id) {
-                                            Icon(
-                                                Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = palette.accentStrong,
-                                                modifier = Modifier.size(16.dp)
+                            if (vm.readAloudVoices.isNotEmpty()) {
+                                vm.readAloudVoices.forEach { voice ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = voice.localizedLabel(lang),
+                                                color = if (vm.selectedVoicePersona == voice.id) palette.accentStrong else palette.inkPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (vm.selectedVoicePersona == voice.id) FontWeight.SemiBold else FontWeight.Normal
                                             )
+                                        },
+                                        trailingIcon = {
+                                            if (vm.selectedVoicePersona == voice.id) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.accentStrong,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            vm.updateVoicePersona(voice.id)
+                                            showVoiceMenu = false
                                         }
-                                    },
-                                    onClick = {
-                                        vm.updateVoicePersona(preset.id)
-                                        showVoiceMenu = false
-                                    }
-                                )
+                                    )
+                                }
+                            } else {
+                                VoicePersonaCatalog.presets.forEach { preset ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = preset.localizedLabel(lang),
+                                                color = if (vm.selectedVoicePersona == preset.id) palette.accentStrong else palette.inkPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (vm.selectedVoicePersona == preset.id) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            if (vm.selectedVoicePersona == preset.id) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = palette.accentStrong,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            vm.updateVoicePersona(preset.id)
+                                            showVoiceMenu = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

@@ -119,6 +119,48 @@ app.whenReady().then(async () => {
     assert.equal(new URL(ssh.webContents.getURL()).pathname, '/');
     assert.equal(await ssh.webContents.executeJavaScript('window.submissions'), 0);
     ssh.destroy();
+    // 中文界面：按钮名是中文，也要认得出“正在运行”和模型按钮
+    await win.webContents.executeJavaScript(`document.querySelector('[data-testid="agent-input-box"]').insertAdjacentHTML('beforeend','<button class="agy-stop-button" aria-label="停止"></button>');void 0`);
+    await assert.rejects(native.send(hidden, 'Busy in Chinese'), { code: 'DESKTOP_BUSY' });
+    await win.webContents.executeJavaScript(`document.querySelector('.agy-stop-button').remove();const picker=document.getElementById('modelPicker');picker.dataset.testid='model-selector-trigger';picker.setAttribute('aria-label','选择模型，当前：Gemini Fixture 极高');void 0`);
+    assert.deepEqual((await native.models()).map(m => m.id), ['Gemini Fixture', 'Claude Fixture']);
+    // 用户同意后：先收起桌面草稿，发完放回原来的会话；放不回去也不丢
+    const page = code => win.webContents.executeJavaScript(code), draftNow = () => page("document.querySelector('[contenteditable]').innerText.trim()");
+    await page("window.readinessMode='normal';window.deliver=true;document.querySelector('[contenteditable]').innerHTML='<p><span>第一行草稿</span></p><p><span>第二行</span></p>';void 0");
+    await assert.rejects(native.send(hidden, 'Mine first'), e => e.code === 'DESKTOP_DRAFT' && e.draft.text === '第一行草稿\n第二行' && e.draft.movable === true && e.draft.sessionId === hidden);
+    let sentCount = await page('window.submissions');
+    assert.deepEqual(await native.send(hidden, 'Mine first', '', { draftAction: 'aside' }), { accepted: true });
+    assert.equal(await page('window.submissions'), sentCount + 1, 'only the web message is sent');
+    assert.match(await draftNow(), /^第一行草稿\s+第二行$/, 'the draft is back');
+    await native.send(id, 'Mine to another chat', '', { draftAction: 'aside' });
+    assert.equal(new URL(win.webContents.getURL()).pathname, '/c/' + hidden, 'returns to the chat the draft belongs to');
+    assert.match(await draftNow(), /^第一行草稿\s+第二行$/);
+    await page("window.readinessMode='stalled';void 0");
+    await assert.rejects(native.send(hidden, 'Never sent', '', { draftAction: 'aside' }), e => e.code === 'DESKTOP_INPUT_NOT_READY' && !e.draftLost);
+    assert.match(await draftNow(), /^第一行草稿\s+第二行$/, 'a failed send also restores the draft');
+    await page("window.readinessMode='normal';window.deliver=false;void 0");
+    sentCount = await page('window.submissions');
+    await assert.rejects(native.send(hidden, 'Unknown delivery', '', { draftAction: 'aside' }), e => e.code === 'DELIVERY_UNKNOWN');
+    await page("window.deliver=true;document.querySelector('[contenteditable]').innerHTML='<p><span>看</span><a href=\"#\">@文件</a></p>';void 0");
+    sentCount = await page('window.submissions');
+    await assert.rejects(native.send(hidden, 'Not movable', '', { draftAction: 'aside' }), e => e.code === 'DESKTOP_DRAFT' && e.draft.movable === false);
+    assert.equal(await draftNow(), '看@文件', 'mentions are never touched');
+    assert.equal(await page('window.submissions'), sentCount);
+    // 模型按钮里的小图标不算草稿里的图片；清空、先发草稿
+    await page(`document.querySelector('[data-testid="agent-input-box"]').insertAdjacentHTML('beforeend','<button data-testid="model-selector-trigger"><img data-testid="model-selector-icon"></button>');document.querySelector('[contenteditable]').innerHTML='<p><span>不要了</span></p>';void 0`);
+    await native.send(hidden, 'After clearing', '', { draftAction: 'clear' });
+    assert.equal(await draftNow(), '', 'cleared as asked');
+    assert.equal((await native.messages(hidden)).items.some(m => m.content === '不要了'), false);
+    await page("document.querySelector('[contenteditable]').innerHTML='<p><span>桌面先写的</span></p>';void 0");
+    assert.deepEqual(await native.send(hidden, 'Mine waits', '', { draftAction: 'send' }), { queue: true }, 'same chat: mine is queued behind it');
+    assert.deepEqual((await native.messages(hidden)).items.slice(-1).map(m => m.content), ['桌面先写的']);
+    await page(`document.querySelector('[data-cascade-id="${id}"] a').click();void 0`);
+    for (let n = 0; n < 50 && new URL(win.webContents.getURL()).pathname !== '/c/' + id; n++) await new Promise(r => setTimeout(r, 40));
+    await new Promise(r => setTimeout(r, 300));
+    await page("document.querySelector('[contenteditable]').innerHTML='<p><span>别的对话的草稿</span></p>';void 0");
+    await assert.rejects(native.send(hidden, 'Which chat'), e => e.draft.title === 'Original desktop title' && e.message.includes('「Original desktop title」'));
+    assert.deepEqual(await native.send(hidden, 'Then mine', '', { draftAction: 'send' }), { accepted: true });
+    assert.equal(new URL(win.webContents.getURL()).pathname, '/c/' + hidden);
     console.log('PASS: native CDP titles, exact session sends, duplicate-text receipts, timestamp removal, busy sessions, draft preservation, delayed native input readiness, exact-draft retry and uncertain delivery');
     win.destroy();
     server.close();

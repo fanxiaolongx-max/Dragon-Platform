@@ -1285,8 +1285,17 @@ struct RootShellView: View {
                             get: { store.selectedVoicePersona },
                             set: { store.updateVoicePersona($0) }
                         )) {
-                            ForEach(VoicePersonaCatalog.shared.presets, id: \.id) { preset in
-                                Text(preset.localizedLabel(language: lang)).tag(preset.id)
+                            if !store.readAloudVoices.isEmpty {
+                                ForEach(store.readAloudVoices, id: \.id) { voice in
+                                    Text(voice.localizedLabel(language: lang)).tag(voice.id)
+                                }
+                                if !store.readAloudVoices.contains(where: { $0.id == store.selectedVoicePersona }) {
+                                    Text(store.selectedVoiceDisplayName).tag(store.selectedVoicePersona)
+                                }
+                            } else {
+                                ForEach(VoicePersonaCatalog.shared.presets, id: \.id) { preset in
+                                    Text(preset.localizedLabel(language: lang)).tag(preset.id)
+                                }
                             }
                         }
                         .pickerStyle(.menu)
@@ -1378,6 +1387,7 @@ struct RootShellView: View {
             }
             .onAppear {
                 store.loadApprovalInbox()
+                store.loadReadAloudVoices()
             }
         }
         .presentationDetents([.large, .medium])

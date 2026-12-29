@@ -202,3 +202,10 @@ html.platform-home body.dc-native-models #dcComposer #dcEnhance[hidden] ~ #dcMod
 html.platform-home body.dc-native-models #dcComposer #dcModel:not([hidden]) ~ #dcVoice,
 html.platform-home body.dc-native-models #dcComposer #dcModel:not([hidden]) ~ #dcSend{margin-left:0}
 @media(max-width:640px){#dcComposer .dc-connector-label{display:none}#dcComposer .dc-model-name{max-width:30vw}}
+.dc-external-send-status.is-draft{color:var(--v2-ink2,var(--dc-muted))}
+.dc-external-draft-place{font-weight:600}
+.dc-external-draft{max-height:120px;margin:6px 0 0;padding:6px 10px;overflow:auto;border-left:2px solid currentColor;color:var(--dc-text,inherit);white-space:pre-wrap}
+.dc-external-draft-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.dc-external-draft-actions button{min-height:32px;padding:0 12px;border:1px solid rgba(148,163,184,.5);border-radius:8px;background:transparent;color:var(--dc-text,inherit);font:inherit;font-weight:600;cursor:pointer}
+.dc-external-draft-actions button:hover{background:rgba(148,163,184,.14)}
+.dc-external-draft-actions [data-draft-action="clear"]{color:#dc4545}

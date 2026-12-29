@@ -728,7 +728,10 @@ async function handleChatRequest(req, res) {
     const channelTurn = req.channelTurn && typeof req.channelTurn === 'object' && req.channelTurn.conversation?.kind && req.channelTurn.conversation?.id ? req.channelTurn : null;
     const turnUserEvents = channelTurn ? [{ type: 'channel', channel: channelTurn.channel, kind: channelTurn.conversation.kind, sender: channelTurn.actor || '' }]
         // 硬件设备按声纹认出的说话人（routes/device.js 内部挂上，HTTP 请求无法设置）
-        : req.deviceClient === true && req.deviceSpeaker ? [{ type: 'speaker', name: String(req.deviceSpeaker) }] : null;
+        : req.deviceClient === true && (req.deviceSpeaker || req.deviceClip) ? [
+            ...(req.deviceSpeaker ? [{ type: 'speaker', name: String(req.deviceSpeaker) }] : []),
+            ...(req.deviceClip ? [{ type: 'recording', id: String(req.deviceClip), voice: true }] : []) // 这句话的原声
+        ] : null;
     // model_round：每次模型调用的用量 / 缓存 / 速度，刷新后回答底部的 TPS 与缓存命中靠它还原
     const RECORDED_EVENT_TYPES = new Set(['tool_start', 'tool_result', 'approval', 'approval_result', 'plan', 'question', 'followup', 'subagent', 'model_round']);
     const recordEvent = payload => {

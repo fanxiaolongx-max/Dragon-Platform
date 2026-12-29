@@ -1,4 +1,4 @@
-const repo = require('./repository'), catalog = require('./catalog'), codex = require('./codex-ipc'), codexAx = require('./codex-ax'), ag = require('./antigravity-cdp'), claude = require('./claude-desktop'), wb = require('./workbuddy');
+const repo = require('./repository'), catalog = require('./catalog'), codex = require('./codex-ipc'), codexAx = require('./codex-ax'), agAx = require('./antigravity-ax'), ag = require('./antigravity-cdp'), claude = require('./claude-desktop'), wb = require('./workbuddy');
 const {composerText}=require('./composer-text');
 const { getTenantId, runWithTenant } = require('../tenant-context');
 const { containsSensitiveText, redactText, redactValue } = require('../ai-sensitive-data');
@@ -69,9 +69,11 @@ async function scan(owner, cfg) {
             if (provider === 'antigravity') {
                 const fromSidebar = items.some(i => i.source === 'desktop-sidebar');
                 canSend = fromSidebar || (typeof ag.canConnect === 'function' ? await ag.canConnect() : true);
+                const backup = !canSend && items.length > 0 && (await agAx.status()).available;
+                if (backup) { canSend = true; extra.antigravityAxFallback = true; }
                 connected = canSend || items.length > 0;
-                reason = canSend
-                    ? (fromSidebar ? '原生桌面页面连接；打开记录会同步切换桌面会话' : '本地记录直读 · 原生桌面会话连接')
+                reason = backup ? '调试连接不可用，发送时改用辅助功能模拟操作：会短暂切到 Antigravity 窗口，不能新建会话或切换模型'
+                    : canSend ? (fromSidebar ? '原生桌面页面连接；打开记录会同步切换桌面会话' : '本地记录直读 · 原生桌面会话连接')
                     : (items.length > 0 ? '可读取已保存记录，Antigravity 本机桌面调试连接不可用' : '本机桌面连接不可用，请打开对应客户端后刷新');
             }
             states.push({ id: provider, enabled: true, connected, canRead: items.length > 0, canSend: cfg.allowSend && canSend, count: items.length, latencyMs: Date.now() - checkedAt, reason, ...extra });
@@ -185,7 +187,7 @@ function checkMessage(text, requestId) {
     if (typeof requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(requestId))
         throw repo.error('请求编号无效，请刷新页面后重试', 400);
 }
-async function send(owner, provider, id, { text, requestId, mode = 'send', model: requestedModel }) {
+async function send(owner, provider, id, { text, requestId, mode = 'send', model: requestedModel, draftAction }) {
     checkMessage(text, requestId);
     if (!['send', 'steer'].includes(mode) || mode === 'steer' && provider !== 'codex')
         throw repo.error('这个桌面 Agent 不支持运行中引导，请改用排队', 400);
@@ -211,7 +213,7 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
     try {
         const before = provider !== 'antigravity' ? (await readTranscript(row)).items : [];
         const started = Date.now();
-        let codexReceipt = false;
+        let codexReceipt = false, draftLost = '';
         if (provider === 'codex') {
             try {
                 const answer = await (mode === 'steer' ? codex.steer(id, text, requestId, row.cwd) : codex.send(id, text, requestId, model));
@@ -227,7 +229,23 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
             }
         }
         if (provider === 'antigravity')
-            await ag.send(id, text, model);
+        {
+            // 发送前就选定方式：调试连接用着用着出错时不换方式重发，避免同一条发两遍
+            const direct = typeof ag.canConnect !== 'function' || await ag.canConnect();
+            if (direct) {
+                const result = await ag.send(id, text, model, { draftAction });
+                draftLost = result?.draftLost || '';
+                if (result?.queue) {
+                    // 桌面那段刚在同一个对话里发出去，正在运行：这条排在它后面，用新编号，原编号到此为止
+                    await repo.settle(owner, requestId, 'rejected', '已改为排队发送');
+                    const queued = await enqueue(owner, provider, id, { text, requestId: require('node:crypto').randomUUID(), model });
+                    const entry = queues.get(queueKey(owner, provider, id));
+                    if (entry) Object.assign(entry, { sent: Date.now(), sawBusy: false }); // 等它先跑起来，再等它跑完
+                    return queued;
+                }
+            }
+            else await agAx.send(id, text, { model });
+        }
         if (provider === 'claudecode') {
             // 模拟操作只能按标题认会话：同名会话无法区分时不发送
             if (state.rows.filter(r => r.provider === 'claudecode' && r.title === row.title).length > 1)
@@ -250,19 +268,19 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
             if (!acknowledged)
                 throw Object.assign(new Error('已提交到桌面但尚未确认，请先核对原会话，避免重复发送'), { code: 'DELIVERY_UNKNOWN' });
         }
-        return repo.settle(owner, requestId, 'accepted');
+        return { ...await repo.settle(owner, requestId, 'accepted'), ...(draftLost ? { draftLost } : {}) };
     }
     catch (error) {
         const uncertain = ['DELIVERY_UNKNOWN', 'DESKTOP_TIMEOUT'].includes(error.code), message = redactText(error.message || '桌面发送失败').slice(0, 300);
         await repo.settle(owner, requestId, uncertain ? 'unknown' : 'rejected', message);
-        throw Object.assign(new Error(message), { status: uncertain ? 504 : 409, code: error.code, requestId });
+        throw Object.assign(new Error(message), { status: uncertain ? 504 : 409, code: error.code, requestId, draft: error.draft, draftLost: error.draftLost });
     }
     finally {
         locks.delete(lock);
     }
 }
 // 网页「新对话」：在选中的桌面 Agent 里新建原生会话并发出第一条消息；以新会话的回执为准，不重试、不落到旧会话。
-async function create(owner, provider, { text, requestId, model: requestedModel }, { createAndSend = require('./new-conversation').createAndSend } = {}) {
+async function create(owner, provider, { text, requestId, model: requestedModel, draftAction }, { createAndSend = require('./new-conversation').createAndSend } = {}) {
     if (!providers.includes(provider))
         throw repo.error('未知桌面 Agent', 400);
     checkMessage(text, requestId);
@@ -281,15 +299,15 @@ async function create(owner, provider, { text, requestId, model: requestedModel 
     }
     locks.add(provider);
     try {
-        const result = await createAndSend(provider, text.trim(), { model, requestId });
+        const result = await createAndSend(provider, text.trim(), { model, requestId, draftAction });
         await repo.saveModel(owner,provider,result.id,model);
         invalidate(owner);
-        return { ...await repo.settle(owner, requestId, 'accepted'), id: result.id };
+        return { ...await repo.settle(owner, requestId, 'accepted'), id: result.id, ...(result.draftLost ? { draftLost: result.draftLost } : {}) };
     }
     catch (error) {
         const uncertain = ['DELIVERY_UNKNOWN', 'DESKTOP_TIMEOUT'].includes(error.code), message = redactText(error.message || '桌面新建失败').slice(0, 300);
         await repo.settle(owner, requestId, uncertain ? 'unknown' : 'rejected', message);
-        throw Object.assign(new Error(message), { status: uncertain ? 504 : 409, code: error.code, requestId });
+        throw Object.assign(new Error(message), { status: uncertain ? 504 : 409, code: error.code, requestId, draft: error.draft, draftLost: error.draftLost });
     }
     finally {
         locks.delete(provider);

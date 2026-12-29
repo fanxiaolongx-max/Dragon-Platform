@@ -212,26 +212,72 @@
         } catch (error) { slot.innerHTML = `<p class="nds-desc nds-off">${esc(error.message)}</p>`; }
     }
 
-    // —— 朗读音色：Fish Audio 上别人公开分享的声音，加进本人设备的音色列表 ——
+    // —— 朗读音色：网页与手机默认 Fish Audio 音色 + 收藏 Fish Audio 公开声音 ——
     const toneBtn = (action, text, extra = '') => `<button type="button" class="nds-btn ${extra}" data-tone="${action}" ${view.busy ? 'disabled' : ''}>${text}</button>`;
     function toneCard() {
-        if (!view.tones || !view.devices.some(item => !item.revoked)) return '';
-        const { voices, own, max } = view.tones;
+        const readAloud = view.readAloud;
+        const hasDevice = view.devices.some(item => !item.revoked);
+        if (!view.tones && !readAloud?.enabled) return '';
+        const voices = view.tones?.voices || [];
+        const own = view.tones?.own || [];
+        const max = view.tones?.max ?? 4;
         const row = (item, actions, note) => `<div class="nds-row" data-tone-id="${esc(item.id)}"><div><div class="nds-name">🔊 ${esc(item.title || item.name)}</div><p class="nds-meta">${note}</p></div><div class="nds-actions">${actions}</div></div>`;
         const by = item => item.author ? L(`作者：${esc(item.author)}`, `By ${esc(item.author)}`) : L('公开分享的声音', 'Shared publicly');
         const listen = item => item.sample ? toneBtn('play', L('▶ 试听', '▶ Listen')) : '';
         const found = view.tone?.found;
         const full = voices.length + own.length >= max;
-        return `<div class="nds-card"><h3 class="nds-title">${L('朗读音色', 'Reading voices')}</h3>
-            <p class="nds-desc">${L(`喜欢 Fish Audio 上别人公开的声音，把它的链接粘贴进来，AI Passport 和眼镜的「音色」里就能选。自己做的和收藏的一共最多 ${max} 个，还能加 ${Math.max(0, max - voices.length - own.length)} 个。`, `Like a public voice on Fish Audio? Paste its link and it appears under Voice on AI Passport and the glasses. Up to ${max} own and saved voices in total; ${Math.max(0, max - voices.length - own.length)} left.`)}</p>
+        const defaultSelector = readAloud?.enabled && Array.isArray(readAloud.voices) && readAloud.voices.length
+            ? `<div class="nds-row" style="margin-bottom:8px"><div><div class="nds-name">🎙️ ${L('全端统一默认朗读音色', 'Unified reading voice (All devices)')}</div><p class="nds-meta">${L('保存在服务器，网页、手机、智能眼镜与 AI Passport 四端自动同步，优先使用 Fish Audio 自然语音。', 'Stored on server and synced across Web, Mobile, glasses & AI Passport using Fish Audio.')}</p></div><div class="nds-actions"><select class="nds-input" data-read-aloud-select aria-label="${L('默认朗读音色', 'Default reading voice')}" style="min-width:170px">${readAloud.voices.map(v => {
+                const tag = v.source === 'own' ? L(' [自建]', ' [Mine]') : v.source === 'favorite' ? L(' [收藏]', ' [Saved]') : '';
+                const label = `${L(v.name, v.nameEn || v.name)}${tag}`;
+                return `<option value="${esc(v.id)}" ${v.id === readAloud.selectedVoiceId ? 'selected' : ''}>${esc(label)}</option>`;
+            }).join('')}</select></div></div>`
+            : '';
+        const extraBody = view.tones
+            ? `<p class="nds-desc">${L(`喜欢 Fish Audio 上别人公开的声音，把它的链接粘贴进来，网页、手机、AI Passport 和眼镜的「音色」里就能选。自己做的和收藏的一共最多 ${max} 个，还能加 ${Math.max(0, max - voices.length - own.length)} 个。`, `Like a public voice on Fish Audio? Paste its link and it appears across Web, Mobile, AI Passport and glasses. Up to ${max} own and saved voices in total; ${Math.max(0, max - voices.length - own.length)} left.`)}</p>
             ${own.map(item => row(item, '', L('自己做的声音，在 Fish Audio 上管理', 'Your own voice, managed on Fish Audio'))).join('')}
             ${voices.map(item => row(item, view.tone?.remove === item.id ? `<span class="nds-meta">${L('正在用它的设备会换回默认音色', 'Devices using it go back to the default voice')}</span>${toneBtn('cancel', L('取消', 'Cancel'))}${toneBtn('remove', L('确定删除', 'Remove'), 'is-danger')}` : `${listen(item)}${toneBtn('remove', L('删除', 'Remove'), 'is-danger')}`, by(item))).join('')}
             ${found ? row(found, `${listen(found)}${toneBtn('cancel', L('取消', 'Cancel'))}${toneBtn('add', L('加入列表', 'Add'), 'is-main')}`, `${by(found)} · ${L('还没加入', 'not added yet')}`)
-            : full ? '' : `<form class="nds-actions" data-form="tone" style="margin-top:10px"><input class="nds-input" name="link" style="flex:1 1 240px" maxlength="600" autocomplete="off" placeholder="${L('粘贴 Fish Audio 音色页的链接', 'Paste a Fish Audio voice link')}" aria-label="${L('音色链接', 'Voice link')}"><button type="submit" class="nds-btn is-main" ${view.busy ? 'disabled' : ''}>${L('查找', 'Find')}</button></form>`}</div>`;
+            : full ? '' : `<form class="nds-actions" data-form="tone" style="margin-top:10px"><input class="nds-input" name="link" style="flex:1 1 240px" maxlength="600" autocomplete="off" placeholder="${L('粘贴 Fish Audio 音色页的链接', 'Paste a Fish Audio voice link')}" aria-label="${L('音色链接', 'Voice link')}"><button type="submit" class="nds-btn is-main" ${view.busy ? 'disabled' : ''}>${L('查找', 'Find')}</button></form>`}`
+            : (hasDevice ? '' : '');
+        return `<div class="nds-card"><h3 class="nds-title">${L('朗读音色（Fish Audio）', 'Reading voices (Fish Audio)')}</h3>${defaultSelector}${extraBody}</div>`;
+    }
+
+    function authHeaders(contentType) {
+        const token = localStorage.getItem('tools_token') || sessionStorage.getItem('tools_token');
+        return {
+            ...(contentType ? { 'Content-Type': contentType } : {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {})
+        };
     }
 
     async function loadTones() {
         try { view.tones = await api('GET', '/voices'); } catch (_) { view.tones = null; }
+        try {
+            const r = await fetch('/api/ai/speech/read-aloud', { credentials: 'same-origin', cache: 'no-store', headers: authHeaders() });
+            view.readAloud = r.ok ? await r.json().catch(() => null) : null;
+        } catch (_) { view.readAloud = null; }
+    }
+
+    async function saveDefaultReadAloudVoice(voiceId) {
+        view.busy = true; view.notice = null; render();
+        try {
+            const r = await fetch('/api/ai/speech/read-aloud/voice', {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: authHeaders('application/json'),
+                body: JSON.stringify({ voiceId })
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+            view.readAloud = data;
+            try { localStorage.setItem('dragon_claw_tts_voice_v1', data.selectedVoiceId || voiceId || ''); } catch (_) {}
+            window.dispatchEvent(new CustomEvent('tools:read-aloud-voices-changed'));
+            view.notice = { ok: true, text: L('已保存默认朗读音色，网页、手机、智能眼镜与 AI Passport 将全部同步使用。', 'Default voice saved and synced across Web, Mobile, glasses & AI Passport.') };
+        } catch (error) {
+            view.notice = { ok: false, text: error.message };
+        }
+        view.busy = false; render();
     }
 
     async function onTone(button) {
@@ -426,9 +472,15 @@
         if (!view.busy) startPairing(event.target.elements.name.value.trim(), event.submitter?.value === 'glasses' ? 'glasses' : 'passport');
     }
 
+    function onChange(event) {
+        if (event.target?.matches?.('[data-read-aloud-select]') && !view.busy) {
+            saveDefaultReadAloudVoice(event.target.value);
+        }
+    }
+
     async function renderInto(content) {
         ensureStyle();
-        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); content.addEventListener('toggle', event => { if (event.target.matches?.('.nds-more')) view.moreHeard = event.target.open; }, true); }
+        if (view.content !== content) { view.content = content; content.addEventListener('click', onClick); content.addEventListener('submit', onSubmit); content.addEventListener('change', onChange); content.addEventListener('toggle', event => { if (event.target.matches?.('.nds-more')) view.moreHeard = event.target.open; }, true); }
         view.notice = null;
         view.deleting = '';
         view.reports = null;

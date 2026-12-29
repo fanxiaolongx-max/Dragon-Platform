@@ -170,6 +170,11 @@ app.whenReady().then(async () => {
     if (process.env.SHOT) { await run(`document.querySelector('#dcThread audio')?.scrollIntoView({block:'center'});void 0`); await sleep(300); }
     if (process.env.SHOT) fs.writeFileSync(`${process.env.SHOT}-narrow.png`, (await win.webContents.capturePage()).toPNG());
     win.setContentSize(1000, 800);
+    // 一句话的原声：有播放器；回答里像时间表的粗体字不会变成可改名的说话人
+    memoHistory = [{ id: 'r-voice', role: 'user', content: title, events: [{ type: 'recording', id: RECORDING, voice: true }] }, { id: 'r-plan', role: 'model', content: '**09:00 起床** 洗漱', events: [] }];
+    await reopen();
+    assert.deepEqual((await players()).map(item => item?.[2] ?? null), [11, null]);
+    assert.equal(await run(`document.querySelectorAll('#dcThread .dc-speaker-name').length`), 0);
     // 共享成员、已清理的录音、不合规的编号：没有播放器，文字还在
     memoHistory = [asked(RECORDING, [{ type: 'shared_author', author: 'bob', name: 'Bob' }]), asked('cd'.repeat(8)), asked('../../x')];
     await reopen();

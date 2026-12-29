@@ -183,14 +183,14 @@ function createThreads({ live = require('./chat-live-runs'), chats = require('./
     }
 
     /** 平台自己的对话：在后台跑完，不跟着设备的连接走。chat 是 routes/device.js 的 chatTurn。 */
-    async function sendOwn({ user, id, text, speakerName, chat, origin }) {
+    async function sendOwn({ user, id, text, speakerName, chat, origin, sound }) {
         if (!await chats.assertSessionOwner(id, user.username) && !live.isRunning(id, user.username)) throw fail('这个对话已经不在了', 404, 'DEVICE_THREAD_UNKNOWN');
         const key = keyOf(id);
         if (waiting.get(key)?.text) throw fail('上一句还在排队，等它发出去再说', 409, 'DEVICE_THREAD_QUEUED');
         waiting.delete(key);
         const start = () => {
             const state = { error: null, ended: false };
-            chat({ user, text, sessionId: id, origin, inThread: true, speakerName, signal: new AbortController().signal })
+            chat({ user, text, sessionId: id, origin, inThread: true, speakerName, sound, signal: new AbortController().signal })
                 .catch(error => { state.error = error; })
                 .finally(() => { state.ended = true; });
             return state;
@@ -218,9 +218,9 @@ function createThreads({ live = require('./chat-live-runs'), chats = require('./
     }
 
     /** 把一句话发进对话，返回 'sent' 或 'queued'（对方还在忙，说完会自动发）。 */
-    async function send({ user, id, text, speakerName = '', chat, origin = 'glasses' }) {
+    async function send({ user, id, text, speakerName = '', chat, origin = 'glasses', sound = null }) {
         const { from, key } = parseId(id);
-        if (from === 'claw') return sendOwn({ user, id: key, text, speakerName, chat, origin });
+        if (from === 'claw') return sendOwn({ user, id: key, text, speakerName, chat, origin, sound });
         const now = await readDesktop(user, from, key);
         if (!now.canSend) throw fail(`${NAMES[from]} 现在只能看，不能发，请在电脑的「设置 › 桌面 Agent」里检查`, 409, 'DEVICE_THREAD_READONLY');
         const message = { text, requestId: crypto.randomUUID() };

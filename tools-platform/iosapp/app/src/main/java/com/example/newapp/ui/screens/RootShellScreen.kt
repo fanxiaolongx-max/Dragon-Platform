@@ -894,6 +894,7 @@ fun RootShellScreen(vm: DragonClawViewModel) {
                                 vm.loadSchedules()
                                 vm.loadAlertCenter("all")
                                 vm.loadApprovalInbox()
+                                vm.loadReadAloudVoices()
                                 showSettingsSheet = true
                             }
 
@@ -1594,7 +1595,6 @@ private fun SettingsModalSheet(
                     }
                     HorizontalDivider(color = palette.hairLine, modifier = Modifier.padding(horizontal = 14.dp))
                     Box {
-                        val currentPersona = com.example.newapp.shared.util.VoicePersonaCatalog.optionFor(vm.selectedVoicePersona)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -1617,7 +1617,7 @@ private fun SettingsModalSheet(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = currentPersona.localizedLabel(lang),
+                                text = vm.selectedVoiceDisplayName,
                                 color = palette.accentStrong,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -1635,20 +1635,38 @@ private fun SettingsModalSheet(
                             expanded = showVoicePersonaMenu,
                             onDismissRequest = { showVoicePersonaMenu = false }
                         ) {
-                            com.example.newapp.shared.util.VoicePersonaCatalog.presets.forEach { preset ->
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = preset.localizedLabel(lang),
-                                            fontWeight = if (preset.id == vm.selectedVoicePersona) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (preset.id == vm.selectedVoicePersona) palette.accentStrong else palette.inkPrimary
-                                        )
-                                    },
-                                    onClick = {
-                                        vm.updateVoicePersona(preset.id)
-                                        showVoicePersonaMenu = false
-                                    }
-                                )
+                            if (vm.readAloudVoices.isNotEmpty()) {
+                                vm.readAloudVoices.forEach { voice ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = voice.localizedLabel(lang),
+                                                fontWeight = if (voice.id == vm.selectedVoicePersona) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (voice.id == vm.selectedVoicePersona) palette.accentStrong else palette.inkPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            vm.updateVoicePersona(voice.id)
+                                            showVoicePersonaMenu = false
+                                        }
+                                    )
+                                }
+                            } else {
+                                com.example.newapp.shared.util.VoicePersonaCatalog.presets.forEach { preset ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = preset.localizedLabel(lang),
+                                                fontWeight = if (preset.id == vm.selectedVoicePersona) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (preset.id == vm.selectedVoicePersona) palette.accentStrong else palette.inkPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            vm.updateVoicePersona(preset.id)
+                                            showVoicePersonaMenu = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

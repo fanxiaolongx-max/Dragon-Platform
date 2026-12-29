@@ -23,7 +23,18 @@ router.get('/read-aloud',async(req,res)=>{
         const status=await runWithTenant(tenant,()=>fishTts.getReadAloudStatus(req.user));
         res.json(status);
     }catch(_error){
-        res.json({enabled:false,allowed:false,hasKey:false,provider:'fish-audio',voices:[],defaultVoiceId:''});
+        res.json({enabled:false,allowed:false,hasKey:false,provider:'fish-audio',voices:[],defaultVoiceId:'',selectedVoiceId:''});
+    }
+});
+router.put('/read-aloud/voice',async(req,res)=>{
+    const tenant=getTenantId();
+    try{
+        const voiceId=typeof req.body?.voiceId==='string'?req.body.voiceId:'';
+        const status=await runWithTenant(tenant,()=>fishTts.setReadAloudVoice(req.user,voiceId));
+        res.json(status);
+    }catch(error){
+        const status=error?.statusCode||500;
+        res.status(status).json({code:error?.code||'READ_ALOUD_VOICE_FAILED',error:error?.message||'保存默认朗读音色失败'});
     }
 });
 router.post('/read-aloud',async(req,res)=>{
@@ -139,6 +150,7 @@ router.post('/synthesize',async(req,res)=>{
         });
         if(!res.destroyed){
             res.setHeader('Content-Type',result.mimeType||'audio/wav');
+            res.setHeader('X-Speech-Provider',String(result.provider||'fallback-tts'));
             res.setHeader('X-Speech-Model',String(result.model||''));
             res.setHeader('X-Speech-Voice',encodeURIComponent(String(result.voice||'')));
             res.send(result.audio);

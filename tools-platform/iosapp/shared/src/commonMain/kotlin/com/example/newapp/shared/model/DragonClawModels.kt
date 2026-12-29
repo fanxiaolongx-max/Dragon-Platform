@@ -363,8 +363,18 @@ data class ChatAttachment(
         get() = mimeType.startsWith("video/", ignoreCase = true) ||
             VIDEO_EXTENSION.containsMatchIn(path.ifBlank { url.ifBlank { name } })
 
+    val isAudio: Boolean
+        get() {
+            if (mimeType.startsWith("audio/", ignoreCase = true)) return true
+            val candidate = path.ifBlank { url.ifBlank { name } }
+            if (DEVICE_RECORDING_PATH.containsMatchIn(candidate)) return true
+            return AUDIO_EXTENSION.containsMatchIn(candidate)
+        }
+
     companion object {
         private val VIDEO_EXTENSION = Regex("""\.(mp4|m4v|mov|webm)(?:[?&#].*)?$""", RegexOption.IGNORE_CASE)
+        private val AUDIO_EXTENSION = Regex("""\.(mp3|wav|m4a|aac|ogg|flac|opus)(?:[?&#].*)?$""", RegexOption.IGNORE_CASE)
+        private val DEVICE_RECORDING_PATH = Regex("""/api/device-recordings/[0-9a-f]{16}(?:[?#].*)?$""", RegexOption.IGNORE_CASE)
         private val IMAGE_EXTENSIONS = listOf(
             ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif", ".heic", ".svg"
         )

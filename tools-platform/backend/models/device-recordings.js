@@ -306,29 +306,34 @@ marks 是录音的人当场标“重点”的时刻，near 是那一刻前后的
 }
 
 // AI Passport 的麦克风录得轻，还带低频嗡声和底噪；老固件屏幕调暗时另有 5 kHz 尖声。只清理给人听的这一份，识别仍用原声。
-const PLAYBACK_FILTER = 'highpass=f=90:p=2,highpass=f=90:p=2,bandreject=f=5000:t=h:w=120,afftdn=nr=14:nf=-58:tn=1,dynaudnorm=f=500:g=31:m=4:p=0.7';
+const CLEAN_FILTER = 'highpass=f=90:p=2,highpass=f=90:p=2,bandreject=f=5000:t=h:w=120,afftdn=nr=14:nf=-58:tn=1';
+const PLAYBACK_FILTER = `${CLEAN_FILTER},dynaudnorm=f=500:g=31:m=4:p=0.7`;
+// 几秒钟的一句话：dynaudnorm 要十几秒才起作用，改用响度统一
+const SHORT_FILTER = `${CLEAN_FILTER},loudnorm=I=-18:TP=-2:LRA=11`;
 
-/** 转成网页能直接播放的 m4a（一小时约 15 MB）；没有 ffmpeg 时存 WAV。返回扩展名。 */
-async function encode(id, ffmpeg = require('./local-speech').capability().ffmpeg, clean = false) {
+/** 把 <stem>.pcm 转成网页能直接播放的 m4a（一小时约 15 MB）；没有 ffmpeg 时存 WAV。clean 清理底噪，也可以直接给滤镜。返回扩展名。 */
+async function convert(stem, ffmpeg = require('./local-speech').capability().ffmpeg, clean = false) {
+    const at = ext => `${stem}.${ext}`;
     if (ffmpeg) {
-        const convert = filter => new Promise(resolve => {
-            const child = spawn(ffmpeg, ['-nostdin', '-loglevel', 'error', '-y', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', file(id, 'pcm'),
-                ...(filter ? ['-af', filter, '-ar', String(RATE)] : []), '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', file(id, 'm4a')], { stdio: 'ignore', windowsHide: true });
+        const run = filter => new Promise(resolve => {
+            const child = spawn(ffmpeg, ['-nostdin', '-loglevel', 'error', '-y', '-f', 's16le', '-ar', String(RATE), '-ac', '1', '-i', at('pcm'),
+                ...(filter ? ['-af', filter, '-ar', String(RATE)] : []), '-c:a', 'aac', '-b:a', '32k', '-movflags', '+faststart', at('m4a')], { stdio: 'ignore', windowsHide: true });
             child.on('error', () => resolve(-1));
             child.on('close', resolve);
         });
         // 有的 ffmpeg 没带降噪滤镜：退回原声
-        if ((clean && await convert(PLAYBACK_FILTER) === 0) || await convert('') === 0) return 'm4a';
-        await fsp.rm(file(id, 'm4a'), { force: true });
+        if ((clean && await run(clean === true ? PLAYBACK_FILTER : clean) === 0) || await run('') === 0) return 'm4a';
+        await fsp.rm(at('m4a'), { force: true });
     }
-    const size = (await fsp.stat(file(id, 'pcm'))).size;
+    const size = (await fsp.stat(at('pcm'))).size;
     const header = voice.pcmToWav(Buffer.alloc(0));
     header.writeUInt32LE(36 + size, 4);
     header.writeUInt32LE(size, 40);
-    await fsp.writeFile(file(id, 'wav'), header, { mode: 0o600 });
-    await require('stream/promises').pipeline(fs.createReadStream(file(id, 'pcm')), fs.createWriteStream(file(id, 'wav'), { flags: 'a' }));
+    await fsp.writeFile(at('wav'), header, { mode: 0o600 });
+    await require('stream/promises').pipeline(fs.createReadStream(at('pcm')), fs.createWriteStream(at('wav'), { flags: 'a' }));
     return 'wav';
 }
+const encode = (id, ...rest) => convert(path.join(directory(), id), ...rest);
 
 const escapeText = text => text.replace(/</g, '＜');    // 识别出来的字不能变成播放器之类的标签
 
@@ -528,4 +533,4 @@ async function playable({ id, username }) {
     return { path: file(id, rec.ext), type: TYPES[rec.ext] };
 }
 
-module.exports = { encode, UNKNOWN, load, save, file, exclusive, heading, script, markedMoments, marksOf, replyModel, summaryUsage, append, finish, handle, resume, sweep, list, stateOf, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };
+module.exports = { encode, convert, SHORT_FILTER, TYPES, UNKNOWN, load, save, file, exclusive, heading, script, markedMoments, marksOf, replyModel, summaryUsage, append, finish, handle, resume, sweep, list, stateOf, playable, splitPoints, summarize, compose, clock, duration, MAX_SAMPLES, IDLE_MS };

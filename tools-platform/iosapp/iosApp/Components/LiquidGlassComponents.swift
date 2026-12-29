@@ -1220,8 +1220,12 @@ struct ChatAttachmentGalleryView: View {
         attachments.filter(\.isImage)
     }
 
+    private var audioAttachments: [ChatAttachment] {
+        attachments.filter { !$0.isImage && !$0.isVideo && $0.isAudio }
+    }
+
     private var fileAttachments: [ChatAttachment] {
-        attachments.filter { !$0.isImage && !$0.isVideo }
+        attachments.filter { !$0.isImage && !$0.isVideo && !$0.isAudio }
     }
 
     private var lightboxItems: [LightboxImageItem] {
@@ -1262,6 +1266,20 @@ struct ChatAttachmentGalleryView: View {
             ForEach(Array(attachments.filter(\.isVideo).enumerated()), id: \.offset) { _, video in
                 ChatVideoCard(attachment: video, token: token, baseUrl: baseUrl, palette: palette, language: language)
                     .id(DragonClawHelpers.shared.resolveAttachmentUrl(baseUrl: baseUrl, attachment: video))
+            }
+
+            ForEach(Array(audioAttachments.enumerated()), id: \.offset) { _, audio in
+                let url = DragonClawHelpers.shared.resolveAttachmentUrl(baseUrl: baseUrl, attachment: audio)
+                if !url.isEmpty {
+                    AuthenticatedAudioPlayerCard(
+                        urlString: url,
+                        title: audio.displayName,
+                        token: token,
+                        baseUrl: baseUrl,
+                        palette: palette
+                    )
+                    .id(url)
+                }
             }
 
             if !fileAttachments.isEmpty {
@@ -1370,6 +1388,8 @@ struct ImageLightboxOverlay: View {
     @State private var currentIndex: Int
     @State private var loadedImages: [Int: UIImage] = [:]
     @State private var shareSheetImage: UIImage?
+    @State private var dismissOffsetY: CGFloat = 0
+    @State private var isDismissing = false
 
     init(payload: LightboxPayload) {
         self.payload = payload
@@ -1381,21 +1401,62 @@ struct ImageLightboxOverlay: View {
         return payload.items[currentIndex].title
     }
 
+    private var dismissProgress: CGFloat {
+        min(1, max(0, dismissOffsetY / 320))
+    }
+
+    private var backdropOpacity: Double {
+        isDismissing ? 0 : Double(max(0.08, 1.0 - dismissProgress * 0.9))
+    }
+
+    private var chromeOpacity: Double {
+        isDismissing ? 0 : Double(max(0, 1.0 - min(1, dismissOffsetY / 110)))
+    }
+
+    private var dragScale: CGFloat {
+        max(0.84, 1.0 - dismissProgress * 0.16)
+    }
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            Color.black
+                .opacity(backdropOpacity)
+                .ignoresSafeArea()
 
             TabView(selection: $currentIndex) {
                 ForEach(Array(payload.items.enumerated()), id: \.offset) { idx, item in
                     ZoomableLightboxPage(
                         item: item,
                         token: payload.token,
-                        onLoaded: { img in loadedImages[idx] = img }
+                        isActivePage: idx == currentIndex,
+                        onLoaded: { img in loadedImages[idx] = img },
+                        onSwipeDismissChanged: { dy in
+                            dismissOffsetY = max(0, dy)
+                        },
+                        onSwipeDismissEnded: { dy, velocityY in
+                            if dy > 110 || velocityY > 650 {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    isDismissing = true
+                                    dismissOffsetY = max(dy + 240, 420)
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                                    dismiss()
+                                }
+                            } else {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                    dismissOffsetY = 0
+                                }
+                            }
+                        }
                     )
                     .tag(idx)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: payload.items.count > 1 ? .automatic : .never))
+            .scaleEffect(dragScale)
+            .offset(y: dismissOffsetY)
+            .opacity(isDismissing ? 0 : 1)
 
             VStack {
                 HStack(spacing: 12) {
@@ -1443,6 +1504,7 @@ struct ImageLightboxOverlay: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
+                .opacity(chromeOpacity)
 
                 Spacer()
             }
@@ -1463,80 +1525,54 @@ struct ImageLightboxOverlay: View {
 private struct ZoomableLightboxPage: View {
     let item: LightboxImageItem
     let token: String
+    let isActivePage: Bool
     let onLoaded: (UIImage) -> Void
+    let onSwipeDismissChanged: (CGFloat) -> Void
+    let onSwipeDismissEnded: (CGFloat, CGFloat) -> Void
 
     @State private var image: UIImage?
     @State private var failed = false
-    @State private var scale: CGFloat = 1
-    @State private var steadyScale: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var steadyOffset: CGSize = .zero
 
     var body: some View {
         ZStack {
             if let img = image {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(scale)
-                    .offset(offset)
-                    .gesture(
-                        MagnificationGesture()
-                            .onChanged { value in
-                                scale = min(4.5, max(1.0, steadyScale * value))
-                            }
-                            .onEnded { _ in
-                                if scale <= 1.05 {
-                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                        scale = 1
-                                        steadyScale = 1
-                                        offset = .zero
-                                        steadyOffset = .zero
-                                    }
-                                } else {
-                                    steadyScale = scale
-                                }
-                            }
-                    )
-                    .simultaneousGesture(
-                        scale > 1.05
-                            ? DragGesture()
-                                .onChanged { value in
-                                    offset = CGSize(
-                                        width: steadyOffset.width + value.translation.width,
-                                        height: steadyOffset.height + value.translation.height
-                                    )
-                                }
-                                .onEnded { _ in
-                                    steadyOffset = offset
-                                }
-                            : nil
-                    )
-                    .onTapGesture(count: 2) {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            if scale > 1.2 {
-                                scale = 1
-                                steadyScale = 1
-                                offset = .zero
-                                steadyOffset = .zero
-                            } else {
-                                scale = 2.2
-                                steadyScale = 2.2
+                NativeZoomableImageView(
+                    image: img,
+                    isActivePage: isActivePage,
+                    onSwipeDismissChanged: onSwipeDismissChanged,
+                    onSwipeDismissEnded: onSwipeDismissEnded
+                )
+                .ignoresSafeArea()
+            } else {
+                Group {
+                    if failed {
+                        VStack(spacing: 10) {
+                            Image(systemName: "photo.badge.exclamationmark")
+                                .font(.largeTitle)
+                                .foregroundStyle(.white.opacity(0.65))
+                            Text(item.title.isEmpty ? "无法加载图片" : item.title)
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.75))
+                        }
+                    } else {
+                        ProgressView()
+                            .tint(.white)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            if value.translation.height > 0 && abs(value.translation.height) > abs(value.translation.width) {
+                                onSwipeDismissChanged(value.translation.height)
                             }
                         }
-                    }
-            } else if failed {
-                VStack(spacing: 10) {
-                    Image(systemName: "photo.badge.exclamationmark")
-                        .font(.largeTitle)
-                        .foregroundStyle(.white.opacity(0.65))
-                    Text(item.title.isEmpty ? "无法加载图片" : item.title)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.75))
-                }
-            } else {
-                ProgressView()
-                    .tint(.white)
+                        .onEnded { value in
+                            let vy = value.predictedEndTranslation.height - value.translation.height
+                            onSwipeDismissEnded(max(0, value.translation.height), max(0, vy * 3.0))
+                        }
+                )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1548,6 +1584,184 @@ private struct ZoomableLightboxPage: View {
             } else {
                 failed = true
             }
+        }
+    }
+}
+
+/// Native UIKit UIScrollView zoom/pan container: runs pinch, focal double-tap, inertia pan, and bounce
+/// purely in CoreAnimation at 120Hz without per-frame SwiftUI view invalidations, plus clean swipe-down-to-dismiss.
+private final class ZoomableImageScrollView: UIScrollView {
+    let imageView = UIImageView()
+    private var lastBoundsSize: CGSize = .zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        minimumZoomScale = 1.0
+        maximumZoomScale = 4.5
+        bouncesZoom = true
+        alwaysBounceVertical = false
+        alwaysBounceHorizontal = false
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        contentInsetAdjustmentBehavior = .never
+        decelerationRate = .fast
+
+        imageView.contentMode = .scaleAspectFit
+        imageView.isUserInteractionEnabled = true
+        addSubview(imageView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func setImage(_ image: UIImage) {
+        if imageView.image === image { return }
+        imageView.image = image
+        setZoomScale(1.0, animated: false)
+        lastBoundsSize = .zero
+        layoutImageToFit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size.width > 0, bounds.size.height > 0 else { return }
+        if bounds.size != lastBoundsSize {
+            lastBoundsSize = bounds.size
+            if zoomScale <= 1.01 {
+                layoutImageToFit()
+            } else {
+                centerImageView()
+            }
+        }
+    }
+
+    func layoutImageToFit() {
+        guard let img = imageView.image, bounds.width > 0, bounds.height > 0 else { return }
+        let imgSize = img.size
+        guard imgSize.width > 0, imgSize.height > 0 else { return }
+        let widthRatio = bounds.width / imgSize.width
+        let heightRatio = bounds.height / imgSize.height
+        let fitScale = min(widthRatio, heightRatio)
+        let fittedSize = CGSize(width: imgSize.width * fitScale, height: imgSize.height * fitScale)
+        imageView.frame = CGRect(origin: .zero, size: fittedSize)
+        contentSize = fittedSize
+        centerImageView()
+    }
+
+    func centerImageView() {
+        let offsetX = max((bounds.width - contentSize.width) * 0.5, 0)
+        let offsetY = max((bounds.height - contentSize.height) * 0.5, 0)
+        imageView.center = CGPoint(
+            x: contentSize.width * 0.5 + offsetX,
+            y: contentSize.height * 0.5 + offsetY
+        )
+    }
+}
+
+private struct NativeZoomableImageView: UIViewRepresentable {
+    let image: UIImage
+    let isActivePage: Bool
+    let onSwipeDismissChanged: (CGFloat) -> Void
+    let onSwipeDismissEnded: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeUIView(context: Context) -> ZoomableImageScrollView {
+        let scrollView = ZoomableImageScrollView()
+        scrollView.delegate = context.coordinator
+        scrollView.setImage(image)
+
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDoubleTap(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
+
+        let dismissPan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleDismissPan(_:)))
+        dismissPan.delegate = context.coordinator
+        dismissPan.maximumNumberOfTouches = 1
+        scrollView.addGestureRecognizer(dismissPan)
+        context.coordinator.scrollView = scrollView
+        context.coordinator.dismissPan = dismissPan
+        return scrollView
+    }
+
+    func updateUIView(_ scrollView: ZoomableImageScrollView, context: Context) {
+        context.coordinator.parent = self
+        scrollView.setImage(image)
+        if !isActivePage && scrollView.zoomScale > 1.01 {
+            scrollView.setZoomScale(1.0, animated: false)
+            scrollView.layoutImageToFit()
+        }
+    }
+
+    final class Coordinator: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+        var parent: NativeZoomableImageView
+        weak var scrollView: ZoomableImageScrollView?
+        weak var dismissPan: UIPanGestureRecognizer?
+
+        init(_ parent: NativeZoomableImageView) {
+            self.parent = parent
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+            (scrollView as? ZoomableImageScrollView)?.imageView
+        }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            (scrollView as? ZoomableImageScrollView)?.centerImageView()
+        }
+
+        func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+            if scale < 1.02 {
+                scrollView.setZoomScale(1.0, animated: true)
+            }
+            (scrollView as? ZoomableImageScrollView)?.centerImageView()
+        }
+
+        @objc func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
+            guard let scrollView else { return }
+            if scrollView.zoomScale > 1.05 {
+                scrollView.setZoomScale(1.0, animated: true)
+                return
+            }
+            let targetScale: CGFloat = 2.5
+            let tapPoint = gesture.location(in: scrollView.imageView)
+            let zoomWidth = scrollView.bounds.width / targetScale
+            let zoomHeight = scrollView.bounds.height / targetScale
+            let zoomRect = CGRect(
+                x: tapPoint.x - zoomWidth * 0.5,
+                y: tapPoint.y - zoomHeight * 0.5,
+                width: zoomWidth,
+                height: zoomHeight
+            )
+            scrollView.zoom(to: zoomRect, animated: true)
+        }
+
+        @objc func handleDismissPan(_ gesture: UIPanGestureRecognizer) {
+            guard let scrollView else { return }
+            let translation = gesture.translation(in: scrollView.window ?? scrollView)
+            let velocity = gesture.velocity(in: scrollView.window ?? scrollView)
+            switch gesture.state {
+            case .changed:
+                parent.onSwipeDismissChanged(max(0, translation.y))
+            case .ended, .cancelled, .failed:
+                parent.onSwipeDismissEnded(max(0, translation.y), max(0, velocity.y))
+            default:
+                break
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard gestureRecognizer === dismissPan, let scrollView, let pan = gestureRecognizer as? UIPanGestureRecognizer else {
+                return true
+            }
+            guard scrollView.zoomScale <= 1.01, !scrollView.isZooming else { return false }
+            let velocity = pan.velocity(in: scrollView)
+            return velocity.y > 0 && abs(velocity.y) > abs(velocity.x) * 1.15
         }
     }
 }
@@ -1590,15 +1804,22 @@ final class PlatformAssetDownloader {
 
         let displayName = DragonClawHelpers.shared.extractAgentFileDisplayName(urlOrPath: targetStr, fallback: "audio.mp3")
         let isVideo = ChatAttachment(path: displayName, name: "", mimeType: "", url: "").isVideo
-        let ext = isVideo ? (displayName as NSString).pathExtension.lowercased() :
-            inferAudioExtension(mimeOrName: displayName, fallbackUrl: targetStr)
+        let explicitExt: String? = isVideo
+            ? (displayName as NSString).pathExtension.lowercased()
+            : explicitAudioExtension(mimeOrName: displayName, fallbackUrl: targetStr)
         let cacheKey = "\(targetStr)#\(token.prefix(12))"
-        let cachedURL = try cacheFileURL(forKey: cacheKey, ext: ext)
-        if FileManager.default.fileExists(atPath: cachedURL.path),
-           let attrs = try? FileManager.default.attributesOfItem(atPath: cachedURL.path),
-           let size = attrs[.size] as? NSNumber,
-           size.intValue > 0 {
-            return cachedURL
+        if let ext = explicitExt {
+            let cachedURL = try cacheFileURL(forKey: cacheKey, ext: ext)
+            if let hit = validCachedFile(at: cachedURL) {
+                return hit
+            }
+        } else {
+            for candidateExt in ["m4a", "wav", "mp3", "ogg", "aac", "flac", "opus", "webm"] {
+                if let cachedURL = try? cacheFileURL(forKey: cacheKey, ext: candidateExt),
+                   let hit = validCachedFile(at: cachedURL) {
+                    return hit
+                }
+            }
         }
 
         var components = URLComponents(string: targetStr)
@@ -1628,18 +1849,30 @@ final class PlatformAssetDownloader {
         guard let size = attributes[.size] as? NSNumber, size.int64Value > 0 else {
             throw URLError(.zeroByteResource)
         }
+        let responseContentType = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? ""
+        let resolvedExt = explicitExt
+            ?? explicitAudioExtension(mimeOrName: responseContentType, fallbackUrl: "")
+            ?? sniffAudioExtension(fileURL: file)
+            ?? "mp3"
+        let cachedURL = try cacheFileURL(forKey: cacheKey, ext: resolvedExt)
         if !FileManager.default.fileExists(atPath: cachedURL.path) {
             try FileManager.default.moveItem(at: file, to: cachedURL)
         }
         return cachedURL
     }
 
-    func downloadAndPresentShareSheet(urlString: String, token: String, baseUrl: String) async {
+    func downloadAndPresentShareSheet(urlString: String, token: String, baseUrl: String, preferredFilename: String? = nil) async {
         do {
             let cachedURL = try await fetchCachedFile(urlString: urlString, token: token, baseUrl: baseUrl)
-            let suggestedName = sanitizedFilename(
-                DragonClawHelpers.shared.extractAgentFileDisplayName(urlOrPath: urlString, fallback: cachedURL.lastPathComponent)
-            )
+            let rawPreferred = (preferredFilename ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let baseName = rawPreferred.isEmpty
+                ? DragonClawHelpers.shared.extractAgentFileDisplayName(urlOrPath: urlString, fallback: cachedURL.lastPathComponent)
+                : rawPreferred
+            var suggestedName = sanitizedFilename(baseName)
+            let cachedExt = cachedURL.pathExtension
+            if !cachedExt.isEmpty && (suggestedName as NSString).pathExtension.isEmpty {
+                suggestedName += ".\(cachedExt)"
+            }
             let exportDir = FileManager.default.temporaryDirectory.appendingPathComponent("dragonclaw_exports", isDirectory: true)
             try? FileManager.default.createDirectory(at: exportDir, withIntermediateDirectories: true)
             let exportURL = exportDir.appendingPathComponent(suggestedName)
@@ -1649,6 +1882,46 @@ final class PlatformAssetDownloader {
         } catch {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
+    }
+
+    private func validCachedFile(at url: URL) -> URL? {
+        guard FileManager.default.fileExists(atPath: url.path),
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let size = attrs[.size] as? NSNumber,
+              size.intValue > 0 else { return nil }
+        return url
+    }
+
+    private func explicitAudioExtension(mimeOrName: String, fallbackUrl: String) -> String? {
+        let lower = (mimeOrName + " " + fallbackUrl).lowercased()
+        for ext in ["mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "webm"] {
+            if lower.contains(".\(ext)") || lower.contains("audio/\(ext)") || lower.contains("audio/x-\(ext)") {
+                return ext
+            }
+        }
+        if lower.contains("audio/mpeg") { return "mp3" }
+        if lower.contains("audio/mp4") || lower.contains("audio/x-m4a") { return "m4a" }
+        return nil
+    }
+
+    private func sniffAudioExtension(fileURL: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        guard let header = try? handle.read(upToCount: 12), header.count >= 4 else { return nil }
+        let bytes = [UInt8](header)
+        if bytes.count >= 12,
+           bytes[0] == 0x52, bytes[1] == 0x49, bytes[2] == 0x46, bytes[3] == 0x46,
+           bytes[8] == 0x57, bytes[9] == 0x41, bytes[10] == 0x56, bytes[11] == 0x45 {
+            return "wav"
+        }
+        if bytes.count >= 8,
+           bytes[4] == 0x66, bytes[5] == 0x74, bytes[6] == 0x79, bytes[7] == 0x70 {
+            return "m4a"
+        }
+        if bytes[0] == 0x4F, bytes[1] == 0x67, bytes[2] == 0x67, bytes[3] == 0x53 { return "ogg" }
+        if bytes[0] == 0x66, bytes[1] == 0x4C, bytes[2] == 0x61, bytes[3] == 0x43 { return "flac" }
+        if bytes[0] == 0x49, bytes[1] == 0x44, bytes[2] == 0x33 { return "mp3" }
+        return nil
     }
 
     private func presentShareSheet(items: [Any]) {
@@ -1979,7 +2252,8 @@ struct AuthenticatedAudioPlayerCard: View {
                         await PlatformAssetDownloader.shared.downloadAndPresentShareSheet(
                             urlString: urlString,
                             token: token,
-                            baseUrl: baseUrl
+                            baseUrl: baseUrl,
+                            preferredFilename: displayTitle
                         )
                         isExporting = false
                     }

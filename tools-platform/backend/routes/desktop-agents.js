@@ -4,7 +4,9 @@ const repo = require('../models/desktop-agents/repository'), service = require('
 router.use(requireAdmin);
 const route = fn => (req, res, next) => Promise.resolve(fn(req, res)).catch(error => {
     if (error.status || error.statusCode)
-        return res.status(error.status || error.statusCode).json({ error: error.message, code: error.code || 'DESKTOP_AGENT_ERROR', ...(error.requestId ? { requestId: error.requestId } : {}) });
+        return res.status(error.status || error.statusCode).json({ error: error.message, code: error.code || 'DESKTOP_AGENT_ERROR', ...(error.requestId ? { requestId: error.requestId } : {}),
+            // 桌面输入框里没发出的内容：给本人看，决定要不要先收起来
+            ...(error.draft ? { draft: error.draft } : {}), ...(error.draftLost ? { draftLost: error.draftLost } : {}) });
     console.error('[DesktopAgents] 路由处理未捕获异常:', error);
     res.status(503).json({ error: '桌面连接暂时不可用，请刷新或检查全局设置', code: 'DESKTOP_AGENT_UNAVAILABLE' });
 });

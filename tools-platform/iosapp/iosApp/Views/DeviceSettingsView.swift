@@ -83,6 +83,11 @@ struct DevicesAndVoicesDestinationView: View {
     @State private var devices: [DeviceKeyItem]?
     @State private var voices: VoicePeopleOverviewResponse?
     @State private var recordings: [DeviceRecordingItem]?
+    @State private var deviceTones: DeviceVoicesListResponse?
+    @State private var toneLink = ""
+    @State private var foundTone: DeviceFavoriteVoiceItem?
+    @State private var searchingTone = false
+    @State private var savingTone = false
     @State private var openRecording = ""
     @State private var notice = ""
     @State private var error = ""
@@ -104,6 +109,7 @@ struct DevicesAndVoicesDestinationView: View {
                     Text(L10n.tr(lang, zh: "设备", en: "Devices")).tag(0)
                     Text(L10n.tr(lang, zh: "录音", en: "Recordings")).tag(1)
                     Text(L10n.tr(lang, zh: "声纹", en: "Voices")).tag(2)
+                    Text(L10n.tr(lang, zh: "音色", en: "Tones")).tag(3)
                 }
                 .pickerStyle(.segmented)
                 SettingsNotice(text: error, isError: true, palette: palette)
@@ -115,7 +121,8 @@ struct DevicesAndVoicesDestinationView: View {
                 switch tab {
                 case 0: deviceRows
                 case 1: recordingRows
-                default: voiceRows
+                case 2: voiceRows
+                default: toneRows
                 }
             }
             .settingsList(palette)
@@ -447,12 +454,214 @@ struct DevicesAndVoicesDestinationView: View {
         }
     }
 
+    // MARK: Fish Audio Reading Voices & Favorites
+
+    @ViewBuilder
+    private var toneRows: some View {
+        Section {
+            if !store.readAloudVoices.isEmpty {
+                Picker(L10n.tr(lang, zh: "手机与网页默认朗读音色", en: "Default Voice (Mobile & Web)"), selection: Binding(
+                    get: { store.selectedVoicePersona },
+                    set: { next in
+                        store.updateVoicePersona(next)
+                        ok(L10n.tr(lang, zh: "已保存默认朗读音色并同步到服务器", en: "Default reading voice synced to server"))
+                    }
+                )) {
+                    ForEach(store.readAloudVoices, id: \.id) { voice in
+                        Text(voice.localizedLabel(language: lang)).tag(voice.id)
+                    }
+                }
+                .tint(palette.accentStrong)
+                SettingsHint(L10n.tr(lang, zh: "保存在服务器，优先使用 Fish Audio 自然语音，手机与网页自动同步。", en: "Stored on server and synced across Mobile & Web using Fish Audio."), palette)
+            } else {
+                SettingsHint(L10n.tr(lang, zh: "尚未加载到 Fish Audio 音色列表，请下拉刷新或检查保险箱中的 FISH_AUDIO_API_KEY。", en: "No Fish Audio voices loaded. Pull to refresh or check FISH_AUDIO_API_KEY in Vault."), palette)
+            }
+        } header: {
+            Text(L10n.tr(lang, zh: "默认朗读音色", en: "Default Reading Voice"))
+        }
+        .settingsRows(palette)
+
+        Section {
+            if let tones = deviceTones {
+                let remaining = max(0, Int(tones.max) - tones.voices.count - tones.own.count)
+                SettingsHint(L10n.tr(lang, zh: "粘贴 Fish Audio 公开音色链接后，手机、网页、AI Passport 和眼镜均可使用。还可添加 \(remaining) 个。", en: "Paste a public Fish Audio voice link to use it across Mobile, Web, AI Passport & glasses. \(remaining) slots left."), palette)
+
+                ForEach(tones.own, id: \.id) { item in
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.name).font(.subheadline.weight(.semibold)).foregroundStyle(palette.inkPrimary)
+                            Text(L10n.tr(lang, zh: "自建音色（在 Fish Audio 管理）", en: "Your own voice (managed on Fish Audio)"))
+                                .font(.caption2).foregroundStyle(palette.inkMuted)
+                        }
+                        Spacer()
+                        Button {
+                            store.updateVoicePersona(item.id)
+                            ok(L10n.tr(lang, zh: "已设为默认朗读音色：\(item.name)", en: "Set default voice: \(item.name)"))
+                        } label: {
+                            Text(store.selectedVoicePersona == item.id ? L10n.tr(lang, zh: "当前默认", en: "Default") : L10n.tr(lang, zh: "设为默认", en: "Use"))
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(store.selectedVoicePersona == item.id ? palette.inkMuted : palette.accentStrong)
+                                .padding(.horizontal, 9).padding(.vertical, 5)
+                                .background(palette.chipSurface, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                ForEach(tones.voices, id: \.id) { item in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title.isEmpty ? item.name : item.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.inkPrimary)
+                                Text(item.author.isEmpty ? L10n.tr(lang, zh: "Fish Audio 收藏音色", en: "Saved Fish Audio voice") : L10n.tr(lang, zh: "作者：\(item.author)", en: "By \(item.author)"))
+                                    .font(.caption2).foregroundStyle(palette.inkMuted)
+                            }
+                            Spacer()
+                        }
+                        HStack(spacing: 8) {
+                            if !item.sample.isEmpty {
+                                playButton("tone:\(item.id)", L10n.tr(lang, zh: "试听", en: "Listen")) {
+                                    audio.toggle("tone:\(item.id)", address: item.sample, token: "") {
+                                        fail(L10n.tr(lang, zh: "样音暂时无法播放", en: "Sample unavailable"))
+                                    }
+                                }
+                            }
+                            SettingsAction(
+                                title: store.selectedVoicePersona == item.id ? L10n.tr(lang, zh: "当前默认", en: "Default") : L10n.tr(lang, zh: "设为默认", en: "Set Default"),
+                                palette: palette
+                            ) {
+                                store.updateVoicePersona(item.id)
+                                ok(L10n.tr(lang, zh: "已设为默认朗读音色：\(item.name)", en: "Set default voice: \(item.name)"))
+                            }
+                            Spacer()
+                            Button {
+                                removeFavoriteTone(item)
+                            } label: {
+                                Image(systemName: "trash").font(.caption.weight(.semibold)).foregroundStyle(palette.danger).padding(6)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 3)
+                }
+
+                if let found = foundTone {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(found.title.isEmpty ? found.name : found.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.inkPrimary)
+                        if !found.author.isEmpty {
+                            Text(L10n.tr(lang, zh: "作者：\(found.author)", en: "By \(found.author)")).font(.caption2).foregroundStyle(palette.inkMuted)
+                        }
+                        HStack(spacing: 8) {
+                            if !found.sample.isEmpty {
+                                playButton("tone:found:\(found.id)", L10n.tr(lang, zh: "试听", en: "Listen")) {
+                                    audio.toggle("tone:found:\(found.id)", address: found.sample, token: "") {
+                                        fail(L10n.tr(lang, zh: "样音暂时无法播放", en: "Sample unavailable"))
+                                    }
+                                }
+                            }
+                            Button {
+                                addFoundTone(found)
+                            } label: {
+                                Text(savingTone ? L10n.tr(lang, zh: "添加中…", en: "Adding…") : L10n.tr(lang, zh: "加入收藏", en: "Add"))
+                                    .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 12).padding(.vertical, 6)
+                                    .background(palette.accentStrong, in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(savingTone)
+
+                            Button {
+                                foundTone = nil
+                            } label: {
+                                Text(L10n.tr(lang, zh: "取消", en: "Cancel")).font(.caption).foregroundStyle(palette.inkMuted)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                } else if remaining > 0 {
+                    HStack(spacing: 8) {
+                        TextField(L10n.tr(lang, zh: "粘贴 Fish Audio 音色页链接或 ID", en: "Paste Fish Audio voice link or ID"), text: $toneLink)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button {
+                            searchTone()
+                        } label: {
+                            if searchingTone {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Text(L10n.tr(lang, zh: "查找", en: "Find"))
+                                    .font(.caption.weight(.semibold)).foregroundStyle(palette.accentStrong)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(searchingTone || toneLink.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            } else {
+                HStack { Spacer(); ProgressView(); Spacer() }
+            }
+        } header: {
+            Text(L10n.tr(lang, zh: "自建与收藏音色", en: "My & Saved Voices"))
+        }
+        .settingsRows(palette)
+    }
+
     private func loadAll() async {
         error = ""
+        store.loadReadAloudVoices()
         async let first: Void = loadDevices()
         async let second: Void = loadVoices()
         async let third: Void = loadRecordings()
-        _ = await (first, second, third)
+        async let fourth: Void = loadDeviceTones()
+        _ = await (first, second, third, fourth)
+    }
+
+    private func loadDeviceTones() async {
+        do { deviceTones = try await sdkCall { store.sdk.fetchDeviceVoices(token: store.token, onSuccess: $0, onError: $1) } } catch { }
+    }
+
+    private func searchTone() {
+        let link = toneLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !link.isEmpty else { return }
+        searchingTone = true
+        error = ""
+        notice = ""
+        Task {
+            do {
+                let item: DeviceFavoriteVoiceItem = try await sdkCall { store.sdk.findDeviceFavoriteVoice(token: store.token, link: link, onSuccess: $0, onError: $1) }
+                foundTone = item
+            } catch let failure {
+                fail(failure.localizedDescription)
+            }
+            searchingTone = false
+        }
+    }
+
+    private func addFoundTone(_ item: DeviceFavoriteVoiceItem) {
+        savingTone = true
+        error = ""
+        Task {
+            do {
+                let _: DeviceFavoriteVoiceItem = try await sdkCall { store.sdk.addDeviceFavoriteVoice(token: store.token, link: item.id, onSuccess: $0, onError: $1) }
+                foundTone = nil
+                toneLink = ""
+                await loadDeviceTones()
+                store.loadReadAloudVoices()
+                ok(L10n.tr(lang, zh: "已收藏音色「\(item.name)」，手机、网页和硬件设备均可选用", en: "Saved \"\(item.name)\" across Mobile, Web & devices"))
+            } catch let failure {
+                fail(failure.localizedDescription)
+            }
+            savingTone = false
+        }
+    }
+
+    private func removeFavoriteTone(_ item: DeviceFavoriteVoiceItem) {
+        run(L10n.tr(lang, zh: "已删除收藏音色", en: "Removed saved voice")) {
+            let _: SimpleSuccessResponse = try await sdkCall { store.sdk.removeDeviceFavoriteVoice(token: store.token, voiceId: item.id, onSuccess: $0, onError: $1) }
+            await loadDeviceTones()
+            store.loadReadAloudVoices()
+        }
     }
 
     private func loadDevices() async {

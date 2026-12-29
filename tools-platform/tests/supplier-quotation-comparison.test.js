@@ -7,6 +7,7 @@ const RECENT_DATE = (() => {
     const d = new Date();
     return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 })();
+const RECENT_SERIAL = Math.round(Date.UTC(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) / 864e5) + 25569; // Excel 日期序列号
 
 function sampleSheets() {
     return [
@@ -276,12 +277,12 @@ test('auto-corrects shifted columns with DATE and Excel serials without misclass
         name: 'Week1 (9.5-9.9)',
         matrix: [
             ['DATE', "SUPPLIER'S NAME", 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-            [46295, '蔬菜', '老豆腐', 'pcs', '', 20],
-            [46295, '蔬菜', '韭菜', 'kg', '', 8],
-            [46295, '蔬菜', '空心菜', 'kg', '', 20],
-            [46295, '蔬菜', '嫩豆腐', 'pcs', '', 18],
-            [46295, '蔬菜', '瓢子瓜', 'kg', '', 15],
-            [46295, '蔬菜', '菜心', 'kg', '', 25]
+            [RECENT_SERIAL, '蔬菜', '老豆腐', 'pcs', '', 20],
+            [RECENT_SERIAL, '蔬菜', '韭菜', 'kg', '', 8],
+            [RECENT_SERIAL, '蔬菜', '空心菜', 'kg', '', 20],
+            [RECENT_SERIAL, '蔬菜', '嫩豆腐', 'pcs', '', 18],
+            [RECENT_SERIAL, '蔬菜', '瓢子瓜', 'kg', '', 15],
+            [RECENT_SERIAL, '蔬菜', '菜心', 'kg', '', 25]
         ]
     };
     const configs = core.analyzeSheets([sheet]);
@@ -297,7 +298,7 @@ test('auto-corrects shifted columns with DATE and Excel serials without misclass
     assert.equal(records[0].category, '蔬菜');
     assert.equal(records[0].unit, 'pcs');
     assert.equal(records[0].quantity, 20);
-    assert.notEqual(records[0].quantity, 46295);
+    assert.notEqual(records[0].quantity, RECENT_SERIAL);
 });
 
 test('automatically ignores rows with dates deviating too far from current/sheet baseline (e.g. 2025/12/11) (Case 6)', () => {
@@ -305,8 +306,8 @@ test('automatically ignores rows with dates deviating too far from current/sheet
         name: 'Week1 (9.5-9.9)',
         matrix: [
             ['DATE', "SUPPLIER'S NAME", 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-            ['2026/10/5', '蔬菜', '老豆腐', 'pcs', '', 20],
-            ['2026/10/5', '蔬菜', '韭菜', 'kg', '', 8],
+            [RECENT_DATE, '蔬菜', '老豆腐', 'pcs', '', 20],
+            [RECENT_DATE, '蔬菜', '韭菜', 'kg', '', 8],
             ['2025/12/11', '蔬菜', '历史残留过期豆腐', 'pcs', '', 99],
             [46002, '蔬菜', '历史代码残留白菜', 'kg', '', 50]
         ]
@@ -322,10 +323,10 @@ test('automatically ignores rows with missing date when date column is present (
         name: 'Week1 (9.5-9.9)',
         matrix: [
             ['DATE', "SUPPLIER'S NAME", 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-            ['2026/10/5', '蔬菜', '老豆腐', 'pcs', '', 20],
+            [RECENT_DATE, '蔬菜', '老豆腐', 'pcs', '', 20],
             ['', '蔬菜', '无日期空心菜', 'kg', '', 10],
             [null, '蔬菜', '空日期生菜', 'kg', '', 15],
-            ['2026/10/5', '蔬菜', '韭菜', 'kg', '', 8],
+            [RECENT_DATE, '蔬菜', '韭菜', 'kg', '', 8],
             ['-', '蔬菜', '横杠日期番茄', 'kg', '', 20],
             ['小计', '蔬菜', '小计统计行', 'kg', '', 50]
         ]
@@ -341,8 +342,8 @@ test('automatically ignores WK reserved week columns and avoids picking them as 
         name: 'Week1 (9.5-9.9)',
         matrix: [
             ['DATE', 'WK 1', "SUPPLIER'S NAME", 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-            ['2026/10/5', 1, 'yummy', '蔬菜', '老豆腐', 'pcs', 20],
-            ['2026/10/5', 1, 'yummy', '蔬菜', '韭菜', 'kg', 8]
+            [RECENT_DATE, 1, 'yummy', '蔬菜', '老豆腐', 'pcs', 20],
+            [RECENT_DATE, 1, 'yummy', '蔬菜', '韭菜', 'kg', 8]
         ]
     };
     const configs = core.analyzeSheets([sheet]);
@@ -365,10 +366,10 @@ test('automatically ignores rows where purchase quantity is 0 in base sheet (Cas
         name: 'Week1 (9.5-9.9)',
         matrix: [
             ['DATE', 'BIG SERIES', 'DESCRIPTION OF GOODS', 'UNIT', '采购量'],
-            ['2026/10/5', '蔬菜', '老豆腐', 'pcs', 20],
-            ['2026/10/5', '蔬菜', '零采购韭菜', 'kg', 0],
-            ['2026/10/5', '蔬菜', '零采购白菜', 'kg', '0'],
-            ['2026/10/5', '蔬菜', '新鲜番茄', 'kg', 15]
+            [RECENT_DATE, '蔬菜', '老豆腐', 'pcs', 20],
+            [RECENT_DATE, '蔬菜', '零采购韭菜', 'kg', 0],
+            [RECENT_DATE, '蔬菜', '零采购白菜', 'kg', '0'],
+            [RECENT_DATE, '蔬菜', '新鲜番茄', 'kg', 15]
         ]
     };
     const configs = core.analyzeSheets([sheet]);

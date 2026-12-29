@@ -49,7 +49,7 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
 }
 
 /** 挂在登录鉴权之后：/api/device-recordings/:id，支持拖动进度（Range）。 */
-function createPlayRouter({ recordings = require('../models/device-recordings'), voices = require('../models/recording-voices').createRecordingVoices() } = {}) {
+function createPlayRouter({ recordings = require('../models/device-recordings'), clips = require('../models/device-voice-clips'), voices = require('../models/recording-voices').createRecordingVoices() } = {}) {
     const router = express.Router();
     const answer = work => async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -69,7 +69,8 @@ function createPlayRouter({ recordings = require('../models/device-recordings'),
     router.get('/:id', async (req, res) => {
         res.setHeader('Cache-Control', 'private, no-store');
         try {
-            const found = req.user?.username ? await recordings.playable({ id: req.params.id, username: req.user.username }) : null;
+            const wanted = { id: req.params.id, username: req.user?.username };
+            const found = wanted.username ? await recordings.playable(wanted) || await clips.playable(wanted) : null;
             if (!found) return res.status(404).json({ code: 'DEVICE_RECORDING_UNKNOWN', error: '没有这个录音' });
             res.type(found.type);
             res.sendFile(found.path, { dotfiles: 'allow', cacheControl: false }, error => {

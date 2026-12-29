@@ -9,7 +9,7 @@ setTimeout(() => { console.error('Desktop agent UI timed out'); app.exit(1); }, 
 const ids = { codex: '11111111-1111-4111-8111-111111111111', claudecode: 'local_22222222-2222-4222-8222-222222222222', antigravity: '33333333-3333-4333-8333-333333333333', workbuddy: '44444444-4444-4444-8444-444444444444' };
 const queuedFixture = [], created = [], newHistory = {};
 let claudeChoice = null, choiceCalls = [];
-let busyNow = false, claudeWritable = true, win, server, config = { enabled: true, autoSync: true, allowSend: true, syncSeconds: 20, recentLimit: 60, providers: Object.fromEntries(Object.keys(ids).map(id => [id, true])) }, sendError = false, holdSend = false, releaseSend;
+let busyNow = false, claudeWritable = true, win, server, config = { enabled: true, autoSync: true, allowSend: true, syncSeconds: 20, recentLimit: 60, providers: Object.fromEntries(Object.keys(ids).map(id => [id, true])) }, sendError = false, desktopDraft = '', holdSend = false, releaseSend;
 const busyStartedAt=new Date(Date.now()-65000).toISOString();
 const calls = [], saves = [];let hiddenProvider='', manualRefreshes=0, historyMode='normal';
 const sessions = Object.entries(ids).map(([provider, id]) => ({ provider, id, title: provider + ' original desktop conversation', updatedAt: '2026-10-26T10:00:00Z', source: 'desktop-history' }));
@@ -70,13 +70,16 @@ app.whenReady().then(async () => {
     web.post('/api/desktop-agents/:provider/sessions/:id/messages', async (req, res) => { if (req.body.mode === 'queue') {
         queuedFixture.push({ requestId: req.body.requestId, text: req.body.text, status: 'queued', error: '' });
         return res.status(202).json({ status: 'queued', requestId: req.body.requestId, queue: queuedFixture });
-    } calls.push({ provider: req.params.provider, id: req.params.id, ...req.body }); if (holdSend)
+    } if (desktopDraft && !req.body.draftAction) return res.status(409).json({ error: '桌面输入框有未发送内容，请先在桌面处理', code: 'DESKTOP_DRAFT', draft: { text: desktopDraft, movable: true, sessionId: ids.antigravity, title: '发布流程' } });
+    calls.push({ provider: req.params.provider, id: req.params.id, ...req.body }); if (holdSend)
         await new Promise(resolve => { releaseSend = resolve; }); if (sendError)
         return res.status(409).json({ error: 'Native desktop is busy' }); histories[req.params.provider].push({ id: 'u' + calls.length, role: 'user', content: req.body.text }, { id: 'a' + calls.length, role: 'assistant', content: 'native reply: ' + req.body.text }); res.status(202).json({ status: 'accepted', requestId: req.body.requestId }); });
     web.post('/api/desktop-agents/:provider/new', (req, res) => { const id = '77777777-7777-4777-8777-777777777777'; created.push({ provider: req.params.provider, text: req.body.text }); if (!sessions.some(s => s.id === id)) {
         sessions.unshift({ provider: req.params.provider, id, title: 'Fresh native session', updatedAt: new Date().toISOString(), source: 'desktop-history' });
         histories[req.params.provider] = histories[req.params.provider]; newHistory[id] = [{ id: 'n1', role: 'user', content: req.body.text }];
     } res.status(202).json({ status: 'accepted', id }); });
+    let uploads = 0;
+    web.post('/api/ai/uploads', (req, res) => { req.resume(); req.on('end', () => { uploads++; res.json({ files: [{ path: `/data/uploads/f${uploads}/截图 ${uploads}.png`, name: `截图 ${uploads}.png`, size: 3 }] }); }); });
     const exportCalls = [];
     web.get('/api/desktop-agents/:provider/sessions/:id/export', (req, res) => {
         exportCalls.push({ provider: req.params.provider, id: req.params.id });
@@ -101,7 +104,7 @@ app.whenReady().then(async () => {
     await until('!dcInput.disabled');
     await until('!!dcThread.querySelector("[data-desktop-attachments] img[data-ai-zoom]")');
     assert.equal(await evaluate('dcThread.querySelector("[data-desktop-attachments] img").getAttribute("src")'), '/api/agent-files/raw?path=%2Ftmp%2Fagent-fixture.png');
-    assert.equal(await evaluate('dcThread.querySelector("[data-desktop-attachments] [data-ai-file]").dataset.aiFile'), '/tmp/agent-report.pdf');
+    assert.equal(await evaluate('dcThread.querySelector("[data-desktop-attachments] [data-ai-file]:not([data-ai-image], img, :has(img))").dataset.aiFile'), '/tmp/agent-report.pdf');
     assert.deepEqual(await evaluate('[...dcThread.querySelectorAll("[data-desktop-attachments] img")].map(i=>[Math.round(i.getBoundingClientRect().width),Math.round(i.getBoundingClientRect().height)])'), [[144,108],[144,108]], 'multiple attachments use equal thumbnails');
     await evaluate('dcThread.querySelector("[data-desktop-attachments] img").click()');
     await until('!!document.querySelector(".ai-lightbox:not([hidden])")');
@@ -111,6 +114,7 @@ app.whenReady().then(async () => {
     assert.match(await evaluate('dcInput.placeholder'), /Codex/);
     assert.match(await evaluate('dcThread.textContent'), /codex original assistant reply/);
     assert.match(await evaluate('dcThread.querySelector(".dc-msg--ai .dc-msg-avatar").getAttribute("src")'),/desktop-agents\/codex\.png$/);
+    await until('document.querySelector(".daw-metric")');
     assert.equal(await evaluate('document.querySelectorAll(".daw-metric").length'),8,'four additional performance cards');
     assert.match(await evaluate('document.querySelector("[data-metric=cache]").textContent'),/90/);
     assert.match(await evaluate('document.querySelector("[data-metric=ttft]").textContent'),/2.5/);
@@ -131,6 +135,41 @@ app.whenReady().then(async () => {
     assert.equal(calls.length, 1);
     assert.equal(calls[0].id, ids.codex);
     assert.equal(await evaluate('dcInput.value'), '');
+    // 第三方会话里粘贴图片、文件变成附件；桌面有没发出的话时先给看，再按用户的意思发
+    await evaluate(`window.pasteInto=(target,files,text={})=>{const data=new DataTransfer();files.forEach(([name,type])=>data.items.add(new File(['abc'],name,{type})));Object.entries(text).forEach(([type,value])=>data.setData(type,value));const e=new ClipboardEvent('paste',{clipboardData:data,bubbles:true,cancelable:true});target.dispatchEvent(e);return e.defaultPrevented},true`);
+    assert.equal(await evaluate(`pasteInto(dcInput,[['image.png','image/png']],{'text/plain':'a\\tb','text/html':'<table></table>'})`), false, 'cells copied from Excel stay text');
+    assert.equal(await evaluate(`pasteInto(document.querySelector('.home-chat-search input,input[type=search]')||Object.assign(document.body.appendChild(document.createElement('input')),{id:'elsewhere'}),[['a.png','image/png']])`), false, 'pasting in another field is left alone');
+    assert.equal(await evaluate(`pasteInto(dcInput,[['image.png','image/png']])`), true);
+    assert.equal(await evaluate(`pasteInto(document.body,[['报告.pdf','application/pdf']])`), true, 'works without focusing the composer');
+    await until('document.querySelectorAll("#dcAttachments .is-ready").length===2&&!dcSend.disabled');
+    if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-attach.png', (await win.webContents.capturePage()).toPNG());
+    desktopDraft = '桌面上写了一半的话';
+    await evaluate('dcInput.value="看看这两个";dcInput.dispatchEvent(new Event("input",{bubbles:true}));dcSend.click();');
+    await until('document.querySelector(".dc-external-draft")?.textContent==="桌面上写了一半的话"&&!dcInput.disabled');
+    if (process.env.SHOT) fs.writeFileSync(process.env.SHOT + '-draft.png', (await win.webContents.capturePage()).toPNG());
+    assert.match(await evaluate('document.querySelector(".dc-external-draft-place").textContent'), /「发布流程」对话/, 'says where the text is');
+    assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-draft-action]")].map(b=>b.dataset.draftAction)'), ['send', 'aside', 'clear']);
+    assert.equal(calls.length, 1, 'nothing is sent before the user agrees');
+    assert.deepEqual(await evaluate('[dcInput.value,document.querySelectorAll("#dcAttachments .is-ready").length]'), ['看看这两个', 2], 'message and files are kept');
+    await evaluate('document.querySelector("[data-draft-action=send]").click()');
+    await until('dcInput.value===""&&!document.querySelector("#dcAttachments .dc-attachment")');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[1].draftAction, 'send');
+    assert.match(calls[1].text, /^看看这两个\n\n📎 附件：\n\/data\/uploads\/f\d\/截图 \d\.png\n\/data\/uploads\/f\d\/截图 \d\.png$/);
+    await until('[...dcThread.querySelectorAll(".dc-msg--user")].at(-1).querySelectorAll(".dc-msg-attachments [data-ai-file]").length>=2');
+    assert.equal(await evaluate('[...dcThread.querySelectorAll(".dc-msg--user")].at(-1).querySelector(".dc-msg-body").textContent'), '看看这两个', 'paths are shown as files');
+    // 同一个对话里的草稿：说明就在这里，并提示自己这条会排队
+    await evaluate('document.querySelector("[data-desktop-provider=antigravity]").click()');
+    await until('!dcInput.disabled&&/Antigravity/.test(dcInput.placeholder)');
+    await evaluate('dcInput.value="排我后面";dcInput.dispatchEvent(new Event("input",{bubbles:true}));dcSend.click();');
+    await until('/当前这个对话/.test(document.querySelector(".dc-external-draft-place")?.textContent||"")');
+    assert.match(await evaluate('document.querySelector("[data-draft-action=send]").textContent'), /排队/);
+    await evaluate('dcInput.value="";dcInput.dispatchEvent(new Event("input",{bubbles:true}));document.querySelector("[data-desktop-provider=codex]").click()');
+    await until('!dcInput.disabled&&/Codex/.test(dcInput.placeholder)');
+    desktopDraft = '';
+    calls.length = 1; histories.codex.splice(-2);
+    await evaluate('document.querySelector("[data-desktop-refresh]").click()');
+    await until('!dcThread.textContent.includes("看看这两个")');
     // 轮询只追加：已有节点保持不变，运行中显示底部动画，结束后消失
     await evaluate('window.__first=dcThread.querySelector(".dc-msg"),true');
     busyNow = true;

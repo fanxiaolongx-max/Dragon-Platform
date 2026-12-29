@@ -30,6 +30,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -639,7 +640,8 @@ fun ChatAttachmentGallery(
             if (src.isBlank()) null else LightboxImageItem(urlString = src, title = att.displayName)
         }
     }
-    val files = remember(attachments) { attachments.filterNot { it.isImage || it.isVideo } }
+    val audioFiles = remember(attachments) { attachments.filter { !it.isImage && !it.isVideo && it.isAudio } }
+    val files = remember(attachments) { attachments.filterNot { it.isImage || it.isVideo || it.isAudio } }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
         if (images.size == 1) {
@@ -665,6 +667,21 @@ fun ChatAttachmentGallery(
         attachments.filter { it.isVideo }.forEach { video ->
             val url = DragonClawHelpers.resolveAttachmentUrl(baseUrl, video)
             key(url) { ChatVideoCard(video.displayName, url, token, baseUrl, palette, language) }
+        }
+
+        audioFiles.forEach { audio ->
+            val url = DragonClawHelpers.resolveAttachmentUrl(baseUrl, audio)
+            if (url.isNotBlank()) {
+                key(url) {
+                    AuthenticatedAudioPlayerCard(
+                        urlString = url,
+                        title = audio.displayName,
+                        token = token,
+                        baseUrl = baseUrl,
+                        palette = palette
+                    )
+                }
+            }
         }
 
         if (files.isNotEmpty()) {
@@ -784,6 +801,11 @@ fun ImageLightboxDialog(
         currentPageZoomed = false
     }
 
+    val dismissDragY = remember { Animatable(0f) }
+    var isSwipingDown by remember { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val dismissThresholdPx = remember(density) { with(density) { 120.dp.toPx() } }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -791,12 +813,31 @@ fun ImageLightboxDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF5080A0D))
         ) {
+            // Dynamic fading backdrop drawn in graphicsLayer-like alpha without re-creating heavy children
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val drag = dismissDragY.value.coerceAtLeast(0f)
+                        alpha = (0.96f * (1f - (drag / (dismissThresholdPx * 3.2f)).coerceIn(0f, 0.92f)))
+                    }
+                    .background(Color(0xFF080A0D))
+            )
+
             HorizontalPager(
                 state = pagerState,
-                userScrollEnabled = !currentPageZoomed,
-                modifier = Modifier.fillMaxSize()
+                userScrollEnabled = !currentPageZoomed && !isSwipingDown,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val drag = dismissDragY.value.coerceAtLeast(0f)
+                        val progress = (drag / (dismissThresholdPx * 3.2f)).coerceIn(0f, 1f)
+                        val dragScale = 1f - progress * 0.16f
+                        scaleX = dragScale
+                        scaleY = dragScale
+                        translationY = drag
+                    }
             ) { page ->
                 val item = payload.items[page]
                 ZoomableLightboxPage(
@@ -804,8 +845,34 @@ fun ImageLightboxDialog(
                     token = payload.token,
                     isActivePage = pagerState.currentPage == page,
                     onZoomChanged = { zoomed ->
-                        if (pagerState.currentPage == page) {
+                        if (pagerState.currentPage == page && currentPageZoomed != zoomed) {
                             currentPageZoomed = zoomed
+                        }
+                    },
+                    onSwipeDownStart = { isSwipingDown = true },
+                    onSwipeDownDelta = { dy ->
+                        scope.launch {
+                            dismissDragY.snapTo((dismissDragY.value + dy).coerceAtLeast(0f))
+                        }
+                    },
+                    onSwipeDownEnd = { velocityY ->
+                        isSwipingDown = false
+                        val currentY = dismissDragY.value
+                        if (currentY > dismissThresholdPx || velocityY > 900f) {
+                            scope.launch {
+                                dismissDragY.animateTo(
+                                    targetValue = (currentY + dismissThresholdPx * 3f).coerceAtLeast(800f),
+                                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                )
+                                onDismiss()
+                            }
+                        } else {
+                            scope.launch {
+                                dismissDragY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                                )
+                            }
                         }
                     },
                     onLoaded = { bmp -> loadedBitmaps[page] = bmp }
@@ -822,6 +889,10 @@ fun ImageLightboxDialog(
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .graphicsLayer {
+                        val drag = dismissDragY.value.coerceAtLeast(0f)
+                        alpha = (1f - (drag / (dismissThresholdPx * 0.9f)).coerceIn(0f, 1f))
+                    }
             ) {
                 LightboxActionCircle(icon = Icons.Rounded.Close, contentDescription = "Close", onClick = onDismiss)
 
@@ -904,18 +975,36 @@ private fun ZoomableLightboxPage(
     token: String,
     isActivePage: Boolean,
     onZoomChanged: (Boolean) -> Unit,
+    onSwipeDownStart: () -> Unit,
+    onSwipeDownDelta: (Float) -> Unit,
+    onSwipeDownEnd: (Float) -> Unit,
     onLoaded: (Bitmap) -> Unit
 ) {
-    var scale by remember(item.urlString) { mutableFloatStateOf(1f) }
-    var offset by remember(item.urlString) { mutableStateOf(Offset.Zero) }
+    val scope = rememberCoroutineScope()
+    val scaleAnim = remember(item.urlString) { Animatable(1f) }
+    val offsetXAnim = remember(item.urlString) { Animatable(0f) }
+    val offsetYAnim = remember(item.urlString) { Animatable(0f) }
+    var lastReportedZoomed by remember(item.urlString) { mutableStateOf(false) }
+    var containerWidth by remember { mutableIntStateOf(1) }
+    var containerHeight by remember { mutableIntStateOf(1) }
+
     var bitmap by remember(item.urlString, token) { mutableStateOf<Bitmap?>(null) }
     var isLoading by remember(item.urlString, token) { mutableStateOf(true) }
     var hasError by remember(item.urlString, token) { mutableStateOf(false) }
 
+    fun reportZoomIfChanged(zoomed: Boolean) {
+        if (lastReportedZoomed != zoomed) {
+            lastReportedZoomed = zoomed
+            onZoomChanged(zoomed)
+        }
+    }
+
     LaunchedEffect(isActivePage) {
-        if (!isActivePage) {
-            scale = 1f
-            offset = Offset.Zero
+        if (!isActivePage && scaleAnim.value > 1.01f) {
+            scaleAnim.snapTo(1f)
+            offsetXAnim.snapTo(0f)
+            offsetYAnim.snapTo(0f)
+            reportZoomIfChanged(false)
         }
     }
 
@@ -934,70 +1023,159 @@ private fun ZoomableLightboxPage(
             }
     }
 
+    val imageBitmap = remember(bitmap) { bitmap?.asImageBitmap() }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
+            .onSizeChanged {
+                containerWidth = it.width.coerceAtLeast(1)
+                containerHeight = it.height.coerceAtLeast(1)
+            }
             .pointerInput(item.urlString) {
                 detectTapGestures(
-                    onDoubleTap = {
-                        if (scale > 1.05f) {
-                            scale = 1f
-                            offset = Offset.Zero
-                            onZoomChanged(false)
+                    onDoubleTap = { tapOffset ->
+                        val spec = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                        if (scaleAnim.value > 1.08f) {
+                            reportZoomIfChanged(false)
+                            scope.launch { scaleAnim.animateTo(1f, spec) }
+                            scope.launch { offsetXAnim.animateTo(0f, spec) }
+                            scope.launch { offsetYAnim.animateTo(0f, spec) }
                         } else {
-                            scale = 2.4f
-                            onZoomChanged(true)
+                            val targetScale = 2.5f
+                            val centerX = containerWidth * 0.5f
+                            val centerY = containerHeight * 0.5f
+                            val maxX = containerWidth * (targetScale - 1f) * 0.5f
+                            val maxY = containerHeight * (targetScale - 1f) * 0.5f
+                            val targetX = ((centerX - tapOffset.x) * (targetScale - 1f)).coerceIn(-maxX, maxX)
+                            val targetY = ((centerY - tapOffset.y) * (targetScale - 1f)).coerceIn(-maxY, maxY)
+                            reportZoomIfChanged(true)
+                            scope.launch { scaleAnim.animateTo(targetScale, spec) }
+                            scope.launch { offsetXAnim.animateTo(targetX, spec) }
+                            scope.launch { offsetYAnim.animateTo(targetY, spec) }
                         }
                     }
                 )
             }
             .pointerInput(item.urlString) {
+                val touchSlop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
+                    var gestureMode = 0 // 0 = undecided, 1 = zoom/pan, 2 = swipeDown, 3 = horizontalPager
+                    var accumDx = 0f
+                    var accumDy = 0f
+                    var liveScale = scaleAnim.value
+                    var liveX = offsetXAnim.value
+                    var liveY = offsetYAnim.value
+                    val velocityTracker = VelocityTracker()
+
                     do {
                         val event = awaitPointerEvent()
-                        val pointerCount = event.changes.count { it.pressed }
+                        val pressedChanges = event.changes.filter { it.pressed }
+                        val pointerCount = pressedChanges.size
                         val zoomChange = event.calculateZoom()
                         val panChange = event.calculatePan()
 
-                        if (pointerCount >= 2 || scale > 1.02f || zoomChange != 1f) {
-                            val nextScale = (scale * zoomChange).coerceIn(1f, 4.5f)
-                            scale = nextScale
-                            if (nextScale <= 1.02f) {
-                                offset = Offset.Zero
-                                onZoomChanged(false)
-                            } else {
-                                val maxOffsetX = size.width * (nextScale - 1f) * 0.55f
-                                val maxOffsetY = size.height * (nextScale - 1f) * 0.55f
-                                offset = Offset(
-                                    x = (offset.x + panChange.x).coerceIn(-maxOffsetX, maxOffsetX),
-                                    y = (offset.y + panChange.y).coerceIn(-maxOffsetY, maxOffsetY)
-                                )
-                                onZoomChanged(true)
-                            }
-                            event.changes.forEach { change ->
-                                if (change.positionChanged()) change.consume()
+                        if (gestureMode == 0) {
+                            if (pointerCount >= 2 || liveScale > 1.02f || kotlin.math.abs(zoomChange - 1f) > 0.01f) {
+                                gestureMode = 1
+                            } else if (pointerCount == 1) {
+                                accumDx += panChange.x
+                                accumDy += panChange.y
+                                if (kotlin.math.abs(accumDx) > touchSlop || kotlin.math.abs(accumDy) > touchSlop) {
+                                    gestureMode = if (accumDy > 0f && kotlin.math.abs(accumDy) > kotlin.math.abs(accumDx) * 1.15f) {
+                                        onSwipeDownStart()
+                                        onSwipeDownDelta(accumDy)
+                                        2
+                                    } else {
+                                        3
+                                    }
+                                }
                             }
                         }
+
+                        when (gestureMode) {
+                            1 -> {
+                                val oldScale = liveScale
+                                val nextScale = (oldScale * zoomChange).coerceIn(1f, 4.5f)
+                                val scaleRatio = if (oldScale > 0f) nextScale / oldScale else 1f
+                                val centroid = event.calculateCentroid(useCurrent = true)
+                                val centerX = size.width * 0.5f
+                                val centerY = size.height * 0.5f
+                                val maxX = size.width * (nextScale - 1f) * 0.5f
+                                val maxY = size.height * (nextScale - 1f) * 0.5f
+
+                                val rawX = if (centroid != Offset.Unspecified) {
+                                    (liveX + (centerX - centroid.x) * (scaleRatio - 1f)) + panChange.x
+                                } else {
+                                    liveX + panChange.x
+                                }
+                                val rawY = if (centroid != Offset.Unspecified) {
+                                    (liveY + (centerY - centroid.y) * (scaleRatio - 1f)) + panChange.y
+                                } else {
+                                    liveY + panChange.y
+                                }
+
+                                liveScale = nextScale
+                                liveX = if (nextScale <= 1.01f) 0f else rawX.coerceIn(-maxX, maxX)
+                                liveY = if (nextScale <= 1.01f) 0f else rawY.coerceIn(-maxY, maxY)
+
+                                val snapS = liveScale
+                                val snapX = liveX
+                                val snapY = liveY
+                                scope.launch {
+                                    scaleAnim.snapTo(snapS)
+                                    offsetXAnim.snapTo(snapX)
+                                    offsetYAnim.snapTo(snapY)
+                                }
+                                reportZoomIfChanged(liveScale > 1.02f)
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                            }
+                            2 -> {
+                                pressedChanges.firstOrNull()?.let { c ->
+                                    velocityTracker.addPosition(c.uptimeMillis, c.position)
+                                }
+                                if (panChange.y != 0f) {
+                                    onSwipeDownDelta(panChange.y)
+                                }
+                                event.changes.forEach { change ->
+                                    if (change.positionChanged()) change.consume()
+                                }
+                            }
+                            else -> Unit
+                        }
                     } while (event.changes.any { it.pressed })
+
+                    if (gestureMode == 2) {
+                        val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                        onSwipeDownEnd(vy)
+                    } else if (gestureMode == 1 && liveScale <= 1.04f) {
+                        val spec = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                        reportZoomIfChanged(false)
+                        scope.launch { scaleAnim.animateTo(1f, spec) }
+                        scope.launch { offsetXAnim.animateTo(0f, spec) }
+                        scope.launch { offsetYAnim.animateTo(0f, spec) }
+                    }
                 }
             }
     ) {
-        val loaded = bitmap
         when {
-            loaded != null -> {
+            imageBitmap != null -> {
                 Image(
-                    bitmap = loaded.asImageBitmap(),
+                    bitmap = imageBitmap,
                     contentDescription = item.title,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
+                            val s = scaleAnim.value
+                            scaleX = s
+                            scaleY = s
+                            translationX = offsetXAnim.value
+                            translationY = offsetYAnim.value
                         }
                 )
             }
@@ -1091,15 +1269,30 @@ object AndroidPlatformAssetDownloader {
 
             val displayName = DragonClawHelpers.extractAgentFileDisplayName(targetUrl, "audio.mp3")
             val isVideo = ChatAttachment(path = displayName).isVideo
-            val ext = if (isVideo) displayName.substringAfterLast('.').lowercase() else inferAudioExtension(displayName, targetUrl)
+            val explicitExt = if (isVideo) {
+                displayName.substringAfterLast('.').lowercase()
+            } else {
+                explicitAudioExtension(displayName, targetUrl)
+            }
             val key = "${token.takeLast(12)}::$targetUrl"
-            val cachedFile = File(cacheDir, "${sha256(key)}.$ext")
-            if (cachedFile.exists() && cachedFile.length() > 0L) {
-                return@runCatching cachedFile
+            val hash = sha256(key)
+            if (explicitExt != null) {
+                val cachedFile = File(cacheDir, "$hash.$explicitExt")
+                if (cachedFile.exists() && cachedFile.length() > 0L) {
+                    return@runCatching cachedFile
+                }
+            } else {
+                for (candidateExt in listOf("m4a", "wav", "mp3", "ogg", "aac", "flac", "opus", "webm")) {
+                    val candidate = File(cacheDir, "$hash.$candidateExt")
+                    if (candidate.exists() && candidate.length() > 0L) {
+                        return@runCatching candidate
+                    }
+                }
             }
 
             val authToken = if (DragonClawHelpers.shouldAttachBearerAuth(targetUrl, baseUrl)) token else ""
             if (isVideo) {
+                val cachedFile = File(cacheDir, "$hash.${explicitExt ?: "mp4"}")
                 val requestUrl = if (DragonClawHelpers.isPlatformAgentFileUrl(targetUrl, baseUrl)) {
                     Uri.parse(targetUrl).buildUpon().appendQueryParameter("fetch", "1").build().toString()
                 } else targetUrl
@@ -1119,6 +1312,8 @@ object AndroidPlatformAssetDownloader {
                 maxBytes = 32 * 1024 * 1024
             )
             require(bytes.isNotEmpty()) { "Empty media response" }
+            val resolvedExt = explicitExt ?: sniffAudioExtension(bytes) ?: "mp3"
+            val cachedFile = File(cacheDir, "$hash.$resolvedExt")
             writeAtomically(cachedFile, bytes)
             cachedFile
         }
@@ -1128,13 +1323,17 @@ object AndroidPlatformAssetDownloader {
         context: Context,
         urlString: String,
         token: String,
-        baseUrl: String
+        baseUrl: String,
+        preferredFilename: String? = null
     ): Result<String> {
         val file = fetchCachedFile(context.applicationContext, urlString, token, baseUrl).getOrElse {
             return Result.failure(it)
         }
-        val rawName = DragonClawHelpers.extractAgentFileDisplayName(urlString, file.name)
-        val cleanName = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { file.name }
+        val rawName = preferredFilename?.trim()?.takeIf { it.isNotEmpty() }
+            ?: DragonClawHelpers.extractAgentFileDisplayName(urlString, file.name)
+        val sanitized = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { file.name }
+        val fileExt = file.extension
+        val cleanName = if (fileExt.isNotBlank() && !sanitized.contains('.')) "$sanitized.$fileExt" else sanitized
         val mime = inferMimeType(cleanName)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1200,15 +1399,38 @@ object AndroidPlatformAssetDownloader {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    private fun inferAudioExtension(mimeOrName: String, fallbackUrl: String): String {
+    private fun explicitAudioExtension(mimeOrName: String, fallbackUrl: String): String? {
         val lower = "$mimeOrName $fallbackUrl".lowercase()
         for (ext in listOf("mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "webm")) {
-            if (lower.contains(".$ext") || lower.contains("audio/$ext")) return ext
+            if (lower.contains(".$ext") || lower.contains("audio/$ext") || lower.contains("audio/x-$ext")) return ext
         }
         if (lower.contains("audio/mpeg")) return "mp3"
-        if (lower.contains("audio/mp4")) return "m4a"
-        return "mp3"
+        if (lower.contains("audio/mp4") || lower.contains("audio/x-m4a")) return "m4a"
+        return null
     }
+
+    private fun sniffAudioExtension(bytes: ByteArray): String? {
+        if (bytes.size >= 12 &&
+            bytes[0] == 0x52.toByte() && bytes[1] == 0x49.toByte() && bytes[2] == 0x46.toByte() && bytes[3] == 0x46.toByte() &&
+            bytes[8] == 0x57.toByte() && bytes[9] == 0x41.toByte() && bytes[10] == 0x56.toByte() && bytes[11] == 0x45.toByte()
+        ) return "wav"
+        if (bytes.size >= 8 &&
+            bytes[4] == 0x66.toByte() && bytes[5] == 0x74.toByte() && bytes[6] == 0x79.toByte() && bytes[7] == 0x70.toByte()
+        ) return "m4a"
+        if (bytes.size >= 4 &&
+            bytes[0] == 0x4F.toByte() && bytes[1] == 0x67.toByte() && bytes[2] == 0x67.toByte() && bytes[3] == 0x53.toByte()
+        ) return "ogg"
+        if (bytes.size >= 4 &&
+            bytes[0] == 0x66.toByte() && bytes[1] == 0x4C.toByte() && bytes[2] == 0x61.toByte() && bytes[3] == 0x43.toByte()
+        ) return "flac"
+        if (bytes.size >= 3 &&
+            bytes[0] == 0x49.toByte() && bytes[1] == 0x44.toByte() && bytes[2] == 0x33.toByte()
+        ) return "mp3"
+        return null
+    }
+
+    private fun inferAudioExtension(mimeOrName: String, fallbackUrl: String): String =
+        explicitAudioExtension(mimeOrName, fallbackUrl) ?: "mp3"
 
     private fun inferMimeType(filename: String): String {
         val lower = filename.lowercase()
@@ -1562,7 +1784,13 @@ fun AuthenticatedAudioPlayerCard(
                 .clickable(enabled = !isSaving) {
                     isSaving = true
                     scope.launch {
-                        AndroidPlatformAssetDownloader.downloadAndSaveFile(context, urlString, token, baseUrl)
+                        AndroidPlatformAssetDownloader.downloadAndSaveFile(
+                            context = context,
+                            urlString = urlString,
+                            token = token,
+                            baseUrl = baseUrl,
+                            preferredFilename = displayTitle
+                        )
                             .onSuccess { savedName ->
                                 Toast.makeText(context, "已保存到下载：$savedName", Toast.LENGTH_SHORT).show()
                             }

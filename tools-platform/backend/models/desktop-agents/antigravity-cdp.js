@@ -5,6 +5,9 @@ const WebSocket = require('ws');
 const { home, safe, antigravityTimestamps, antigravity: localList, antigravityBusyIds: localBusyIds, antigravityTranscript } = require('./catalog');
 const { composerText } = require('./composer-text');
 const fail = (code, message) => Object.assign(new Error(message), { code });
+// Antigravity 的按钮名会跟随界面语言，优先用与语言无关的标记
+const STOP_BUTTON = 'button.agy-stop-button,button[aria-label="Stop execution"],button[aria-label="停止"]';
+const MODEL_BUTTON = 'button[data-testid="model-selector-trigger"],button[aria-label^="Select model, current:"],button[aria-label^="选择模型，当前"]';
 let probeMemo = { at: 0, ok: false };
 async function canConnect() {
     if (Date.now() - probeMemo.at < 2000) return probeMemo.ok;
@@ -125,11 +128,113 @@ async function busyIds() {
         }
     }
     if (busyMemo.pending) return busyMemo.pending;
-    busyMemo.pending = using(c => c.evaluate(`(()=>{const ids=Array.from(document.querySelectorAll('[data-cascade-id]')).filter(e=>e.querySelector('button[aria-label="Stop execution"]')).map(e=>e.dataset.cascadeId);const m=location.pathname.match(/^\\/c\\/([a-f0-9-]{36})$/i);if(m&&document.querySelector('[data-testid="agent-input-box"] button[aria-label="Stop execution"]'))ids.push(m[1]);return ids;})()`))
+    busyMemo.pending = using(c => c.evaluate(`(()=>{const ids=Array.from(document.querySelectorAll('[data-cascade-id]')).filter(e=>e.querySelector('${STOP_BUTTON}')).map(e=>e.dataset.cascadeId);const m=location.pathname.match(/^\\/c\\/([a-f0-9-]{36})$/i);if(m&&document.querySelector('[data-testid="agent-input-box"] :is(${STOP_BUTTON})'))ids.push(m[1]);return ids;})()`))
         .then(ids => new Set((Array.isArray(ids) ? ids : []).filter(id => /^[a-f0-9-]{36}$/i.test(id))))
         .catch(() => new Set())
         .then(ids => { busyMemo = { at: Date.now(), ids, pending: null }; return ids; });
     return busyMemo.pending;
+}
+// 用户在桌面上写了一半的话：只读出纯文字；带图片、引用等放不回去的内容时 plain 为 false。
+function readDraft() {
+    const editors = document.querySelectorAll('[role=combobox][contenteditable=true]'), editor = Array.from(editors).find(e => e.innerText.trim());
+    if (!editor) return null;
+    const plain = editors.length === 1 && !Array.from(editor.querySelectorAll('*')).some(e => !/^(P|SPAN|BR|DIV)$/.test(e.tagName) || e.getAttribute('contenteditable') === 'false')
+        && !Array.from(document.querySelectorAll('[data-testid="agent-input-box"] img')).some(e => !e.closest('[data-testid="model-selector-trigger"]') && e.dataset.testid !== 'model-selector-icon');
+    const nodes = Array.from(editor.childNodes), blocks = nodes.every(e => /^(P|DIV)$/.test(e.tagName)) ? nodes : [];
+    const id = (location.pathname.match(/^\/c\/([a-f0-9-]{36})$/i) || [])[1] || '';
+    const row = Array.from(document.querySelectorAll('[data-cascade-id]')).find(e => id && e.dataset.cascadeId === id);
+    const title = (row?.querySelector('a')?.getAttribute('aria-label') || row?.querySelector('span.truncate')?.textContent || '').trim();
+    return { path: location.pathname, plain, id, title, text: (blocks.length ? blocks.map(e => e.innerText.replace(/\n$/, '')).join('\n') : editor.innerText).trim() };
+}
+const draftOf = c => c.evaluate(`(${readDraft.toString()})()`);
+/** 错误里带上草稿内容和所在对话，网页据此让用户选：先发它、放一边，还是清空。 */
+async function draftFailure(c, message = '') {
+    const draft = await draftOf(c);
+    if (!draft) return fail('DESKTOP_DRAFT', message || '桌面输入框有未发送内容，请先在桌面处理');
+    const title = safe(draft.title).slice(0, 120), where = title ? `「${title}」对话` : draft.id ? '另一个对话' : '新对话页面';
+    return Object.assign(fail('DESKTOP_DRAFT', message || `Antigravity 的${where}里有一段没发出的内容，你这条还没发送`),
+        { draft: { text: draft.text, movable: draft.plain, sessionId: draft.id, title } });
+}
+/** 清空输入框：内容和 text 完全一致、并且确实整段选中才动手。返回 'cleared' / 'changed'（没动）/ 'partial'（没清干净）。 */
+async function clearExact(c, route, text) {
+    const input = `document.querySelector('[role=combobox][contenteditable=true]')`, normal = `(${composerText.toString()})`;
+    const matches = `location.pathname===${JSON.stringify(route)}&&document.querySelectorAll('[role=combobox][contenteditable=true]').length===1&&${normal}(${input}.innerText)===${JSON.stringify(composerText(text))}`;
+    if (!await c.evaluate(`${matches}&&(${input}.focus(),document.activeElement===${input})`)) return 'changed';
+    await c.call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: process.platform === 'darwin' ? 4 : 2, commands: ['selectAll'] });
+    await c.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+    await new Promise(r => setTimeout(r, 80)); // 编辑器异步同步选区
+    if (!await c.evaluate(`${matches}&&${input}.contains(getSelection().anchorNode)&&getSelection().toString().replace(/\\s/g,'')===${JSON.stringify(text.replace(/\s/g, ''))}`)) return 'changed';
+    await c.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, commands: ['deleteBackward'] });
+    await c.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 });
+    for (let n = 0; n < 10; n++) {
+        if (await c.evaluate(`!${input}?.innerText.trim()`)) return 'cleared';
+        await new Promise(r => setTimeout(r, 50));
+    }
+    return await c.evaluate(matches) ? 'changed' : 'partial';
+}
+/** 回到草稿原来所在的页面，把它放回去；那里有别的内容时不覆盖，返回 false。 */
+async function putBack(c, draft) {
+    const same = `(${composerText.toString()})(document.querySelector('[role=combobox][contenteditable=true]')?.innerText)===${JSON.stringify(composerText(draft.text))}`;
+    if (await c.evaluate('location.pathname') !== draft.path) {
+        if (await draftOf(c)) return false;
+        await c.evaluate(`(()=>{const route=${JSON.stringify(draft.path)};const link=route==='/'?document.querySelector('[data-testid="new-conversation-button"]'):Array.from(document.querySelectorAll('[data-cascade-id] a')).find(a=>a.origin===location.origin&&a.pathname===route);if(link)link.click();else location.assign(route);})()`);
+    }
+    let ready = false;
+    for (let n = 0; !ready && n < 40; n++) {
+        await new Promise(r => setTimeout(r, 100));
+        ready = await c.evaluate(`location.pathname===${JSON.stringify(draft.path)}&&document.querySelectorAll('[role=combobox][contenteditable=true]').length===1`).catch(() => false);
+    }
+    if (!ready) return false;
+    if (await c.evaluate(same)) return true;
+    if (await draftOf(c)) return false;
+    await c.evaluate(`document.querySelector('[role=combobox][contenteditable=true]').focus()`);
+    await typeText(c, draft.text);
+    return c.evaluate(same);
+}
+/** 把用户自己写的那段原样发出去（在它所在的对话里），确认出现在记录里才算成功。 */
+async function submitDraft(c, draft) {
+    const bubbles = `Array.from(document.querySelectorAll('[data-testid="user-message-bubble"]')).filter(e=>(${composerText.toString()})((e.querySelector('[data-quotable="true"]')||e).innerText)===${JSON.stringify(composerText(draft.text))}).length`;
+    const before = await c.evaluate(bubbles);
+    try { await submitPrepared(c, draft.path, draft.text); }
+    catch (error) {
+        if (error.code === 'DESKTOP_BUSY') throw fail('DESKTOP_BUSY', '那段内容所在的对话正在运行，暂时发不出去；你这条也还没发送');
+        throw error;
+    }
+    for (let n = 0; n < 60; n++) {
+        await new Promise(r => setTimeout(r, 100));
+        if (await c.evaluate(`!document.querySelector('[role=combobox][contenteditable=true]')?.innerText.trim()&&${bubbles}>${draft.path === '/' ? 0 : before}`)) return;
+    }
+    // 这里不确定的是草稿，不是用户这条：单独的代码，免得把当前会话锁成“结果未确认”
+    throw fail('DESKTOP_DRAFT_UNCONFIRMED', '桌面那段内容已点发送，但没有看到它出现在对话里，请到桌面核对；你这条还没发送');
+}
+const DRAFT_ACTIONS = ['send', 'aside', 'clear'];
+/**
+ * action 是用户在网页上选的：send 先把桌面那段发出去；aside 先收起来，做完 work 再放回去；clear 清掉。没选时照旧拦下。
+ * aside 放不回去时结果或错误里带 draftLost（草稿原文），由网页显示给用户，绝不悄悄丢掉。
+ * target 是用户这条要去的页面：那段内容就在同一个对话里时，发完它就在运行，返回 { queue: true } 改为排队。
+ */
+async function withDraftAside(c, action, own, work, target = '') {
+    const draft = DRAFT_ACTIONS.includes(action) ? await draftOf(c) : null;
+    if (!draft || composerText(draft.text) === composerText(own)) return work();
+    if (action === 'send') {
+        await submitDraft(c, draft);
+        return draft.path === target ? { queue: true } : work();
+    }
+    if (!draft.plain) throw await draftFailure(c, '桌面输入框里的草稿带有图片或引用，只能先发送它，或到桌面处理');
+    const cleared = await clearExact(c, draft.path, draft.text);
+    if (cleared === 'changed') throw await draftFailure(c, '没能收起桌面输入框里的内容，未发送，请重试或先在桌面处理');
+    if (cleared === 'partial') throw Object.assign(fail('DESKTOP_DRAFT', '桌面输入框里的内容没有完整收起，未发送；原文已给出，请核对'), { draftLost: draft.text });
+    if (action === 'clear') return work();
+    const restore = () => putBack(c, draft).catch(() => false);
+    let result;
+    try { result = await work(); }
+    catch (error) {
+        // 确定没发出去时，先清掉我们填进去的那条；结果不确定时不碰输入框
+        if (!['DELIVERY_UNKNOWN', 'DESKTOP_TIMEOUT'].includes(error.code)) await clearExact(c, await c.evaluate('location.pathname').catch(() => ''), own).catch(() => false);
+        if (!await restore()) error.draftLost = draft.text;
+        throw error;
+    }
+    return await restore() ? result : { ...result, draftLost: draft.text };
 }
 async function select(c, id) {
     if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
@@ -145,7 +250,7 @@ async function select(c, id) {
         return 'opening';
     })()`);
     if (answer === 'draft')
-        throw fail('DESKTOP_DRAFT', '桌面输入框有未发送内容，请先在桌面处理');
+        throw await draftFailure(c);
     for (let n = 0; n < 30; n++) {
         if (await c.evaluate(`location.pathname==='/c/'+${JSON.stringify(id)}&&!!document.querySelector('[data-testid="agent-input-box"]')`))
             return;
@@ -269,11 +374,11 @@ async function messages(id, { passive = false } = {}) {
         }
     }
     return using(async (c) => { if (passive && !await c.evaluate(`location.pathname==='/c/'+${JSON.stringify(id)}`)) {
-    const busy = await c.evaluate(`!!Array.from(document.querySelectorAll('[data-cascade-id]')).find(e=>e.dataset.cascadeId===${JSON.stringify(id)})?.querySelector('button[aria-label="Stop execution"]')`);
+    const busy = await c.evaluate(`!!Array.from(document.querySelectorAll('[data-cascade-id]')).find(e=>e.dataset.cascadeId===${JSON.stringify(id)})?.querySelector('${STOP_BUTTON}')`);
     return { available: true, stale: true, busy, items: null };
 } if (!passive)
     await select(c, id); const rows = await c.evaluate(`location.pathname==='/c/'+${JSON.stringify(id)}?(${readTimeline.toString()})():null`); if (!rows)
-    throw fail('DESKTOP_TARGET_UNCONFIRMED', '桌面会话已切换，请重新打开记录'); const busy=await c.evaluate(`location.pathname!=='/c/'+${JSON.stringify(id)}||!!document.querySelector('[data-testid="agent-input-box"] button[aria-label="Stop execution"]')||!!Array.from(document.querySelectorAll('[data-cascade-id]')).find(e=>e.dataset.cascadeId===${JSON.stringify(id)})?.querySelector('button[aria-label="Stop execution"]')`); return { available: true, busy, items: await Promise.all(rows.map(async ({ images, ...row }) => {
+    throw fail('DESKTOP_TARGET_UNCONFIRMED', '桌面会话已切换，请重新打开记录'); const busy=await c.evaluate(`location.pathname!=='/c/'+${JSON.stringify(id)}||!!document.querySelector('[data-testid="agent-input-box"] :is(${STOP_BUTTON})')||!!Array.from(document.querySelectorAll('[data-cascade-id]')).find(e=>e.dataset.cascadeId===${JSON.stringify(id)})?.querySelector('${STOP_BUTTON}')`); return { available: true, busy, items: await Promise.all(rows.map(async ({ images, ...row }) => {
         const attachments = [];
         for (const source of images || []) {
             try { const file = await require('./inline-images').materialize(source); if (file) attachments.push({ path: file, name: `Antigravity-${attachments.length + 1}.png` }); }
@@ -326,7 +431,7 @@ async function submitPrepared(c, route, text) {
             const inputs = document.querySelectorAll('[role=combobox][contenteditable=true]');
             const input = inputs[0], button = document.querySelector('[data-testid="send-button"]');
             if (inputs.length !== 1 || (${composerText.toString()})(input.innerText) !== ${JSON.stringify(composerText(text))}) return 'changed';
-            if (document.querySelector('[data-testid="agent-input-box"] button[aria-label="Stop execution"]')) return 'busy';
+            if (document.querySelector('[data-testid="agent-input-box"] :is(${STOP_BUTTON})')) return 'busy';
             if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return 'waiting';
             button.click(); return 'submitted';
         })()`);
@@ -340,8 +445,8 @@ async function submitPrepared(c, route, text) {
 }
 // Only inspect native model options; never serialize the rest of the desktop DOM.
 function nativeModelName(s) {
-    return String(s || '').replace(/^Select model, current:\s*/i,'').trim().replace(/\s+/g, ' ').replace(/\s+(New|Notice)$/i, '')
-        .replace(/\s+\(?(Low|Medium|High|Extra High|Minimal|Default)\)?$/i,'');
+    return String(s || '').replace(/^(?:Select model, current:|选择模型，当前[：:])\s*/i,'').trim().replace(/\s+/g, ' ').replace(/\s+(New|Notice|新|新增|新模型|通知|提示)$/i, '')
+        .replace(/\s+\(?(Low|Medium|High|Extra High|Minimal|Default|极高|超高|高|中等?|低|最低|极低|默认)\)?$/i,'');
 }
 function nativeModelOptions() {
     const clean = nativeModelName;
@@ -351,7 +456,7 @@ function nativeModelOptions() {
         .filter(m => /^(Gemini|Claude|GPT|Grok)\b/i.test(m.id));
 }
 async function modelMenu(c, model = '', route = null) {
-    const opened = await c.evaluate(`(()=>{if(${JSON.stringify(route)}&&location.pathname!==${JSON.stringify(route)})return false;const b=document.querySelector('button[aria-label^="Select model, current:"]');if(!b)return false;b.click();return true})()`);
+    const opened = await c.evaluate(`(()=>{if(${JSON.stringify(route)}&&location.pathname!==${JSON.stringify(route)})return false;const b=document.querySelector('${MODEL_BUTTON}');if(!b)return false;b.click();return true})()`);
     if (!opened) throw fail('DESKTOP_MODEL_UNAVAILABLE', '未找到 Antigravity 模型选择器');
     try {
         let models = [];
@@ -365,20 +470,21 @@ async function modelMenu(c, model = '', route = null) {
         await c.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     }
     for(let n=0;n<10;n++){
-        if(await c.evaluate(`location.pathname===${JSON.stringify(route)}&&(${nativeModelName.toString()})(document.querySelector('button[aria-label^="Select model, current:"]')?.getAttribute('aria-label'))===${JSON.stringify(model)}`))return;
+        if(await c.evaluate(`location.pathname===${JSON.stringify(route)}&&(${nativeModelName.toString()})(document.querySelector('${MODEL_BUTTON}')?.getAttribute('aria-label'))===${JSON.stringify(model)}`))return;
         await new Promise(r=>setTimeout(r,100));
     }
     throw fail('DESKTOP_MODEL_UNCONFIRMED','Antigravity 未确认模型切换，消息未发送');
 }
 const models = () => using(c=>modelMenu(c));
-async function send(id, text, model = '') {
-    return using(async (c) => {
+async function send(id, text, model = '', { draftAction = '' } = {}) {
+    return using(c => withDraftAside(c, draftAction, text, async () => {
         await select(c, id);
         // Empty composers may show voice controls instead of a send button.
         // Check the composer now; submitPrepared waits for the button after typing.
-        const ready = await c.evaluate(`(()=>{if(location.pathname!=='/c/'+${JSON.stringify(id)})return 'missing';const inputs=document.querySelectorAll('[role=combobox][contenteditable=true]'),input=inputs[0];if(inputs.length!==1)return 'missing';if(document.querySelector('[data-testid="agent-input-box"] button[aria-label="Stop execution"]')||Array.from(document.querySelectorAll('[data-cascade-id]')).find(e=>e.dataset.cascadeId===${JSON.stringify(id)})?.querySelector('button[aria-label="Stop execution"]'))return 'busy';if(input.innerText.trim()&&(${composerText.toString()})(input.innerText)!==${JSON.stringify(composerText(text))})return 'draft';input.focus();return input.innerText.trim()?'prepared':'ready';})()`);
+        const ready = await c.evaluate(`(()=>{if(location.pathname!=='/c/'+${JSON.stringify(id)})return 'missing';const inputs=document.querySelectorAll('[role=combobox][contenteditable=true]'),input=inputs[0];if(inputs.length!==1)return 'missing';if(document.querySelector('[data-testid="agent-input-box"] :is(${STOP_BUTTON})')||Array.from(document.querySelectorAll('[data-cascade-id]')).find(e=>e.dataset.cascadeId===${JSON.stringify(id)})?.querySelector('${STOP_BUTTON}'))return 'busy';if(input.innerText.trim()&&(${composerText.toString()})(input.innerText)!==${JSON.stringify(composerText(text))})return 'draft';input.focus();return input.innerText.trim()?'prepared':'ready';})()`);
+        if (ready === 'draft') throw await draftFailure(c);
         if (!['ready', 'prepared'].includes(ready))
-            throw fail(ready === 'busy' ? 'DESKTOP_BUSY' : ready === 'draft' ? 'DESKTOP_DRAFT' : 'DESKTOP_INPUT_NOT_READY', ready === 'busy' ? '原会话正在运行，请等待当前回复结束' : ready === 'draft' ? '桌面输入框有未发送内容，请先在桌面处理' : '未找到唯一的桌面输入框，请等待会话加载完成后重试');
+            throw fail(ready === 'busy' ? 'DESKTOP_BUSY' : 'DESKTOP_INPUT_NOT_READY', ready === 'busy' ? '原会话正在运行，请等待当前回复结束' : '未找到唯一的桌面输入框，请等待会话加载完成后重试');
         if(model)await modelMenu(c,model,'/c/'+id);
         await c.evaluate(`document.querySelector('[role=combobox][contenteditable=true]')?.focus()`);
         const beforeCount = await c.evaluate(`Array.from(document.querySelectorAll('[data-testid="user-message-bubble"]')).filter(e=>(${composerText.toString()})((e.querySelector('[data-quotable="true"]')||e).innerText)===${JSON.stringify(composerText(text))}).length`);
@@ -392,13 +498,15 @@ async function send(id, text, model = '') {
             await new Promise(r => setTimeout(r, 100));
         }
         throw fail('DELIVERY_UNKNOWN', '已提交到桌面但未收到确认，请核对原会话后再决定是否重发');
-    }, id);
+    }, '/c/' + id), id);
 }
-async function createAndSend(text, { model = '' } = {}) {
-    return using(async c=>{
+async function createAndSend(text, { model = '', draftAction = '' } = {}) {
+    if (!await canConnect()) throw fail('DESKTOP_UNAVAILABLE', 'Antigravity 当前只能用备用方式发到已有会话，不能新建；请重新打开 Antigravity 后再试');
+    return using(c=>withDraftAside(c,draftAction,text,async()=>{
         const before=await c.evaluate(`Array.from(document.querySelectorAll('[data-cascade-id]')).map(e=>e.dataset.cascadeId)`);
         const ready=await c.evaluate(`(()=>{const input=document.querySelector('[role=combobox][contenteditable=true]');if(input?.innerText.trim()){if(location.pathname==='/'&&(${composerText.toString()})(input.innerText)===${JSON.stringify(composerText(text))}){input.focus();return 'prepared';}return 'draft';}const button=document.querySelector('[data-testid="new-conversation-button"]');if(!button)return 'missing';button.click();return 'opening';})()`);
-        if(!['opening','prepared'].includes(ready))throw fail('DESKTOP_DRAFT',ready==='draft'?'Antigravity 输入框有未发草稿，未覆盖':'没有找到 Antigravity 新建对话按钮');
+        if(ready==='draft')throw await draftFailure(c);
+        if(!['opening','prepared'].includes(ready))throw fail('DESKTOP_DRAFT','没有找到 Antigravity 新建对话按钮');
         let opened=ready==='prepared';
         for(let n=0;!opened&&n<30;n++){
             if(await c.evaluate(`location.pathname==='/'&&document.querySelectorAll('[role=combobox][contenteditable=true]').length===1&&!document.querySelector('[role=combobox][contenteditable=true]').innerText.trim()`)){opened=true;break;}
@@ -415,6 +523,6 @@ async function createAndSend(text, { model = '' } = {}) {
             await new Promise(r=>setTimeout(r,150));
         }
         throw fail('DELIVERY_UNKNOWN','Antigravity 已提交新建，但未确认新会话回执，请核对桌面，不会重复发送');
-    });
+    }));
 }
 module.exports = { connect, canConnect, list, busyIds, messages, send, createAndSend, sidebarTime, models, modelMenu, nativeModelOptions };

@@ -339,3 +339,80 @@ data class ApprovalInboxResponse(
     val items: List<ApprovalInboxItem> = emptyList(),
     val canApprove: Boolean = false
 )
+
+// --- Unified Fish Audio Read-Aloud Voices & Device Favorite Voices ---
+
+@Serializable
+data class FishReadAloudVoice(
+    val id: String = "",
+    val name: String = "",
+    val nameEn: String = "",
+    val title: String = "",
+    val gender: String = "",
+    val age: String = "",
+    val accent: String = "",
+    val source: String = "official",
+    val author: String = "",
+    val sample: String = "",
+    val isDefault: Boolean = false
+) {
+    fun localizedName(language: String): String =
+        if (language == "en") nameEn.ifBlank { name } else name.ifBlank { nameEn }
+
+    fun localizedLabel(language: String): String {
+        val base = localizedName(language)
+        val tag = when (source) {
+            "own" -> if (language == "en") " · Mine" else " · 自建"
+            "favorite" -> if (language == "en") " · Saved" else " · 收藏"
+            else -> {
+                val hint = listOf(gender, accent).filter { it.isNotBlank() }.joinToString(" ")
+                if (hint.isNotBlank() && language != "en") " · $hint" else ""
+            }
+        }
+        return "$base$tag"
+    }
+}
+
+@Serializable
+data class ReadAloudStatusResponse(
+    val enabled: Boolean = false,
+    val allowed: Boolean = false,
+    val hasKey: Boolean = false,
+    val provider: String = "fish-audio",
+    val voices: List<FishReadAloudVoice> = emptyList(),
+    val defaultVoiceId: String = "",
+    val selectedVoiceId: String = ""
+)
+
+@Serializable
+data class SaveReadAloudVoiceRequest(
+    val voiceId: String
+)
+
+@Serializable
+data class DeviceFavoriteVoiceItem(
+    val id: String = "",
+    val name: String = "",
+    val title: String = "",
+    val author: String = "",
+    val sample: String = ""
+)
+
+@Serializable
+data class DeviceOwnVoiceItem(
+    val id: String = "",
+    val name: String = ""
+)
+
+@Serializable
+data class DeviceVoicesListResponse(
+    val voices: List<DeviceFavoriteVoiceItem> = emptyList(),
+    val own: List<DeviceOwnVoiceItem> = emptyList(),
+    val max: Int = 4
+)
+
+@Serializable
+data class AddDeviceFavoriteVoiceRequest(
+    val link: String
+)
+

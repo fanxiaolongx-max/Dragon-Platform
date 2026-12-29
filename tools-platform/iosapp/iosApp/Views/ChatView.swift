@@ -402,6 +402,7 @@ struct ChatView: View {
         }
         .fullScreenCover(item: $lightboxPayload) { payload in
             ImageLightboxOverlay(payload: payload)
+                .presentationBackground(.clear)
         }
         .onChange(of: speechManager.errorMessage) { _, err in
             if let err, !err.isEmpty {
@@ -3052,20 +3053,34 @@ private struct VoiceConversationModal: View {
                             .lineLimit(1)
 
                         Menu {
-                            ForEach(VoicePersonaCatalog.shared.presets, id: \.id) { preset in
-                                Button {
-                                    store.updateVoicePersona(preset.id)
-                                } label: {
-                                    if store.selectedVoicePersona == preset.id {
-                                        Label(preset.localizedLabel(language: lang), systemImage: "checkmark")
-                                    } else {
-                                        Text(preset.localizedLabel(language: lang))
+                            if !store.readAloudVoices.isEmpty {
+                                ForEach(store.readAloudVoices, id: \.id) { voice in
+                                    Button {
+                                        store.updateVoicePersona(voice.id)
+                                    } label: {
+                                        if store.selectedVoicePersona == voice.id {
+                                            Label(voice.localizedLabel(language: lang), systemImage: "checkmark")
+                                        } else {
+                                            Text(voice.localizedLabel(language: lang))
+                                        }
+                                    }
+                                }
+                            } else {
+                                ForEach(VoicePersonaCatalog.shared.presets, id: \.id) { preset in
+                                    Button {
+                                        store.updateVoicePersona(preset.id)
+                                    } label: {
+                                        if store.selectedVoicePersona == preset.id {
+                                            Label(preset.localizedLabel(language: lang), systemImage: "checkmark")
+                                        } else {
+                                            Text(preset.localizedLabel(language: lang))
+                                        }
                                     }
                                 }
                             }
                         } label: {
                             HStack(spacing: 3) {
-                                Text("· \(VoicePersonaCatalog.shared.optionFor(raw: store.selectedVoicePersona).id)")
+                                Text("· \(store.selectedVoiceDisplayName)")
                                     .font(.caption2.weight(.semibold))
                                 Image(systemName: "chevron.down")
                                     .font(.system(size: 8.5, weight: .bold))

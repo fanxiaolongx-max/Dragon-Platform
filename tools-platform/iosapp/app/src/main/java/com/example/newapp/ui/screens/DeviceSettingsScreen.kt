@@ -7,6 +7,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -110,6 +112,12 @@ fun DevicesAndVoicesModalSheet(vm: DragonClawViewModel, onOpenConversation: (id:
     var devices by remember { mutableStateOf<List<DeviceKeyItem>?>(null) }
     var voices by remember { mutableStateOf<VoicePeopleOverviewResponse?>(null) }
     var recordings by remember { mutableStateOf<List<DeviceRecordingItem>?>(null) }
+    var deviceTones by remember { mutableStateOf<DeviceVoicesListResponse?>(null) }
+    var toneLink by remember { mutableStateOf("") }
+    var foundTone by remember { mutableStateOf<DeviceFavoriteVoiceItem?>(null) }
+    var searchingTone by remember { mutableStateOf(false) }
+    var savingTone by remember { mutableStateOf(false) }
+    var showDefaultVoiceMenu by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -130,7 +138,10 @@ fun DevicesAndVoicesModalSheet(vm: DragonClawViewModel, onOpenConversation: (id:
     fun loadVoices() {
         vm.sdk.fetchVoicePeople(vm.token, onSuccess = { voices = it }, onError = ::fail)
     }
-    fun loadAll() { error = null; loadDevices(); loadVoices(); loadRecordings() }
+    fun loadDeviceTones() {
+        vm.sdk.fetchDeviceVoices(vm.token, onSuccess = { deviceTones = it }, onError = {})
+    }
+    fun loadAll() { error = null; vm.loadReadAloudVoices(); loadDevices(); loadVoices(); loadRecordings(); loadDeviceTones() }
     fun play(id: String, url: String, from: Double = 0.0, until: Double = Double.MAX_VALUE) =
         audio.toggle(id, url, vm.token, from, until) { fail(settingsText(lang, "这段声音放不出来", "This audio cannot be played")) }
     /** A clip is at most 15 seconds: enough to tell who is speaking. */
@@ -142,7 +153,12 @@ fun DevicesAndVoicesModalSheet(vm: DragonClawViewModel, onOpenConversation: (id:
 
     SettingsSheet(settingsText(lang, "硬件设备与声纹", "Hardware & Voices"), lang, onDismiss, onRefresh = ::loadAll, header = {
         SettingsTabs(
-            listOf(settingsText(lang, "设备", "Devices"), settingsText(lang, "录音", "Recordings"), settingsText(lang, "声纹", "Voices")),
+            listOf(
+                settingsText(lang, "设备", "Devices"),
+                settingsText(lang, "录音", "Recordings"),
+                settingsText(lang, "声纹", "Voices"),
+                settingsText(lang, "音色", "Tones")
+            ),
             tab
         ) { tab = it; notice = null; error = null }
         SettingsNotice(error, isError = true)
@@ -195,7 +211,7 @@ fun DevicesAndVoicesModalSheet(vm: DragonClawViewModel, onOpenConversation: (id:
                     }
                 }
             }
-            else -> {
+            2 -> {
                 val data = voices
                 if (data == null) { if (error == null) SettingsLoading(); return@SettingsSheet }
                 if (!data.available) SettingsNotice(settingsText(lang, "电脑上还没装声纹组件，暂时认不出人。", "The voiceprint component is not installed on the computer, so nobody can be recognized yet."), isError = true)
@@ -222,6 +238,175 @@ fun DevicesAndVoicesModalSheet(vm: DragonClawViewModel, onOpenConversation: (id:
                             else vm.sdk.updateVoicePerson(vm.token, person.id, name = null, canAsk = false, onSuccess = { voices = it; ok(settingsText(lang, "“${person.name}”不能提问了", "\"${person.name}\" can no longer ask")) }, onError = ::fail)
                         }
                     )
+                }
+            }
+            else -> {
+                val palette = LocalDragonClawPalette.current
+                SettingsCard {
+                    Text(settingsText(lang, "手机与网页默认朗读音色", "Default Voice (Mobile & Web)"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = palette.inkPrimary)
+                    SettingsHint(settingsText(lang, "保存在服务器，优先使用 Fish Audio 自然语音，手机与网页自动同步。", "Stored on server and synced across Mobile & Web using Fish Audio."))
+                    if (vm.readAloudVoices.isNotEmpty()) {
+                        Box {
+                            OutlinedButton(
+                                onClick = { showDefaultVoiceMenu = true },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(vm.selectedVoiceDisplayName, color = palette.accentStrong, modifier = Modifier.weight(1f))
+                                Icon(Icons.Rounded.UnfoldMore, contentDescription = null, tint = palette.inkMuted, modifier = Modifier.size(16.dp))
+                            }
+                            DropdownMenu(expanded = showDefaultVoiceMenu, onDismissRequest = { showDefaultVoiceMenu = false }) {
+                                vm.readAloudVoices.forEach { v ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                v.localizedLabel(lang),
+                                                fontWeight = if (v.id == vm.selectedVoicePersona) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (v.id == vm.selectedVoicePersona) palette.accentStrong else palette.inkPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            vm.updateVoicePersona(v.id)
+                                            showDefaultVoiceMenu = false
+                                            ok(settingsText(lang, "已保存默认朗读音色并同步到服务器", "Default reading voice synced to server"))
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        SettingsHint(settingsText(lang, "尚未加载到 Fish Audio 音色列表，请点右上角刷新或检查保险箱中的 FISH_AUDIO_API_KEY。", "No Fish Audio voices loaded. Tap refresh or check FISH_AUDIO_API_KEY in Vault."))
+                    }
+                }
+
+                val tones = deviceTones
+                if (tones == null) {
+                    if (error == null) SettingsLoading()
+                } else {
+                    val remaining = (tones.max - tones.voices.size - tones.own.size).coerceAtLeast(0)
+                    SettingsCard {
+                        Text(settingsText(lang, "自建与收藏音色（Fish Audio）", "My & Saved Voices (Fish Audio)"), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = palette.inkPrimary)
+                        SettingsHint(settingsText(lang, "粘贴 Fish Audio 公开音色链接后，手机、网页、AI Passport 和眼镜均可使用。还可添加 $remaining 个。", "Paste a public Fish Audio voice link to use it across Mobile, Web, AI Passport & glasses. $remaining slots left."))
+
+                        tones.own.forEach { item ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = palette.inkPrimary)
+                                    Text(settingsText(lang, "自建音色（在 Fish Audio 管理）", "Your own voice (managed on Fish Audio)"), fontSize = 11.sp, color = palette.inkMuted)
+                                }
+                                TextButton(onClick = {
+                                    vm.updateVoicePersona(item.id)
+                                    ok(settingsText(lang, "已设为默认朗读音色：${item.name}", "Set default voice: ${item.name}"))
+                                }) {
+                                    Text(if (vm.selectedVoicePersona == item.id) settingsText(lang, "当前默认", "Default") else settingsText(lang, "设为默认", "Use"), fontSize = 12.sp, color = palette.accentStrong)
+                                }
+                            }
+                        }
+
+                        tones.voices.forEach { item ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Text(item.title.ifBlank { item.name }, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = palette.inkPrimary)
+                                Text(
+                                    if (item.author.isNotBlank()) settingsText(lang, "作者：${item.author}", "By ${item.author}") else settingsText(lang, "Fish Audio 收藏音色", "Saved Fish Audio voice"),
+                                    fontSize = 11.sp,
+                                    color = palette.inkMuted
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (item.sample.isNotBlank()) {
+                                        val key = "tone:${item.id}"
+                                        AssistChip(
+                                            onClick = { audio.toggle(key, item.sample, "", 0.0, Double.MAX_VALUE) { fail(settingsText(lang, "样音暂时无法播放", "Sample unavailable")) } },
+                                            label = { Text(if (audio.key == key) settingsText(lang, "停止", "Stop") else settingsText(lang, "试听", "Listen"), fontSize = 11.5.sp) }
+                                        )
+                                    }
+                                    AssistChip(
+                                        onClick = {
+                                            vm.updateVoicePersona(item.id)
+                                            ok(settingsText(lang, "已设为默认朗读音色：${item.name}", "Set default voice: ${item.name}"))
+                                        },
+                                        label = { Text(if (vm.selectedVoicePersona == item.id) settingsText(lang, "当前默认", "Default") else settingsText(lang, "设为默认", "Set Default"), fontSize = 11.5.sp) }
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(onClick = {
+                                        vm.sdk.removeDeviceFavoriteVoice(vm.token, item.id, onSuccess = {
+                                            ok(settingsText(lang, "已删除收藏音色", "Removed saved voice"))
+                                            loadDeviceTones()
+                                            vm.loadReadAloudVoices()
+                                        }, onError = ::fail)
+                                    }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = palette.danger, modifier = Modifier.size(17.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        val found = foundTone
+                        if (found != null) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = palette.chipSurface, modifier = Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
+                                    Text(found.title.ifBlank { found.name }, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp, color = palette.inkPrimary)
+                                    if (found.author.isNotBlank()) {
+                                        Text(settingsText(lang, "作者：${found.author}", "By ${found.author}"), fontSize = 11.sp, color = palette.inkMuted)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (found.sample.isNotBlank()) {
+                                            val key = "tone:found:${found.id}"
+                                            AssistChip(
+                                                onClick = { audio.toggle(key, found.sample, "", 0.0, Double.MAX_VALUE) { fail(settingsText(lang, "样音暂时无法播放", "Sample unavailable")) } },
+                                                label = { Text(if (audio.key == key) settingsText(lang, "停止", "Stop") else settingsText(lang, "试听", "Listen"), fontSize = 11.5.sp) }
+                                            )
+                                        }
+                                        Button(
+                                            enabled = !savingTone,
+                                            onClick = {
+                                                savingTone = true
+                                                vm.sdk.addDeviceFavoriteVoice(vm.token, found.id, onSuccess = {
+                                                    savingTone = false
+                                                    foundTone = null
+                                                    toneLink = ""
+                                                    loadDeviceTones()
+                                                    vm.loadReadAloudVoices()
+                                                    ok(settingsText(lang, "已收藏音色「${found.name}」，手机、网页和硬件设备均可选用", "Saved \"${found.name}\" across Mobile, Web & devices"))
+                                                }, onError = { savingTone = false; fail(it) })
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = palette.accentStrong)
+                                        ) {
+                                            Text(if (savingTone) settingsText(lang, "添加中…", "Adding…") else settingsText(lang, "加入收藏", "Add"), fontSize = 12.sp, color = Color.White)
+                                        }
+                                        TextButton(onClick = { foundTone = null }) {
+                                            Text(settingsText(lang, "取消", "Cancel"), fontSize = 12.sp, color = palette.inkMuted)
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (remaining > 0) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedTextField(
+                                    value = toneLink,
+                                    onValueChange = { toneLink = it },
+                                    singleLine = true,
+                                    placeholder = { Text(settingsText(lang, "粘贴 Fish Audio 音色链接或 ID", "Paste Fish Audio link or ID"), fontSize = 12.sp) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    enabled = !searchingTone && toneLink.isNotBlank(),
+                                    onClick = {
+                                        searchingTone = true
+                                        error = null
+                                        vm.sdk.findDeviceFavoriteVoice(vm.token, toneLink.trim(), onSuccess = {
+                                            searchingTone = false
+                                            foundTone = it
+                                        }, onError = { searchingTone = false; fail(it) })
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = palette.accentStrong)
+                                ) {
+                                    Text(if (searchingTone) "..." else settingsText(lang, "查找", "Find"), fontSize = 12.sp, color = Color.White)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
