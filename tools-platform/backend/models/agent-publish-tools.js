@@ -8,7 +8,8 @@ const { isSuperAdmin } = require('../middleware/auth');
 const { DEFAULT_TENANT_ID, getTenantId } = require('./tenant-context');
 
 const MAX_HTML_BYTES = 4 * 1024 * 1024;
-const CHANNEL_LABEL = { welink: 'WeLink', weixin: '微信' };
+const CHANNEL_LABEL = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram' };
+const channelOf = value => (Object.hasOwn(CHANNEL_LABEL, String(value)) ? value : 'welink');
 
 const DEFINITIONS = [
     {
@@ -27,11 +28,11 @@ const DEFINITIONS = [
     },
     {
         name: 'send_notification',
-        description: '把一段文字推送到管理员在「频道对接」里配置的默认推送范围（WeLink 群 / 联系人，或微信联系人）。仅管理员可用；只发到默认推送范围，不能指定其他人。执行前会请用户确认。',
+        description: '把一段文字推送到管理员在「频道对接」里配置的默认推送范围（WeLink 群 / 联系人，微信联系人，或 Telegram 会话）。仅管理员可用；只发到默认推送范围，不能指定其他人。执行前会请用户确认。',
         parameters: {
             type: 'object',
             properties: {
-                channel: { type: 'string', description: 'welink（默认）或 weixin' },
+                channel: { type: 'string', description: 'welink（默认）、weixin 或 telegram' },
                 text: { type: 'string', description: '要发送的正文，简明扼要' }
             },
             required: ['text']
@@ -52,7 +53,7 @@ function checkHtml(args) {
 }
 
 async function pushScope(channel) {
-    const configRepo = require(channel === 'weixin' ? './channels/weixin-config-repository' : './channels/welink-config-repository');
+    const configRepo = require('./channels/channel-config').configRepository(channel);
     const config = await configRepo.getConfig();
     return Array.isArray(config?.push?.defaultTargets) ? config.push.defaultTargets : [];
 }
@@ -70,7 +71,7 @@ function toolset({ user }) {
                 const { name: toolName, html } = checkHtml(args);
                 return { path: `发布自定义工具「${toolName}」`, message: `${String(args.description || '').slice(0, 200)}\n（HTML ${Math.round(Buffer.byteLength(html, 'utf8') / 1024)} KB）` };
             }
-            const channel = args.channel === 'weixin' ? 'weixin' : 'welink';
+            const channel = channelOf(args.channel);
             const targets = await pushScope(channel);
             return { channel: CHANNEL_LABEL[channel], targets: targets.map(t => t.name || t.id).join('、') || '（未配置默认推送范围）', message: String(args.text || '').slice(0, 2000) };
         },
@@ -85,7 +86,7 @@ function toolset({ user }) {
                 }
                 if (call.name === 'send_notification') {
                     if (!isAdmin(user)) throw fail('发送通知需要管理员权限', 'FORBIDDEN');
-                    const channel = args.channel === 'weixin' ? 'weixin' : 'welink';
+                    const channel = channelOf(args.channel);
                     const text = String(args.text || '').trim();
                     if (!text) throw fail('通知内容不能为空');
                     const targets = await pushScope(channel);

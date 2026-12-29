@@ -60,4 +60,4 @@ function decode(state, data) {
     return out;
 }
 
-module.exports = { createState, encode, decode };
+module.exports = { STEPS, INDEX_STEP, createState, encode, decode };

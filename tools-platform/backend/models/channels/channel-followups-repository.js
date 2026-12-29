@@ -4,6 +4,7 @@
 // - channel_conversation_segments：某个群/人先后绑定过的平台对话（每次 /new 或新会话产生一段），
 //   历史视图按群/人把各段合并成一条时间线，并在段落之间标注「新的对话上下文」。
 const crypto = require('crypto');
+const { followupsDirectOnly, LABELS } = require('./channel-config');
 const { run, get, all, getDatabase } = require('../app-db');
 const schedule = require('./followup-schedule');
 
@@ -450,11 +451,12 @@ async function createTask(input, ctx, calendar) {
     const title = String(input.title || '').trim().slice(0, 200);
     if (!title) throw serviceError('FOLLOWUP_TITLE_REQUIRED', '跟进任务需要标题');
     if (!ctx?.conversation?.kind || !ctx.conversation.id) throw serviceError('FOLLOWUP_CONVERSATION_REQUIRED', '缺少任务所属的会话');
-    if (ctx.channel === 'weixin' && ctx.conversation.kind !== 'user') throw serviceError('FOLLOWUP_TARGET_UNSUPPORTED', '微信跟进任务仅支持当前单聊');
+    const directOnly = followupsDirectOnly(ctx.channel);
+    if (directOnly && ctx.conversation.kind !== 'user') throw serviceError('FOLLOWUP_TARGET_UNSUPPORTED', `${LABELS[ctx.channel]}跟进任务仅支持当前单聊`);
     const taskType = normalizeTaskType(input.taskType);
     const plan = normalizeSchedule(input);
-    const atAll = ctx.channel !== 'weixin' && Boolean(input.atAll);
-    const deliverTo = ctx.channel === 'weixin' ? null : normalizeDeliverTo(input.deliverTo);
+    const atAll = !directOnly && Boolean(input.atAll);
+    const deliverTo = directOnly ? null : normalizeDeliverTo(input.deliverTo);
     const sourceFollowupId = clip(String(input.sourceFollowupId || '').trim(), 120);
     const createdAt = new Date();
     const at = createdAt.toISOString();
@@ -521,9 +523,9 @@ async function updateTask(id, patch = {}, { actor = '', calendar } = {}) {
     if (patch.dueAt !== undefined) set('due_at', parseDate(patch.dueAt, calendar));
     if (patch.progress !== undefined && String(patch.progress).trim()) set('progress', clip(String(patch.progress).trim(), 2000));
     if (patch.taskType !== undefined && TASK_TYPES.includes(patch.taskType)) set('task_type', patch.taskType);
-    if (patch.atAll !== undefined) set('at_all', task.channel !== 'weixin' && patch.atAll ? 1 : 0);
+    if (patch.atAll !== undefined) set('at_all', !followupsDirectOnly(task.channel) && patch.atAll ? 1 : 0);
     if (patch.deliverTo !== undefined) {
-        const dt = task.channel === 'weixin' ? null : normalizeDeliverTo(patch.deliverTo);
+        const dt = followupsDirectOnly(task.channel) ? null : normalizeDeliverTo(patch.deliverTo);
         set('deliver_to_json', dt ? JSON.stringify(dt) : null);
     }
     if (patch.sourceFollowupId !== undefined) set('source_followup_id', clip(String(patch.sourceFollowupId || '').trim(), 120) || null);

@@ -156,11 +156,13 @@ class WeLinkProvider {
      * @param {string} [options.label] 频道显示名，用于提示词与命令回复
      * @param {{getConfig:Function}} [options.configRepo] 该频道的配置仓库
      * @param {(account:string) => string|null} [options.defaultUserName] 联系人的默认显示名（频道拿不到昵称时使用，如微信 bot 的绑定人）
+     * @param {(account:string, name:string) => string} [options.threadName] 单聊在会话列表里的名称（同一个人对应多个 Bot 时用来区分）
      * @param {boolean} [options.accountIsReadable] 账号本身可读（WeLink 工号）时没有备注也用账号称呼；微信这类不透明 ID 设为 false
      */
-    constructor({ tenantId, getRuntimeStatus, log, channel = CHANNEL, label = 'WeLink', configRepo: repo = configRepo, defaultUserName, accountIsReadable = true } = {}) {
+    constructor({ tenantId, getRuntimeStatus, log, channel = CHANNEL, label = 'WeLink', configRepo: repo = configRepo, defaultUserName, accountIsReadable = true, threadName } = {}) {
         this.defaultUserName = defaultUserName || (() => null);
         this.accountIsReadable = accountIsReadable;
+        this.threadName = threadName || null;
         this.tenantId = tenantId || 'default';
         this.channel = channel;
         this.label = label;
@@ -265,7 +267,7 @@ class WeLinkProvider {
             await targetsRepo.touchTarget(this.channel, { kind: 'group', id: conversation.groupId, displayName: stored?.title || null, toolSessionId });
             await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, displayName: inboundName || null, toolSessionId: null });
         } else {
-            await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, displayName: inboundName || this.defaultUserName(conversation.senderAccount), toolSessionId });
+            await targetsRepo.touchTarget(this.channel, { kind: 'user', id: conversation.senderAccount, displayName: this.threadName?.(conversation.senderAccount, inboundName) || inboundName || this.defaultUserName(conversation.senderAccount), toolSessionId });
         }
         // 发送人称呼：备注优先，其次自动通过 welink-cli 补全中文姓名；账号不可读（微信 ID）时不把它当名字念出来
         let senderTarget = conversation.senderAccount ? await targetsRepo.getTarget(this.channel, 'user', conversation.senderAccount) : null;
@@ -277,6 +279,7 @@ class WeLinkProvider {
             }
         }
         conversation.senderName = senderTarget && senderTarget.name !== conversation.senderAccount ? senderTarget.name : '';
+        if (this.threadName) conversation.senderName = senderTarget?.alias || inboundName; // 列表里的会话名带 Bot 名，不能当成人名称呼
         conversation.greetName = senderTarget?.alias || (this.accountIsReadable ? (conversation.senderName || conversation.senderAccount) : '');
         this.stats.inbound += 1;
         this.stats.lastInboundAt = new Date().toISOString();

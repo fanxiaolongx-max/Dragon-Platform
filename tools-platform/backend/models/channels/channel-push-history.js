@@ -8,7 +8,7 @@ const targetsRepo = require('./channel-targets-repository');
 const followupsRepo = require('./channel-followups-repository');
 const bridge = require('./dragon-claw-channel-bridge');
 
-const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信' };
+const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram' };
 
 async function currentSessionId(channel, toolSessionId, owner) {
     if (!toolSessionId) return '';
@@ -20,7 +20,7 @@ async function currentSessionId(channel, toolSessionId, owner) {
 }
 
 /**
- * @param {string} channel welink | weixin
+ * @param {string} channel welink | weixin | telegram
  * @param {{kind:'user'|'group', id:string}} target
  * @param {string} text 推送正文
  * @param {{trigger?:string, source?:string}} meta

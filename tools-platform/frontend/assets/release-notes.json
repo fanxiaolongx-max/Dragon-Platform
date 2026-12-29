@@ -1,12 +1,12 @@
 {
   "zh": [
-    "NVIDIA 免费模型接入与渠道配置支持自动拉取官方最新模型目录，可一键同步推荐主力或全部官方对话模型，并自动清理已下线模型。",
-    "NVIDIA 连通性测试改为跨模型家族并发快速探测，避免单模型排队触发 504 超时；模型连接测试遇上游 502/504 时保留完整诊断详情，不再被代理错误页覆盖。",
-    "新增微信隐私防泄漏保护：静态发布与代码推送前自动拦截真实微信号、群 ID 与隐私数据文件。"
+    "频道会话新增 Telegram：可同时接入多个 Bot，每个 Bot 的对话互相独立；支持查看记录、以 Bot 身份回复、定时任务、审批提醒和主动推送，默认只有机主本人可用。",
+    "修复「频道对接」设置页首次打开时可能显示加载失败的问题。",
+    "小设备播放音乐时，安静的弹拨和钢琴段落里的“沙沙”声明显减少，设备无需更新。"
   ],
   "en": [
-    "NVIDIA free model setup and channel profiles now fetch the live official model catalog, letting you sync recommended or all official chat models in one click while removing deprecated ones.",
-    "NVIDIA connection testing now probes multiple model families in parallel to avoid single-model queue timeouts, and upstream 502/504 test failures preserve full diagnostic details behind Cloudflare.",
-    "Added WeChat privacy leak protection to block real WeChat IDs, group IDs, and private database files before static publishing or git pushes."
+    "Channels now include Telegram: connect several bots at once, each with its own conversations, with history, replying as the bot, schedules, approval alerts and push messages. Only the owner can use them by default.",
+    "Fixed the Channels settings page sometimes failing to load the first time it is opened.",
+    "Music on the small device has far less hiss in quiet plucked and piano passages, with no device update needed."
   ]
 }

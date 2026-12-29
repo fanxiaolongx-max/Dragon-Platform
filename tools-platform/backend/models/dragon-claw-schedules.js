@@ -15,7 +15,7 @@ const BATCH = 10;
 const MAX_ACTIVE_PER_USER = 20;
 const MAX_TARGETS = 10;
 const PUSH_MAX_CHARS = 7800;
-const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信' };
+const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram' };
 const PAGE_TITLE = 'Dragon Claw · 首页';
 const DEVICE_ORIGIN = 'device';
 const initializations = new WeakMap();
@@ -113,7 +113,7 @@ async function workdays() {
 }
 
 function channelConfigRepo(channel) {
-    return require(channel === 'weixin' ? './channels/weixin-config-repository' : './channels/welink-config-repository');
+    return require('./channels/channel-config').configRepository(channel);
 }
 
 /**
@@ -127,7 +127,7 @@ async function resolveTargets(input, role) {
     const seen = new Set();
     const resolved = [];
     for (const item of list) {
-        const channel = item?.channel === 'weixin' ? 'weixin' : (item?.channel === 'welink' ? 'welink' : '');
+        const channel = Object.hasOwn(CHANNEL_LABELS, String(item?.channel)) ? item.channel : '';
         const kind = item?.kind === 'group' ? 'group' : (item?.kind === 'user' ? 'user' : '');
         const id = String(item?.id || '').trim().slice(0, 200);
         if (!channel || !kind || !id) throw serviceError('SCHEDULE_TARGET_INVALID', '推送对象无效');
@@ -152,7 +152,7 @@ async function resolveTargets(input, role) {
 // 创建与到期发送时均重新检查频道开关、发起人及原会话访问规则。
 async function resolveChannelTarget(origin, toolSessionId) {
     const { channel, kind, id, actor } = origin || {};
-    if (!['welink', 'weixin'].includes(channel) || !['user', 'group'].includes(kind) || !id || !actor || (channel === 'weixin' && kind !== 'user')) {
+    if (!Object.hasOwn(CHANNEL_LABELS, String(channel)) || !['user', 'group'].includes(kind) || !id || !actor || (channel === 'weixin' && kind !== 'user')) {
         throw serviceError('SCHEDULE_CHANNEL_INVALID', '无法识别预约所在会话');
     }
     const config = await channelConfigRepo(channel).getConfig();
@@ -263,7 +263,7 @@ async function countActive(owner) {
 
 // 仅按当前频道、会话类型和目标精确匹配；普通用户只看自己的任务，管理员可查看租户内任务。
 async function listForTarget({ channel, kind, id, owner, admin = false }) {
-    if (!['welink', 'weixin'].includes(channel) || !['user', 'group'].includes(kind) || !id || (!admin && !owner)) return { items: [], truncated: false };
+    if (!Object.hasOwn(CHANNEL_LABELS, String(channel)) || !['user', 'group'].includes(kind) || !id || (!admin && !owner)) return { items: [], truncated: false };
     await ensureSchema();
     const rows = await all(`SELECT * FROM dragon_claw_schedules
         WHERE (? = 1 OR owner = ?) AND EXISTS (

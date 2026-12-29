@@ -1,4 +1,4 @@
-// 频道对接 API（WeLink、微信）。挂载在 /api/channels，已经过登录与租户中间件。
+// 频道对接 API（WeLink、微信、Telegram）。挂载在 /api/channels，已经过登录与租户中间件。
 // 配置、连接控制、诊断、名单维护仅管理员；推送对普通用户仅在开启「允许普通用户推送」时
 // 开放，且只能推送到默认推送范围内的目标。状态、配置、联系人、日志、推送两个频道共用同一套接口。
 const express = require('express');
@@ -15,13 +15,16 @@ const welinkNetwork = require('../models/channels/welink-network');
 const welinkSlashCommandsRepo = require('../models/channels/welink-slash-commands-repository');
 const welink = require('../models/channels/welink-bridge-service');
 const weixin = require('../models/channels/weixin-bridge-service');
+const telegram = require('../models/channels/telegram-bridge-service');
+const telegramConfigRepo = require('../models/channels/telegram-config-repository');
+const { followupsDirectOnly } = require('../models/channels/channel-config');
 const followupsRepo = require('../models/channels/channel-followups-repository');
 const followupScheduler = require('../models/channels/followup-scheduler');
 
 const router = express.Router();
 const CHANNEL = 'welink';
 const KIND_RE = /^(user|group)$/;
-const CH = ':channel(welink|weixin)';
+const CH = ':channel(welink|weixin|telegram)';
 const BEHAVIOR_KEYS = ['enabled', 'replyEngine', 'modelId', 'slashCommandsEnabled', 'deniedReply', 'access', 'push', 'superAdmins'];
 const CHANNELS = {
     welink: {
@@ -35,6 +38,12 @@ const CHANNELS = {
         repo: weixinConfigRepo,
         label: '微信',
         configKeys: [...BEHAVIOR_KEYS, 'baseUrl', 'token', 'clearToken', 'botAgent', 'followup']
+    },
+    telegram: {
+        service: telegram,
+        repo: telegramConfigRepo,
+        label: 'Telegram',
+        configKeys: [...BEHAVIOR_KEYS, 'ownerUserId', 'followup'] // Bot 的增删改名走 /telegram/bots，不随整份配置提交
     }
 };
 
@@ -57,7 +66,7 @@ const handle = fn => async (req, res) => {
 const ch = req => CHANNELS[req.params.channel];
 
 // 扫码入口及其状态、验证码和本机身份操作只允许超级管理员使用。
-router.use(['/welink-cli', '/welink/status', '/weixin/status', '/welink/qrcode-auth', '/weixin/qrcode-auth'], (req, res, next) => {
+router.use(['/welink-cli', '/welink/status', '/weixin/status', '/telegram/status', '/telegram/bots', '/telegram/openclaw', '/welink/qrcode-auth', '/weixin/qrcode-auth'], (req, res, next) => {
     if (isSuperAdmin(req.user)) return next();
     res.status(403).json({ code: 'SUPER_ADMIN_REQUIRED', error: '仅系统管理员可用' });
 });
@@ -67,7 +76,7 @@ router.use(['/welink-cli', '/welink/status', '/weixin/status', '/welink/qrcode-a
 router.use((req, res, next) => {
     if (inSuperAdminSpace(req.user)) return next(); // 超级管理员空间里沿用各接口原有的角色规则
     if (req.method === 'GET' && req.path === '/available') return res.json({ items: [], summary: {}, network: {} });
-    if (req.method === 'GET' && /^\/(?:welink|weixin)\/threads$/.test(req.path)) return res.json({ items: [], total: 0, hasMore: false });
+    if (req.method === 'GET' && /^\/(?:welink|weixin|telegram)\/threads$/.test(req.path)) return res.json({ items: [], total: 0, hasMore: false });
     if (req.method === 'GET' && req.path === '/ops/pending') return res.json({ canManage: false, items: [], total: 0, hasMore: false, offset: 0 });
     res.status(403).json({ code: 'SUPER_ADMIN_REQUIRED', error: '频道对接仅超级管理员可用' });
 });
@@ -78,7 +87,7 @@ router.get('/available', handle(async (req, res) => {
     const tenantId = getTenantId();
     const superAdmin = inSuperAdminSpace(req.user);
     const { connectionHealth } = require('../models/channels/connection-health');
-    const entries = Object.entries(CHANNELS).filter(([id]) => !(id === 'weixin' && !superAdmin));
+    const entries = Object.entries(CHANNELS).filter(([id]) => superAdmin || id === 'welink');
     const [weixinCheck, ...statuses] = await Promise.all([
         welinkNetwork.isWeixinDisabled(),
         ...entries.map(async ([id, { service, label }]) => {
@@ -386,6 +395,23 @@ router.post('/weixin/openclaw/:action(pause|resume)', handle(async (req, res) =>
     res.json(await weixin.setOpenClawWeixin(req.params.action === 'resume', getTenantId()));
 }));
 
+// ── Telegram Bot 管理 ─────────────────────────────────
+const telegramBody = result => async (_req, res) => res.json({ ...result, config: await telegramConfigRepo.getPublicConfig() });
+router.post('/telegram/bots', handle(async (req, res) => {
+    req.suppressBodyLog = true; // 请求里有令牌
+    await telegramBody(await telegram.addBot(req.body?.token))(req, res);
+}));
+router.put('/telegram/bots/:id', handle(async (req, res) => {
+    await telegramBody(await telegram.renameBot(req.params.id, req.body?.name))(req, res);
+}));
+router.delete('/telegram/bots/:id', handle(async (req, res) => {
+    await telegramBody(await telegram.removeBot(req.params.id))(req, res);
+}));
+// 读取本机 OpenClaw 配置里的 Bot 令牌
+router.post('/telegram/openclaw/import', handle(async (req, res) => {
+    await telegramBody(await telegram.importFromOpenClaw())(req, res);
+}));
+
 router.get(`/${CH}/targets`, handle(async (req, res) => {
     const channel = req.params.channel;
     const pushableOnly = req.query.pushable === '1';
@@ -629,6 +655,7 @@ router.get(`/${CH}/threads/:kind/:id/followups`, handle(async (req, res) => {
     const thread = threadParams(req, res);
     if (!thread) return;
     if (req.params.channel === 'weixin' && thread.kind !== 'user') return res.status(400).json({ code: 'FOLLOWUP_TARGET_UNSUPPORTED', error: '微信跟进任务仅支持单聊' });
+    if (followupsDirectOnly(req.params.channel) && thread.kind !== 'user') return res.json({ items: [], calendar: null, enabled: false, canManage: false });
     const config = await ch(req).repo.getConfig();
     const tasks = await followupsRepo.listTasks(req.params.channel, { ...thread, limit: 100 });
     res.json({ items: await tasksWithEvents(tasks), calendar: config.followup.calendar, enabled: config.followup.enabled, canManage: isAdmin(req) });

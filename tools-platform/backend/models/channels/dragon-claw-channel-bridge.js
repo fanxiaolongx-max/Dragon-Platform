@@ -5,7 +5,7 @@
 const { EventEmitter } = require('events');
 const { getTenantId } = require('../tenant-context');
 
-const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', ops: '运营' };
+const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram', ops: '运营' };
 const MAX_THINKING_CHARS = 24000;
 const MAX_LIVE_CONTENT_CHARS = 120000;
 const FINISHED_TURN_TTL_MS = 20000;
@@ -64,7 +64,8 @@ function safeId(value) {
 /**
  * 判断发送人账号是否属于超级管理员（本人或配置的特权管理员名单）：
  * 1. 微信渠道：匹配当前 Bot 扫码绑定的 ownerUserId，或在 config.superAdmins 中配置的 ID；
- * 2. WeLink 渠道：匹配在 config.superAdmins 中配置的工号，或当前本机已启用的 welink-cli 登录工号（authStatus().uid）。
+ * 2. Telegram 渠道：匹配频道设置里填写的机主 Telegram ID，或 config.superAdmins；
+ * 3. WeLink 渠道：匹配在 config.superAdmins 中配置的工号，或当前本机已启用的 welink-cli 登录工号（authStatus().uid）。
  * 在单聊中：超级管理员直接获得宿主机完整工作区权限；
  * 在群聊或单聊中：超级管理员均可通过助理调用 welink-cli 查询任意群聊、任意单聊内容（普通群成员仅限查询本群内容）。
  */
@@ -80,6 +81,14 @@ async function isSuperAdminUser(channel, account) {
             if (ownerId && actor === ownerId) return true;
             const admins = (config.superAdmins || []).map(a => String(a).trim().toLowerCase());
             return admins.includes(actor);
+        }
+        if (channel === 'telegram') {
+            // 账号形如「<bot 用户名>.<Telegram ID>」，机主对所有 Bot 都有效
+            const repo = require('./telegram-config-repository');
+            const config = await repo.getConfig().catch(() => null);
+            if (!config) return false;
+            const id = repo.telegramId(actor);
+            return Boolean(config.ownerUserId && id === config.ownerUserId) || config.superAdmins.some(item => [actor, id].includes(item.toLowerCase()));
         }
         if (channel === 'welink') {
             const config = await require('./welink-config-repository').getConfig().catch(() => null);

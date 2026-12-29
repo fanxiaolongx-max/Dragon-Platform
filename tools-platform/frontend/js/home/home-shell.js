@@ -320,7 +320,7 @@
             try { history.replaceState(history.state, '', location.pathname + location.search + '#channels'); } catch { location.hash = '#channels'; }
             const available = (window.HomeWelinkThreads?.channels?.() || []).map(c => c.id);
             const tabs = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(el => el.dataset.chatSource);
-            const channel = ['welink', 'weixin'].find(id => available.includes(id) || tabs.includes(id)) || 'welink';
+            const channel = ['welink', 'weixin', 'telegram'].find(id => available.includes(id) || tabs.includes(id)) || 'welink';
             window.HomeWelinkThreads?.setSource?.(channel, { openLatest: true });
             renderModes();
             queueGroups();
@@ -2084,7 +2084,8 @@
     });
 
     // ── 模式切换（对话 / 工具 / 频道会话） ──
-    const isChannelSource = s => ['welink', 'weixin'].includes(s);
+    const channelName = id => (id === 'weixin' ? t('scanWeixin') : id === 'telegram' ? 'Telegram' : 'WeLink');
+    const isChannelSource = s => ['welink', 'weixin', 'telegram'].includes(s);
     function renderModes() {
         const mode = window.HomeMode?.get?.() || (document.body.classList.contains('home-mode-tools') ? 'tools' : 'chat');
         document.querySelectorAll('[data-v2-modes]').forEach(seg => {
@@ -2345,10 +2346,10 @@
             // 频道会话视图：只出现微信或者 WeLink 对话
             const tabs = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(btn => btn.dataset.chatSource);
             const available = (window.HomeWelinkThreads?.channels?.() || []).map(c => c.id);
-            const channelIds = ['weixin', 'welink'].filter(id => available.includes(id) || tabs.includes(id));
+            const channelIds = ['weixin', 'welink', 'telegram'].filter(id => available.includes(id) || tabs.includes(id));
             const list = [];
             for (const id of (channelIds.length ? channelIds : [source])) {
-                list.push({ id, label: id === 'weixin' ? t('scanWeixin') : 'WeLink' });
+                list.push({ id, label: channelName(id) });
             }
             return list;
         }
@@ -2370,7 +2371,7 @@
         if (!name) return;
         const active = document.querySelector('#homeChatList .home-chat-item.is-active .home-chat-title, #homeChannelPinnedSection .home-chat-item.is-active .home-chat-title, #homeWelinkList .home-chat-item.is-active .home-chat-title, .desktop-agent-list .is-active [class*="title"], #homeChatList .is-active [class*="title"]');
         const channel = activeChatSource();
-        const fallback = isChannelSource(channel) ? (channel === 'weixin' ? t('scanWeixin') : 'WeLink') : 'Dragon Claw';
+        const fallback = isChannelSource(channel) ? channelName(channel) : 'Dragon Claw';
         const title = active?.dataset?.chatTitle || active?.textContent.trim() || fallback;
         if (name.textContent !== title) name.textContent = title;
     }
@@ -2479,10 +2480,10 @@
             return (data?.items || []).map(item => ({ type: 'chats', icon: 'chat', title: item.title || item.preview || item.id, sub: item.updatedAt || '', open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.('mine'); window.DragonClaw?.openChat?.(item); } }));
         },
         async channels(q) {
-            const channels = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(btn => btn.dataset.chatSource).filter(id => ['welink', 'weixin'].includes(id));
+            const channels = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(btn => btn.dataset.chatSource).filter(id => ['welink', 'weixin', 'telegram'].includes(id));
             const lists = await Promise.all(channels.map(async channel => {
                 const data = await getJson(`/api/channels/${channel}/threads?limit=8&q=${encodeURIComponent(q)}`);
-                return (data?.items || data?.threads || []).map(thread => ({ type: 'channels', icon: 'channels', title: thread.title || thread.name || thread.targetName || thread.id, sub: channel === 'weixin' ? t('scanWeixin') : 'WeLink', open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.(channel); window.HomeWelinkThreads?.open?.({ ...thread, channel }); } }));
+                return (data?.items || data?.threads || []).map(thread => ({ type: 'channels', icon: 'channels', title: thread.title || thread.name || thread.targetName || thread.id, sub: channelName(channel), open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.(channel); window.HomeWelinkThreads?.open?.({ ...thread, channel }); } }));
             }));
             return lists.flat();
         },
@@ -2894,7 +2895,7 @@
                 return;
             }
             const tabs = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(el => el.dataset.chatSource);
-            const channel = ['welink', 'weixin'].find(id => tabs.includes(id)) || 'welink';
+            const channel = ['welink', 'weixin', 'telegram'].find(id => tabs.includes(id)) || 'welink';
             window.HomeWelinkThreads?.setSource?.(channel, { openLatest: true });
         }
         renderModes();

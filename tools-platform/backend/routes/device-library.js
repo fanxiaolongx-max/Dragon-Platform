@@ -7,6 +7,7 @@ const fsp = require('fs/promises');
 const { Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const adpcm = require('../models/device-adpcm');
+const { createMusicEncoder } = require('../models/device-adpcm-music');
 const voice = require('../models/device-voice');
 const { runWithTenant } = require('../models/tenant-context');
 const { claimDevice, fishStreamPcm, readPcmBody } = require('./device');
@@ -35,7 +36,17 @@ function frameWriter(res, signal) {
         odd = Buffer.from(pcm.subarray(use));
         for (let at = 0; at < use; at += voice.AUDIO_FRAME_BYTES * 2) await write('A', adpcm.encode(state, pcm.subarray(at, Math.min(use, at + voice.AUDIO_FRAME_BYTES * 2))));
     };
-    return { write, audio };
+    // 音乐换一种更细的编码，设备照常解码；每次编不超过约 0.17 秒，不让别的请求久等
+    const encodeMusic = createMusicEncoder();
+    const musicAudio = async (pcm, last = false) => {
+        for (let at = 0; at < pcm.length || last; at += voice.AUDIO_FRAME_BYTES * 2) {
+            const end = at + voice.AUDIO_FRAME_BYTES * 2 >= pcm.length;
+            const data = encodeMusic(pcm.subarray(at, at + voice.AUDIO_FRAME_BYTES * 2), last && end);
+            if (data.length) await write('A', data);
+            if (end) break;
+        }
+    };
+    return { write, audio, musicAudio };
 }
 
 /** 挂在登录鉴权之前：/api/device/library */
@@ -136,7 +147,8 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
         const ms = Math.min(whole(req.query.ms) || 0, Math.max(0, song.ms - 1000));
         await playing(context, async out => {
             await out.write('I', `S\t${song.id}\t${song.ms}\t${line(song.artist)}\t${line(song.title)}\n${music.lyricLines(song).join('')}`);
-            await music.stream({ song, ms, signal: controller.signal, onPcm: out.audio });
+            await music.stream({ song, ms, signal: controller.signal, onPcm: out.musicAudio });
+            await out.musicAudio(Buffer.alloc(0), true);
         });
     }));
     return router;

@@ -7,7 +7,7 @@
     'use strict';
 
     const API_BASE = '/api/channels';
-    const CHANNEL_IDS = ['welink', 'weixin'];
+    const CHANNEL_IDS = ['welink', 'weixin', 'telegram'];
     const SOURCE_KEY = 'home_chat_source';
     const PINNED_COLLAPSED_KEY = 'wl_pinned_collapsed';
     const PAGE_SIZE = 40;
@@ -17,7 +17,7 @@
     const TEXT = {
         'zh-CN': {
             tac_awaiting_approval: '等待原发起人确认', tac_queued: '已排队', tac_running: '处理中', tac_done: '已完成', tac_failed: '未完成', tac_cancelled: '已取消', tac_expired: '确认已过期', tacReports: '成员结果', tacDelivery: '回传未成功', tacHint: '确认升级需由原发起人在原会话回复，并带上任务编号。',
-            mine: '我的对话', welink: 'WeLink', weixin: '微信', pinned: '置顶', replying: '正在回复…', liveFailed: '生成中断', group: '群聊', person: '单聊', loading: '正在加载…', empty: '还没有 {ch} 对话', noMatch: '没有匹配的 {ch} 对话',
+            mine: '我的对话', welink: 'WeLink', weixin: '微信', telegram: 'Telegram', pinned: '置顶', replying: '正在回复…', liveFailed: '生成中断', group: '群聊', person: '单聊', loading: '正在加载…', empty: '还没有 {ch} 对话', noMatch: '没有匹配的 {ch} 对话',
             loadFailed: '加载失败', retry: '重试', openTasks: '{n} 项跟进中', allDone: '跟进已完成', segments: '{n} 段对话', messages: '{n} 条消息',
             readonly: '只读 · 这是 {ch} {kind}「{name}」的对话记录，在 {ch} 里 @助手 即可继续对话。', back: '返回我的对话',
             banner: '{ch} {kind} · {name}', start: '对话开始', newContext: '新的对话上下文', newContextHint: '之前的内容不再作为上下文', loadMore: '加载更早的消息', noMessages: '这个会话还没有对话记录',
@@ -29,7 +29,7 @@
             status_open: '跟进中', status_paused: '已暂停', status_done: '已完成', status_cancelled: '已取消',
             urgency_low: '低', urgency_normal: '普通', urgency_high: '高', urgency_urgent: '紧急',
             type_collector: '周期收集', type_digest: '定时汇报', atAllLabel: '@所有人', deliverTo: '投递目标', collectorItems: '台账条目',
-            remindWho: '提醒', everyone: '群内相关人', currentWeChat: '当前微信单聊', relatedPeople: '相关人', frequency: '频率', urgency: '紧急度', nextRemind: '下次提醒', nextNote: '跟进内容', reminded: '已提醒 {n} 次', lastReminded: '上次 {time}',
+            remindWho: '提醒', everyone: '群内相关人', currentWeChat: '当前微信单聊', currentWeChat_telegram: '当前 Telegram 单聊', readonly_telegram: '只读 · 这是 Telegram {kind}「{name}」的对话记录，在 Telegram 里给 Bot 发消息即可继续对话。', relatedPeople: '相关人', frequency: '频率', urgency: '紧急度', nextRemind: '下次提醒', nextNote: '跟进内容', reminded: '已提醒 {n} 次', lastReminded: '上次 {time}',
             progress: '最新进展', noProgress: '暂无更新', closed: '关闭', closedBy: '{time} · {who}', due: '截止', creator: '提出人', detail: '任务详情', timeline: '跟进记录',
             done: '完成', pause: '暂停', resume: '恢复', reopen: '重新打开', cancel: '取消任务', remindNow: '立即提醒', confirmRemind: '立即在 {ch} 中发送一次提醒？', confirmRemindTitle: '立即提醒',
             confirmClose: '确认将「{title}」标记为{action}？', actionFailed: '操作失败：{error}', updated: '已更新', timezone: '时间为 {zone} 时间',
@@ -42,7 +42,7 @@
         },
         'en-US': {
             tac_awaiting_approval: 'Awaiting requester approval', tac_queued: 'Queued', tac_running: 'Running', tac_done: 'Completed', tac_failed: 'Failed', tac_cancelled: 'Cancelled', tac_expired: 'Approval expired', tacReports: 'Agent reports', tacDelivery: 'Delivery failed', tacHint: 'The original requester must confirm in the original conversation with the task ID.',
-            mine: 'My chats', welink: 'WeLink', weixin: 'WeChat', pinned: 'Pinned', replying: 'Replying…', liveFailed: 'Generation interrupted', group: 'Group', person: 'Direct', loading: 'Loading…', empty: 'No {ch} conversations yet', noMatch: 'No matching {ch} conversations',
+            mine: 'My chats', welink: 'WeLink', weixin: 'WeChat', telegram: 'Telegram', pinned: 'Pinned', replying: 'Replying…', liveFailed: 'Generation interrupted', group: 'Group', person: 'Direct', loading: 'Loading…', empty: 'No {ch} conversations yet', noMatch: 'No matching {ch} conversations',
             loadFailed: 'Could not load', retry: 'Retry', openTasks: '{n} in follow-up', allDone: 'Follow-ups done', segments: '{n} contexts', messages: '{n} messages',
             readonly: 'Read only · {ch} {kind} "{name}". @mention the assistant in {ch} to continue.', back: 'Back to my chats',
             banner: '{ch} {kind} · {name}', start: 'Conversation start', newContext: 'New conversation context', newContextHint: 'Earlier messages are no longer in context', loadMore: 'Load earlier messages', noMessages: 'No messages in this conversation yet',
@@ -54,7 +54,7 @@
             status_open: 'Open', status_paused: 'Paused', status_done: 'Done', status_cancelled: 'Cancelled',
             urgency_low: 'Low', urgency_normal: 'Normal', urgency_high: 'High', urgency_urgent: 'Urgent',
             type_collector: 'Collector', type_digest: 'Digest report', atAllLabel: '@All', deliverTo: 'Deliver to', collectorItems: 'Collected items',
-            remindWho: 'Remind', everyone: 'Group members', currentWeChat: 'This WeChat contact', relatedPeople: 'People involved', frequency: 'Frequency', urgency: 'Urgency', nextRemind: 'Next reminder', nextNote: 'Ask about', reminded: 'Reminded {n}×', lastReminded: 'last {time}',
+            remindWho: 'Remind', everyone: 'Group members', currentWeChat: 'This WeChat contact', currentWeChat_telegram: 'This Telegram chat', readonly_telegram: 'Read only · Telegram {kind} "{name}". Message the bot in Telegram to continue.', relatedPeople: 'People involved', frequency: 'Frequency', urgency: 'Urgency', nextRemind: 'Next reminder', nextNote: 'Ask about', reminded: 'Reminded {n}×', lastReminded: 'last {time}',
             progress: 'Latest progress', noProgress: 'No update yet', closed: 'Closed', closedBy: '{time} · {who}', due: 'Due', creator: 'Raised by', detail: 'Task details', timeline: 'Follow-up log',
             done: 'Done', pause: 'Pause', resume: 'Resume', reopen: 'Reopen', cancel: 'Cancel task', remindNow: 'Remind now', confirmRemind: 'Send a reminder in {ch} now?', confirmRemindTitle: 'Remind now',
             confirmClose: 'Mark "{title}" as {action}?', actionFailed: 'Failed: {error}', updated: 'Updated', timezone: 'Times shown in {zone}',
@@ -366,10 +366,11 @@
             return; // 读取失败保持现状
         }
 
-        const hashChannel = ['#channels', '#welink', '#weixin'].includes(location.hash);
+        const hashChannel = ['#channels', '#welink', '#weixin', '#telegram'].includes(location.hash);
         const stored = storeGet(SOURCE_KEY);
         {
-            if (hashChannel && sources().includes('welink')) setSource('welink');
+            if (location.hash === '#telegram' && sources().includes('telegram')) setSource('telegram');
+            else if (hashChannel && sources().includes('welink')) setSource('welink');
             else if (location.hash === '#weixin' && sources().includes('weixin')) setSource('weixin');
             else setSource('mine', { remember: false });
         }
@@ -677,7 +678,7 @@
         draftPicker = dialog;dialog.className = 'dc-channel-recipient';
         dialog.setAttribute('aria-labelledby','dc-recipient-title');
         dialog.setAttribute('aria-describedby','dc-recipient-description');
-        dialog.innerHTML = `<header><div><small>${escapeHtml(channel === 'welink' ? 'WeLink' : tx('weixin'))}</small><h2 id="dc-recipient-title">${escapeHtml(lang() === 'en-US' ? 'Choose a recipient' : '选择接收方')}</h2></div><button type="button" data-recipient-close aria-label="${escapeHtml(lang() === 'en-US' ? 'Cancel' : '取消')}">×</button></header><p id="dc-recipient-description">${escapeHtml(lang() === 'en-US' ? 'Send directly as the connected assistant. Only conversations available to you are listed.' : '以已连接的助手身份直接发送，仅列出你有权限发送的已有会话。')}</p><div class="dc-recipient-preview"><small>${escapeHtml(lang() === 'en-US' ? 'Message to send' : '待发送消息')}</small><p>${escapeHtml(String(text || '').slice(0,200))}${String(text || '').length>200?'…':''}</p></div><input type="search" data-recipient-search placeholder="${escapeHtml(lang() === 'en-US' ? 'Search contacts or groups' : '搜索联系人或群聊')}" aria-label="${escapeHtml(lang() === 'en-US' ? 'Search recipients' : '搜索接收方')}"><div data-recipient-list role="list"><p role="status">${escapeHtml(tx('loading'))}</p></div><footer>${escapeHtml(lang() === 'en-US' ? 'Selecting a recipient sends this message. Cancel to keep editing.' : '点选接收方即发送；取消可继续编辑。')}</footer>`;
+        dialog.innerHTML = `<header><div><small>${escapeHtml(tx(channel))}</small><h2 id="dc-recipient-title">${escapeHtml(lang() === 'en-US' ? 'Choose a recipient' : '选择接收方')}</h2></div><button type="button" data-recipient-close aria-label="${escapeHtml(lang() === 'en-US' ? 'Cancel' : '取消')}">×</button></header><p id="dc-recipient-description">${escapeHtml(lang() === 'en-US' ? 'Send directly as the connected assistant. Only conversations available to you are listed.' : '以已连接的助手身份直接发送，仅列出你有权限发送的已有会话。')}</p><div class="dc-recipient-preview"><small>${escapeHtml(lang() === 'en-US' ? 'Message to send' : '待发送消息')}</small><p>${escapeHtml(String(text || '').slice(0,200))}${String(text || '').length>200?'…':''}</p></div><input type="search" data-recipient-search placeholder="${escapeHtml(lang() === 'en-US' ? 'Search contacts or groups' : '搜索联系人或群聊')}" aria-label="${escapeHtml(lang() === 'en-US' ? 'Search recipients' : '搜索接收方')}"><div data-recipient-list role="list"><p role="status">${escapeHtml(tx('loading'))}</p></div><footer>${escapeHtml(lang() === 'en-US' ? 'Selecting a recipient sends this message. Cancel to keep editing.' : '点选接收方即发送；取消可继续编辑。')}</footer>`;
         const close = () => { dialog.close();dialog.remove();if (draftPicker === dialog) draftPicker = null; };
         dialog.querySelector('[data-recipient-close]').onclick = close;
         dialog.addEventListener('cancel', event => { event.preventDefault();close(); });
@@ -1601,10 +1602,13 @@
         card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
 
+    // 只支持单聊跟进的频道
+    const directOnly = () => ['weixin', 'telegram'].includes(state.active?.channel);
+
     function assignees(task) {
-        const prefix = state.active?.channel === 'weixin' ? '' : '@';
+        const prefix = directOnly() ? '' : '@';
         const list = (task.assignees || []).map(item => `<span class="wl-person" title="${escapeHtml(item.account || '')}">${prefix}${escapeHtml(item.name || item.account)}</span>`);
-        if (task.atAll && state.active?.channel !== 'weixin') list.unshift(`<span class="wl-person">${escapeHtml(tx('atAllLabel'))}</span>`);
+        if (task.atAll && !directOnly()) list.unshift(`<span class="wl-person">${escapeHtml(tx('atAllLabel'))}</span>`);
         return list.length ? list.join('') : `<span class="wl-muted">${escapeHtml(tx('everyone'))}</span>`;
     }
 
@@ -1631,8 +1635,8 @@
             !closed ? `<select class="wl-urgency" data-wl-urgency aria-label="${escapeHtml(tx('urgency'))}">${['low', 'normal', 'high', 'urgent'].map(level => `<option value="${level}"${task.urgency === level ? ' selected' : ''}>${escapeHtml(tx('urgency'))} · ${escapeHtml(tx(`urgency_${level}`))}</option>`).join('')}</select>` : ''
         ].join('') : '';
         const rows = [
-            [tx('remindWho'), state.active.channel === 'weixin' ? escapeHtml(tx('currentWeChat')) : assignees(task)],
-            state.active.channel === 'weixin' && task.assignees?.length ? [tx('relatedPeople'), assignees(task)] : null,
+            [tx('remindWho'), directOnly() ? escapeHtml(tx('currentWeChat')) : assignees(task)],
+            directOnly() && task.assignees?.length ? [tx('relatedPeople'), assignees(task)] : null,
             [tx('frequency'), `${escapeHtml(task.frequency)}<span class="wl-urgency-tag is-${task.urgency}">${escapeHtml(tx(`urgency_${task.urgency}`))}</span>`],
             task.deliverTo?.id ? [tx('deliverTo'), escapeHtml(`${task.deliverTo.name || task.deliverTo.id}${task.deliverTo.kind === 'user' ? ` (${tx('person')})` : ''}`)] : null,
             task.status === 'open' && task.nextRemindAt ? [tx('nextRemind'), `<b>${escapeHtml(formatTime(task.nextRemindAt, true))}</b>${task.nextRemindNote ? `<span class="wl-note">${escapeHtml(task.nextRemindNote)}</span>` : ''}`] : null,

@@ -44,6 +44,7 @@ const multer = require('multer');
 console.log('[AI] AI Assistant route loaded. Runtime config will be read from settings, with provider-specific env fallback.');
 
 const { startsIndependentTopic, activeTopicRows, returnTopic, topicQuery, retainUserConstraints, taskSummaryGuide, summaryForTurn } = require('../models/agent-topic-context');
+const channelConfigs = require('../models/channels/channel-config');
 const RECENT_CONTEXT_MESSAGES = 8;
 const COMPRESS_TRIGGER_MESSAGES = 14;
 const COMPRESS_TRIGGER_CHARS = 14000;
@@ -1248,9 +1249,9 @@ async function handleChatRequest(req, res) {
 
         // 频道对话的跟进任务：本会话已有任务与工具使用规则拼进系统提示
         let followupSetup = null;
-        if (channelTurn && ['welink', 'weixin'].includes(channelTurn.channel) && (channelTurn.channel !== 'weixin' || channelTurn.conversation.kind === 'user') && homeAgent && (!agentMode || fullWeLink)) {
+        if (channelTurn && channelConfigs.isChannel(channelTurn.channel) && (!channelConfigs.followupsDirectOnly(channelTurn.channel) || channelTurn.conversation.kind === 'user') && homeAgent && (!agentMode || fullWeLink)) {
             try {
-                const channelConfig = await require(channelTurn.channel === 'weixin' ? '../models/channels/weixin-config-repository' : '../models/channels/welink-config-repository').getConfig();
+                const channelConfig = await channelConfigs.configRepository(channelTurn.channel).getConfig();
                 if (channelConfig.followup.enabled) {
                     const calendar = channelConfig.followup.calendar;
                     const ctx = { channel: channelTurn.channel, conversation: channelTurn.conversation, toolSessionId: channelTurn.toolSessionId || '', aiSessionId: savedSessionId || '', actor: channelTurn.actor || '', actorName: channelTurn.actorName || '', isSuperAdminSender: Boolean(channelTurn.isSuperAdmin || channelTurn.isSuperAdminSender), userText: String(lastMessage.content || '').slice(0, 6000) };

@@ -549,7 +549,7 @@ app.use('/api', (req, res, next) => {
     if (req.method === 'PUT' && req.path === '/ai/conversation-list') return next(); // 登录用户仅维护自己在当前租户的列表偏好
     if (req.method === 'DELETE' && /^\/ai\/sessions\/[^/]+$/.test(req.path)) return next(); // 路由仅允许删除本人会话，运行中的对话不可删除
     if (req.method === 'POST' && req.path === '/report-msg/export') return next(); // 仅生成并返回当前用户的月报文件
-    if (req.method === 'POST' && /^\/channels\/(?:welink|weixin)\/push$/.test(req.path)) return next(); // 路由内校验：管理员，或已开放普通用户推送且目标在默认推送范围内
+    if (req.method === 'POST' && /^\/channels\/(?:welink|weixin|telegram)\/push$/.test(req.path)) return next(); // 路由内校验：管理员，或已开放普通用户推送且目标在默认推送范围内
     if (/^\/agent-workspace(?:\/.*)?$/.test(req.path)) return next(); // 路由内按本机/桌面/管理员门禁与会话归属校验
     if (req.path.startsWith('/agent-mcp/')) return next(); // 智能体工具在路由内按操作校验权限
     if (/^\/vault(?:\/.*)?$/.test(req.path)) return next(); // 保险箱：每个登录账号只读写自己的条目，路由内按账号隔离
@@ -1013,6 +1013,10 @@ async function startServer() {
             require('./models/channels/weixin-bridge-service')
                 .autoStartAll(async () => (await tenantsRepo.listManagedTenants()).filter(item => item.status === 'active').map(item => item.id))
                 .catch(err => console.error('[Weixin] 自动连接失败：', err.message));
+            // Telegram：已启用的租户自动开始收消息（每个 Bot 一条长轮询）
+            require('./models/channels/telegram-bridge-service')
+                .autoStartAll(async () => (await tenantsRepo.listManagedTenants()).filter(item => item.status === 'active').map(item => item.id))
+                .catch(err => console.error('[Telegram] 自动连接失败：', err.message));
             // 频道跟进任务：每分钟检查到期提醒，在原群/单聊 @ 相关人
             require('./models/channels/followup-scheduler')
                 .start(async () => (await tenantsRepo.listManagedTenants()).filter(item => item.status === 'active').map(item => item.id));

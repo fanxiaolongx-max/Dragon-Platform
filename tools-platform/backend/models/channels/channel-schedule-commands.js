@@ -2,6 +2,7 @@
 const schedules = require('../dragon-claw-schedules');
 const parser = require('../dragon-claw-schedule-parser');
 const chat = require('../ai-chat-repository');
+const channelConfig = require('./channel-config');
 const { REGION_TIME } = require('../schedule-timezone');
 
 const STATUS = { active: '等待执行', running: '执行中', done: '已完成', cancelled: '已取消', failed: '失败' };
@@ -51,13 +52,13 @@ function formatTime(value, timezone) {
 }
 
 async function handle({ channel, conversation, actor, toolSessionId, text, aiSessionId, modelId, onEvent }) {
-    if (!['welink', 'weixin'].includes(channel) || !conversation?.id) return false;
-    const config = await require(channel === 'weixin' ? './weixin-config-repository' : './welink-config-repository').getConfig();
+    if (!channelConfig.isChannel(channel) || !conversation?.id) return false;
+    const config = await channelConfig.configRepository(channel).getConfig();
     const command = intent(text, { channel, assistantNames: [config.assistantInfo?.name, config.assistantInfo?.nameEn] });
     if (!command) return false;
     const owner = require('./dragon-claw-channel-bridge').conversationUser(channel, conversation, actor).username;
     const pagePath = `/channels/${channel}`;
-    const pageTitle = `${channel === 'weixin' ? '微信' : 'WeLink'} 频道`;
+    const pageTitle = `${channelConfig.LABELS[channel]} 频道`;
     const sessionId = await chat.getOrCreateSession({ owner, sessionId: aiSessionId || undefined, pagePath, pageTitle });
     let reply;
     let event = null;

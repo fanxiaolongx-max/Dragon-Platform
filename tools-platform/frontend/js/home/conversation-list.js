@@ -117,7 +117,7 @@
                 else if (typeof window.showPlatformNotice === 'function') await window.showPlatformNotice({ title: L('无法重命名', 'Cannot rename'), message, tone: 'info' });
                 return;
             }
-            const isChannel = Boolean(item?._sourceType && ['weixin','welink'].includes(item._sourceType)) || ['weixin','welink'].includes(source);
+            const isChannel = Boolean(item?._sourceType && ['weixin','welink','telegram'].includes(item._sourceType)) || ['weixin','welink','telegram'].includes(source);
             if (isChannel) {
                 const message = L('外部频道对话名称由原客户端管理，暂不支持重命名', 'Channel conversations are managed by the original client and cannot be renamed.');
                 if (window.AppDialog?.alert) await window.AppDialog.alert(message, { title: L('无法重命名', 'Cannot rename'), tone: 'info' });

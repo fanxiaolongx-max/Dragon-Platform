@@ -2,6 +2,7 @@
 // 用户说「记一下 / 后边跟进 / 提醒某人」时由模型调用 followup_create，回复进度或「完成」时调用 update / close。
 // 工具只能读写本会话的跟进任务，不开放平台其他写能力；模型不支持函数调用时退回普通回复。
 const repo = require('./channel-followups-repository');
+const { followupsDirectOnly, LABELS } = require('./channel-config');
 const schedule = require('./followup-schedule');
 const agentLoop = require('../agent-loop');
 
@@ -164,7 +165,7 @@ async function buildPrompt(ctx, calendar) {
     return `
 **跟进任务（本会话的持久记忆）**
 你可以使用 followup_* 工具在平台中持久保存当前${ctx.conversation.kind === 'group' ? '群聊' : '单聊'}的跟进任务，平台会按频率自动发送提醒，任务进展在平台工作区可见。
-${ctx.channel === 'weixin' ? '- 当前是微信单聊：提醒只发回此联系人，不支持群聊 @，assignees 只作为任务备注；不得承诺给其他联系人发送消息。' : '- WeLink 群聊可在提醒时 @ 相关人；需要 @所有人 时设 atAll=true。'}
+${followupsDirectOnly(ctx.channel) ? `- 当前是${LABELS[ctx.channel]}单聊：提醒只发回此联系人，不支持群聊 @，assignees 只作为任务备注；不得承诺给其他联系人发送消息。` : '- WeLink 群聊可在提醒时 @ 相关人；需要 @所有人 时设 atAll=true。'}
 - 当前时间：${schedule.describeNow(now, calendar)}。当前时刻 ISO 格式参考：${schedule.formatZoneIso(now, cal.timezone)}。当前默认工作日历：${workdaysLabel} ${cal.workStart}–${cal.workEnd}（时区 ${cal.timezone}）；紧急任务也可在非工作日 ${cal.urgentStart}–${cal.urgentEnd} 跟进。
 - 若用户提出固定时刻或按星期几的周期要求（如“每个工作日 18:00 收集”“每周二 18:05 汇报”），必须设置 scheduleSpec（不要只用 intervalMinutes，否则整天间隔会被对齐到上午）；如与当前日历时区或工作日不同（例如中国团队周一至周五北京时间 18:00），请在 scheduleSpec 中显式传入 weekdays（如 [1,2,3,4,5] 或 [2]）与 timezone（如 "Asia/Shanghai"）。
 - 若用户需要“定期群内收集进展 + 定期汇总汇报”：创建 1 个 taskType="collector" 的采集任务与 1 个 taskType="digest" 的汇总汇报任务，并把 digest 的 sourceFollowupId 指向 collector 的 ID；若用户要求仅汇报给本人，可设置 deliverTo={ kind:"user", id:"${ctx.actor || ''}", name:"${ctx.actorName || ''}" }（如不确定对方是否单聊过助理可说明“会尝试私聊投递，未开启单聊时回落到本群”）。
@@ -296,7 +297,7 @@ async function execute(ctx, name, args = {}, calendar) {
  */
 async function runTurn({ client, systemInstruction, messages, ctx, calendar, signal, onDelta, onEvent, maxOutputTokens, temperature, model, extras = null }) {
     const events = [];
-    const isWeChat = ctx.channel === 'weixin';
+    const isWeChat = followupsDirectOnly(ctx.channel);
     const wantsFollowup = /跟进|催办|记一下|记录|进展|暂停|恢复|关闭|取消|完成|follow.?up|progress|pause|resume/i.test(ctx.userText || '');
     const result = await agentLoop.runToolLoop({
         extras, // 频道附加工具：技能目录（load_skill）、平台工具向导、受信任的 MCP 服务

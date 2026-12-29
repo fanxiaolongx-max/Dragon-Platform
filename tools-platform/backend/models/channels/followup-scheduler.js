@@ -3,6 +3,7 @@
 // - 认领时先把 next_remind_at 推进到下一次，同一任务不会被重复发送；发送失败 10 分钟后重试；
 // - 频道未启用、未连接或关闭了跟进功能的租户跳过，任务保持到期状态，连上后再发。
 const { runWithTenant } = require('../tenant-context');
+const { IDS: CHANNEL_IDS, isChannel, configRepository, followupsDirectOnly } = require('./channel-config');
 const repo = require('./channel-followups-repository');
 const schedule = require('./followup-schedule');
 const { URGENCY_LABEL, assigneeText, formatTime } = require('./followup-agent');
@@ -35,7 +36,7 @@ function sanitizePlainText(text) {
 
 function buildCollectorReminderText(task, calendar) {
     const lines = [];
-    const isWeChat = task.channel === 'weixin';
+    const isWeChat = followupsDirectOnly(task.channel); // 只支持单聊的频道
     const mention = mentionLine(task.assignees, { atAll: task.atAll, isWeChat });
     lines.push(`📋 收集提醒 · ${task.title}${mention ? `\n${mention}` : ''}`);
     if (task.nextRemindNote) lines.push(`说明：${task.nextRemindNote}`);
@@ -144,7 +145,7 @@ function reminderText(task, calendar) {
     if (task.taskType === 'collector') return buildCollectorReminderText(task, calendar);
     if (task.taskType === 'digest') return deterministicDigestText(task, null, Array.isArray(task.items) ? task.items : [], [], calendar);
     const lines = [];
-    const isWeChat = task.channel === 'weixin';
+    const isWeChat = followupsDirectOnly(task.channel); // 只支持单聊的频道
     const mention = mentionLine(task.assignees, { atAll: task.atAll, isWeChat });
     lines.push(`⏰ **跟进提醒 · ${task.title}**${mention ? `\n${mention}` : ''}`);
     const detail = sanitizePlainText(task.detail);
@@ -211,7 +212,7 @@ async function runTenant(tenantId, { push, now = new Date(), summarize } = {}) {
         const send = push || (options => require('./index').push(options));
         let checked = 0;
         let sent = 0;
-        for (const channel of ['welink', 'weixin']) {
+        for (const channel of CHANNEL_IDS) {
             const config = await channelConfig(channel);
             if (!config.enabled || !config.followup.enabled) continue;
             // 在 LIMIT 前按频道过滤，已停用频道的积压不会挡住其他频道。
@@ -227,8 +228,8 @@ async function runTenant(tenantId, { push, now = new Date(), summarize } = {}) {
 }
 
 async function channelConfig(channel) {
-    if (!['welink', 'weixin'].includes(channel)) throw Object.assign(new Error('不支持的跟进频道'), { statusCode: 400, code: 'FOLLOWUP_CHANNEL_INVALID' });
-    return require(channel === 'weixin' ? './weixin-config-repository' : './welink-config-repository').getConfig();
+    if (!isChannel(channel)) throw Object.assign(new Error('不支持的跟进频道'), { statusCode: 400, code: 'FOLLOWUP_CHANNEL_INVALID' });
+    return configRepository(channel).getConfig();
 }
 
 async function tick(listTenantIds) {
