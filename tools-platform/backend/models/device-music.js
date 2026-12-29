@@ -131,10 +131,57 @@ function lyricLines(song) {
     return (song.lyrics || []).slice(0, MAX_LYRICS).map(line => `L\t${line.ms}\t${line.text.slice(0, 60)}\n`).filter(line => (bytes += Buffer.byteLength(line)) <= MAX_LYRIC_BYTES);
 }
 
-/** 从 ms 开始转成 PCM（24 kHz 单声道 16 位），一块块交给 onPcm；它返回 Promise 时等它。小喇叭放不出的低音去掉，免得破音。 */
+// 设备是个小喇叭：低音又重又响时会发颤、破音，而它本来也放不出多少低音。
+// 混成单声道（浮点，不在这一步削顶）→ 去掉 150 Hz 以下 →（低音太重的歌）400 Hz 以下太响时压低，中高音不动 → 限幅。
+const MONO = `[0:a:0]aresample=${RATE}:rematrix_maxval=1,aformat=sample_fmts=fltp:channel_layouts=mono,highpass=f=150`;
+const LIMIT = 'alimiter=limit=0.9:attack=3:release=60:level=0[out]';
+const SOFTEN = ',acrossover=split=400:order=4th[low][high];[low]acompressor=threshold=-22dB:ratio=4:attack=3:release=120:knee=4:makeup=1:detection=rms[soft];[soft][high]amix=inputs=2:normalize=0,';
+const forSpeaker = heavy => `${MONO}${heavy ? SOFTEN : ','}${LIMIT}`;
+
+/** 150–400 Hz 有多响：每 0.1 秒量一次，取较响的那 5%（dB，满幅为 0）。 */
+const HEAVY_BASS = -17;   // 实测钢琴曲都在 -17.3 以下，小喇叭放着没问题；流行歌多在 -16.6 以上
+function bassOf(ffmpeg, target) {
+    return new Promise((resolve, reject) => {
+        const child = spawn(ffmpeg, [...INPUT, '-loglevel', 'error', '-i', target, '-filter_complex', `${MONO},lowpass=f=400,lowpass=f=400,aresample=2000[out]`, '-map', '[out]', '-f', 's16le', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+        const timer = setTimeout(() => child.kill('SIGKILL'), 20000), levels = [];
+        let sum = 0, count = 0, half = null;
+        const take = value => {
+            sum += value * value;
+            if (++count === 200) { levels.push(sum / count); sum = count = 0; }
+        };
+        child.stdout.on('data', data => {
+            const pcm = half ? Buffer.concat([half, data]) : data;
+            for (let i = 0; i + 1 < pcm.length; i += 2) take(pcm.readInt16LE(i) / 32768);
+            half = pcm.length & 1 ? pcm.subarray(pcm.length - 1) : null;
+        });
+        child.on('error', error => { clearTimeout(timer); reject(error); });
+        child.on('close', code => {
+            clearTimeout(timer);
+            if (code !== 0) return reject(new Error(`ffmpeg ${code}`));
+            levels.sort((a, b) => a - b);
+            resolve(Math.round(100 * Math.log10((levels[Math.floor(levels.length * 0.95)] || 0) + 1e-9)) / 10);
+        });
+    });
+}
+/** 每首歌只量一次（约半秒），记在歌的信息里；量不出来就当低音重。 */
+async function heavyBass(song, ffmpeg) {
+    if (Number.isFinite(song.bass)) return song.bass > HEAVY_BASS;
+    try {
+        const bass = await bassOf(ffmpeg, file(song.id, 'audio'));
+        const latest = await load(song.owner, song.id);   // 期间可能刚配了歌词，或已经删掉
+        if (latest) await save({ ...latest, bass });
+        return bass > HEAVY_BASS;
+    } catch (error) {
+        console.error('[device] music bass check failed:', error.message);
+        return true;
+    }
+}
+
+/** 从 ms 开始转成 PCM（24 kHz 单声道 16 位），一块块交给 onPcm；它返回 Promise 时等它。 */
 async function stream({ song, ms = 0, signal, onPcm }, ffmpeg = ffmpegPath()) {
     if (!ffmpeg) throw failure(503, 'MUSIC_NO_FFMPEG', '电脑上没有装 ffmpeg，放不了音乐');
-    const child = spawn(ffmpeg, [...INPUT, '-loglevel', 'error', '-ss', String(ms / 1000), '-i', file(song.id, 'audio'), '-vn', '-ac', '1', '-ar', String(RATE), '-af', 'highpass=f=150', '-f', 's16le', 'pipe:1'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const filter = forSpeaker(await heavyBass(song, ffmpeg));
+    const child = spawn(ffmpeg, [...INPUT, '-loglevel', 'error', '-ss', String(ms / 1000), '-i', file(song.id, 'audio'), '-filter_complex', filter, '-map', '[out]', '-ar', String(RATE), '-ac', '1', '-f', 's16le', 'pipe:1'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     const stop = () => child.kill('SIGKILL');
     signal?.addEventListener('abort', stop, { once: true });
     if (signal?.aborted) stop();
@@ -157,4 +204,4 @@ async function stream({ song, ms = 0, signal, onPcm }, ffmpeg = ffmpegPath()) {
 }
 
 const exists = id => fs.existsSync(file(id, 'audio'));
-module.exports = { MAX_BYTES, FORMATS, RATE, add, exists, ffmpegPath, list, load, lyricLines, nameOf, parseInfo, parseLyrics, remove, setLyrics, step, stream, tempFile };
+module.exports = { MAX_BYTES, FORMATS, RATE, HEAVY_BASS, add, bassOf, exists, ffmpegPath, list, load, lyricLines, nameOf, parseInfo, parseLyrics, remove, setLyrics, step, stream, tempFile };

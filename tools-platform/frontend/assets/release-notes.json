@@ -1,12 +1,10 @@
 {
   "zh": [
-    "频道会话新增 Telegram：可同时接入多个 Bot，每个 Bot 的对话互相独立；支持查看记录、以 Bot 身份回复、定时任务、审批提醒和主动推送，默认只有机主本人可用。",
-    "修复「频道对接」设置页首次打开时可能显示加载失败的问题。",
-    "小设备播放音乐时，安静的弹拨和钢琴段落里的“沙沙”声明显减少，设备无需更新。"
+    "小设备播放低音较重的歌时自动压低过响的低音并防止破音，钢琴等低音不重的歌保持原样。",
+    "修复深色主题下频道「访问控制」看不出当前选中哪种模式的问题，并在 Telegram 人员名单中标明机主始终可用。"
   ],
   "en": [
-    "Channels now include Telegram: connect several bots at once, each with its own conversations, with history, replying as the bot, schedules, approval alerts and push messages. Only the owner can use them by default.",
-    "Fixed the Channels settings page sometimes failing to load the first time it is opened.",
-    "Music on the small device has far less hiss in quiet plucked and piano passages, with no device update needed."
+    "The small device now tames overly loud bass and prevents clipping on bass-heavy songs, while piano and other lighter tracks stay as they are.",
+    "Fixed the selected mode not being visible in channel Access control under the dark theme, and the Telegram people list now shows that the owner is always allowed."
   ]
 }

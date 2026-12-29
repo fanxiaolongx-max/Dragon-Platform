@@ -7932,6 +7932,11 @@ html[data-theme="dark"] .builtin-sync-error-card p { color: #fca5a5; }
     color: var(--nsw-ink2);
 }
 
+:is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nch-seg button.active {
+    background: #2563eb;
+    color: #fff;
+}
+
 :is(html[data-theme="dark"], html[data-platform-theme="dark"]) .nch-row input:not([type="checkbox"]):not([type="radio"]) {
     background: var(--nsw-chip);
     border-color: var(--nsw-line-strong);

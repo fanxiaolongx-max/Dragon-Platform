@@ -212,3 +212,38 @@ test('songs over HTTP: tags, lyrics, order, resuming in the middle', { skip: noF
     assert.match((await play(`id=${two.id}&by=1&shuffle=1`)).info, new RegExp(one.id), 'shuffle still visits the other one');
     assert.equal((await device(`/play?id=${one.id}`, 'bob')).status, 404);
 });
+
+test('playing tames heavy bass and never clips, but leaves the rest alone', { skip: !music.ffmpegPath() }, async () => {
+    // 前一秒 220 Hz 接近满幅，后一秒 1500 Hz 中等音量
+    const rate = 48000, pcm = Buffer.alloc(rate * 2 * 4);
+    for (let i = 0; i < rate * 2; i++) {
+        const value = Math.round((i < rate ? 32767 * Math.sin(2 * Math.PI * 220 * i / rate) : 8000 * Math.sin(2 * Math.PI * 1500 * i / rate)));
+        pcm.writeInt16LE(value, i * 4);
+        pcm.writeInt16LE(value, i * 4 + 2);
+    }
+    const head = Buffer.alloc(44);
+    head.write('RIFF', 0); head.writeUInt32LE(36 + pcm.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(2, 22);
+    head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 4, 28); head.writeUInt16LE(4, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(pcm.length, 40);
+    const temp = await music.tempFile();
+    require('node:fs').writeFileSync(temp, Buffer.concat([head, pcm]));
+    const song = await music.add({ username: 'bass', name: 'bass.wav', temp });
+    const parts = [];
+    await music.stream({ song, onPcm: async chunk => { parts.push(chunk); } });
+    const out = Buffer.concat(parts), level = (from, to) => {
+        let sum = 0, peak = 0;
+        for (let i = Math.round(from * music.RATE); i < to * music.RATE; i++) { const v = out.readInt16LE(i * 2); sum += v * v; peak = Math.max(peak, Math.abs(v)); }
+        return { rms: Math.sqrt(sum / ((to - from) * music.RATE)), peak };
+    };
+    assert.ok(level(0, 1.9).peak < 30000, String(level(0, 1.9).peak));
+    assert.ok(level(0.3, 0.9).rms < 23170 / 3, `bass ${level(0.3, 0.9).rms}`);
+    assert.ok(Math.abs(level(1.3, 1.9).rms / (8000 / Math.SQRT2) - 1) < 0.1, `middle ${level(1.3, 1.9).rms}`);
+    // 量过的记下来；低音不重的歌一点不动
+    const saved = await music.load('bass', song.id);
+    assert.ok(saved.bass > music.HEAVY_BASS, String(saved.bass));
+    const light = [];
+    await music.stream({ song: { ...saved, bass: -30 }, onPcm: async chunk => { light.push(chunk); } });
+    const untouched = Buffer.concat(light);
+    let sum = 0;
+    for (let i = music.RATE * 0.3; i < music.RATE * 0.9; i++) sum += untouched.readInt16LE(i * 2) ** 2;
+    assert.ok(Math.sqrt(sum / (music.RATE * 0.6)) > 18000, 'light songs keep their bass');
+});
