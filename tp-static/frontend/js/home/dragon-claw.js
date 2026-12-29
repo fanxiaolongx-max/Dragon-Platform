@@ -1586,6 +1586,7 @@
         enabled: false,
         voices: [],
         defaultVoiceId: '',
+        selectedVoiceId: '',
         identity: '',
         statusSeq: 0,
         seq: 0,
@@ -1599,17 +1600,28 @@
     };
 
     function selectedReadAloudVoiceId() {
+        const serverSaved = readAloud.selectedVoiceId;
+        if (serverSaved && (!readAloud.voices.length || readAloud.voices.some(v => v.id === serverSaved))) return serverSaved;
         let saved = '';
         try { saved = localStorage.getItem(READ_ALOUD_VOICE_KEY) || ''; } catch { /* ignore */ }
         if (saved && (!readAloud.voices.length || readAloud.voices.some(v => v.id === saved))) return saved;
         return readAloud.defaultVoiceId || readAloud.voices[0]?.id || '';
     }
 
-    function saveReadAloudVoiceId(voiceId) {
+    function saveReadAloudVoiceId(voiceId, { syncServer = true } = {}) {
+        readAloud.selectedVoiceId = String(voiceId || '');
         try {
             if (voiceId) localStorage.setItem(READ_ALOUD_VOICE_KEY, voiceId);
             else localStorage.removeItem(READ_ALOUD_VOICE_KEY);
         } catch { /* ignore */ }
+        if (syncServer && authHeaders().Authorization) {
+            fetch('/api/ai/speech/read-aloud/voice', {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', ...authHeaders() },
+                body: JSON.stringify({ voiceId: voiceId || '' })
+            }).catch(() => {});
+        }
     }
 
     function applyReadAloudVisibility(enabled) {
@@ -1645,6 +1657,10 @@
             if (data?.enabled) {
                 readAloud.voices = Array.isArray(data.voices) ? data.voices : [];
                 readAloud.defaultVoiceId = String(data.defaultVoiceId || readAloud.voices[0]?.id || '');
+                const serverSelected = String(data.selectedVoiceId || '');
+                if (serverSelected && readAloud.voices.some(v => v.id === serverSelected)) {
+                    saveReadAloudVoiceId(serverSelected, { syncServer: false });
+                }
                 applyReadAloudVisibility(true);
                 return true;
             }
@@ -1946,7 +1962,8 @@
             item.setAttribute('aria-checked', String(v.id === currentId));
             item.dataset.dcVoiceId = v.id;
             const displayName = en ? (v.nameEn || v.name) : v.name;
-            const meta = [v.gender, v.accent].filter(Boolean).join(' · ');
+            const sourceTag = v.source === 'own' ? (en ? 'My voice' : '自建') : v.source === 'favorite' ? (en ? 'Saved' : '收藏') : '';
+            const meta = [sourceTag, v.gender, v.accent].filter(Boolean).join(' · ');
             item.innerHTML = `<span class="dc-voice-name">${escapeHtml(displayName)}</span>${meta ? `<span class="dc-voice-meta">${escapeHtml(meta)}</span>` : ''}${v.id === currentId ? '<span class="dc-voice-check" aria-hidden="true">✓</span>' : ''}`;
             item.addEventListener('click', () => {
                 saveReadAloudVoiceId(v.id);
@@ -2256,7 +2273,7 @@
         markRunningChats();
         el.send.setAttribute('aria-label', generating ? tx('stop') : tx('send'));
         el.send.title = generating ? tx('stop') : tx('send');
-        const readyAttachments = !external.active && state.attachments.some(item => item.status === 'ready');
+        const readyAttachments = canAttach() && state.attachments.some(item => item.status === 'ready');
         el.send.disabled = (state.restoring && !isSideCommand(el.input.value)) || (!generating && !el.input.value.trim() && !readyAttachments)
             || (external.active && (!external.composer?.canSend || external.sending))
             || (!generating && Boolean(sharedLiveState?.busy) && !isSideCommand(el.input.value));
@@ -2955,16 +2972,30 @@
     // 选中即上传到本人附件目录；发送时把文件链接附在消息末尾（模型用文件工具按路径读取，历史里显示成文件卡片）
     const ATTACH_MARK = '📎 附件：';
     const ATTACH_BLOCK_RE = new RegExp(`\\n*${ATTACH_MARK}\\n((?:- \\[[^\\]\\n]*\\]\\(<[^>\\n]+>\\)\\n?)+)\\s*$`);
+    // 发给第三方 Agent 的写法：每行一个本机路径。不用 Markdown，桌面端显示的文字才和发出的一致，能核对回执
+    const ATTACH_PATHS_RE = new RegExp(`\\n*${ATTACH_MARK}\\s*\\n((?:[ \\t]*(?:/|[A-Za-z]:[\\\\/])[^\\n]+(?:\\n+|$))+)\\s*$`);
     function splitAttachments(text) {
         const value = String(text || '');
         const match = value.match(ATTACH_BLOCK_RE);
-        if (!match) return { text: value, files: [] };
+        if (!match) {
+            const plain = value.match(ATTACH_PATHS_RE);
+            return plain ? { text: value.slice(0, plain.index).trim(), files: plain[1].trim().split('\n').map(line => line.trim()).map(file => ({ name: file.split(/[\\/]/).pop(), path: file })) }
+                : { text: value, files: [] };
+        }
         const files = [...match[1].matchAll(/- \[([^\]\n]*)\]\(<([^>\n]+)>\)/g)].map(item => ({ name: item[1], path: item[2] }));
         return { text: value.slice(0, match.index).trim(), files };
     }
     function attachmentBlock() {
         const ready = state.attachments.filter(item => item.status === 'ready');
         return ready.length ? `\n\n${ATTACH_MARK}\n${ready.map(item => `- [${item.name.replace(/[\[\]]/g, '')}](<${item.workspacePath || item.path}>)`).join('\n')}` : '';
+    }
+    // 第三方会话里没有平台的输入框（只读记录、微信）时不收附件
+    const canAttach = () => !external.active || Boolean(external.composer?.canSend) && !external.sending;
+    // 从 Excel、Word 复制的文字会顺带一张图片：这种按文字粘贴
+    function pastedFiles(data) {
+        const files = [...(data?.files || [])];
+        const textCopy = data?.types?.includes('text/html') && data.getData('text/plain').trim();
+        return textCopy && files.every(file => file.type.startsWith('image/')) ? [] : files;
     }
     function formatBytes(bytes) {
         return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -3041,7 +3072,7 @@
                 : '我已在浏览器完成授权，跳回的本机回调地址已转交给服务器上的登录程序。请检查登录状态并继续。';
         }
         el.thread.querySelectorAll('.dc-continue').forEach(node => node.remove()); // 发了新消息，「继续执行」不再适用
-        if (external.active) return sendExternal(content);
+        if (external.active) return sendExternal(content, { withAttachments });
         if (isSideCommand(content)) return runSlashCommand(content);
         if (state.controller || state.restoring) return;
         if (runSlashCommand(content)) return;
@@ -3055,9 +3086,11 @@
         const activeConn = connector?.getSelectedConnector?.();
         try { connector?.validateSelection?.(); } catch(error) { showToast(error.message);return; }
         if (activeConn?.startsWith('desktop:')) {
-            const provider = activeConn.slice(8);
+            const provider = activeConn.slice(8), attached = state.attachments; // 进入新会话会清掉附件，先留着
             if (!window.HomeDesktopAgents?.newChat?.({provider,force:true})) { showToast(lang()==='en-US'?'The agent is unavailable. Check its connection.':'智能体尚未就绪，请检查连接');return; }
-            return sendExternal(content);
+            state.attachments = attached;
+            renderAttachments();
+            return sendExternal(content, { withAttachments });
         }
         if (activeConn === 'weixin' || activeConn === 'welink') {
             return window.HomeWelinkThreads?.composeNew?.(activeConn, content);
@@ -3654,10 +3687,11 @@
         message.querySelector('.dc-msg-main')?.prepend(node);
     }
 
-    // 设备的长录音：在用户气泡里直接播放。录音只有本人能取，取不到（共享成员、录音已清理）就不显示播放器
-    function addRecording(message, id) {
+    // 设备的长录音，或在设备上说的一句话的原声（voice）：在用户气泡里直接播放。录音只有本人能取，取不到（共享成员、录音已清理）就不显示播放器
+    function addRecording(message, id, voice = false) {
         if (!/^[0-9a-f]{16}$/.test(String(id || '')) || message.dataset.recording) return;
         message.dataset.recording = id;
+        if (voice) message.dataset.voice = '1';
         const player = document.createElement('audio');
         player.className = 'dc-msg-recording';
         player.controls = true;
@@ -3673,7 +3707,7 @@
     function nameSpeakers(reply) {
         const recording = reply.previousElementSibling?.dataset?.recording;
         const body = reply.querySelector('.dc-msg-body');
-        if (!recording || !body || body.querySelector('.dc-speaker-name')) return;
+        if (!recording || reply.previousElementSibling.dataset.voice || !body || body.querySelector('.dc-speaker-name')) return;
         const seconds = text => text.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
         const lines = [...body.querySelectorAll('p > strong:first-child')].flatMap(node => {
             const match = /^((?:\d+:)?\d\d:\d\d)(?: (.+))?$/.exec(node.textContent);
@@ -3733,7 +3767,10 @@
             addUserTools(message, text, text, { createdAt: item.created_at });
             const list = Array.isArray(events) ? events : [];
             addSpeaker(message, list.find(event => event?.type === 'speaker')?.name);
-            if (!list.some(event => event?.type === 'shared_author')) addRecording(message, list.find(event => event?.type === 'recording')?.id);
+            if (!list.some(event => event?.type === 'shared_author')) {
+                const recording = list.find(event => event?.type === 'recording');
+                addRecording(message, recording?.id, recording?.voice === true);
+            }
             window.DragonClawSkills?.decorateUser?.(message);
         }
         // 共享对话：别人发的消息标注发送账号（shared-conversations.js）
@@ -4389,7 +4426,7 @@
                 reply.before(userMessage);
                 addUserTools(userMessage, question, question);
                 addSpeaker(userMessage, meta.speaker);
-                addRecording(userMessage, meta.recording);
+                addRecording(userMessage, meta.recording, meta.voice === true);
                 window.DragonClawSkills?.decorateUser?.(userMessage);
                 state.messages.push({ role: 'user', content: question });
                 scrollThread(true);
@@ -5417,7 +5454,9 @@
         const previous = external.active ? external.onExit : null;
         const sameOwner = external.active && external.owner === owner;
         if (!external.active) external.draft = el.input.value; // 我的对话里没发出的草稿，返回时还原
-        el.input.value = ''; // 外部会话之间不带草稿，避免发错对象
+        el.input.value = ''; // 外部会话之间不带草稿和附件，避免发错对象
+        state.attachments = [];
+        renderAttachments();
         autoResize();
         external.onExit = null;
         previous?.({ switching: sameOwner });
@@ -5457,6 +5496,7 @@
             renderMarkdown,
             avatar: AVATAR,
             addMessage: (role, text, options) => addMessage(role, text, options),
+            splitAttachments,
             createThinkingActivity: message => showThinking(message),
             createStreamRenderer: (message, activity) => createRenderer(message, activity),
             addCopy: (message, text, options) => addMessageTools(message, text, options),
@@ -5478,28 +5518,68 @@
         updateSendButton();
     }
 
-    async function sendExternal(content) {
+    async function sendExternal(content, { withAttachments = false, draftAction = '' } = {}) {
         const composer = external.composer, entry = external.entry;
         if (!composer?.canSend || external.sending) return;
+        const typed = content;
+        const attached = withAttachments ? state.attachments.filter(item => item.status === 'ready') : [];
+        if (withAttachments && state.attachments.some(item => item.status === 'uploading')) { showToast(tx('attachPending')); return; }
+        if (attached.length) content = `${content.trim() || (lang() === 'en-US' ? 'Please look at the attached files.' : '请看一下附件。')}\n\n${ATTACH_MARK}\n${attached.map(item => item.path).join('\n')}`;
         window.HomeAgentDiscussion?.lock?.();
         external.sending = true;
         el.input.disabled = true;
         updateSendButton();
         if(!content.trim()){external.sending=false;setExternalComposer(external.composer);return;}
         let status=el.form.querySelector('[data-external-send-status]');if(!status){status=document.createElement('div');status.dataset.externalSendStatus='';status.className='dc-external-send-status';status.setAttribute('role','status');el.form.append(status);}
-        status.classList.remove('is-error');status.textContent=lang()==='en-US'?'Sending to the desktop session…':'正在发送到桌面会话…';
+        status.classList.remove('is-error','is-draft');status.textContent=lang()==='en-US'?'Sending to the desktop session…':'正在发送到桌面会话…';
         let keep = true;
-        try { keep = (await composer.send(content)) === false;if(external.entry===entry)status.textContent=keep?(lang()==='en-US'?'Not sent. Your draft is preserved.':'尚未发送，已保留输入内容。'):(lang()==='en-US'?'Submitted. Waiting for the desktop agent.':'已提交，等待桌面 Agent 回复。'); } catch(error) { keep = true;if(external.entry===entry){status.textContent=error?.message||String(error);status.classList.add('is-error');} }
+        try { keep = (await composer.send(content, { typed, draftAction })) === false;if(external.entry===entry)status.textContent=keep?(lang()==='en-US'?'Not sent. Your draft is preserved.':'尚未发送，已保留输入内容。'):(lang()==='en-US'?'Submitted. Waiting for the desktop agent.':'已提交，等待桌面 Agent 回复。'); } catch(error) { keep = true;if(external.entry===entry){status.textContent=error?.message||String(error);status.classList.add('is-error');if(error?.draft)offerDraftChoices(status,error,withAttachments);} }
         if (!external.active || external.entry !== entry) return; // 已切到别的会话：不动新会话的输入框
         external.sending = false;
-        if (!keep) { el.input.value = ''; autoResize(); }
+        if (!keep) {
+            el.input.value = '';
+            state.attachments = state.attachments.filter(item => !attached.includes(item));
+            renderAttachments();
+            autoResize();
+        }
         setExternalComposer(external.composer);
         if (!el.input.disabled) el.input.focus({ preventScroll: true });
+    }
+
+    // 桌面输入框里有没发出的话：告诉用户在哪个对话、写了什么，由用户决定先发它、放一边还是清空
+    function offerDraftChoices(status, error, withAttachments) {
+        const en = lang() === 'en-US', draft = error.draft, here = Boolean(draft.sessionId) && external.exportSession?.id === `antigravity-${draft.sessionId}`;
+        const line = (className, text) => { const node = document.createElement('div'); node.className = className; node.textContent = text; return node; };
+        const place = here ? (en ? 'this conversation' : '当前这个对话') : draft.title ? (en ? `“${draft.title}”` : `「${draft.title}」对话`) : draft.sessionId ? (en ? 'another conversation' : '另一个对话') : (en ? 'the new conversation page' : '新对话页面');
+        status.classList.remove('is-error');
+        status.classList.add('is-draft');
+        status.replaceChildren(line('dc-external-draft-place', en ? `Not sent yet. Antigravity still holds unsent text in ${place}:` : `你这条还没发送。Antigravity 的${place}里有一段没发出的内容：`), line('dc-external-draft', draft.text));
+        const actions = line('dc-external-draft-actions', '');
+        const add = (action, label, ask) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.draftAction = action;
+            button.textContent = label;
+            button.onclick = async () => {
+                if (ask && !await window.AppDialog?.confirm?.(ask, { title: label, tone: 'danger' })) return;
+                sendExternal(el.input.value.trim(), { withAttachments, draftAction: action });
+            };
+            actions.append(button);
+        };
+        if (!draft.readonly) add('send', here ? (en ? 'Send it first, queue mine' : '先发送它，我这条排队') : (en ? 'Send it first, then mine' : '先发送它，再发我这条'));
+        if (draft.movable) {
+            add('aside', en ? 'Send mine, keep it there' : '先发我这条，它放回去');
+            add('clear', en ? 'Clear it, send mine' : '清空它，发我这条', en ? `This text will be deleted from the desktop input and cannot be restored:\n\n${draft.text}` : `这段内容会从桌面输入框删除，不能恢复：\n\n${draft.text}`);
+        }
+        if (actions.childElementCount) status.append(actions);
+        else status.append(line('', en ? 'Please handle it on the desktop first.' : '请先在桌面上处理它。'));
     }
 
     function exitExternal() {
         if (!external.active) return;
         external.active = false;
+        state.attachments = [];
+        renderAttachments();
         el.form.querySelector('[data-external-send-status]')?.remove();
         const callback = external.onExit;
         external.onExit = null;
@@ -5653,7 +5733,7 @@
     function bindEvents() {
         el.form.addEventListener('submit', event => {
             event.preventDefault();
-            if(external.active){sendExternal(el.input.value.trim());return;}
+            if(external.active){sendExternal(el.input.value.trim(),{withAttachments:true});return;}
             if (state.controller && !isSideCommand(el.input.value)) stopReply();
             else send(el.input.value, undefined, { fromComposer: true });
         });
@@ -5670,20 +5750,23 @@
             renderAttachments();
         });
         el.form.addEventListener('dragover', event => {
-            if (external.active || !event.dataTransfer?.types?.includes('Files')) return;
+            if (!canAttach() || !event.dataTransfer?.types?.includes('Files')) return;
             event.preventDefault();
             el.form.classList.add('is-dropping');
         });
         el.form.addEventListener('dragleave', event => { if (!el.form.contains(event.relatedTarget)) el.form.classList.remove('is-dropping'); });
         el.form.addEventListener('drop', event => {
             el.form.classList.remove('is-dropping');
-            if (external.active || !event.dataTransfer?.files?.length) return;
+            if (!canAttach() || !event.dataTransfer?.files?.length) return;
             event.preventDefault();
             addAttachments(event.dataTransfer.files);
         });
-        el.input.addEventListener('paste', event => {
-            const files = [...(event.clipboardData?.files || [])];
-            if (external.active || !files.length) return;
+        // 光标不在输入框里也能粘贴文件；正在别的输入框、弹窗里粘贴时不管
+        document.addEventListener('paste', event => {
+            if (event.defaultPrevented || !canAttach() || !el.form.offsetParent) return;
+            if (event.target !== el.input && (event.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),dialog,[role="dialog"]') || document.querySelector('dialog[open]'))) return;
+            const files = pastedFiles(event.clipboardData);
+            if (!files.length) return;
             event.preventDefault();
             addAttachments(files);
         });
@@ -5694,7 +5777,7 @@
             renderPushBar();
         });
         el.input.addEventListener('keydown', event => {
-            if(external.active&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendExternal(el.input.value.trim());return;}
+            if(external.active&&event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();sendExternal(el.input.value.trim(),{withAttachments:true});return;}
             if (recall.open && el.slash.hidden) { recall.open = false; recall.items = []; }
             if (recall.open && !event.isComposing) {
                 if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -6053,6 +6136,9 @@
         bindModelPicker();
         window.addEventListener('tools:ai-models-changed', loadModels);
         loadModels();
+        window.addEventListener('tools:read-aloud-voices-changed', () => {
+            refreshReadAloudCapability(true);
+        });
         refreshReadAloudCapability(true);
         applyTexts();
         refreshResumeCard();
