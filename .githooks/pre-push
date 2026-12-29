@@ -1,5 +1,7 @@
 #!/bin/sh
 set -eu
 repo_root=$(git rev-parse --show-toplevel)
+refs=$(cat)
+printf '%s\n' "$refs" | node "$repo_root/tools-platform/scripts/check-wechat-leak.js"
 node "$repo_root/tools-platform/scripts/sync-builtin-hosted-apps.js" --hook --check
 node "$repo_root/tools-platform/scripts/sync-media-releases.js"

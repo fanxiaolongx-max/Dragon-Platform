@@ -105,7 +105,7 @@ test('fast path skips search when target conversation is already open in WeChat'
 test('single chat with alias searches by unique alias, ignores group mentions, and verifies opened header', async () => {
     const conv = { id: 'c2', display_name: '李小雨', conversation_type: 'single', relative_path: 'wechat/demo_contact_two' };
     const f = fakeDriver({
-        currentHeader: '亚亚（Alia）',
+        currentHeader: '小周（Zoe）',
         searchPopup: {
             foundPopup: true,
             items: [

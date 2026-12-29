@@ -3,9 +3,11 @@ const router = express.Router();
 const repo = require('../models/ai-settings-repository');
 const aiProviderClient = require('../models/ai-provider-client');
 const aiUsageRepo = require('../models/ai-usage-repository');
+const nvidiaCatalog = require('../models/nvidia-catalog');
 const { redactText, redactValue } = require('../models/ai-sensitive-data');
 
-const TEST_TIMEOUT_MS = 30000;
+// 24s 上限（低于常见反向代理 / Cloudflare 30s 网关超时），确保超时时后端总能返回结构化 JSON 诊断而非代理层原始 504 页面
+const TEST_TIMEOUT_MS = 24000;
 
 // 「01 平台接入」只在公司内网可用：判断方式与首页 WeLink 内网识别一致（解析并连通 WeLink 内网域名）。
 // 外网既不显示入口，也不允许新建 / 修改 / 测试指向 01 平台的模型配置。
@@ -50,6 +52,12 @@ function expectedEndpointForSettings(settings = {}) {
     return `${base}/chat/completions`;
 }
 
+// 经 Cloudflare 访问时，502/504 等网关类状态码的响应体会被换成它自己的错误页，诊断说明就丢了。
+// 测试结果改用 424（依赖的上游失败）返回，真实状态码仍在 details.httpStatus 里。
+function browserStatus(status) {
+    return status === 502 || status === 504 || status >= 520 ? 424 : status;
+}
+
 function prettifyRawDetail(rawText = '', secrets = []) {
     const text = String(rawText || '').trim();
     if (!text) return '';
@@ -65,10 +73,13 @@ function prettifyRawDetail(rawText = '', secrets = []) {
     return redactText(text, { secrets }).slice(0, 4000);
 }
 
-function buildConnectionHint({ httpStatus, upstreamStatus, causeCode, isTimeout, contentType, rawText, providerMessage, err }) {
+function buildConnectionHint({ httpStatus, upstreamStatus, causeCode, isTimeout, contentType, rawText, providerMessage, err, endpoint }) {
     const raw = `${rawText || ''} ${providerMessage || ''} ${err?.message || ''}`;
     if (isTimeout) {
-        return '连接或等待模型首包响应超过 30 秒。请确认本机能否直连网关地址、是否需要内网 VPN/代理，或网关当前负载是否过高。';
+        if (nvidiaCatalog.isNvidiaBaseUrl(endpoint)) {
+            return 'NVIDIA 免费推理集群当前单模型排队超过 24 秒。建议点击「同步 NVIDIA 官方模型」刷新最新目录，或切换响应更快的轻量模型（如 qwen4-35b-a3b / nemotron-3.5-lightning-30b-a3b）重试。';
+        }
+        return '连接或等待模型首包响应超过 24 秒。请确认本机能否直连网关地址、是否需要内网 VPN/代理，或网关当前负载是否过高。';
     }
     if (/DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|CERT_|ERR_TLS_/i.test(String(causeCode || '') + ' ' + raw)) {
         return 'HTTPS/TLS 证书校验失败（常见于企业内网自签或内部 CA 证书）。如确认内网网关可信，可取消勾选上方的「校验 HTTPS 证书」后重试，或联系管理员安装根证书 / 配置 NODE_EXTRA_CA_CERTS。';
@@ -133,7 +144,8 @@ function formatFailurePayload(err, settings = {}, { durationMs = 0, requestSumma
         contentType: err?.responseContentType,
         rawText: err?.rawBody,
         providerMessage,
-        err
+        err,
+        endpoint
     });
 
     let friendlyError = scrub(err?.message || '模型测试失败');
@@ -198,6 +210,225 @@ router.post('/quick-connect/apply', zeroOneGuard, async (req, res) => {
         }));
     } catch (err) {
         res.status(err.statusCode || 500).json({ error: err.message || '保存 01 平台配置失败' });
+    }
+});
+
+// ── NVIDIA 官方免费模型目录动态拉取、并发快速探测与一键同步 ───────────────────────
+function resolveNvidiaBaseUrlOrThrow(rawUrl) {
+    const candidate = String(rawUrl || '').trim() || nvidiaCatalog.NVIDIA_DEFAULT_BASE_URL;
+    if (!nvidiaCatalog.isNvidiaBaseUrl(candidate)) {
+        const err = new Error('仅支持 NVIDIA 官方接口地址（integrate.api.nvidia.com）');
+        err.statusCode = 400;
+        throw err;
+    }
+    return nvidiaCatalog.normalizeBaseUrl(candidate);
+}
+
+function isBuiltInSamplePublicProfile(profile) {
+    if (!profile || profile.locked) return false;
+    if ((profile.category || 'chat') !== 'chat') return false;
+    if (profile.id !== 'default' && profile.id !== 'default-profile') return false;
+    if (profile.apiKeySource === 'stored' || profile.hasToken) return false;
+    if (String(profile.apiBaseUrl || '').trim()) return false;
+    const models = Array.isArray(profile.models) && profile.models.length ? profile.models : [profile.model].filter(Boolean);
+    if (models.length > 1) return false;
+    const m = models[0] || '';
+    return !m || m === 'gemini-2.5-flash' || m === 'gpt-4o-mini';
+}
+
+router.get('/nvidia/models', async (req, res) => {
+    try {
+        const store = await repo.getPublicSettings();
+        const profiles = Array.isArray(store.profiles) ? store.profiles : [];
+        const requestedProfileId = String(req.query.profileId || '').trim();
+        const matched = requestedProfileId
+            ? profiles.find(p => p.id === requestedProfileId)
+            : profiles.find(p => !p.locked && (p.category || 'chat') === 'chat' && nvidiaCatalog.isNvidiaBaseUrl(p.apiBaseUrl));
+        const baseUrl = resolveNvidiaBaseUrlOrThrow(
+            req.query.apiBaseUrl || (matched && nvidiaCatalog.isNvidiaBaseUrl(matched.apiBaseUrl) ? matched.apiBaseUrl : '')
+        );
+        const catalog = await nvidiaCatalog.fetchOfficialCatalog({
+            apiBaseUrl: baseUrl,
+            refresh: req.query.refresh === '1' || req.query.refresh === 'true'
+        });
+        const currentModels = matched && nvidiaCatalog.isNvidiaBaseUrl(matched.apiBaseUrl)
+            ? (Array.isArray(matched.models) && matched.models.length ? matched.models : [matched.model].filter(Boolean))
+            : [];
+        const diff = matched && nvidiaCatalog.isNvidiaBaseUrl(matched.apiBaseUrl)
+            ? nvidiaCatalog.diffProfileModels(currentModels, catalog.allIds, catalog.recommendedModels, catalog.chatModels)
+            : null;
+        res.json({
+            baseUrl: catalog.baseUrl,
+            fetchedAt: catalog.fetchedAt,
+            cached: catalog.cached,
+            durationMs: catalog.durationMs,
+            allCount: catalog.allCount,
+            chatModels: catalog.chatModels,
+            recommendedModels: catalog.recommendedModels,
+            profileId: matched?.id || '',
+            profileModels: currentModels,
+            diff
+        });
+    } catch (err) {
+        res.status(browserStatus(err.statusCode || 502)).json({ error: err.message || '拉取 NVIDIA 官方模型目录失败' });
+    }
+});
+
+router.post('/nvidia/test', async (req, res) => {
+    const body = req.body || {};
+    let apiKey = String(body.apiKey || '').trim();
+    try {
+        const store = await repo.getPublicSettings();
+        const profiles = Array.isArray(store.profiles) ? store.profiles : [];
+        const requestedProfileId = String(body.profileId || '').trim();
+        const matched = requestedProfileId
+            ? profiles.find(p => p.id === requestedProfileId)
+            : profiles.find(p => !p.locked && (p.category || 'chat') === 'chat' && nvidiaCatalog.isNvidiaBaseUrl(p.apiBaseUrl));
+        const baseUrl = resolveNvidiaBaseUrlOrThrow(
+            body.apiBaseUrl || (matched && nvidiaCatalog.isNvidiaBaseUrl(matched.apiBaseUrl) ? matched.apiBaseUrl : '')
+        );
+        if (!apiKey && matched && nvidiaCatalog.isNvidiaBaseUrl(matched.apiBaseUrl)) {
+            const runtime = await repo.buildRuntimeSettings({ profileId: matched.id }).catch(() => null);
+            apiKey = String(runtime?.apiKey || '').trim();
+        }
+        if (!apiKey || !repo.isLikelyValidApiKey(apiKey)) {
+            return res.status(400).json({
+                success: false,
+                error: !apiKey ? '请先粘贴 NVIDIA API Key（nvapi- 开头）。' : 'NVIDIA API Key 格式疑似无效（长度不足 12 位）。',
+                hint: '前往 build.nvidia.com/settings/api-keys 生成 nvapi- 开头的 API Key 后粘贴到上方。'
+            });
+        }
+        const preferredModels = Array.isArray(body.preferredModels)
+            ? body.preferredModels
+            : (matched && nvidiaCatalog.isNvidiaBaseUrl(matched.apiBaseUrl) ? matched.models : []);
+        const result = await nvidiaCatalog.probeNvidiaConnection({
+            apiKey,
+            apiBaseUrl: baseUrl,
+            preferredModels,
+            verifySsl: body.verifySsl !== false,
+            refresh: body.refresh !== false
+        });
+        const scrub = v => redactText(String(v ?? ''), { secrets: [apiKey] });
+        if (result.error) result.error = scrub(result.error);
+        if (Array.isArray(result.probeResults)) {
+            result.probeResults = result.probeResults.map(item => ({
+                ...item,
+                ...(item.error ? { error: scrub(item.error) } : {})
+            }));
+        }
+        return res.status(result.success ? 200 : browserStatus(result.httpStatus || 502)).json(result);
+    } catch (err) {
+        const msg = redactText(String(err.message || 'NVIDIA 连通性探测失败'), { secrets: apiKey ? [apiKey] : [] });
+        res.status(browserStatus(err.statusCode || 502)).json({ success: false, error: msg });
+    }
+});
+
+router.post('/nvidia/sync', async (req, res) => {
+    try {
+        const body = req.body || {};
+        const store = await repo.getPublicSettings();
+        const profiles = Array.isArray(store.profiles) ? store.profiles : [];
+        const requestedProfileId = String(body.profileId || '').trim();
+        const trimmedKey = String(body.apiKey || '').trim();
+
+        let target = null;
+        if (requestedProfileId) {
+            target = profiles.find(p => p.id === requestedProfileId) || null;
+            if (!target) {
+                return res.status(404).json({ error: 'AI 配置不存在或已被删除' });
+            }
+            if (target.locked) {
+                return res.status(403).json({ code: 'AI_PROFILE_SHARED', error: '公共模型由超级管理员统一维护，不能在团队里修改；可以新增自己的模型配置' });
+            }
+            if (!nvidiaCatalog.isNvidiaBaseUrl(target.apiBaseUrl) && !nvidiaCatalog.isNvidiaBaseUrl(body.apiBaseUrl)) {
+                return res.status(400).json({ error: '当前配置不是 NVIDIA 渠道，仅支持对 NVIDIA 官方接口执行动态同步' });
+            }
+        } else {
+            const ownChat = profiles.filter(p => !p.locked && (p.category || 'chat') === 'chat');
+            target = ownChat.find(p => nvidiaCatalog.isNvidiaBaseUrl(p.apiBaseUrl))
+                || (ownChat.length === 1 && isBuiltInSamplePublicProfile(ownChat[0]) ? ownChat[0] : null);
+        }
+
+        const baseUrl = resolveNvidiaBaseUrlOrThrow(
+            body.apiBaseUrl || (target && nvidiaCatalog.isNvidiaBaseUrl(target.apiBaseUrl) ? target.apiBaseUrl : '')
+        );
+
+        const targetHasStoredNvidiaKey = Boolean(target && nvidiaCatalog.isNvidiaBaseUrl(target.apiBaseUrl) && target.hasToken);
+        if (trimmedKey && !repo.isLikelyValidApiKey(trimmedKey)) {
+            return res.status(400).json({ error: 'NVIDIA API Key 格式疑似无效（长度不足 12 位）' });
+        }
+        if (!trimmedKey && !targetHasStoredNvidiaKey) {
+            return res.status(400).json({ error: '请先输入有效的 NVIDIA API Key（nvapi- 开头）' });
+        }
+
+        const catalog = await nvidiaCatalog.fetchOfficialCatalog({
+            apiKey: trimmedKey,
+            apiBaseUrl: baseUrl,
+            refresh: true
+        });
+        const syncMode = body.mode === 'all' ? 'all' : 'recommended';
+        const currentModels = target && nvidiaCatalog.isNvidiaBaseUrl(target.apiBaseUrl)
+            ? (Array.isArray(target.models) && target.models.length ? target.models : [target.model].filter(Boolean))
+            : [];
+        const merged = nvidiaCatalog.mergeSyncedModels(currentModels, catalog.chatModels, catalog.recommendedModels, {
+            mode: syncMode,
+            preferredDefault: String(body.preferredDefault || '').trim()
+        });
+        const currentSet = new Set(currentModels);
+        const mergedSet = new Set(merged.models);
+        const added = merged.models.filter(m => !currentSet.has(m));
+        const removed = currentModels.filter(m => !mergedSet.has(m));
+
+        let updatedStore;
+        if (target) {
+            const shouldDefaultName = body.fromQuickCard === true
+                && (!target.name || target.name === '默认配置' || /^NVIDIA\s*免费/i.test(target.name) || /^Gemini\s*·/i.test(target.name));
+            const nextName = String(body.name || '').trim() || (shouldDefaultName ? 'NVIDIA 免费模型' : target.name);
+            updatedStore = await repo.saveSettings({
+                profileId: target.id,
+                name: nextName,
+                category: 'chat',
+                provider: 'openai-compatible',
+                authMode: 'bearer',
+                verifySsl: typeof body.verifySsl === 'boolean' ? body.verifySsl : (target.verifySsl !== false),
+                apiBaseUrl: baseUrl,
+                model: merged.model,
+                models: merged.models,
+                ...(trimmedKey ? { apiKey: trimmedKey } : {})
+            });
+            if (body.activate === true) {
+                updatedStore = await repo.activateProfile(target.id);
+            }
+        } else {
+            updatedStore = await repo.createProfile({
+                name: String(body.name || '').trim() || 'NVIDIA 免费模型',
+                category: 'chat',
+                provider: 'openai-compatible',
+                authMode: 'bearer',
+                verifySsl: body.verifySsl !== false,
+                apiBaseUrl: baseUrl,
+                model: merged.model,
+                models: merged.models,
+                apiKey: trimmedKey,
+                activate: body.activate !== false
+            });
+        }
+
+        res.json({
+            ...updatedStore,
+            synced: {
+                mode: syncMode,
+                officialCount: catalog.allCount,
+                chatModelCount: catalog.chatModels.length,
+                model: merged.model,
+                models: merged.models,
+                added,
+                removed,
+                fetchedAt: catalog.fetchedAt
+            }
+        });
+    } catch (err) {
+        res.status(err.statusCode || 500).json({ error: err.message || '同步 NVIDIA 官方模型失败' });
     }
 });
 
@@ -427,7 +658,7 @@ async function runConnectionTest(req, res, { profileId = null } = {}) {
             secrets
         });
         console.warn(`[AI] Connection test failed (${payload.httpStatus}${payload.body.details.upstreamStatus ? `/${payload.body.details.upstreamStatus}` : ''}) model=${settings?.model || '-'} endpoint=${payload.body.details.endpoint || '-'}: ${payload.body.error}`);
-        res.status(payload.httpStatus).json(payload.body);
+        res.status(browserStatus(payload.httpStatus)).json(payload.body);
     }
 }
 

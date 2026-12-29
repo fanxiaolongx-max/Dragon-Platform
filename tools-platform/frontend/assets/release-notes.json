@@ -1,14 +1,12 @@
 {
   "zh": [
-    "给对话添加较大的图片和文件时，会自动压缩并分成小包上传；整份上传被网络拦截时也会自动改用小包，不用重新添加。",
-    "聊天记录中心的「我的微信」可以直接回复：通过本机 Mac 微信发送，发送前会核对会话，仅超级管理员可用。",
-    "给 Claude 桌面版发消息、切换模型时，窗口与模型识别更准确，被其他窗口挡住时会自动恢复后再试。",
-    "对话里提到但打不开的文件，改成简洁的行内标记，点一下即可复制路径。"
+    "NVIDIA 免费模型接入与渠道配置支持自动拉取官方最新模型目录，可一键同步推荐主力或全部官方对话模型，并自动清理已下线模型。",
+    "NVIDIA 连通性测试改为跨模型家族并发快速探测，避免单模型排队触发 504 超时；模型连接测试遇上游 502/504 时保留完整诊断详情，不再被代理错误页覆盖。",
+    "新增微信隐私防泄漏保护：静态发布与代码推送前自动拦截真实微信号、群 ID 与隐私数据文件。"
   ],
   "en": [
-    "Large images and files added to a chat are compressed and uploaded in small parts; if the network blocks a whole upload, it switches to small parts by itself.",
-    "Reply from My WeChat in the chat history center: messages go out through WeChat on this Mac after the conversation is verified, for super admins only.",
-    "Sending to the Claude desktop app and switching its model recognise windows and models more reliably, and recover when another window is in the way.",
-    "Files mentioned in a chat that cannot be opened now show as a compact inline tag; click it to copy the path."
+    "NVIDIA free model setup and channel profiles now fetch the live official model catalog, letting you sync recommended or all official chat models in one click while removing deprecated ones.",
+    "NVIDIA connection testing now probes multiple model families in parallel to avoid single-model queue timeouts, and upstream 502/504 test failures preserve full diagnostic details behind Cloudflare.",
+    "Added WeChat privacy leak protection to block real WeChat IDs, group IDs, and private database files before static publishing or git pushes."
   ]
 }

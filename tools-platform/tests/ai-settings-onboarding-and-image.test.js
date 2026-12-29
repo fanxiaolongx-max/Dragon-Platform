@@ -379,7 +379,7 @@ test('01 onboarding card, provider change preservation, HTTP domain auto verifyS
                         errorCode: '20',
                         cause: 'This operation was aborted'
                     }
-                }), { status: 504 });
+                }), { status: 424 });
             }
             return new Response(JSON.stringify({
                 success: true,

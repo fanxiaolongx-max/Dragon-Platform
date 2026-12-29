@@ -193,7 +193,7 @@ test('POST /api/ai-settings/profiles/:profileId/test returns redacted structured
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({})
         });
-        assert.equal(res.status, 502);
+        assert.equal(res.status, 424, 'Cloudflare replaces 502/504 bodies');
         const data = await res.json();
         assert.equal(data.details.httpStatus, 502);
         assert.equal(data.details.upstreamStatus, 200);
@@ -211,7 +211,7 @@ test('POST /api/ai-settings/profiles/:profileId/test returns redacted structured
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({})
         });
-        assert.equal(res.status, 502);
+        assert.equal(res.status, 424, 'Cloudflare replaces 502/504 bodies');
         const data = await res.json();
         assert.match(data.error, /SELF_SIGNED_CERT_IN_CHAIN/);
         assert.equal(data.details.errorCode, 'SELF_SIGNED_CERT_IN_CHAIN');
@@ -390,7 +390,7 @@ test('verifySsl=true rejects self-signed HTTPS certificates while verifySsl=fals
             apiKey: 'sk-self-signed-123456'
         })
     });
-    assert.equal(resStrict.status, 502);
+    assert.equal(resStrict.status, 424, 'Cloudflare replaces 502/504 bodies');
     const strictData = await resStrict.json();
     assert.match(strictData.details.hint, /校验 HTTPS 证书/);
 

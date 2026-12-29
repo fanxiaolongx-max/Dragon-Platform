@@ -1156,6 +1156,14 @@ async function publish(job, tenantId, settings, options = {}) {
             const { output, demoLevel } = await buildProviderOutput(provider, tenantId, config.publishMode, snapshotOptions, !forcedTool);
             output.html = Buffer.from(stripLegacyGatekeeper(output.html));
             if (demoLevel !== 'empty' && await skipHeavy(sizePolicy.measure(output))) continue;
+            // 微信数据绝不能进公开站点：命中就跳过这个工具，其余照常
+            const leaked = require('./wechat-leak-guard').leakedFiles(output);
+            if (leaked.length) {
+                const message = `[隐私拦截] ${toolName} (${slug})：${leaked.slice(0, 5).join('、')} 含有微信号或群 ID，已跳过，未推送。`;
+                if (options.toolSlug) throw bad(message);
+                await recordCommandLog(job, { at: new Date().toISOString(), type: 'error', msg: message });
+                continue;
+            }
             if (demoLevel !== 'full') {
                 const scope = demoLevel === 'latest' ? '仅保留最新数据' : '不带业务数据，仅发布演示页面';
                 const message = `[演示降级] ${toolName} (${slug})：${scope}。`;

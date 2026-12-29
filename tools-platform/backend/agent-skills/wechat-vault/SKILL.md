@@ -29,14 +29,14 @@ W=/Volumes/512G/06-工具开发/privacy-policy/tools-platform/backend/agent-skil
 | 最近 N 分钟新消息 | `$W recent 10`（`--format json` 得结构化） |
 | 库里最新消息时间 + 最近会话 | `$W latest --limit 10` |
 | 未读 / 最近会话 | `$W unread --limit 30` / `$W sessions --limit 20` |
-| 某人/某群聊天记录（含图片） | `$W history "Sanyli" --limit 20`，可加 `--start-time "2026-11-12 20:00"` |
-| 关键词搜索 | `$W search "配送费" --format text`，`--chat "兰小梅"` 限定会话 |
-| 导出聊天 | `$W export "兰小梅" --start-time 2026-10-01 --limit 5000` |
+| 某人/某群聊天记录（含图片） | `$W history "小明" --limit 20`，可加 `--start-time "2026-11-12 20:00"` |
+| 关键词搜索 | `$W search "配送费" --format text`，`--chat "小红"` 限定会话 |
+| 导出聊天 | `$W export "小红" --start-time 2026-10-01 --limit 5000` |
 | 联系人/群成员/统计 | `$W contacts --query 关键字`、`$W members 群名`、`$W stats 会话名` |
 | 漏回/被@/转账红包 | `$W pending --since 48h --format text` |
-| 会话里的图片/视频/文件/语音 | `$W media "兰小梅" --type image --since 48h --view` |
-| 读聊天里文件的内容 | `$W read-file "小鼻嘎" --name xlsx`（见第 3 节） |
-| 导出媒体、语音转文字 | `$W export-media "兰小梅" --type image --limit 20`；`$W voice-mp3 "Sanyli" --limit 5 --transcribe` |
+| 会话里的图片/视频/文件/语音 | `$W media "小红" --type image --since 48h --view` |
+| 读聊天里文件的内容 | `$W read-file "小李" --name xlsx`（见第 3 节） |
+| 导出媒体、语音转文字 | `$W export-media "小红" --type image --limit 20`；`$W voice-mp3 "小明" --limit 5 --transcribe` |
 
 会话名可写备注、昵称或微信号，模糊匹配取第一个；有歧义先 `contacts --query`。时间都是开罗 UTC+2。`recent`/`latest`/`history` 会先做一次增量同步。
 
@@ -64,13 +64,13 @@ W=/Volumes/512G/06-工具开发/privacy-policy/tools-platform/backend/agent-skil
 ## 2. 用户问图片/照片/截图/视频/文件/语音时（必须照做）
 
 1. 跑 `$W history "会话" --limit 20`（或 `recent`/`latest`）。图片消息后面会带 `〔图片 · 高清原图〕 查看: /Volumes/512G/wechat-local-vault/media-cache/<md5>_hd.png`（已自动解码，默认每次最多新解 8 张，`--media-limit 30` 可加大）。只要图片、要更早的：`$W media "会话" --type image --since 7d --view`。
-2. **展示给用户**：回复里写 `![Sanyli 11:22 发的图](/Volumes/512G/wechat-local-vault/media-cache/<md5>_hd.png)`，网页会直接显示，点开可放大。路径原样照抄，不要放进代码块。
+2. **展示给用户**：回复里写 `![小明 11:22 发的图](/Volumes/512G/wechat-local-vault/media-cache/<md5>_hd.png)`，网页会直接显示，点开可放大。路径原样照抄，不要放进代码块。
 3. **自己要看懂内容**（用户问"图里是什么/写了啥"）：调用 `view_image`，path 填上面的完整路径。
 4. 「仅缩略图」：照样展示，并说明很模糊，要原图请用户在微信里点开这张图，再重新查。「本机没有」：请用户在微信里点开/下载后再查。
 5. 视频：`查看:` 是封面图（同样用 `![]()` 显示），`文件:` 是 mp4（写出路径）；只有封面时提醒在微信里播放一次。语音：`$W voice-mp3 "会话" --limit 3 --transcribe`。文件见第 3 节。
 6. 有 `查看:` 路径时**不要说看不到图片**；JSON 里对应字段是 `media.view`。
 
-示例：「查看Sanyli消息与图片」→ `$W history "Sanyli" --limit 20` → 摘要文字 + 每张图一行 `![..](查看路径)`。「Sanyli 昨天发的照片」→ `$W media "Sanyli" --type image --since 1d --view`。「最近谁发了图片」→ `$W recent 60`。细节见 `MEDIA.md`。
+示例：「查看小明消息与图片」→ `$W history "小明" --limit 20` → 摘要文字 + 每张图一行 `![..](查看路径)`。「小明 昨天发的照片」→ `$W media "小明" --type image --since 1d --view`。「最近谁发了图片」→ `$W recent 60`。细节见 `MEDIA.md`。
 
 ## 3. 用户问聊天里的文件/文档/表格/合同/PPT 内容时（必须照做）
 
@@ -80,7 +80,7 @@ W=/Volumes/512G/06-工具开发/privacy-policy/tools-platform/backend/agent-skil
 4. **回答末尾必须单独一行写 `本地文件：<绝对路径>`**（输出里的路径原样照抄），任何文件都要，包括 zip/apk/rar 等不支持的格式（说明只能给路径）。显示「未下载」时写 `预期路径：<路径>`，并请用户在微信里点开下载后再问。
 5. 支持 PDF、docx/doc/rtf、xlsx/xls/csv、pptx、文本、图片 OCR；细节见 `MEDIA.md`。
 
-示例问法：「小鼻嘎发的那个 Excel 里写了什么」→ `$W read-file "小鼻嘎" --name xlsx`；「康家郡发的合同第 3 条是什么」→ `$W read-file "康家郡" --name docx`；「土耳其群里的 PDF 讲了啥」→ `$W read-file "土耳其公路自驾" --name pdf`。
+示例问法：「小李发的那个 Excel 里写了什么」→ `$W read-file "小李" --name xlsx`；「小王发的合同第 3 条是什么」→ `$W read-file "小王" --name docx`；「旅行群里的 PDF 讲了啥」→ `$W read-file "周末旅行群" --name pdf`。
 
 ## 4. 密钥在哪里（Dragon 保险箱）
 
