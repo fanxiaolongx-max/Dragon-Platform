@@ -63,10 +63,52 @@ function createPass({ base, card }) {
     };
 }
 
+/** 主界面翻页：跟着手指走，松手后滑过去或弹回来。 */
+function createTurner(screen, engine) {
+    const WIDTH = 240;
+    let now = null, frame = 0;
+    const stop = () => { cancelAnimationFrame(frame); frame = 0; now = null; screen.slide(null); };
+    const begin = () => { stop(); engine().peek(0); now = { from: screen.copy(), pages: {}, at: 0 }; };
+    const page = way => {
+        if (!(way in now.pages)) { now.pages[way] = engine().peek(way) ? screen.copy() : null; engine().peek(0); }
+        return now.pages[way];
+    };
+    const show = at => { now.at = at; screen.slide({ from: now.from, to: at ? page(at < 0 ? 1 : -1) : null, at }); };
+    const settle = (target, speed = 0) => {
+        const start = now.at, far = Math.abs(target - start), began = performance.now();
+        const lasts = Math.max(120, Math.min(300, speed > 0.2 ? far / speed * 2 : 300));
+        const run = time => {
+            const t = Math.max(0, Math.min(1, (time - began) / lasts));
+            if (t >= 1 || !engine()?.view.home) { stop(); return; }
+            show(start + (target - start) * (1 - (1 - t) ** 3) || 0);
+            frame = requestAnimationFrame(run);
+        };
+        frame = requestAnimationFrame(run);
+    };
+    return {
+        begin,
+        move(dx) {
+            if (!now) return;
+            if (!engine().view.home) { stop(); return; }
+            show(dx && !page(dx < 0 ? 1 : -1) ? Math.sign(dx) * WIDTH * 0.3 * (1 - 1 / (Math.abs(dx) / WIDTH + 1)) : Math.max(-WIDTH, Math.min(WIDTH, dx)));   // 到头了越拉越紧
+        },
+        /** speed：松手时每毫秒走多少，往左是负的。 */
+        end(speed) {
+            if (!now) return;
+            const way = now.at < 0 ? 1 : -1, along = speed * -way;
+            if (now.at && page(way) && (along > 0.25 || (Math.abs(now.at) > WIDTH / 4 && along > -0.1))) { engine().swipe(way > 0 ? 0 : 1); settle(-way * WIDTH, along); }
+            else settle(0);
+        },
+        /** 一下翻一页：滚轮、键盘、上下滑。 */
+        go(way) { begin(); if (page(way)) { engine().swipe(way > 0 ? 0 : 1); settle(-way * WIDTH, 1.2); } else stop(); }
+    };
+}
+
 /** 手指和鼠标在屏幕上的动作。 */
 function listenPointer(canvas, screen, engine, { onVolume }) {
     const HOLD_MS = 480, STEP = 34;
     let touch = null;
+    const turner = createTurner(screen, engine), swipe = way => { if (engine().view.home) turner.go(way === 0 || way === 2 ? 1 : -1); else engine().swipe(way); };
     const direction = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 0 : 1) : (dy < 0 ? 2 : 3);
     const finish = event => {
         if (!touch || touch.id !== event.pointerId) return;
@@ -75,6 +117,10 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
         clearTimeout(t.timer);
         if (t.key >= 0) engine().key(t.key, false);
         else if (t.dragging) engine().drop();
+        else if (t.trail) {
+            const last = t.trail.at(-1), first = t.trail.find(point => last.time - point.time < 90) || last;
+            turner.end(event.timeStamp - last.time > 80 || last === first ? 0 : (last.x - first.x) / (last.time - first.time));
+        }
         else if (!t.used && event.type === 'pointerup') engine().tap(t.x, t.y);
     };
     canvas.addEventListener('pointerdown', event => {
@@ -98,6 +144,20 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
         const { x, y } = screen.at(event);
         if (t.dragging) { for (const step of event.getCoalescedEvents?.().slice(-4, -1) || []) { const on = screen.at(step); engine().drag(on.x, on.y); } engine().drag(x, y); return; }
         const dx = x - t.fromX, dy = y - t.fromY;
+        if (!t.used && Math.abs(dx) > 7 && Math.abs(dx) > Math.abs(dy) && engine().view.home) {
+            clearTimeout(t.timer);
+            t.used = true; t.trail = []; t.fromX = x;
+            turner.begin();
+        }
+        if (t.trail) {
+            // 位置要带小数，不然慢慢拖时一格一格地跳
+            const at = event.clientX / canvas.getBoundingClientRect().width * 240;
+            t.start ??= at;
+            t.trail.push({ x: at, time: event.timeStamp });
+            if (t.trail.length > 20) t.trail.shift();
+            turner.move(at - t.start);
+            return;
+        }
         if (Math.max(Math.abs(dx), Math.abs(dy)) < (t.used ? STEP : 20)) return;
         const way = direction(dx, dy), first = !t.used, view = t.view ||= engine().view;   // 滑到一半换了台、开了别的，也按开始时的算
         clearTimeout(t.timer);
@@ -110,7 +170,7 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
         t.fromX = x; t.fromY = y;
         if (first) t.axis = way;
         if (view.tv && way < 2) onVolume(way === 1 ? 6 : -6);   // 电视正着看时，上下滑是音量
-        else engine().swipe(way);
+        else swipe(way);
     });
     canvas.addEventListener('pointerup', finish);
     canvas.addEventListener('pointercancel', finish);
@@ -126,19 +186,20 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
         if (Math.abs(turned) < 60) return;
         const next = turned > 0;
         turned = 0;
-        engine().swipe(across ? (next ? 0 : 1) : (next ? 2 : 3));
+        swipe(across ? (next ? 0 : 1) : (next ? 2 : 3));
     }, { passive: false });
+    return { swipe };
 }
 
 const KEYS = { ArrowUp: KEY.up, ArrowDown: KEY.down, Enter: KEY.ok, ' ': KEY.ok };
-function listenKeyboard(engine) {
+function listenKeyboard(engine, swipe) {
     const editing = target => target.closest?.('input,textarea,select,button,a,[contenteditable]');
     addEventListener('keydown', event => {
         if (!engine() || event.metaKey || event.ctrlKey || event.altKey || editing(event.target)) return;
         const arrows = { ArrowLeft: 1, ArrowRight: 0, ArrowUp: 3, ArrowDown: 2 };
         if (event.key === 'Escape' || event.key === 'Backspace') engine().home();
         else if (event.key in arrows && engine().view.arrows) engine().swipe({ ArrowLeft: 0, ArrowRight: 1, ArrowUp: 2, ArrowDown: 3 }[event.key]);
-        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { if (engine().view.tv) engine().swipe(event.key === 'ArrowRight' ? 2 : 3); else engine().swipe(arrows[event.key]); }
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { if (engine().view.tv) engine().swipe(event.key === 'ArrowRight' ? 2 : 3); else swipe(arrows[event.key]); }
         else if (event.key in KEYS) { if (!event.repeat) engine().key(KEYS[event.key], true); }
         else return;
         event.preventDefault();
@@ -288,8 +349,8 @@ export async function start({ base, card = null }) {
     let volumeAt = -1;
     const setVolume = percent => { if (engine) { engine.volume = Math.max(0, Math.min(100, percent)); volume.value = engine.volume; } };
     const nudge = by => { setVolume(engine.volume + by); say(`音量 ${engine.volume}%`); };
-    listenPointer(screen.canvas, screen, () => engine, { onVolume: nudge });
-    listenKeyboard(() => engine);
+    const { swipe } = listenPointer(screen.canvas, screen, () => engine, { onVolume: nudge });
+    listenKeyboard(() => engine, swipe);
     volume.addEventListener('input', () => setVolume(Number(volume.value)));
     showKeys.addEventListener('change', placeKeys);
     placeKeys();

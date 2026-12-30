@@ -446,6 +446,8 @@ export async function createEngine({ request, screen, onBacklight = () => {}, on
         zone: (x, y) => enter(() => core.sim_zone(x, y)) ?? -1,
         hold: (x, y) => Boolean(enter(() => core.sim_hold(x, y))),
         swipe: direction => enter(() => core.sim_swipe(direction)),
+        /** 主界面旁边那一页（1 下一页，-1 上一页）马上画出来，0 = 变回来；没有那一页时返回 false。 */
+        peek: direction => Boolean(enter(() => core.sim_peek(direction))),
         home: () => enter(() => core.sim_home()),
         open: id => Boolean(enter(() => withText(id, at => core.sim_open(at)))),
         ask: question => enter(() => withText(question, at => core.sim_ask(at))),

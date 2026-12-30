@@ -97,7 +97,7 @@ export function createScreen() {
     let turned = false, wide = false, shape = '';                     // 电视：正着给人看；占满整个屏幕，不是 4:3 的
     const art = { icons: {}, images: {}, pictures: {} }, cache = new Map(), sharp = new Map();
     const pictures = createPictures(() => { dirty = true; });
-    let tv = null, shownAt = 0, missing = () => {};
+    let tv = null, shownAt = 0, missing = () => {}, slide = null;
 
     /** 画过的图记着，免得每次重算。 */
     const kept = (key, make) => {
@@ -297,8 +297,24 @@ export function createScreen() {
         if (tv.after) beside(tv.after, wide_ - side, 'right');
     }
 
+    // —— 主界面翻页：图标那一块跟着手指走，顶栏和底部不动 ——
+    const GRID_TOP = 30, GRID_END = 226;
+    function paintSlide() {
+        const { from, to: next, at } = slide, w = canvas.width, k = canvas.height / H, y = GRID_TOP * k, h = (GRID_END - GRID_TOP) * k, s = from.height / H;
+        const strip = (picture, x) => front.drawImage(picture, 0, GRID_TOP * s, picture.width, (GRID_END - GRID_TOP) * s, x, y, w, h);
+        const x = at / W * w;
+        // 到头了再拉：露出来的地方接着铺背景（背景只有上下的变化，拿最边上的一条铺开就行）
+        if (!next) front.drawImage(from, at > 0 ? s : from.width - 2 * s, GRID_TOP * s, 1, (GRID_END - GRID_TOP) * s, 0, y, w, h);
+        strip(from, x);
+        if (next) strip(next, x + (at > 0 ? -w : w));
+    }
+
     return {
         canvas, drawing, icon,
+        /** 现在这一屏的样子，留着翻页时用。 */
+        copy() { const made = sheet(page.width, page.height); made.getContext('2d').drawImage(page, 0, 0); return made; },
+        /** 翻到一半：{ from, to, at }，at 是移动了多少（240 是一整页，往左是负的），to 为空 = 到头了；null = 不在翻。 */
+        slide(state) { slide = state; dirty = true; },
         /** 有变化才画。 */
         present() {
             if (tv && wide && performance.now() - shownAt < 4300) dirty = true;
@@ -308,6 +324,7 @@ export function createScreen() {
             if (tv) { paintTv(); return; }
             front.imageSmoothingQuality = 'high';
             front.drawImage(page, 0, 0, canvas.width, canvas.height);
+            if (slide) paintSlide();
             if (lit) front.drawImage(halo, 0, 0, canvas.width, canvas.height);
         },
         /** 按显示出来的大小准备画布。turn = 电视正着给人看；fill = 电视占满屏幕。 */

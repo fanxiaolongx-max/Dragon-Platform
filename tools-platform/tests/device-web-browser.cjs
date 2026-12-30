@@ -36,9 +36,9 @@ async function main() {
         send('D', '{"ok":true}');
         res.end();
     });
-    // 两个应用的目录（格式见固件仓库的 main/store_logic.h）
+    // 应用的目录，够排两页（格式见固件仓库的 main/store_logic.h）
     const apps = require('../backend/models/device-apps'), manifest = JSON.parse(fs.readFileSync(path.join(built, 'manifest.json')));
-    const listed = ['shooter', 'dice'], catalog = Buffer.alloc(8 + 864 * listed.length);
+    const listed = ['shooter', 'dice', ...Object.keys(manifest.apps).filter(name => !['shooter', 'dice'].includes(name)).slice(0, 12)], catalog = Buffer.alloc(8 + 864 * listed.length);
     catalog.writeUInt32LE(0x54414344, 0); catalog.writeUInt16LE(1, 4); catalog.writeUInt16LE(listed.length, 6);
     listed.forEach((name, i) => { const at = 8 + 864 * i; catalog.write(name, at); catalog.write(name, at + 12); catalog.fill(i + 1, at + 36, at + 68); catalog.writeUInt32LE(1024, at + 68); catalog.writeUInt32LE(1024, at + 72); });
     const info = { size: catalog.length, sha256: crypto.createHash('sha256').update(catalog).digest('hex') };
@@ -78,6 +78,24 @@ async function main() {
     // 画面按手机的清晰度画，不是 240×320 放大的；清楚的图和字体都到了
     const drawn = await run('const c = document.querySelector(".cw-canvas"), b = c.getBoundingClientRect(); return [c.width / b.width / devicePixelRatio, document.fonts.check("16px card-latin")]');
     assert.ok(Math.abs(drawn[0] - 1) < 0.02 && drawn[1], `${drawn}`);
+
+    // 翻页跟着手指走：拖着时图标跟着动，拖一点点松手弹回来，拖过四分之一或快滑翻一页，到头了拉不动
+    const drag = async (points, wait) => { for (const [i, x] of points.entries()) { page.webContents.sendInputEvent({ type: i ? 'mouseMove' : 'mouseDown', ...spot(x, 150), button: 'left', clickCount: 1, modifiers: ['leftButtonDown'] }); await pause(wait); } };
+    const first = () => run('const e = card.debug(), back = e.peek(-1); e.peek(0); return !back');
+    const look = () => run('const c = document.querySelector(".cw-canvas"); return Array.from(c.getContext("2d").getImageData(0, Math.round(c.height * 60 / 320), c.width, 1).data)');
+    const still = await look();
+    await drag([200, 185, 170], 30);
+    assert.notDeepEqual(await look(), still, '拖着时要跟着动');
+    await shot('turning');
+    await pause(120); mouse('mouseUp', spot(170, 150)); await pause(500);   // 停一下再松手，不然算快滑
+    assert.equal(await first(), true, '拖一点点不翻');
+    await drag([200, 170, 130, 90], 30); await pause(120); mouse('mouseUp', spot(90, 150)); await pause(500);
+    assert.equal(await first(), false, '拖过去要翻');
+    await drag([80, 110, 140], 16); mouse('mouseUp', spot(140, 150)); await pause(500);
+    assert.equal(await first(), true, '快滑要翻回来');
+    await drag([40, 120, 200], 30); mouse('mouseUp', spot(200, 150)); await pause(500);
+    assert.equal(await first(), true, '到头了');
+    assert.equal(await run('return card.debug().view.home'), true, '翻页不能当成点');
 
     // 打飞机：飞机跟着手指走；放开以后点一下不会乱跑
     const open = async id => { assert.equal(await run(`return card.debug().open('${id}')`), true, id); await pause(900); };

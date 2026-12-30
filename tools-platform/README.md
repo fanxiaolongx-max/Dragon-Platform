@@ -6,9 +6,9 @@
 
 > **把运营工作台装进口袋：通过 WeLink SDK 接入 Dragon Claw，出门也能用手机 WeLink 对话查指标、看风险进展、梳理待跟进事项。** [查看接入方法](#welink-sdk-频道对接手机上的运营助手)
 
-Dragon Claw（项目目录与部分内部标识仍沿用 Tools Platform / Dragon Platform）是面向质量运营的本地/内网工具中台，串联数据抓取、SLA 合控、报表月报、风险跟进与专项治理。首页提供 Dragon Claw 对话、桌面 Agent 会话与工具矩阵，也可通过 WeLink / 微信频道查询数据，并托管 Python Web 应用。
+Dragon Claw（项目目录与部分内部标识仍沿用 Tools Platform / Dragon Platform）是面向质量运营的本地/内网工具中台，串联数据抓取、SLA 合控、报表月报、风险跟进与专项治理。首页提供 Dragon Claw 对话、桌面 Agent 会话与工具矩阵，也可通过 WeLink、微信、Telegram、WhatsApp 频道或 AI Passport 硬件设备对话查询，并托管 Python Web 应用。
 
-项目采用 **Express + 原生多页前端 + SQLite**，支持源码部署、Windows 安装版/绿色版和 macOS 客户端，并配套 iOS/KMP 移动端工程。
+项目采用 **Express + 原生多页前端 + SQLite**，支持源码部署、Windows 安装版/绿色版和 macOS 客户端，并配套 iOS 与安卓移动端。
 
 **功能亮点**
 
@@ -16,9 +16,10 @@ Dragon Claw（项目目录与部分内部标识仍沿用 Tools Platform / Dragon
 | --- | --- | --- |
 | 数据到月报 | 调度抓取、识别多源表格、计算指标并沉淀历史快照 | [SLA 合控](#22-sla-数据合控与指标规则引擎) · [报表与月报](#23-报表看板月报工作区与运营大屏) |
 | 手机运营助手 | 在 WeLink 单聊或群聊中查指标、分析短板、梳理风险待跟进项 | [WeLink SDK 接入](#welink-sdk-频道对接手机上的运营助手) |
+| 随身硬件设备 | 用 AI Passport 按住说话与 Dragon Claw 对话，录音转文字，看书、听歌、看电视和使用小应用 | [AI Passport](#ai-passport-硬件设备) |
 | AI 问答与工作区 | 检索平台知识和业务数据，或在授权的本地目录协同处理代码与文档 | [Dragon Claw](#29-dragon-claw-智能体agent-workspace-协同工作区与-2d3d-双视图知识图谱) |
 | RFC 方案审计 | 批量整理 NetCare RFC 方案，按章节审计并导出材料 | [F12 插件与 RFC 审计](#f12-插件下载与-netcare-rfc-审计) |
-| 默认空间与数据保护 | 统一默认空间、历史快照、备份恢复及远端同步；保留旧数据隔离边界 | [默认空间与兼容边界](#默认空间与历史数据隔离兼容) · [备份恢复](#5-备份恢复与远端主站同步) |
+| 多用户与数据保护 | 每个账号拥有独立团队空间，支持历史快照、备份恢复及远端同步 | [多用户与数据隔离](#多用户一个账号--一个团队) · [备份恢复](#5-备份恢复与远端主站同步) |
 | 桌面与移动体验 | 首页中英文介绍视频、桌宠额度趋势，以及手机与窄屏布局 | [首页工作台](#12-首页双模工作台体系架构-dual-mode-workspace-architecture) · [桌宠与客服](#211-dragon-桌面伙伴与智能客服) |
 
 首次使用可从 [安装部署](#12-多系统部署桌面客户端与新手配置指引) 和 [Day 1 配置清单](#125-新手入门安装登录后需要做啥-day-1-checklist) 开始；日常查阅可直达 [页面入口](#7-常用页面入口清单)、[API 路由](#8-主要-api-路由全景表) 或 [排障 FAQ](#排障-faq)。
@@ -34,7 +35,7 @@ Dragon Claw（项目目录与部分内部标识仍沿用 Tools Platform / Dragon
    - [2.1 自动化数据抓取与 UIVF12 AI 网站适配器](#21-自动化数据抓取与-uivf12-ai-网站适配器)
    - [2.2 SLA 数据合控与指标规则引擎](#22-sla-数据合控与指标规则引擎)
    - [默认快速上手包](#默认快速上手包)
-   - [默认空间与历史数据隔离兼容](#默认空间与历史数据隔离兼容)
+   - [多用户：一个账号 = 一个团队](#多用户一个账号--一个团队)
    - [2.3 报表看板、月报工作区与运营大屏](#23-报表看板月报工作区与运营大屏) · [AI 月报双平台流程图](#ai-月报双平台工作流程当前实现)
    - [2.4 一键精准催办与导出](#24-一键精准催办与导出)
    - [2.5 胶片设计与 PPT 素材库](#25-胶片设计与-ppt-素材库)
@@ -45,6 +46,7 @@ Dragon Claw（项目目录与部分内部标识仍沿用 Tools Platform / Dragon
      - [F12 插件与 RFC 审计](#f12-插件下载与-netcare-rfc-审计) · [静态快照与 Pages](#静态快照导出与-pages-发布)
    - [2.9 Dragon Claw 智能体、Agent Workspace 协同工作区与 2D/3D 双视图知识图谱](#29-dragon-claw-智能体agent-workspace-协同工作区与-2d3d-双视图知识图谱)
      - [WeLink SDK 频道对接：手机上的运营助手](#welink-sdk-频道对接手机上的运营助手)
+     - [Telegram 与 WhatsApp 频道](#telegram-与-whatsapp-频道) · [AI Passport 硬件设备](#ai-passport-硬件设备)
    - [2.10 光影大厅 (Tools Cinema) 与多媒体生态](#210-光影大厅-tools-cinema-与多媒体生态)
    - [2.11 Dragon 桌面伙伴与智能客服](#211-dragon-桌面伙伴与智能客服)
    - [2.12 Python 脚本热更新与 PR 小助手独立生态 (Python Packager)](#212-python-脚本热更新与-pr-小助手独立生态-python-packager)
@@ -55,7 +57,7 @@ Dragon Claw（项目目录与部分内部标识仍沿用 Tools Platform / Dragon
    - [预警 AI 熔断与恢复](#63-预警-ai-的断网熔断与自动恢复)
 7. [常用页面入口清单](#7-常用页面入口清单)
 8. [主要 API 路由全景表](#8-主要-api-路由全景表)
-9. [移动端生态 (iOS / KMP)](#9-移动端生态-ios--kmp)
+9. [移动端生态 (iOS / Android)](#9-移动端生态-ios--android)
 10. [目录结构详解](#10-目录结构详解)
 11. [环境变量与配置字典](#11-环境变量与配置字典)
 12. [多系统部署、桌面客户端与新手配置指引](#12-多系统部署桌面客户端与新手配置指引)
@@ -103,7 +105,7 @@ flowchart TD
         B5 --> C4["一键催办 (/expedite)<br/>(文案组装/全屏截图/Excel导出/网络别名映射)"]
         B5 --> C5["专题分析中心 (/topic-analysis)<br/>(NetCare/DataFab历史快照/EOS收编进展)"]
         B5 --> C6["光影大厅 (/cinema)<br/>(多媒体点播与展厅模式)"]
-        B5 --> C7["移动端 API (/api/external/metrics)<br/>(iOS / KMP App 只读查看)"]
+        B5 --> C7["移动端 API (/api/external/metrics)<br/>(iOS / Android App 只读指标)"]
         B5 --> C8["Dragon 桌面伙伴<br/>(0.75x置顶微件/全局按键监听/额度探测/古埃及故事)"]
         B5 --> C9["桌面系统托盘生态<br/>(Windows Setup/Portable + macOS DMG/ZIP)"]
     end
@@ -144,7 +146,7 @@ flowchart LR
 ```
 
 - **稳定的输入区**：首页输入框保持固定高度与位置，切换数据分析、月报生成、催办提醒、写脚本、知识图谱、定时任务，以及预览或填入长提示词时不推动页面。长内容在输入区内部滚动；悬停建议时显示完整灰色预览，点击只填入，发送仍由用户触发。
-- **分层操作栏**：输入区内提供添加内容、连接器、增强提示词、真实模型名称和发送按钮；工作空间、分支、Worktree 与权限位于下方环境栏。语音按钮目前仅预留入口，尚未实现语音识别。模型菜单提供供应商图标与自定义模型配置入口，不再用对话模型名称映射隐藏真实模型名。
+- **分层操作栏**：输入区内提供添加内容、连接器、增强提示词、真实模型名称和发送按钮；工作空间、分支、Worktree 与权限位于下方环境栏。麦克风按钮把录音转成草稿文字，由用户确认后发送，识别来源与离线引擎见 [语音输入](docs/voice-input.md)。模型菜单提供供应商图标与自定义模型配置入口，不再用对话模型名称映射隐藏真实模型名。
 - **添加内容菜单**：加号打开文件上传、引用对话文件、技能、连接器、工作空间和工具入口。技能采用紧凑的可搜索子菜单，并提供管理入口；手动菜单与输入 `@` 的技能建议互斥。弹层依据视口空间调整位置与高度，避免顶部被裁切。
 - **任务与空间侧栏**：直接以“任务”和“空间”为一级分类，取消外层“对话”和归档切换按钮。列表与导航对齐，显示会话图标及时间，支持平滑收缩、逐批展开更多；一级分类收缩后清除深层展开状态，再次展开恢复首批。侧栏可拖动调整宽度，边界悬停提供光晕反馈，窄屏自动适配。
 - **会话管理与查找**：新会话根据问题自动生成简短标题，已有长标题在列表读取时后台补齐并缓存；模型不可用时采用规则回退，手动命名优先；会话列表支持自定义右键菜单。对话内搜索支持匹配高亮、结果计数、上下项定位和滚动展示。保留文本与输入场景需要的原生操作。
@@ -875,8 +877,8 @@ flowchart TD
     INT -->|指标/月报/排名业务数据| K2["只读数据检索器 (只读访问 report.db)"]
     INT -->|考勤/SLA/订单等业务工具| K4["动态工具数据嗅探服务 (aiToolDataService)"]
     INT -->|本地工程协同与代码编辑| K3["Agent Workspace 本地工作区调度引擎"]
-    K1 & K2 & K4 & K3 --> SEC["敏感数据过滤与脱敏 (密码/Token/私钥/Cookie)"]
-    SEC --> LLM["统一多模型客户端 (Gemini/OpenAI/Claude/MiniMax)"]
+    K1 & K2 & K4 & K3 --> CTX["组装模型上下文 (内容原样传递，不做脱敏)"]
+    CTX --> LLM["统一多模型客户端 (Gemini/OpenAI/Claude/MiniMax)"]
     LLM -->|文本生成| OUT["流式 Chunk 输出 + 前端打字机渲染 + 精准依据来源展示"]
     LLM -->|工具派发| EXEC["8大系统级工具链执行 (agent-tools-service.js)"]
     EXEC -->|快照落盘与Diff计算| DIFF["变更追踪与单文件撤销 (agent-change-log.js)"]
@@ -888,7 +890,7 @@ flowchart TD
 
 | 连接器 | 用途与就绪要求 |
 | --- | --- |
-| Codex / Claude Code / Antigravity | 已就绪的桌面 Agent，可单选或组合多 Agent 场景 |
+| Codex / Claude Code / Antigravity / WorkBuddy | 已就绪的桌面 Agent，可单选或组合多 Agent 场景；WorkBuddy 发送消息需先登录一次 CLI，见 [桌面 Agent 会话](docs/desktop-agent-conversations.md) |
 | 微信 | 已配置并就绪的微信频道 |
 | WeLink 官方 | WeLink CLI，本人账号的消息、会议、邮件等操作；需安装、启用并完成登录 |
 | WeLink 助手 | WeLink SDK，智能助手与渠道会话；新发消息需明确接收对象 |
@@ -932,6 +934,29 @@ WeLink 官方和数字人 NetCare 使用普通对话的既有技能通道，不�
 - **桌面 Agent 性能卡片**：工作区区分输入／输出用量、轮次实报首 Token 延迟、逐请求 Decode TPS、会话处理吞吐和缓存读取占比；日志未提供的指标显示 `—`，不将日志边界耗时或缓存输入冒充生成速度。具体口径见 [桌面 Agent 性能指标](docs/desktop-agent-performance.md)。
 - **同一对话内的桌面 Agent 讨论**：点击首页输入框或对话顶部的 DragonTAC 即创建讨论组；首次发送自动为 Codex、Claude Code、Antigravity 各新建一条原生桌面对话，后续消息沿用本讨论组自己的三条会话。回复按来源保存，无需手动选会话或讨论模式。自动新建 Codex、Claude 需要 macOS 辅助功能权限，Claude 还需开启模拟操作发送；成员不可用时明确显示原因。详见 [同会话讨论](docs/desktop-agent-conversations.md#同一-dragonclaw-对话内讨论)。
 - **DragonTAC 升级支持**：目标优先复用 Codex、Claude Code、Antigravity 的桌面会话，三家桌面端已完成 [实际收发与网页读取测试](docs/dragon-tac-desktop-probe.md)，首页已提供持续桌面会话连接；下述网页升级任务 API 仍采用独立的 CLI 备用链。当前另有可保留的 CLI 备用原型：首页或频道内说“打开 https://example.com 并分析页面”，系统展示实际可用成员、执行通道与任务编号，原发起人明确确认后，浏览器读取公开网页并由官方 CLI 分析/复核，结果回传原会话。当前 HUD 适配器可探测真实 MCP 工具，不将布局工具当成派发接口。执行边界、部署变量和尚未接通的部分见 [DragonTAC 说明](docs/dragon-tac.md)。
+
+#### Telegram 与 WhatsApp 频道
+
+超级管理员在 **全局设置 → 频道对接** 中配置，收到的消息与 WeLink、微信走同一套 Dragon Claw 对话链路。检测到华为内网环境时，这两个频道会自动停用。
+
+| 频道 | 接入方式 | 默认访问范围 |
+| --- | --- | --- |
+| Telegram | 填写 Bot 令牌，最多接 10 个 Bot；令牌只保存在服务端，界面只显示掩码 | 人员仅白名单；须先填写机主的 Telegram 数字 ID。群里只处理 @Bot 或回复 Bot 的消息 |
+| WhatsApp | 扫码或手机号配对码，绑定个人或业务账号 | 人员和群组均仅白名单；机主可用“发给自己”直接与助理对话 |
+
+同一个 Telegram Bot 同时只能由一个程序接收消息，被其他程序占用时会报冲突。
+
+#### AI Passport 硬件设备
+
+AI Passport 是可以随身携带的语音设备：设备负责录音、显示和播放，识别、对话与语音合成由平台完成。对话会记录到所绑定账号的首页列表。
+
+- **配对与停用**：在 **全局设置 → 硬件设备** 生成一次性配对码，10 分钟内有效。设备使用绑定账号的专属钥匙，不保存账号密码；丢失后可在同一页面停用。设备优先走局域网，外出时走已配置的公网地址。
+- **录音与声纹**：长录音结束后自动转文字并总结，放进首页新对话。声纹用于标注说话人和限制谁能提问，需另行安装本机组件；它不是身份验证，录音或相似的声音可能骗过它。
+- **书籍、音乐与小应用**：可上传自己的书和歌，使用天气、日历、单词、电台、电视等小应用，并调整主界面顺序和电视频道。播放音乐、电台和电视需要服务器装有 ffmpeg。
+- **网页版卡片**：从硬件设备页面打开，在浏览器中运行同一套界面。
+- **语音合成**：优先使用 Fish Audio，密钥可放在保险箱或 `FISH_AUDIO_API_KEY` 中；不可用时回退到平台默认合成。
+
+协议、固件发布和小应用发布见 [硬件设备说明](docs/device-voice.md)。
 
 #### 数字人基座与 NetCare 数据探查
 
@@ -1303,7 +1328,7 @@ flowchart LR
    - 公开资源白名单严格受限：仅限登录页、隐私声明、服务条款及非敏感静态资源 (`.css`, `.js`, `.png`, `.ico`)。
    - 自定义 HTML 工具按 `publicAccess` 字段实施细粒度权限隔离，支持管理员灵活开放免密公开访问或强制登录访问。
 3. **数据隐私驻留合规 (Data Privacy by Design)**：
-   - 业务数据默认保存在部署机器与租户数据库中。启用 AI 模型、WeLink / 微信频道、数字人基座、远端备份或静态发布时，会按配置向相应服务发送必要上下文或发布内容；部署前应核对服务地址和数据范围。AI 内容脱敏已取消（2026-11-27）：文件、技能、工具结果和对话原样交给模型，凭据请勿写入提示词、技能或业务数据。
+   - 业务数据默认保存在部署机器与租户数据库中。启用 AI 模型、WeLink / 微信 / Telegram / WhatsApp 频道、Fish Audio 语音合成、数字人基座、远端备份或静态发布时，会按配置向相应服务发送必要上下文或发布内容；部署前应核对服务地址和数据范围。AI 内容脱敏已取消（2026-11-27）：文件、技能、工具结果和对话原样交给模型，凭据请勿写入提示词、技能或业务数据。
 
 ---
 
@@ -1478,6 +1503,7 @@ PM2 当前配置为单实例、`max_memory_restart: '1G'`，达到阈值会重�
 | **数据导入** | `/sla` | 需登录 (修改需Admin) | SLA 多表数据合并、列映射、指标规则管理与历史快照上传 |
 | **报表看板** | `/report` | 需登录 | 客户群健康度排名、比例计分、入库计算、短板透视矩阵 |
 | **AI 月报** | `/monthly` | 需登录 | 模板 + 12 列网格章节：每个格子用一句话描述需求，AI 查数据、追问确认后生成可跨月复用的配方（数据来源 + 计算 + 渲染），切换报告月份自动重算；支持 ECharts 三级下钻、双击就地改字、全局风格顾问与 HTML / PDF / MSG 导出；工具栏“旧月报”打开 `/monthly/legacy` 的固定版月报，两个页面可一起静态发布 |
+| **AI BI** | `/ai-bi` | 需登录 | 用对话生成图表，在自由画布上组合成看板 |
 | **一键催办** | `/expedite` | 需登录 | 基于快照自动生成催办文案、网络别名映射、全屏长截图与 Excel 导出 |
 | **大屏看板** | `/bigscreen` | 需登录 | 全屏运营态势驾驶舱、短板风险分布、雷达巡检 |
 | **专题分析** | `/topic-analysis.html` | 需登录 | NetCare/DataFab 租户级历史快照中心、EOS 收编进展月报、版本 Diff 比对与工程导出导入 |
@@ -1512,6 +1538,22 @@ PM2 当前配置为单实例、`max_memory_restart: '1G'`，达到阈值会重�
 | `/api/nav-settings` | `nav-settings.js` | 需登录 (写需Admin) | 顶部导航栏配置、分类及菜单显隐排序、平台名称与可选使用视频链接 |
 | `/api/ai-settings` | `ai-settings.js` | 需登录 (写需Admin) | Dragon Claw 智能体模型提供商 (Gemini/OpenAI/Claude/MiniMax)、Token 与提示词配置 |
 | `/api/channels/welink` | `channels.js` | 需登录；管理需Admin，推送按权限开放 | WeLink SDK 检测/导入、扫码授权、连接管理、访问名单、会话目标与主动推送 |
+| `/api/channels/telegram`、`/api/channels/whatsapp` | `channels.js` | 需登录；连接与配置仅超级管理员 | Telegram Bot 管理、WhatsApp 扫码与配对码绑定、访问名单及推送 |
+| `/api/device` | `device.js`、`device-recordings.js`、`device-library.js`、`device-apps.js`、`device-sim.js` | 设备钥匙（配对与网页通行证接口另行校验） | 硬件设备的语音对话、录音、书籍音乐、小应用、固件与网页版卡片 |
+| `/api/device-keys`、`/api/device-web` | `device.js`、`device-sim.js` | 需登录，仅本人设备 | 设备配对、停用、音色与打开网页版卡片 |
+| `/api/device-recordings`、`/api/device-library`、`/api/voice-people` | `device-recordings.js`、`device-library.js` | 需登录，仅本人数据 | 录音播放、书籍与歌曲管理、声纹名单 |
+| `/api/ai/schedules` | `dragon-claw-schedules.js` | 需登录 | Dragon Claw 定时任务 |
+| `/api/agent-skills` | `agent-skills.js` | 需登录 (写需Admin) | 内置与自定义技能的管理、预览和导入 |
+| `/api/agent-mcp` | `agent-mcp.js` | 需登录；按操作校验权限 | MCP 服务与智能体工具目录 |
+| `/api/agent-files` | `agent-files.js` | 需登录；按账号与归属校验 | 对话所引用本机文件的预览与下载 |
+| `/api/terminal` | `terminal.js` | 仅Admin | 对话右侧终端面板 |
+| `/api/shared-conversations`、`/api/shared-terminal` | `shared-conversations.js`、`shared-terminal.js` | 需登录；按成员身份校验 | 跨账号共享对话与共享终端 |
+| `/api/lan-share`、`/api/lan-peer` | `lan-share.js` | 前者需登录；后者为节点间接口 | 桌面版内网直连共享对话，见 [内网直连共享](docs/lan-share.md) |
+| `/api/vault` | `vault.js` | 需登录，仅本人条目 | 保险箱：网站登录凭据、API 密钥与 Secret |
+| `/api/ai-bi` | `ai-bi.js` | 需登录 | AI BI 看板读写 |
+| `/api/gallery` | `gallery.js` | 需登录 (管理需Admin) | 图屿图片、相册与版本管理 |
+| `/api/datacom-knowledge` | `datacom-knowledge.js` | 需登录 (改写原文需Admin) | 数通协议专家知识库、笔记与提问 |
+| `/api/distribution` | `distribution.js` | 需登录；共享设置仅超级管理员 | 工具、技能与页面向团队账号开放 |
 | `/api/ai` | `ai.js` | 需登录 | Dragon Claw 智能体流式问答、代码/文档知识库检索、跨页面会话检索恢复 (`/sessions-archive`)、只读报表分析、知识图谱数据 |
 | `/api/uiv` | `uiv.js` | 需登录 (写需Admin) | UIVF12 脚本仓库 CRUD 与 UI.Vision Macro 临时 runner 调度 |
 | `/api/uiv-ai-adapter` | `uiv-ai-adapter.js` | 需登录 (写需Admin) | 目标站点抓取请求 AST 分析与 AI 规则自动推断 |
@@ -1528,7 +1570,7 @@ PM2 当前配置为单实例、`max_memory_restart: '1G'`，达到阈值会重�
 | `/api/reward-program` | `reward-program.js` | 需登录 (管理需Admin) | 正向激励方案申报立项、额度核算、证明凭证管理与审批流转 |
 | `/api/meeting-snapshots`| `meeting-snapshots.js`| 需登录 | 会议考勤历史快照管理与在册人员校验 (支持工号去 m 与复合名单去重) |
 | `/api/operation-incentive-snapshots`| `operation-incentive-snapshots.js`| 需登录 | 操作激励历史快照管理与全量在册人员提取 (别名: `/api/incentive-snapshots`) |
-| `/api/external/metrics`| `external-metrics.js` | 需登录/Token | 面向移动端 (iOS/KMP) 和外部系统的只读指标 OpenAPI |
+| `/api/external/metrics`| `external-metrics.js` | 需登录/Token | 面向移动端 (iOS / Android) 和外部系统的只读指标 OpenAPI |
 | `/api/media` | `media.js` | 需登录 | 光影大厅 (Tools Cinema) 多媒体流媒体切片分发与 Range 断点播放 |
 | `/api/praudit` | `praudit.js` | 需登录 (写需Admin) | PR 进展审计规则配置、抽查数据校验与 PDF 报告生成 |
 | `/api/chat-history` | `chat-history.js` | 需登录（导入/删除需 Admin） | 递归 TXT 导入、会话浏览、全文检索、个人收藏/已读状态及人员统计 |
@@ -1564,12 +1606,13 @@ PM2 当前配置为单实例、`max_memory_restart: '1G'`，达到阈值会重�
 
 ---
 
-## 9. 移动端生态 (iOS / KMP)
+## 9. 移动端生态 (iOS / Android)
 
 平台在 `tools-platform/iosapp/` 提供了配套的移动端工程，实现多端协同：
-- **工程架构**：基于 **Kotlin Multiplatform (KMP)** + **Compose Multiplatform** 构建跨平台共享逻辑，包含 iOS 原生 Xcode 工程包装。
+- **工程架构**：基于 **Kotlin Multiplatform (KMP)** 共享网络、数据模型与业务逻辑；iOS 使用原生 SwiftUI 界面，安卓使用 Compose 界面。
+- **主要功能**：Dragon Claw 对话、工具中心、定时任务与告警，以及平台设置、模型、技能、MCP、保险箱和硬件设备管理。可用范围取决于登录账号的权限。
 - **安卓签名与应用内更新**：安卓要求新旧安装包签名相同才能覆盖安装。仓库管理员在自己的电脑上运行一次 `bash scripts/android-signing-key.sh`，会在 `~/.config/dragon-claw/android-signing/` 生成固定密钥并存进 GitHub Actions secrets（`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）。**请备份这个文件夹**，丢失后所有安卓用户都要卸载重装。只有用固定密钥签名的安装包才显示“检查更新”：每天自动检查一次 GitHub 最新发行版，下载后核对 SHA-256 和签名，再交给系统安装。
-- **数据对接**：移动端直接调用后端的 `/api/external/metrics` 只读接口，支持随时随地在 iPhone/iPad 上查看：
+- **指标查看**：通过 `/api/external/metrics` 只读接口查看：
   - 各代表处/客户群月度排名与得分变化。
   - 重点短板指标与未达标项。
   - SLA 预警与大屏关键态势数据。
@@ -1633,7 +1676,7 @@ privacy-policy/
     │   ├── monthly-designer.md            # AI 月报完整使用与架构指南
     │   ├── external-metrics-api.md        # 外部指标 OpenAPI 调用文档
     │   └── tools-platform-feature-overview-bilingual.html # 中英双语全景特性文档
-    ├── iosapp/                            # 配套 iOS / Kotlin Multiplatform 移动端工程
+    ├── iosapp/                            # 配套 iOS / Android 移动端工程 (Kotlin Multiplatform)
     ├── scripts/                           # 运维、License 密钥同步与构建辅助脚本
     └── tests/                             # 自动化单元测试与浏览器回归测试 （Node 测试与图形环境回归脚本）
 ```
@@ -1654,6 +1697,13 @@ privacy-policy/
 | `TOOLS_DAILY_LOGS` | 源码默认开启；桌面未显式设置时为 `0` | `0` 关闭按日文件日志；桌面实时日志与运行状态仍可查看。PM2 自身的输出日志独立于此开关。 |
 | `TOOLS_DESKTOP_RUNTIME` | `0` | 是否处于 Electron 桌面运行时（Windows / macOS） |
 | `GEMINI_API_KEY` | - | Google Gemini AI 默认 API Key（设置中心配置优先于此变量） |
+| `INITIAL_ADMIN_USERNAME` | `admin` | 首个管理员的用户名，仅在账号库为空时生效。 |
+| `INITIAL_ADMIN_PASSWORD` | 内置初始密码 | 首个管理员的密码，仅在账号库为空时生效。对外提供服务前应自行设置，或在首次登录后立即修改。 |
+| `FISH_AUDIO_API_KEY` | - | Fish Audio 语音合成密钥，优先于保险箱中的同名条目。 |
+| `TOOLS_SPEECH_MODE` | - | 设为 `offline` 时，语音识别只使用已就绪的离线引擎。 |
+| `TOOLS_SPEECH_WHISPER_PATH` / `TOOLS_SPEECH_FFMPEG_PATH` | 从 PATH 和常见位置查找 | 离线识别所用的 whisper.cpp 与 ffmpeg 程序路径。 |
+| `TOOLS_SPEECH_WHISPER_MODEL` / `TOOLS_SPEECH_MODEL_DIR` | 查找用户缓存等目录 | 离线识别的 GGML 模型文件，或存放模型的目录。 |
+| `LAN_SHARE` | 仅桌面版启用 | 内网直连共享：`0` 关闭，`1` 强制开启。 |
 | `NODE_ENV` | `development` | 运行环境（`production` / `development`） |
 | `TOOLS_SNAPSHOT_REPO_DIR` | - | 负向事件只读页面推送所参考的本地 Git 仓库路径；未在“全局设置 → 静态页面推送”保存配置时作为默认值。服务端读取其 `origin`，在临时目录克隆目标分支，只提交一个 HTML，不改写该仓库工作区。远端认证由服务器的 Git 凭据负责。 |
 | `TOOLS_SNAPSHOT_BRANCH` | `master` | 推送目标分支的默认值，须已存在；也可在全局设置中修改。 |
@@ -2053,7 +2103,7 @@ flowchart TD
 
 ## 13. CI/CD 自动化发布与客户端平滑升级机制
 
-平台配置了工业级 **GitHub Actions 自动化流水线**，实现了“主分支代码推送 -> 自动打标/语义化升级 -> Windows/macOS 双端并行原生构建与 macOS 签名公证 -> 发布 GitHub Releases -> 客户端检查、下载与确认重启更新”的闭环发布生命周期：
+平台配置了工业级 **GitHub Actions 自动化流水线**，实现了“主分支代码推送 -> 自动打标/语义化升级 -> Windows、macOS、安卓与 iOS 并行构建（含 macOS 签名公证） -> 发布 GitHub Releases -> 客户端检查、下载与确认重启更新”的闭环发布生命周期：
 
 ```mermaid
 sequenceDiagram
@@ -2075,8 +2125,12 @@ sequenceDiagram
         CI->>CI: 3d. 构建 arm64 与 x64 DMG + ZIP 双架构
         CI->>CI: 3e. 执行 Apple Notarization 公证与 Stapler 票据装订
         CI->>CI: 3f. 生成 latest-mac.yml 更新索引
+    and 安卓构建 (ubuntu-latest)
+        CI->>CI: 3g. 运行共享模块测试并构建签名 APK
+    and iOS 构建 (macos-latest)
+        CI->>CI: 3h. 归档并导出 IPA，尝试上传 TestFlight
     end
-    CI->>GH: 4. 自动上传 Windows 与 macOS 产物并发布 Release
+    CI->>GH: 4. 自动上传各平台产物并发布 Release
     Note over WinClient,GH: Windows 客户端后台自动感知与更新
     WinClient->>GH: 托盘定期拉取 latest.yml 比对版本，按 Blockmap 差量下载
     Note over MacClient,GH: macOS 客户端后台自动感知与更新
@@ -2097,8 +2151,12 @@ sequenceDiagram
    - **原生双架构构建**：执行 `npm run build:mac`，同时编译 `arm64` (Apple Silicon) 与 `x64` (Intel) 两套架构的 DMG 安装镜像与 ZIP 更新包。
    - **官方公证 (Apple Notarization)**：集成 Apple `notarytool` 提交公证，公证成功后执行 `stapler` 将凭证票据压入 DMG 与 `.app`，发布前仍需核验签名、公证结果及目标机器上的启动表现。
    - 自动生成 `latest-mac.yml` 跨版本更新索引。
-4. **Release 资产自动归档**：
-   - 通过 `softprops/action-gh-release` 统一归档 Windows 与 macOS 全部安装包、更新包及元数据。
+4. **安卓构建 (`build-android`)**：
+   - 运行共享模块测试后构建 APK。未配置固定签名密钥时改用临时密钥，这样的安装包不能覆盖升级旧版本；密钥设置见 [移动端生态](#9-移动端生态-ios--android)。
+5. **iOS 构建 (`build-ios`)**：
+   - 归档并导出 IPA，优先使用 App Store 分发方式，失败时回退到开发签名；随后尝试上传 TestFlight，上传失败不会中断发布。
+6. **Release 资产自动归档**：
+   - 通过 `softprops/action-gh-release` 统一归档 Windows、macOS、安卓与 iOS 的安装包，以及桌面更新包和元数据。
 
 ### 13.2 客户端检查与更新机制
 1. **Windows Blockmap 差量增量下载**：
@@ -2110,7 +2168,7 @@ sequenceDiagram
    - 桌面版每次启动检查更新，发现新版和升级完成均使用支持浅色/深色主题的小弹窗，展示旧版本 → 新版本及本次更新点；绿色版通过独立更新器下载新版 EXE 并在重启后替换原文件，也保留发行页手动下载入口。绿色版下载断线会自动重连并从断点继续；关掉程序后，一周内再次下载同一版本也会接着下。
    - 升级完成后 24 小时内静默检查，不自动弹出新版提醒；左下角头像菜单的“检查更新”不受静默期限制。
    - 新版提示读取发行版本的 release notes；升级完成提示读取随包的 `frontend/assets/release-notes.json`，发布时应同步维护中英文更新点。
-   - 头像菜单提供“意见反馈”，支持填写内容和最多 6 张本地图片预览；目前不上传内容、图片或日志，提交仅提示服务器当前繁忙。
+   - 头像菜单提供“意见反馈”，可填写内容，并附上最多 6 张图片和 5 个附件（附件合计不超过 20 MB），提交后进入当前实例的需求广场。对话回复下方的“问题反馈”还会自动附上本对话的研发日志，提交前可移除。
 4. **托盘日志与进度可视化**：
    - 下载进度实时推送到托盘与原生进度监控窗口。
    - 下载完成后弹出“重启安装新版本”提示，用户点击后自动重启恢复服务。
@@ -2193,6 +2251,7 @@ node_modules/.bin/electron --disable-gpu tests/builtin-tools-update-browser.cjs
 ### 专项文档与目录说明
 
 - [Python 应用托管](docs/hosted-python-apps.md)、[数字人基座](docs/digital-human-netcare.md)、[桌面 Agent 会话](docs/desktop-agent-conversations.md)、[DragonTAC](docs/dragon-tac.md)
+- [硬件设备](docs/device-voice.md)、[语音输入](docs/voice-input.md)、[内网直连共享](docs/lan-share.md)、[奖励申报](docs/reward-program.md)、[埃及口语课堂](docs/egyptian-classroom.md)、[题库与答题助手](docs/f12-exam-ai.md)
 - [AI 月报](docs/monthly-designer.md)、[外部指标 API](docs/external-metrics-api.md)、[静态页面发布](docs/static-portal.md)、[数通视频发布](docs/datacom-video-publishing.md)
 - [在线验收表](backend/builtin-tools/acceptance-checklist/README.md)、[NetCare RFC 扩展](backend/builtin-tools/f12-to-extension/NETCARE_RFC_WORD_README.md)、[薪资换汇扩展](extensions/overseas-salary-calculator/README.md)
 - [Dragon 桌宠图片](desktop-pet/assets/dragon/README.md)、[桌面 Agent 图标](frontend/assets/desktop-agents/README.md)、[WeLink SDK 集成](backend/vendor/@wecode/bridge-runtime-sdk/README.md)

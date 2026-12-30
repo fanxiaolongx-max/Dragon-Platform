@@ -28,21 +28,23 @@ Dragon Claw 是运行在自己电脑或内网的智能工具中台。从对话�
 *当前代码在隔离演示环境中的页面截图，不包含真实账号或业务数据。*
 
 - **稳定的输入体验**：切换场景、悬停建议或填入长提示词时，输入框高度和位置保持稳定。悬停显示完整灰色预览，点击只填入，发送由用户触发。
-- **清晰的操作层级**：添加文件、引用对话文件、技能和连接器收纳在菜单中；模型直接显示真实名称，支持快速切换与配置自定义模型。增强提示词可帮助完善需求，语音按钮目前仅预留入口。
+- **清晰的操作层级**：添加文件、引用对话文件、技能和连接器收纳在菜单中；模型直接显示真实名称，支持快速切换与配置自定义模型。增强提示词可帮助完善需求，麦克风可把录音转成草稿文字，确认后再发送。
 - **任务与空间**：一级列表直接展示任务和空间，会话带来源图标与时间，支持简短自动标题、搜索高亮和右键操作。逐批展开更多；收缩一级分类后，下次展开重置深层状态。侧栏可拖动调整宽度。
 - **精简首页**：工具推荐卡片、效能统计和大块插件下载区已移除。业务入口、友情链接、项目知识图谱及下载收纳到左侧“更多”；隐私政策、服务条款和项目演进采用统一弹窗。
 
 | 连接器 | 适用场景 |
 | --- | --- |
-| Codex / Claude Code / Antigravity | 桌面 Agent，可单选或组合多 Agent 协作 |
+| Codex / Claude Code / Antigravity / WorkBuddy | 桌面 Agent，可单选或组合多 Agent 协作 |
 | 微信 | 微信渠道会话 |
 | WeLink 官方 | CLI，本人授权账号的消息、会议与邮件等办公信息 |
 | WeLink 助手 | SDK，手机或群聊中的平台助手与运营跟进 |
 | 数字人 NetCare | 数字人基座的数据探查与自然语言问数 |
 
+平台还支持 Telegram 与 WhatsApp 频道，以及可随身对话、录音、听书看电视的 AI Passport 硬件设备。
+
 新对话开关仅做预选，不会打开旧会话。未就绪的连接器不能启用；发送后绑定当前场景，历史会话恢复原有选择并锁定。渠道与其他连接器互斥，桌面 Agent 可以组合。WeLink 官方与数字人 NetCare 使用普通对话技能通道，不能与本地工作区混用。
 
-[连接器与会话绑定](tools-platform/README.md#首页连接器与会话绑定) · [桌面 Agent 接入](tools-platform/docs/desktop-agent-conversations.md) · [数字人基座](tools-platform/docs/digital-human-netcare.md)
+[连接器与会话绑定](tools-platform/README.md#首页连接器与会话绑定) · [桌面 Agent 接入](tools-platform/docs/desktop-agent-conversations.md) · [Telegram 与 WhatsApp](tools-platform/README.md#telegram-与-whatsapp-频道) · [AI Passport](tools-platform/README.md#ai-passport-硬件设备) · [数字人基座](tools-platform/docs/digital-human-netcare.md)
 
 ## 本地工作空间
 
@@ -52,7 +54,7 @@ Git 仓库会显示真实分支，支持切换或新建分支，以及创建独�
 
 <img src="tools-platform/docs/images/readme/dragon-claw-workspace.svg" alt="工作空间流程示意：选择目录与分支、明确权限、执行任务、审查变更" width="100%">
 
-权限分为请求批准、帮我批准和完全访问；非管理员及具体工具还受后端权限限制。敏感信息会脱敏，普通目录操作受工作空间边界约束。参见[工作空间与安全机制](tools-platform/README.md#291-agent-workspace-本地代码协同工作区深度解析)。
+权限分为请求批准、帮我批准和完全访问；非管理员及具体工具还受后端权限限制。文件与对话内容会原样交给所选模型，请勿把凭据写进提示词或技能；普通目录操作受工作空间边界约束。参见[工作空间与安全机制](tools-platform/README.md#291-agent-workspace-本地代码协同工作区深度解析)。
 
 ## 数据工作流
 
@@ -130,7 +132,7 @@ Git 仓库会显示真实分支，支持切换或新建分支，以及创建独�
 | macOS | Apple Silicon / Intel | [下载发行版](https://github.com/fanxiaolongx-max/Dragon-Platform/releases) |
 | 浏览器 / 内网部署 | 团队共用数据和工具 | 下方源码启动命令 |
 | PR 小助手绿色版 | 无需安装 Python 的抽查场景 | [说明](python-packager/README.md) |
-| iOS / KMP 工程 | 移动端开发与只读指标接入 | [移动端工程](tools-platform/iosapp/) |
+| iOS / 安卓 | 手机上对话、查看指标和管理平台设置 | [移动端说明](tools-platform/README.md#9-移动端生态-ios--android) · [工程源码](tools-platform/iosapp/) |
 
 源码启动需要 Node.js；当前 CI 使用 Node.js 22。后端预检会提示本机环境和原生依赖问题。
 
@@ -175,7 +177,7 @@ npm start
 | 完整功能、部署与排障 | [平台使用指南](tools-platform/README.md) |
 | 月报、公式与导出 | [AI 月报](tools-platform/docs/monthly-designer.md) · [专题月报](tools-platform/docs/topic-monthly-reports.md) |
 | Agent 与技能 | [桌面 Agent](tools-platform/docs/desktop-agent-conversations.md) · [技能](tools-platform/docs/dragon-claw-skills.md) · [安全](tools-platform/docs/dragon-claw-hardening.md) |
-| 频道与数据探查 | [WeLink 接入](tools-platform/README.md#welink-sdk-频道对接手机上的运营助手) · [数字人基座](tools-platform/docs/digital-human-netcare.md) |
+| 频道与数据探查 | [WeLink 接入](tools-platform/README.md#welink-sdk-频道对接手机上的运营助手) · [硬件设备](tools-platform/docs/device-voice.md) · [语音输入](tools-platform/docs/voice-input.md) · [数字人基座](tools-platform/docs/digital-human-netcare.md) |
 | 页面与 API | [页面入口](tools-platform/README.md#7-常用页面入口清单) · [API 路由](tools-platform/README.md#8-主要-api-路由全景表) · [外部指标](tools-platform/docs/external-metrics-api.md) |
 | 品牌、启动与发布 | [平台标识](tools-platform/README.md#126-平台标识品牌资产与使用视频) · [macOS 发布](tools-platform/docs/macos-desktop-release.md) |
 | 数据保护与参与开发 | [备份恢复](tools-platform/README.md#5-备份恢复与远端主站同步) · [AGENTS.md](tools-platform/AGENTS.md) |
