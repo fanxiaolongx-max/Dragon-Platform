@@ -14,7 +14,7 @@ body { max-width: none; padding: 0; color: var(--cw-text); font: 16px/1.6 -apple
 .cw.keys .cw-stage { --keys: 64px; }
 .cw-screen { position: relative; margin: auto; aspect-ratio: 3/4; width: min(100%, (100dvh - var(--cw-dock) - var(--keys) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .75); border-radius: 13% / 9.75%; overflow: hidden; background: #000; }
 .cw.turned .cw-screen { aspect-ratio: 4/3; width: min(100%, (100dvh - var(--cw-dock) - var(--keys)) * 1.3333); border-radius: 12px; }
-.cw-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; transition: filter .4s; }
+.cw-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; transition: opacity .4s; }
 .cw-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px; text-align: center; background: #070b14e8; }
 .cw-cover p { margin: 0; }
 .cw-bar { width: 160px; height: 5px; border-radius: 3px; background: var(--cw-line); overflow: hidden; }
@@ -73,7 +73,7 @@ body { max-width: none; padding: 0; color: var(--cw-text); font: 16px/1.6 -apple
 /* 全屏 */
 .cw.theater .cw-stage { padding: 0; background: #000; z-index: 20; }
 .cw.theater .cw-screen { width: min(100vw, 75dvh); border-radius: 0; }
-.cw.theater.turned .cw-screen { width: min(100vw, 133.33dvh); }
+.cw.theater.tv .cw-screen { width: 100vw; height: 100dvh; aspect-ratio: auto; }
 .cw.theater :is(.cw-dock, .cw-keys, .cw-ask, .cw-side) { display: none; }
 .cw.theater .cw-cue { bottom: 24px; }
 .cw.theater .cw-leave { display: grid; place-items: center; position: fixed; z-index: 21; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; background: #0008; color: #fff; opacity: .55; }

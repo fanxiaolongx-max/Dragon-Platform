@@ -84,6 +84,20 @@ test('pages cover the whole book once, chapters start a page, and the place surv
     const { image } = await books.page(book, { size: 16 }, starts[2]);
     assert.ok(image.filter(Boolean).length > 1000);
     assert.equal(image[0] | image[59] | image[319 * 60] | image[319 * 60 + 59], 0);
+    // 网页要的清楚版：同一页放大四倍，字在同样的地方
+    const both = await books.page(book, { size: 16 }, starts[2], true), { clear } = both;
+    assert.deepEqual(both.image, image);
+    assert.equal(clear.toString('latin1', 1, 4), 'PNG');
+    assert.deepEqual([clear.readUInt32BE(16), clear.readUInt32BE(20)], [960, 1280]);
+    const dots = require('node:zlib').inflateSync(clear.subarray(41, 41 + clear.readUInt32BE(33)));
+    let near = 0, far = 0;
+    for (let y = 0; y < 1280; y += 3) for (let x = 0; x < 960; x += 3) {
+        if (dots[y * 1921 + 2 + x * 2] < 200) continue;
+        const cx = x >> 2, cy = y >> 2;
+        const inked = [-1, 0, 1].some(dy => [-1, 0, 1].some(dx => { const i = Math.min(319, Math.max(0, cy + dy)) * 240 + Math.min(239, Math.max(0, cx + dx)); return image[i >> 2] >> (6 - (i & 3) * 2) & 3; }));
+        if (inked) near++; else far++;
+    }
+    assert.ok(near > 1000 && far < near / 100, `${near} ${far}`);
     const packed = books.compress(image), out = [];
     for (let i = 0; i < packed.length;) {
         const n = packed[i++];

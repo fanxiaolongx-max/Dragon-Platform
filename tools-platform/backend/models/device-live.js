@@ -29,6 +29,31 @@ function reader(stream, size, most) {
     };
 }
 
+/** 一串连着的 JPEG，一张张取，用法和 reader 一样。 */
+function jpegReader(stream, most) {
+    const ready = [];
+    let rest = Buffer.alloc(0), bytes = 0, ended = false, wake = () => {};
+    stream.on('data', data => {
+        let from = Math.max(0, rest.length - 1), at, start = 0;
+        rest = rest.length ? Buffer.concat([rest, data]) : data;
+        while ((at = rest.indexOf('ffd9', from, 'hex')) >= 0) {
+            ready.push(Buffer.from(rest.subarray(start, at + 2)));
+            bytes += at + 2 - start;
+            start = from = at + 2;
+        }
+        rest = rest.subarray(start);
+        if (bytes > most) stream.pause();
+        wake();
+    });
+    for (const event of ['end', 'close', 'error']) stream.on(event, () => { ended = true; wake(); });
+    return {
+        get ready() { return ready.length > 0; },
+        get ended() { return ended; },
+        onData(next) { wake = next; },
+        take() { const out = ready.shift(); bytes -= out.length; if (bytes < most) stream.resume(); return out; }
+    };
+}
+
 /** 一串连着的 JPEG：只留最近 keep 张，从不让 ffmpeg 等。JPEG 里的数据不会出现 FF D9，见到就是一张的结尾。 */
 const JPEG_MAX = 2 * 1024 * 1024;
 function keepShots(stream, { stepMs, keep }) {
@@ -52,7 +77,7 @@ function keepShots(stream, { stepMs, keep }) {
 const alive = new Set();
 process.on('exit', () => { for (const child of alive) child.kill('SIGKILL'); });
 
-/** outs：[{ fd, size, stepMs, most }]，每路每块多大、多长时间、最多攒多少。shots：{ fd, stepMs, keep }，另一路 JPEG，只留最近几张。 */
+/** outs：[{ fd, size, stepMs, most }]，每路每块多大（没有 size = 一张张 JPEG）、多长时间、最多攒多少。shots：{ fd, stepMs, keep }，另一路 JPEG，只留最近几张。 */
 function openSource(ffmpeg, args, outs, shots) {
     const stdio = ['ignore', 'ignore', 'pipe'];
     for (const { fd } of shots ? [...outs, shots] : outs) stdio[fd] = 'pipe';
@@ -66,7 +91,7 @@ function openSource(ffmpeg, args, outs, shots) {
         child.on('close', done);
     });
     source.outs = outs.map(({ fd, size, stepMs, most }) => {
-        const from = reader(child.stdio[fd], size, most);
+        const from = size ? reader(child.stdio[fd], size, most) : jpegReader(child.stdio[fd], most);
         const out = { n: 0, get ms() { return out.n * stepMs; }, get ready() { return from.ready; }, get ended() { return from.ended; }, onData: from.onData, take() { out.n++; return from.take(); } };
         return out;
     });

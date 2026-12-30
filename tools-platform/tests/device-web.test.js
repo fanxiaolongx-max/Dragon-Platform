@@ -130,6 +130,18 @@ test('the program is published whole and served only to a signed-in page', async
     assert.equal((await get(`/api/device/sim/${'0'.repeat(64)}`)).status, 404);
     assert.equal((await get('/api/device/sim/manifest.json')).status, 404);
     // 再发两次：上一版还留着，更早的清掉
+    // 清楚的图和字体是一份 JSON，跟着一起发布
+    const art = add('art'), text = Buffer.from('{"icons":{}}');
+    const drawn = { sha256: crypto.createHash('sha256').update(text).digest('hex'), size: text.length };
+    fs.writeFileSync(path.join(dir, drawn.sha256), text);
+    write({ version: '1.2.3', core, art: drawn, apps: { snake } });
+    await sim.publish(dir);
+    assert.deepEqual((await (await get('/api/device/sim')).json()).art, drawn);
+    const picture = await get(`/api/device/sim/${drawn.sha256}`);
+    assert.match(picture.headers.get('content-type'), /^application\/json/);
+    assert.equal(await picture.text(), text.toString());
+    write({ version: '1.2.3', core, art, apps: { snake } });
+    await assert.rejects(sim.publish(dir), /对不上/);
     write({ version: '1.2.4', core: add('two'), apps: { snake } });
     await sim.publish(dir);
     assert.equal((await get(`/api/device/sim/${core.sha256}`)).status, 200);

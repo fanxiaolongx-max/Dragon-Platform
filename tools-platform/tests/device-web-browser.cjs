@@ -1,4 +1,5 @@
 // 真浏览器里跑网页版卡片（electron tests/device-web-browser.cjs <web-sim/build.py 的输出目录> [截图目录]）。
+// CARD_PAGE=目录 时用那里的网页，不用 frontend/card（还没放上去的新版先这样试）。
 // 服务器是假的，麦克风是网页里造的一段声音（不碰真的，系统不会来问）：核对打开、触摸、说话、出声、看门的登录和换新版。
 const { app, BrowserWindow } = require('electron');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), crypto = require('node:crypto');
@@ -20,7 +21,7 @@ async function main() {
         authenticate: async token => { const pass = web.read(token); return pass?.genuine(hash) ? { device: web.asWeb({ id, name: 'c' }), user } : null; }
     };
     const server = express();
-    server.use('/card', routes.createPageRouter());
+    server.use('/card', routes.createPageRouter(process.env.CARD_PAGE || undefined));
     server.use('/api/device-web', express.json(), (req, _res, next) => { req.user = user; next(); }, routes.createOwnerRouter({ keys }));
     server.use('/api/device/web', express.json());
     server.use('/api/device', routes.createDeviceRouter({ keys, publicUrl: async () => '' }));
@@ -35,6 +36,15 @@ async function main() {
         send('D', '{"ok":true}');
         res.end();
     });
+    // 两个应用的目录（格式见固件仓库的 main/store_logic.h）
+    const apps = require('../backend/models/device-apps'), manifest = JSON.parse(fs.readFileSync(path.join(built, 'manifest.json')));
+    const listed = ['shooter', 'dice'], catalog = Buffer.alloc(8 + 864 * listed.length);
+    catalog.writeUInt32LE(0x54414344, 0); catalog.writeUInt16LE(1, 4); catalog.writeUInt16LE(listed.length, 6);
+    listed.forEach((name, i) => { const at = 8 + 864 * i; catalog.write(name, at); catalog.write(name, at + 12); catalog.fill(i + 1, at + 36, at + 68); catalog.writeUInt32LE(1024, at + 68); catalog.writeUInt32LE(1024, at + 72); });
+    const info = { size: catalog.length, sha256: crypto.createHash('sha256').update(catalog).digest('hex') };
+    assert.ok(listed.every(name => manifest.apps[name]));
+    server.get('/api/device/apps', (req, res) => res.type('text').send([apps.signature(hash, req.query.nonce, Number(req.query.abi), info), info.size, info.sha256].join('\n') + '\n'));
+    server.get('/api/device/apps/image', (_req, res) => res.type('application/octet-stream').send(catalog));
     server.use('/api/device', (_req, res) => res.status(404).json({}));
     const listening = await new Promise(resolve => { const s = server.listen(0, '127.0.0.1', () => resolve(s)); });
     const page = new BrowserWindow({ show: false, width: 390, height: 760, webPreferences: { offscreen: true, backgroundThrottling: false } }), errors = [];
@@ -64,6 +74,30 @@ async function main() {
     await run('document.querySelector(".cw-dock button").click()');
     await pause(200);
     assert.equal(await run('return card.debug().view.home'), true);
+
+    // 画面按手机的清晰度画，不是 240×320 放大的；清楚的图和字体都到了
+    const drawn = await run('const c = document.querySelector(".cw-canvas"), b = c.getBoundingClientRect(); return [c.width / b.width / devicePixelRatio, document.fonts.check("16px card-latin")]');
+    assert.ok(Math.abs(drawn[0] - 1) < 0.02 && drawn[1], `${drawn}`);
+
+    // 打飞机：飞机跟着手指走；放开以后点一下不会乱跑
+    const open = async id => { assert.equal(await run(`return card.debug().open('${id}')`), true, id); await pause(900); };
+    const ship = () => run(`const c = document.querySelector(".cw-canvas"), g = c.getContext("2d"), y = Math.round(c.height * 268 / 320), row = g.getImageData(0, y, c.width, 1).data; let sum = 0, n = 0; for (let x = Math.round(c.width * 0.08); x < c.width * 0.92; x++) if (row[x * 4 + 2] > 200 && row[x * 4] < 170) { sum += x; n++; } return n ? sum / n / c.width * 240 : -1`);
+    await open('shooter');
+    mouse('mouseDown', spot(120, 268));
+    for (const x of [100, 80, 60]) { page.webContents.sendInputEvent({ type: 'mouseMove', ...spot(x, 268), button: 'left', modifiers: ['leftButtonDown'] }); await pause(60); }
+    await pause(200);
+    const left = await ship();
+    for (const x of [120, 160, 190]) { page.webContents.sendInputEvent({ type: 'mouseMove', ...spot(x, 240), button: 'left', modifiers: ['leftButtonDown'] }); await pause(60); }
+    await pause(200);
+    const right = await ship();
+    await shot('shooter');
+    mouse('mouseUp', spot(190, 240));
+    assert.ok(Math.abs(left - 60) < 8 && Math.abs(right - 190) < 8, `飞机没跟着手指：${left} ${right}`);
+    // 底部的按钮：掷骰子那样的，按哪个就是哪个
+    await open('dice');
+    await tap(spot(200, 298));
+    await shot('dice');
+    await run('card.debug().home()');
 
     // 按住说话：麦克风的声音编好送出去，回答念出来
     const talk = await run('const b = document.querySelector(".cw-talk").getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + 20) }');
@@ -95,7 +129,6 @@ async function main() {
     assert.equal(await run('return card.debug().outdated()'), false);
     const next = path.join(temp, 'next');
     fs.cpSync(built, next, { recursive: true });
-    const manifest = JSON.parse(fs.readFileSync(path.join(next, 'manifest.json')));
     manifest.core = manifest.apps.snake;
     fs.writeFileSync(path.join(next, 'manifest.json'), JSON.stringify(manifest));
     await sim.publish(next);

@@ -1,7 +1,8 @@
 // 网页上的卡片：把固件（web-sim/build.py 编出来的 core.wasm）跑起来，给它接上屏幕、网络、声音、麦克风和存储。
-// 只管“机器”，不管界面；界面见 app.js。和固件的约定见固件仓库 web-sim/sim_js.h。
+// 只管“机器”，不管界面；界面见 app.js，画面见 draw.js。和固件的约定见固件仓库 web-sim/sim_js.h。
+import { fnv } from './draw.js';
+
 const APP_FROM = 0x1000, APP_TO = 0x40000, APP_SLOT = 1023;   // 正开着的应用用的那段内存，和它在函数表里的位置
-const W = 240, H = 320;
 export const KEY = { up: 0, down: 1, ok: 2 };
 
 /** 逐块把采样率换成 rate，前后块接得上。 */
@@ -201,10 +202,10 @@ const storage = {
 
 /**
  * 打开一张网页上的卡片。
- * request(path, options)：带着登录去访问 DragonClaw，返回 fetch 的 Response；paint(rgba)：屏幕变了；
+ * request(path, options)：带着登录去访问 DragonClaw，返回 fetch 的 Response；screen：画在哪里，见 draw.js；
  * onBacklight(percent)、onLog(text)、onProgress(0..1)、onRestart()。
  */
-export async function createEngine({ request, paint, onBacklight = () => {}, onLog = () => {}, onProgress = () => {}, onRestart = () => {}, onCrash = () => {}, store = storage }) {
+export async function createEngine({ request, screen, onBacklight = () => {}, onLog = () => {}, onProgress = () => {}, onRestart = () => {}, onCrash = () => {}, store = storage }) {
     const manifest = await request('/api/device/sim').then(async response => {
         if (!response.ok) throw Object.assign(new Error((await response.json().catch(() => ({}))).error || '取不到网页版卡片'), { status: response.status });
         return response.json();
@@ -227,6 +228,8 @@ export async function createEngine({ request, paint, onBacklight = () => {}, onL
     class Restart extends Error {}
     const encoder = new TextEncoder(), decoder = new TextDecoder();
     const nv = new Map(), modules = new Map();
+    const draw = screen.drawing;
+    let bookPage = null;                          // 最近一次要的书页，补清楚的图时照着要
     let memory, core, closed = false, turn = null, load = 0, catalogSha = '', deskChanged = () => {}, hidden = 0, frame = 0;
     const bytes = (at, length) => new Uint8Array(memory.buffer, at, length);
     const text = at => { const all = new Uint8Array(memory.buffer); return decoder.decode(all.subarray(at, all.indexOf(0, at))); };
@@ -238,7 +241,7 @@ export async function createEngine({ request, paint, onBacklight = () => {}, onL
         try { return run(); } catch (error) {
             close();
             if (error instanceof Restart) onRestart();
-            else { console.error('[card]', error); onCrash(error); }
+            else { console.error('[card]', error.stack); onCrash(error); }
             return undefined;
         }
     };
@@ -310,8 +313,15 @@ export async function createEngine({ request, paint, onBacklight = () => {}, onL
             store.set(text(key), value);
         },
         js_fetch(slot, at) {
-            request(text(at), { signal: AbortSignal.timeout(20000) }).then(async response => {
-                const data = new Uint8Array(await response.arrayBuffer());
+            const path = text(at), book = path.startsWith('/api/device/library/page?');
+            if (book) bookPage = path;
+            request(book ? `${path}&sharp=1` : path, { signal: AbortSignal.timeout(20000) }).then(async response => {
+                let data = new Uint8Array(await response.arrayBuffer());
+                const plain = Number(response.headers.get('X-Page-Length'));       // 后面接着的是同一页的清楚版
+                if (book && response.ok && plain && plain < data.length) {
+                    screen.sharpPage(fnv(data.subarray(data.indexOf(10) + 1, plain)), data.slice(plain)).catch(() => {});
+                    data = data.subarray(0, plain);
+                }
                 enter(() => core.sim_http_done(slot, response.status, put(data), data.length));
             }).catch(() => enter(() => core.sim_http_done(slot, 0, 0, 0)));
         },
@@ -349,7 +359,16 @@ export async function createEngine({ request, paint, onBacklight = () => {}, onL
         js_note: (at, count) => audio.note(new Int16Array(memory.buffer, at, count)),
         js_volume: percent => audio.volume(percent),
         js_mic: on => mic.set(Boolean(on)),
-        js_mic_state: () => mic.state()
+        js_mic_state: () => mic.state(),
+        // 画：编号和颜色是无符号的
+        js_clip: draw.clip, js_fill: draw.fill, js_shade: draw.shade, js_border: draw.border, js_arc: draw.arc, js_line: draw.line, js_triangle: draw.triangle,
+        js_text: (at, length, font, x, base, width, rgb, opa) => draw.text(decoder.decode(bytes(at, length)), font, x, base, width, rgb, opa),
+        js_image: (key, format, at, stride, w, h, x, y, zoom, rgb, opa) => draw.image(key >>> 0, format, () => bytes(at, stride * h * 2 + 1024), stride, w, h, x, y, zoom, rgb, opa),
+        js_page: (key, start, bits, inks) => draw.page(key >>> 0, start, () => bytes(bits, 19200), new Uint16Array(memory.buffer, inks, 4)),
+        js_glow: at => draw.glow(new Uint8ClampedArray(memory.buffer, at, 240 * 320 * 4).slice()),
+        js_tv: (flags, at, length, soc, net, how, volume) => draw.tv(flags, decoder.decode(bytes(at, length)), soc, net, how, volume),
+        js_tv_decode: (ms, at, length) => draw.tvDecode(ms >>> 0, bytes(at, length).slice()),
+        js_tv_show: ms => draw.tvShow(ms >>> 0)
     };
 
     const { instance } = await WebAssembly.instantiate(await file(manifest.core, onProgress), { env });
@@ -357,13 +376,12 @@ export async function createEngine({ request, paint, onBacklight = () => {}, onL
     memory = core.memory;
 
     const online = () => enter(() => core.sim_net(navigator.onLine === false ? 0 : 1));
-    const show = () => { const at = enter(() => core.sim_frame()); if (at) paint(new Uint8ClampedArray(memory.buffer, at, W * H * 4)); };
     let before = performance.now();
     const step = () => {
         const now = performance.now(), times = Math.min(3, Math.max(1, Math.round((now - before) / 10)));
         before = now;
         for (let i = 0; i < times && !closed; i++) enter(() => core.sim_step());
-        if (!closed) show();
+        if (!closed) screen.present();
     };
     const visible = () => typeof document === 'undefined' || !document.hidden;
     const loop = () => { frame = 0; if (closed) return; step(); if (visible()) frame = requestAnimationFrame(loop); };
@@ -379,7 +397,19 @@ export async function createEngine({ request, paint, onBacklight = () => {}, onL
         globalThis.document?.removeEventListener('visibilitychange', wake);
     }
 
+    screen.onRedraw(() => { if (core) enter(() => core.sim_redraw()); });
+    // 念着书翻过去的那一页没有带清楚的图：单独要一次
+    const asked = new Set();
+    screen.onMissingPage((key, at) => {
+        if (!bookPage || asked.has(key)) return;
+        asked.add(key);
+        const query = new URLSearchParams(bookPage.split('?')[1]);
+        for (const name of ['jump', 'now']) query.delete(name);
+        query.set('at', at);
+        request(`/api/device/library/page?${query}&sharp=only`).then(async response => { if (response.ok) await screen.sharpPage(key, await response.arrayBuffer()); }).catch(() => asked.delete(key));
+    });
     enter(() => core.sim_boot());
+    if (manifest.art) file(manifest.art).then(data => screen.load(JSON.parse(decoder.decode(data)))).then(() => deskChanged?.()).catch(error => console.warn('[card]', error));
     online();
     globalThis.addEventListener?.('online', online);
     globalThis.addEventListener?.('offline', online);
@@ -409,7 +439,9 @@ export async function createEngine({ request, paint, onBacklight = () => {}, onL
         soundLocked: () => audio.locked(),
         key: (button, down) => enter(() => core.sim_key(button, down ? 1 : 0)),
         tap: (x, y) => enter(() => core.sim_tap(x, y)),
+        /** 手指按下或移动：返回 true = 这里跟着手指走（游戏、调音量），放开时要 drop。 */
         drag: (x, y) => Boolean(enter(() => core.sim_drag(x, y))),
+        drop: () => enter(() => core.sim_drop()),
         /** 一按下就要算数的地方是哪个键；-1 = 等抬起再看是点还是滑。 */
         zone: (x, y) => enter(() => core.sim_zone(x, y)) ?? -1,
         hold: (x, y) => Boolean(enter(() => core.sim_hold(x, y))),

@@ -291,6 +291,31 @@ test('television tells the card the original shape, and when the station is the 
     assert.deepEqual(heard, []);
 });
 
+test('the web card gets whole high-definition JPEG pictures, never enlarged, smaller on a slow line', async context => {
+    const ffmpeg = require('../backend/models/device-music').ffmpegPath();
+    if (!ffmpeg) return context.skip('no ffmpeg');
+    const tv = require('../backend/models/device-tv');
+    const sizeOf = jpeg => { for (let i = 2; i < jpeg.length;) { const kind = jpeg[i + 1]; if (kind === 0xC0) return [jpeg.readUInt16BE(i + 7), jpeg.readUInt16BE(i + 5)]; i += 2 + jpeg.readUInt16BE(i + 2); } return null; };
+    const watch = async (size, level, extra = '') => {
+        const controller = new AbortController(), times = [];
+        let shape;
+        const out = { musicAudio: async () => {}, write: async (_type, packet) => {
+            assert.equal(packet[4], 1);
+            const jpeg = packet.subarray(7);
+            assert.deepEqual([jpeg.readUInt16BE(0), jpeg.readUInt16BE(jpeg.length - 2)], [0xFFD8, 0xFFD9]);
+            shape = sizeOf(jpeg);
+            times.push(packet.readUInt32LE(0));
+            if (times.length === 12) controller.abort();
+        } };
+        const input = ['-f', 'lavfi', '-i', `testsrc2=size=${size}:rate=25${extra}`, '-f', 'lavfi', '-i', 'sine=440'];
+        await tv.play({ id: 'x', level, version: 5, signal: controller.signal, out, input }).catch(error => { if (!controller.signal.aborted) throw error; });
+        return { shape, step: times[2] - times[1] };
+    };
+    assert.deepEqual(await Promise.all([watch('1920x1080', '3'), watch('640x360', '3'), watch('1920x1080', '0'), watch('720x576', '3', ',setsar=16/15')]), [
+        { shape: [1280, 720], step: 40 }, { shape: [640, 360], step: 40 }, { shape: [480, 270], step: 80 }, { shape: [768, 576], step: 40 }
+    ]);
+});
+
 test('a moment on television: the picture the card was showing, and what was said', async context => {
     const ffmpeg = require('../backend/models/device-music').ffmpegPath();
     if (!ffmpeg) return context.skip('no ffmpeg');

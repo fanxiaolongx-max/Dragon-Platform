@@ -11,7 +11,7 @@ const { deviceRoute } = require('./device-library');
 const fail = (res, status, code, error) => res.status(status).json({ code, error });
 
 /** /card/：里面没有任何私人内容，不用登录；每次打开都核对有没有新的。 */
-const createPageRouter = () => express.static(path.join(__dirname, '../../frontend/card'), {
+const createPageRouter = (directory = path.join(__dirname, '../../frontend/card')) => express.static(directory, {
     setHeaders: res => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Referrer-Policy', 'no-referrer'); }
 });
 
@@ -41,14 +41,14 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
     router.get('/sim', route(async ({ res }) => {
         const info = await store.current();
         if (!info) return fail(res, 404, 'SIM_NONE', '还没有发布网页版卡片');
-        res.json({ version: info.version, core: info.core, apps: info.apps });
+        res.json({ version: info.version, core: info.core, art: info.art, apps: info.apps });
     }));
     router.get('/sim/:sha256', route(async ({ req, res }) => {
-        const file = store.fileOf(req.params.sha256);
+        const file = store.fileOf(req.params.sha256), art = (await store.current())?.art?.sha256 === req.params.sha256;
         await new Promise((resolve, reject) => {
             if (!file) return resolve(fail(res, 404, 'SIM_UNKNOWN', '没有这个文件'));
             // 名字就是内容，存在浏览器里不会过时
-            res.sendFile(file, { cacheControl: false, headers: { 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Type': 'application/wasm' } }, error => {
+            res.sendFile(file, { cacheControl: false, headers: { 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Type': art ? 'application/json' : 'application/wasm' } }, error => {
                 if (error?.code === 'ENOENT') { res.removeHeader('Content-Type'); resolve(fail(res, 404, 'SIM_UNKNOWN', '没有这个文件')); }
                 else if (error && !res.headersSent) reject(error); else resolve();
             });

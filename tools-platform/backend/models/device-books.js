@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const fsp = require('fs/promises');
 const path = require('path');
+const zlib = require('zlib');
 const { getDataDir } = require('./tenant-context');
 const { decodeUtf8Strict } = require('./safe-utf8');
 const fonts = require('./book-font');
@@ -280,20 +281,23 @@ const chapterAt = (book, at) => lastIndex(book.chapters.map(chapter => chapter.a
 
 // ---------- 画成图 ----------
 
-function drawText(page, face, text, { x, y, size, extra = 0, level = 1 }) {
+/** times：按几倍大小画（网页上用），坐标还是按 240×320 给。 */
+function drawText(page, face, text, { x, y, size, extra = 0, level = 1, times = 1 }) {
+    const width = WIDTH * times, height = HEIGHT * times;
+    x *= times; y *= times; size *= times; extra *= times;
     let pen = x;
     for (const char of text) {
         const glyph = face.bitmap(char, size);
         if (glyph) {
             const left = Math.round(pen) + glyph.x, top = Math.round(y) + glyph.y;
             for (let row = 0; row < glyph.h; row++) {
-                if (top + row < 0 || top + row >= HEIGHT) continue;
+                if (top + row < 0 || top + row >= height) continue;
                 for (let col = 0; col < glyph.w; col++) {
                     const value = glyph.data[row * glyph.w + col];
-                    if (!value || left + col < 0 || left + col >= WIDTH) continue;
-                    const at = (top + row) * WIDTH + left + col;
+                    if (!value || left + col < 0 || left + col >= width) continue;
+                    const at = (top + row) * width + left + col;
                     // 小字笔画细，照实画会发灰：中间的灰度提亮一些
-                    page[at] = Math.max(page[at], Math.pow(value / 255, 0.7) * level);
+                    page[at] = Math.max(page[at], Math.pow(value / 255, times > 1 ? 0.85 : 0.7) * level);
                 }
             }
         }
@@ -325,30 +329,49 @@ function compress(data) {
     return Buffer.from(out);
 }
 
-/** at 所在的一页：{ start, next, prev, page, pages, percent, chapter, image }；start 之后没有了时 next 为 -1，第一页 prev 为 -1。 */
-async function page(book, options, at) {
+/** 清楚版：一张只有透明度的 PNG，字的颜色由网页上。 */
+const SHARP = 4;
+function png(page, width) {
+    const height = page.length / width, rows = Buffer.alloc((width * 2 + 1) * height);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) rows[y * (width * 2 + 1) + 2 + x * 2] = Math.round(page[y * width + x] * 255);
+    const chunk = (type, data) => {
+        const out = Buffer.alloc(12 + data.length);
+        out.writeUInt32BE(data.length, 0); out.write(type, 4, 'latin1'); data.copy(out, 8);
+        out.writeUInt32BE(zlib.crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+        return out;
+    };
+    const head = Buffer.alloc(13);
+    head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 4;      // 每点两个字节：灰度（都是 0）和透明度
+    return Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(rows, { level: 4 })), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** at 所在的一页：{ start, next, prev, page, pages, percent, chapter, image }，sharp 为真时另有 clear（清楚版，PNG）；start 之后没有了时 next 为 -1，第一页 prev 为 -1。 */
+async function page(book, options, at, sharp = false) {
     const look = style(options);
     const { text, face, heads, starts } = await layoutOf(book, look);
     const index = Math.max(0, lastIndex(starts, Number.isSafeInteger(at) ? at : book.at));
     const start = starts[index];
     const { lines } = layoutPage({ text, heads, face, ...look, start });
-    const canvas = new Float32Array(WIDTH * HEIGHT);
-    for (const line of lines) {
-        const shown = text.slice(line.from, line.to).trimEnd();
-        const count = [...shown].length;
-        const extra = line.fill && count > 1 ? Math.min(look.size * 0.35, Math.max(-0.5, (RIGHT - line.x - widthOf(face, shown, look.size)) / (count - 1))) : 0;
-        drawText(canvas, face, shown, { x: line.x, y: line.y + Math.round((look.pitch - look.size) / 2 + look.size * 0.86), size: look.size, extra });
-    }
     const foot = fonts.load('hei') || face;
     const percent = starts.length > 1 ? Math.floor(index * 1000 / (starts.length - 1)) / 10 : 100;
     const right = `${index + 1}/${starts.length}  ${percent}%`;
     const rightX = FOOT_RIGHT - widthOf(foot, right, FOOT_SIZE);
-    drawText(canvas, foot, right, { x: rightX, y: FOOT_Y, size: FOOT_SIZE, level: 0.55 });
     const chapter = book.chapters[chapterAt(book, start)]?.title || book.title;
     let title = chapter;
     while (title && widthOf(foot, title, FOOT_SIZE) > rightX - FOOT_LEFT - 12) title = `${[...title.replace(/…$/, '')].slice(0, -1).join('')}…`.replace(/^…$/, '');
-    drawText(canvas, foot, title, { x: FOOT_LEFT, y: FOOT_Y, size: FOOT_SIZE, level: 0.55 });
-    return { start, next: starts[index + 1] ?? -1, prev: starts[index - 1] ?? -1, page: index + 1, pages: starts.length, percent, chapter, image: pack(canvas) };
+    const render = times => {
+        const canvas = new Float32Array(WIDTH * HEIGHT * times * times);
+        for (const line of lines) {
+            const shown = text.slice(line.from, line.to).trimEnd();
+            const count = [...shown].length;
+            const extra = line.fill && count > 1 ? Math.min(look.size * 0.35, Math.max(-0.5, (RIGHT - line.x - widthOf(face, shown, look.size)) / (count - 1))) : 0;
+            drawText(canvas, face, shown, { x: line.x, y: line.y + Math.round((look.pitch - look.size) / 2 + look.size * 0.86), size: look.size, extra, times });
+        }
+        drawText(canvas, foot, right, { x: rightX, y: FOOT_Y, size: FOOT_SIZE, level: 0.55, times });
+        drawText(canvas, foot, title, { x: FOOT_LEFT, y: FOOT_Y, size: FOOT_SIZE, level: 0.55, times });
+        return canvas;
+    };
+    return { start, next: starts[index + 1] ?? -1, prev: starts[index - 1] ?? -1, page: index + 1, pages: starts.length, percent, chapter, image: pack(render(1)), ...(sharp ? { clear: png(render(SHARP), WIDTH * SHARP) } : {}) };
 }
 
 /** 这一页要念的文字：从 start 起的第一句到最后一句结束，跨页的句子归上一页念。cont 表示上一页刚念完。 */

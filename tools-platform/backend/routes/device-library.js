@@ -111,10 +111,14 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
         } else if (jump) {
             at = Math.max(0, Math.min(book.chars - 1, at + Math.sign(jump) * Math.ceil(book.chars / 10)));   // 没有目录：一次走十分之一
         }
-        const page = await books.page(book, styleOf(req.query), at);
+        const sharp = req.query.sharp;          // 网页版卡片要清楚的：1 = 接在后面，only = 只要它
+        const page = await books.page(book, styleOf(req.query), at, Boolean(sharp));
+        if (sharp === 'only') return res.type('image/png').send(page.clear);
         const now = page.next < 0 ? page.start : whole(req.query.now);   // 最后一页之后没有下一次预取，现在就记下
         if (now !== undefined) await books.setPosition(username, book.id, now);
-        res.type('application/octet-stream').send(pageBody(page));
+        const body = pageBody(page);
+        if (sharp) res.set({ 'X-Page-Length': String(body.length), 'Access-Control-Expose-Headers': 'X-Page-Length' });
+        res.type('application/octet-stream').send(sharp ? Buffer.concat([body, page.clear]) : body);
     }));
     const pageBody = page => Buffer.concat([Buffer.from(`${page.start}\t${page.next}\t${page.prev}\t${page.page}\t${page.pages}\n`), books.compress(page.image)]);
     // 念一页。page=1 时先附带下一页的图（I 帧，格式同 /page），念完马上能翻。cont=1 表示上一页刚念完：跨页的那句已经念过了。下一页同时先合成好。

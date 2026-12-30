@@ -22,6 +22,9 @@ const LEVELS2 = [{ every: 3, bytes: 18000 }, { every: 2, bytes: 34000 }, { every
 // 固件 1.15 起（v=3）：卡片记得上一幅，见 device-video3.js。
 const LEVELS3 = [{ every: 3, bytes: 20000 }, { every: 2, bytes: 36000 }, { every: 2, bytes: 52000 }, { every: 2, bytes: 72000 }];
 
+// 网页版卡片（v=5）：每一幅都是高清 JPEG，浏览器自己解。不放大，最宽到 width；q 越小越清楚。家里网络用最高一档，每秒 1～2 MB；从外面打开卡了会自己降。
+const LEVELS5 = [{ width: 480, q: 9, every: 2 }, { width: 640, q: 6, every: 1 }, { width: 960, q: 5, every: 1 }, { width: 1280, q: 6, every: 1 }];
+
 // 自带的频道表：各电视台自己公开的直播地址；最后一项是每秒几幅，没写就是 25。每个账号可以在网页上改自己的，见 device-tv-channels.js。
 const CHANNELS = [
     ['gzzh', '广州综合', 'https://tencentplaybusiness.gztv.com/live/zonghes.m3u8'],
@@ -64,6 +67,7 @@ function near(owner, id, count, channels = CHANNELS) {
 const channel = (id, channels = CHANNELS) => channels.find(item => item[0] === id);
 const levelOf = (value, version, base) => {
     const at = /^[0-3]$/.test(value || '') ? Number(value) : 1;
+    if (version === 5) { const { every, ...hd } = LEVELS5[at]; return { fps: base / every, filter: `${base}/${every}`, hd }; }
     if (version < 2) return { ...LEVELS[at], filter: String(LEVELS[at].fps) };
     const { every, bytes } = (version < 3 ? LEVELS2 : LEVELS3)[at];
     return { fps: base / every, bytes, filter: `${base}/${every}`, whole: version >= 4 };
@@ -79,6 +83,8 @@ const FILTER4 = filter => {
     return `scale=w='iw*sar':h=ih,setsar=1,scale=w='if(${narrow},${video.W},min(${video.W},trunc(90*iw/ih)*2))':h='if(${narrow},180,min(180,trunc(${video.W}/2*ih/iw)*2))':out_color_matrix=bt601:out_range=full:flags=area,`
         + `pad=${video.W}:180:(ow-iw)/2:(oh-ih)/2,crop=${video.W}:${video.H},setsar=1,fps=${filter}:start_time=0,format=yuvj420p`;
 };
+/** 高清的：只在比 width 宽时缩小，比例不变。 */
+const FILTER5 = (filter, width) => `scale='iw*sar':ih,scale='min(${width},iw)':-2:out_range=full:flags=bicubic,setsar=1,fps=${filter}:start_time=0,format=yuvj420p`;
 /** JPEG 的宽高（留着的清楚画面是按原来的比例存的）。 */
 function jpegSize(jpeg) {
     for (let at = 2; at + 9 < jpeg.length && jpeg[at] === 0xFF; at += 2 + jpeg.readUInt16BE(at + 2)) {
@@ -94,32 +100,39 @@ function note(ms, { narrow, slow }) {
     packet[5] = (narrow ? 1 : 0) | (slow ? 2 : 0);
     return packet;
 }
+/** 高清画面的包头：时间，量化系数写 1。 */
+function picture(ms) {
+    const head = Buffer.alloc(7);
+    head.writeUInt32LE(ms, 0);
+    head[4] = 1;
+    return head;
+}
 const OPEN_MS = 5000;                 // 打开这么久还没有内容，也告诉卡片是电视台慢
 const SLOW_MS = 300, EASY_MS = 800;   // 卡片手里只剩这么多、电视台还没送来 = 是电视台慢；又攒到这么多 = 好了
 
 /** 收一个台。input 只在测试里换。 */
-function open(ffmpeg, url, { fps, filter, whole }, input) {
+function open(ffmpeg, url, { fps, filter, whole, hd }, input) {
     const source = input || ['-protocol_whitelist', 'http,https,tcp,tls,crypto,hls', '-rw_timeout', '15000000', '-i', url];
     return live.openSource(ffmpeg, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-threads', '1', ...source,   // 单线程解码：够快，内存省一半
-        '-map', '0:v:0', '-vf', (whole ? FILTER4 : FILTER)(filter), '-f', 'rawvideo', 'pipe:1',
+        '-map', '0:v:0', ...(hd ? ['-vf', FILTER5(filter, hd.width), '-c:v', 'mjpeg', '-q:v', String(hd.q), '-f', 'image2pipe'] : ['-vf', (whole ? FILTER4 : FILTER)(filter), '-f', 'rawvideo']), 'pipe:1',
         '-map', input ? '1:a:0' : '0:a:0', '-af', 'aresample=async=1000:first_pts=0,highpass=f=120,alimiter=limit=0.9', '-ar', String(RATE), '-ac', '1', '-f', 's16le', 'pipe:3',
         '-map', '0:v:0', '-vf', moment.SHOT_FILTER, '-c:v', 'mjpeg', '-q:v', '4', '-f', 'image2pipe', `pipe:${moment.SHOTS.fd}`],
-    [{ fd: 1, size: video.FRAME_BYTES, stepMs: 1000 / fps, most: video.FRAME_BYTES * fps * 4 }, { fd: 3, size: AUDIO_STEP, stepMs: 100, most: RATE * 2 * 4 }], moment.SHOTS);
+    [hd ? { fd: 1, stepMs: 1000 / fps, most: 6 * 1024 * 1024 } : { fd: 1, size: video.FRAME_BYTES, stepMs: 1000 / fps, most: video.FRAME_BYTES * fps * 4 }, { fd: 3, size: AUDIO_STEP, stepMs: 100, most: RATE * 2 * 4 }], moment.SHOTS);
 }
 
 /**
  * 一直放到 signal 中止；台停了或收不到时抛错。out.write('V', 包) 发画面，out.musicAudio 发声音。
- * channels = 这个账号的频道表。version = 卡片认得的画面格式（2 有粗略的格子，3 记得上一幅，4 自己摆画面）。owner = 哪张卡片：给了就提前收好前后的台（见 device-live.js）。
+ * channels = 这个账号的频道表。version = 卡片认得的画面格式（2 有粗略的格子，3 记得上一幅，4 自己摆画面，5 是网页要的高清 JPEG）。owner = 哪张卡片：给了就提前收好前后的台（见 device-live.js）。
  */
 async function play({ id, channels = CHANNELS, level, version = 1, signal, out, input, owner, pool = live.pool, now = Date.now }, ffmpeg = require('./device-music').ffmpegPath()) {
     const at = channels.findIndex(item => item[0] === id);
     if (at < 0 && !input) throw failure(404, 'CHANNEL_UNKNOWN', '没有这个频道');
     if (!ffmpeg) throw failure(503, 'MUSIC_NO_FFMPEG', '电脑上没有装 ffmpeg，放不了电视');
     const rate = n => levelOf(level, version, channels[n]?.[3] || 25);
-    const { fps, bytes, whole } = rate(at);
+    const { fps, bytes, whole, hd } = rate(at);
     const opened = now();
     let last = opened;
-    const one = n => [`tv:${channels[n][0]}:${rate(n).filter}${rate(n).whole ? ':4' : ''}`, () => open(ffmpeg, channels[n][2], rate(n))];
+    const one = n => [`tv:${channels[n][0]}:${rate(n).filter}${rate(n).whole ? ':4' : ''}${rate(n).hd ? `:5:${rate(n).hd.width}` : ''}`, () => open(ffmpeg, channels[n][2], rate(n))];
     const { source, end } = owner && !input
         ? pool.play(owner, ...one(at), count => near(owner, id, count, channels).map(one), () => Boolean(started) && now() - last < 3000)
         : (own => ({ source: own, end: () => own.close() }))(open(ffmpeg, channels[at]?.[2], rate(at), input));
@@ -132,13 +145,13 @@ async function play({ id, channels = CHANNELS, level, version = 1, signal, out, 
     pictures.onData(poke);
     sound.onData(poke);
     signal?.addEventListener('abort', poke, { once: true });
-    const encode = version >= 3 ? video3.createMotionEncoder({ bytesPerFrame: bytes / fps }) : video.createVideoEncoder({ bytesPerFrame: bytes / fps, coarse: version === 2 });
+    const encode = hd ? (jpeg, ms) => [Buffer.concat([picture(ms), jpeg])] : version >= 3 ? video3.createMotionEncoder({ bytesPerFrame: bytes / fps }) : video.createVideoEncoder({ bytesPerFrame: bytes / fps, coarse: version === 2 });
     let started = 0, frames = 0, problem = '';
     const told = { narrow: false, slow: false };
     let shot = null, clock = 0;       // clock：卡片从什么时候起一直在放（攒够 0.8 秒才开始，断过就往后挪）
     const lead = soundMs => { clock = Math.max(clock, now() - soundMs); return soundMs - (now() - clock); };
     const tell = async (ms, news) => {
-        if (!whole || Object.keys(news).every(key => told[key] === news[key])) return;
+        if (!(whole || hd) || Object.keys(news).every(key => told[key] === news[key])) return;
         await out.write('V', note(ms, Object.assign(told, news)));
     };
     try {

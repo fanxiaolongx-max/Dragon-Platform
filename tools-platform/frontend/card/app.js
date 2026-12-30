@@ -1,8 +1,9 @@
 // 网页版卡片的界面：手机优先，屏幕占满，手指直接点；电脑上放宽成左边卡片、右边应用和管理。
 // 两个入口：DragonClaw 的 /card/（index.html），和卡片自己的网页（固件仓库 main/web/index.html，管理功能由它提供，见 card 参数）。
 import { createEngine, KEY } from './engine.js';
+import { createScreen } from './draw.js';
 
-const W = 240, H = 320, PASS = 'card:pass';
+const PASS = 'card:pass';
 const el = (tag, className = '', text) => { const e = document.createElement(tag); if (className) e.className = className; if (text != null) e.textContent = text; return e; };
 const ICONS = {
     home: 'M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z',
@@ -62,40 +63,6 @@ function createPass({ base, card }) {
     };
 }
 
-/** 屏幕：把 240×320 的画面放大画出来。电视是横着的，正着给人看。 */
-function createScreen() {
-    const canvas = el('canvas', 'cw-canvas'), source = document.createElement('canvas');
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', '卡片屏幕');
-    source.width = W; source.height = H;
-    const from = source.getContext('2d'), to = canvas.getContext('2d', { alpha: false });
-    let turned = null, scale = 0, last = null;
-    const draw = () => {
-        to.imageSmoothingQuality = 'high';
-        if (turned) { to.setTransform(0, -scale, scale, 0, 0, W * scale); } else to.setTransform(scale, 0, 0, scale, 0, 0);
-        to.drawImage(source, 0, 0);
-    };
-    return {
-        canvas,
-        paint(rgba) { from.putImageData(last = new ImageData(new Uint8ClampedArray(rgba), W, H), 0, 0); if (scale) draw(); },
-        /** 按显示出来的大小准备画布。 */
-        fit(turn) {
-            const box = canvas.getBoundingClientRect(), wide = turn ? H : W;
-            const next = Math.max(1, Math.min(4, Math.round((box.width || wide) * devicePixelRatio / wide)));
-            if (turn === turned && next === scale) return;
-            turned = turn; scale = next;
-            canvas.width = wide * scale; canvas.height = (turn ? W : H) * scale;
-            draw();
-        },
-        /** 网页上的位置 → 卡片屏幕上的点。 */
-        at(event) {
-            const box = canvas.getBoundingClientRect(), x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
-            const on = turned ? [(1 - y) * W, x * H] : [x * W, y * H];
-            return { x: Math.max(0, Math.min(W - 1, Math.round(on[0]))), y: Math.max(0, Math.min(H - 1, Math.round(on[1]))) };
-        }
-    };
-}
-
 /** 手指和鼠标在屏幕上的动作。 */
 function listenPointer(canvas, screen, engine, { onVolume }) {
     const HOLD_MS = 480, STEP = 34;
@@ -107,6 +74,7 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
         touch = null;
         clearTimeout(t.timer);
         if (t.key >= 0) engine().key(t.key, false);
+        else if (t.dragging) engine().drop();
         else if (!t.used && event.type === 'pointerup') engine().tap(t.x, t.y);
     };
     canvas.addEventListener('pointerdown', event => {
@@ -128,16 +96,17 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
         const t = touch;
         if (!t || t.id !== event.pointerId || t.key >= 0) return;
         const { x, y } = screen.at(event);
-        if (t.dragging) { engine().drag(x, y); return; }
+        if (t.dragging) { for (const step of event.getCoalescedEvents?.().slice(-4, -1) || []) { const on = screen.at(step); engine().drag(on.x, on.y); } engine().drag(x, y); return; }
         const dx = x - t.fromX, dy = y - t.fromY;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < (t.used ? STEP : 20)) return;
-        const way = direction(dx, dy), view = engine().view, first = !t.used;
+        const way = direction(dx, dy), first = !t.used, view = t.view ||= engine().view;   // 滑到一半换了台、开了别的，也按开始时的算
         clearTimeout(t.timer);
         t.used = true;
         // 翻页一次只翻一页；游戏一路滑一路算；列表跟着手指走
         const free = view.touch && !view.tv;
-        if (!first && !free && (way < 2 || t.axis < 2)) return;
-        if (!free && !first && Math.abs(dy) < 90) return;
+        if (!first && view.tv && (way > 1 || t.axis > 1)) return;                    // 电视：一次只换一个台，音量跟着手指走
+        if (!first && !free && !view.tv && (way < 2 || t.axis < 2)) return;
+        if (!free && !view.tv && !first && Math.abs(dy) < 90) return;
         t.fromX = x; t.fromY = y;
         if (first) t.axis = way;
         if (view.tv && way < 2) onVolume(way === 1 ? 6 : -6);   // 电视正着看时，上下滑是音量
@@ -179,17 +148,14 @@ function listenKeyboard(engine) {
 }
 
 /** 图标：颜色底加白色图案，和卡片桌面上的一样。 */
-function drawIcon(item) {
-    const canvas = el('canvas');
-    canvas.width = canvas.height = 28;
-    if (item.glyph) {
-        const context = canvas.getContext('2d'), image = context.createImageData(28, 28);
-        item.glyph.forEach((alpha, i) => image.data.set([255, 255, 255, alpha], i * 4));
-        context.putImageData(image, 0, 0);
-    }
+function drawIcon(item, screen) {
     const box = el('span', 'cw-app-icon');
     box.style.background = item.color;
-    if (item.glyph) box.append(canvas); else box.append(icon('type'));
+    if (!item.glyph) { box.append(icon('type')); return box; }
+    const from = screen.icon(item.glyph, Math.round(30 * Math.min(4, devicePixelRatio || 1))), canvas = el('canvas');
+    canvas.width = canvas.height = from.width;
+    canvas.getContext('2d').drawImage(from, 0, 0);
+    box.append(canvas);
     return box;
 }
 
@@ -304,8 +270,9 @@ export async function start({ base, card = null }) {
     function fit() {
         const turn = tv && (!theater || innerWidth > innerHeight);
         root.classList.toggle('turned', turn);
+        root.classList.toggle('tv', tv);
         root.classList.toggle('theater', theater);
-        screen.fit(turn);
+        screen.fit(turn, tv && theater);
     }
     new ResizeObserver(fit).observe(frame);
     const setTheater = on => {
@@ -366,7 +333,7 @@ export async function start({ base, card = null }) {
     const showApps = () => apps.replaceChildren(...engine.desk().map(item => {
         const b = el('button');
         b.type = 'button';
-        b.append(drawIcon(item), el('span', '', item.name));
+        b.append(drawIcon(item, screen), el('span', '', item.name));
         b.addEventListener('click', () => { engine.open(item.id); open(false); });
         return b;
     }));
@@ -385,9 +352,9 @@ export async function start({ base, card = null }) {
             engine?.close();
             engine = await createEngine({
                 request: pass.request,
-                paint: screen.paint,
+                screen,
                 onProgress: part => { fill.style.width = `${4 + part * 96}%`; },
-                onBacklight: percent => { screen.canvas.style.filter = percent ? '' : 'brightness(0)'; },   // 亮度归手机管，只认关屏
+                onBacklight: percent => { screen.canvas.style.opacity = percent ? '' : '0'; },   // 亮度归手机管，只认关屏
                 onRestart: () => { engine = null; run(); },
                 onCrash: () => { engine = null; fail('卡片停下来了。'); }
             });
@@ -420,7 +387,7 @@ export async function start({ base, card = null }) {
         const quiet = () => engine && engine.view.home && !engine.view.busy && !shownOnPhone() && Date.now() - touched > 20000;
         if (document.hidden || Date.now() - checked < 5 * 60000 || !quiet()) return;
         checked = Date.now();
-        if (await engine.outdated() && quiet()) run();
+        if (await engine.outdated() && quiet()) location.reload();       // 网页自己也可能换了，整个重开
     }
     const shownOnPhone = () => root.classList.contains('open');
     setInterval(renew, 15000);

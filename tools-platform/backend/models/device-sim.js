@@ -9,7 +9,7 @@ const directory = () => path.join(getDataDir(DEFAULT_TENANT_ID), 'device-sim');
 const NAME = /^[0-9a-f]{64}$/;
 const WASM = Buffer.from([0, 0x61, 0x73, 0x6d]);
 
-const filesOf = manifest => [manifest.core, ...Object.values(manifest.apps)];
+const filesOf = manifest => [manifest.core, ...(manifest.art ? [manifest.art] : []), ...Object.values(manifest.apps)];
 
 /** 现在用的清单；没有发布过返回 null。 */
 async function current() {
@@ -33,11 +33,11 @@ async function publish(source) {
     for (const { sha256, size } of filesOf(manifest)) {
         if (!NAME.test(sha256)) throw new Error('不能发布：清单不对');
         const data = await fs.promises.readFile(path.join(source, sha256));
-        if (data.length !== size || !data.subarray(0, 4).equals(WASM) || crypto.createHash('sha256').update(data).digest('hex') !== sha256) throw new Error(`不能发布：文件 ${sha256.slice(0, 8)} 和清单对不上`);
+        if (data.length !== size || !(sha256 === manifest.art?.sha256 ? data[0] === 0x7B : data.subarray(0, 4).equals(WASM)) || crypto.createHash('sha256').update(data).digest('hex') !== sha256) throw new Error(`不能发布：文件 ${sha256.slice(0, 8)} 和清单对不上`);
         await write(sha256, data);
     }
     const before = await current();
-    const info = { version: manifest.version, core: manifest.core, apps: manifest.apps, publishedAt: Date.now(), previous: before ? filesOf(before).map(item => item.sha256) : [] };
+    const info = { version: manifest.version, core: manifest.core, ...(manifest.art ? { art: manifest.art } : {}), apps: manifest.apps, publishedAt: Date.now(), previous: before ? filesOf(before).map(item => item.sha256) : [] };
     await write('manifest.json', JSON.stringify(info));
     const keep = new Set([...filesOf(info).map(item => item.sha256), ...info.previous]);
     for (const name of await fs.promises.readdir(dir)) if (NAME.test(name) && !keep.has(name)) await fs.promises.unlink(path.join(dir, name)).catch(() => {});
