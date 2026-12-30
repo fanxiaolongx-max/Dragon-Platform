@@ -7,6 +7,7 @@ const authority = require('../models/desktop-license-authority');
 const registry = require('../models/desktop-license-registry');
 const f12LicenseService = require('../models/f12-license-service');
 const f12LicenseRegistry = require('../models/f12-license-registry');
+const { parseDeviceCode } = require('../models/f12-device-code');
 const f12ScriptPresetsRepository = require('../models/f12-script-presets-repository');
 const { DEFAULT_TENANT_ID, runWithTenant } = require('../models/tenant-context');
 const f12BuiltinCatalog = require('../builtin-tools/f12-to-extension/builtin-catalog');
@@ -140,7 +141,7 @@ router.get('/f12', async (req, res) => {
             if (!includeArchived && record.status === 'archived') return false;
             if (wantedProduct && record.productId !== wantedProduct) return false;
             if (!keyword) return true;
-            return [record.productId, record.label, record.licenseId, record.month, record.status]
+            return [record.productId, record.label, record.licenseId, record.month, record.status, record.deviceId]
                 .some(value => String(value || '').toLocaleLowerCase().includes(keyword));
         });
         const { products, productCatalog } = await buildF12ProductCatalog(allRecords);
@@ -156,12 +157,28 @@ router.get('/f12', async (req, res) => {
     }
 });
 
+// 签发前预览设备码：校验格式，并提示该设备已有的有效授权
+router.post('/f12-device/inspect', (req, res) => {
+    try {
+        const deviceId = parseDeviceCode(req.body && req.body.deviceCode);
+        if (!deviceId) return res.status(400).json({ error: '请填写设备码' });
+        const now = Date.now();
+        const licenses = f12LicenseRegistry.listRecords({ includeArchived: false })
+            .filter(record => record.deviceId === deviceId && record.status === 'active' && record.expiresAt > now)
+            .map(({ licenseId, productId, label, expiresAt }) => ({ licenseId, productId, label, expiresAt }));
+        res.json({ success: true, deviceId, licenses });
+    } catch (error) {
+        res.status(400).json({ error: error.message || '设备码无效' });
+    }
+});
+
 router.post('/f12/issue', (req, res) => {
     try {
         const body = req.body || {};
         const issued = f12LicenseService.issueMonthlyLicense({
             productId: body.productId,
             label: body.label,
+            deviceCode: body.deviceCode,
             month: body.month,
             days: body.days,
             expiresAt: body.expiresAt,
@@ -181,6 +198,7 @@ router.post('/f12/:licenseId/renew', (req, res) => {
             days: body.days,
             expiresAt: body.expiresAt,
             label: body.label,
+            deviceCode: body.deviceCode,
             startImmediately: body.startImmediately !== false
         });
         res.json({ success: true, ...issued });

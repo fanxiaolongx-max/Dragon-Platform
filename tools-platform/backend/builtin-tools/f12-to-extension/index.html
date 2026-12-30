@@ -257,6 +257,10 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
               <input id="extLicense" type="checkbox" checked class="mt-0.5 accent-indigo-500">
               <span>启用 License 授权 <small class="block text-slate-500">密钥内含签名有效期，可完全离线验证；联网时额外检查失效状态。</small></span>
             </label>
+            <label class="flex items-start gap-2">
+              <input id="extLicenseDevice" type="checkbox" checked class="mt-0.5 accent-indigo-500">
+              <span>一个浏览器一个 License <small class="block text-slate-500">使用者在插件弹窗里复制设备码或发邮件申请，License 换到别的浏览器无效。需要多人共用时取消勾选。</small></span>
+            </label>
             <div class="rounded-lg border border-cyan-400/25 bg-slate-950/45 p-2.5 space-y-2">
               <p id="licenseHubHint" class="text-[11px] leading-relaxed text-slate-400">F12 插件 License 已统一收口至「授权中枢控制台」签发与管理，支持月底智能顺延至下月底与多周期续期。</p>
               <div class="grid grid-cols-2 gap-2">
@@ -377,6 +381,7 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
   <script src="./netcare-monitor.js"></script>
   <script src="./netcare-routing.js"></script>
   <script src="./builtin-catalog.js"></script>
+  <script src="./license-device.js"></script>
   <script src="./packer-core.js"></script>
   <script>
     // Non-blocking, theme-matched dialogs shared by packaging and License controls.
@@ -478,6 +483,7 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
       document.getElementById('extPackageTarget').value = 'store';
       document.getElementById('extObfuscate').checked = false;
       document.getElementById('extLicense').checked = true;
+      document.getElementById('extLicenseDevice').checked = true;
       document.getElementById('extManualLaunch').checked = true;
       setOptionalPermissions();
       if (clearCode) document.getElementById('extCode').value = '';
@@ -979,7 +985,10 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
 
     async function openUnifiedLicenseHub(view) {
       await loadLicenseMode();
-      if (licenseRequestInfo) return openLicenseRequest();
+      if (licenseRequestInfo) {
+        if (!document.getElementById('extLicenseDevice').checked) return openLicenseRequest();
+        return packerAlert('这个插件是一个浏览器一个 License，请由使用者自己申请：\n\n1. 安装打包好的插件，打开插件弹窗\n2. 填写申请人姓名，点「发邮件申请」\n3. 收到密钥后粘贴到弹窗里激活\n\n如果要多人共用一个 License，请取消勾选「一个浏览器一个 License」，重新打包后再申请。');
+      }
       const base = resolvedLicenseAdminUrl;
       const productId = document.getElementById('extName').value.trim();
       const params = new URLSearchParams({ view: view || 'f12Registry' });
@@ -1055,7 +1064,9 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
             enabled: true,
             productId: options.name,
             validationUrl: licenseConfig.validationUrl || new URL('/api/public/f12-license/validate', window.location.origin).href,
-            publicKeyJwk: licenseConfig.publicKeyJwk
+            publicKeyJwk: licenseConfig.publicKeyJwk,
+            deviceBinding: document.getElementById('extLicenseDevice').checked,
+            contact: licenseConfig.licenseContact
           };
           options.manualLaunch = true;
           options.includePopup = true;

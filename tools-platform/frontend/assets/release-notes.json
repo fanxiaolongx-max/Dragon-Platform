@@ -1,16 +1,10 @@
 {
   "zh": [
-    "新增 WhatsApp 频道，可在频道设置里连接和管理，华为内网环境会自动跳过。",
-    "一键催办的报表下载链接支持限时免登录，内网同事在有效期内可直接下载，可选 1 到 30 天。发送内容预览和模板文本框现在可以滚动。",
-    "批量抓取完成后不再把已导入的文件误报为失败，进度浮窗会自动避开画中画小窗。画中画切换和各处循环动画更流畅、更省资源。",
-    "License 申请更方便：桌面版激活窗口和 F12 插件打包页都能一键写好申请邮件，自动带上机器码。F12 插件的 License 统一由授权中枢签发和管理。",
-    "小设备新增小应用、电台和电视直播。"
+    "F12 插件支持一个浏览器一个 License：插件弹窗会显示本机设备码，可以一键发邮件申请，密钥换到别的浏览器无效。打包时默认开启，需要多人共用可以关闭；已发出去的插件和密钥照常使用。",
+    "授权中枢签发 F12 License 时可填写设备码，台账会显示绑定设备，续期时可以换绑。"
   ],
   "en": [
-    "Added a WhatsApp channel you can connect and manage in channel settings. It is skipped automatically on the Huawei intranet.",
-    "Report links in expedite messages can now work without sign-in for 1 to 30 days on the intranet. The message preview and template boxes now scroll.",
-    "Batch capture no longer reports imported files as failed, and its progress panel moves clear of the picture-in-picture window. Picture-in-picture and looping animations are smoother and use fewer resources.",
-    "Requesting a license is easier. The desktop activation window and the F12 packer can write the request email for you, machine code included. F12 extension licenses are issued and managed in the license hub.",
-    "The companion device gains small apps, radio and live TV."
+    "F12 extensions support one License per browser. The popup shows a device code and can email the request for you, and the key does not work in another browser. This is on by default when packing and can be turned off for shared use. Extensions and keys already issued keep working.",
+    "The license hub accepts a device code when issuing F12 Licenses, shows the bound device in the list, and can move a License to another device on renewal."
   ]
 }

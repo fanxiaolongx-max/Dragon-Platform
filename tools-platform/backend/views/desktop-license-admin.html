@@ -1406,6 +1406,10 @@
                 </div>
               </div>
 
+              <label class="field-label" for="f12IssueDevice" style="margin-top:6px">设备码（一个浏览器一个 License）</label>
+              <textarea id="f12IssueDevice" class="input mono machine-input" spellcheck="false" placeholder="使用者插件弹窗里的设备码，以 F12D1. 开头。留空则签发可多人共用的 License"></textarea>
+              <div id="f12DevicePreview" class="machine-preview"></div>
+
               <label class="field-label" style="margin-top:6px">有效期策略</label>
               <div class="f12-mode-tabs" id="f12IssueModeTabs">
                 <button class="f12-mode-btn active" type="button" data-f12-mode="smart">🧠 智能月度 (推荐)</button>
@@ -1476,6 +1480,10 @@
                 <div>
                   <b style="color:var(--text-main)">3. 插件名称强隔离：</b>
                   <br>每把密钥绑定对应插件的 <code class="mono" style="color:#38bdf8">productId</code>（即打包时填写的扩展名称），跨插件使用会被自动拒绝。
+                </div>
+                <div>
+                  <b style="color:var(--text-main)">4. 一个浏览器一个 License：</b>
+                  <br>填写设备码后，密钥只能在那个浏览器里使用。新打包的插件默认要求绑定设备，已发出去的旧插件和共用密钥仍可用到到期。使用者更换浏览器、重装插件或清除插件数据后，设备码会变，续期时填新设备码即可换绑。
                 </div>
                 <div style="padding-top:6px;border-top:1px solid var(--border-subtle)">
                   <a class="btn small outline" href="/tools/f12-to-extension" target="_blank" rel="noopener noreferrer">📦 前往 F12 扩展打包器 ↗</a>
@@ -1672,6 +1680,9 @@
           <input id="f12RenewDate" class="input date-control" type="date">
         </div>
       </div>
+      <label class="field-label" for="f12RenewDevice" id="f12RenewDeviceLabel">换绑设备（可选）</label>
+      <textarea id="f12RenewDevice" class="input mono machine-input" spellcheck="false" placeholder="留空则保持原设备不变"></textarea>
+      <div id="f12RenewDevicePreview" class="machine-preview"></div>
       <div id="f12RenewPreview" class="renew-preview"></div>
       <p class="renew-warning">确认后会生成一把新的 F12L1 密钥并关联续期记录，旧密钥不会自动撤销；新密钥签发后立即可用，请复制并提供给插件使用者。</p>
     </div>
@@ -1759,6 +1770,30 @@ function bindMachinePreview(inputId,previewId){
         const body=await api('/machine-code/inspect',{method:'POST',body:JSON.stringify({machineCode:code})});
         box.className='machine-preview ok';
         box.innerHTML=machinePreviewHtml(body.machine);
+      }catch(e){
+        box.className='machine-preview bad';
+        box.textContent=e.message;
+      }
+    },250);
+  });
+}
+
+const f12DeviceShort=id=>`${String(id).slice(0,8)}…${String(id).slice(-4)}`;
+function bindF12DevicePreview(inputId,previewId){
+  let timer=0;
+  const input=$(inputId),box=$(previewId);
+  if(!input||!box||!input.addEventListener)return;
+  input.addEventListener('input',()=>{
+    clearTimeout(timer);
+    const code=input.value.trim();
+    if(!code){box.className='machine-preview';box.innerHTML='';return;}
+    timer=setTimeout(async()=>{
+      try{
+        const body=await api('/f12-device/inspect',{method:'POST',body:JSON.stringify({deviceCode:code})});
+        if(input.value.trim()!==code)return;
+        box.className='machine-preview ok';
+        box.innerHTML=`设备码有效：<span class="mono">${esc(f12DeviceShort(body.deviceId))}</span>`+(body.licenses.length
+          ?`<br><b>该设备已有 ${body.licenses.length} 个有效授权：</b>${body.licenses.map(l=>`${esc(l.productId)}（${esc(l.label||'未备注')}，到期 ${fmt(l.expiresAt)}）`).join('；')}`:'');
       }catch(e){
         box.className='machine-preview bad';
         box.textContent=e.message;
@@ -2059,6 +2094,8 @@ if($('list'))$('list').onclick=async e=>{
 };
 
 bindMachinePreview('machineCode','machinePreview');
+bindF12DevicePreview('f12IssueDevice','f12DevicePreview');
+bindF12DevicePreview('f12RenewDevice','f12RenewDevicePreview');
 bindMachinePreview('renewMachine','renewMachinePreview');
 
 let licenseRequests=[];
@@ -3137,7 +3174,7 @@ function f12FilteredRecords(){
     }
     if(!q)return true;
     const view=f12Presentation(r,now);
-    return [r.productId,r.label,r.licenseId,r.month,r.status,view.status,view.label,r.revokeReason].join(' ').toLowerCase().includes(q);
+    return [r.productId,r.label,r.licenseId,r.month,r.status,view.status,view.label,r.revokeReason,r.deviceId].join(' ').toLowerCase().includes(q);
   });
 }
 
@@ -3154,7 +3191,7 @@ function renderF12Paginated(){
   if(listEl){
     listEl.innerHTML=rows.map(r=>{
       const view=f12Presentation(r,now),s=view.status;
-      return `<article class="card is-${esc(s)}"><div class="row"><div><span class="name">${esc(r.productId||'未知插件')}</span><span class="badge ${esc(s)}">${esc(view.label)}${view.remaining?` · ${esc(view.remaining)}`:''}</span>${f12ValidityBadgeHtml(r)}</div><span class="hint">有效月份：<b>${esc(r.month||'-')}</b></span></div><div class="meta"><div>授权对象/备注：<span class="device">${esc(r.label||'未填写授权对象/备注')}</span></div><div>到期：<b class="expiry-date ${esc(s)}">${fmt(r.expiresAt)}</b></div><div>License ID：<span class="mono">${esc(r.licenseId)}</span></div><div>签发时间：${fmt(Date.parse(r.issuedAt))}</div>${r.renewedFrom?`<div>续期来源：<span class="mono">${esc(r.renewedFrom)}</span></div>`:''}${r.renewedBy?`<div>已续期换发：<span class="mono">${esc(r.renewedBy)}</span></div>`:''}${r.revokeReason?`<div style="grid-column:1/-1;color:#fda4af">撤销原因：${esc(r.revokeReason)}</div>`:''}</div><div class="actions"><button class="btn small cyan" data-f12-a="copy" data-id="${esc(r.licenseId)}">复制密钥</button><button class="btn small green" data-f12-a="renewSmart" data-id="${esc(r.licenseId)}">智能续期</button><button class="btn small" data-f12-a="renew30" data-id="${esc(r.licenseId)}">+30天</button><button class="btn small" data-f12-a="renew365" data-id="${esc(r.licenseId)}">+365天</button><button class="btn small gray" data-f12-a="renewCustom" data-id="${esc(r.licenseId)}">自定义续期</button>${r.status==='revoked'?`<button class="btn small green" data-f12-a="restore" data-id="${esc(r.licenseId)}">恢复</button>`:`<button class="btn small red" data-f12-a="revoke" data-id="${esc(r.licenseId)}">立即撤销</button>`}${r.status!=='archived'?`<button class="btn small gray" data-f12-a="archive" data-id="${esc(r.licenseId)}">归档</button>`:`<button class="btn small green" data-f12-a="restore" data-id="${esc(r.licenseId)}">恢复</button>`}</div></article>`;
+      return `<article class="card is-${esc(s)}"><div class="row"><div><span class="name">${esc(r.productId||'未知插件')}</span><span class="badge ${esc(s)}">${esc(view.label)}${view.remaining?` · ${esc(view.remaining)}`:''}</span>${f12ValidityBadgeHtml(r)}</div><span class="hint">有效月份：<b>${esc(r.month||'-')}</b></span></div><div class="meta"><div>授权对象/备注：<span class="device">${esc(r.label||'未填写授权对象/备注')}</span></div><div>到期：<b class="expiry-date ${esc(s)}">${fmt(r.expiresAt)}</b></div><div>License ID：<span class="mono">${esc(r.licenseId)}</span></div><div>签发时间：${fmt(Date.parse(r.issuedAt))}</div><div>绑定设备：${r.deviceId?`<span class="mono" title="${esc(r.deviceId)}">${esc(f12DeviceShort(r.deviceId))}</span>`:'多人共用'}</div>${r.renewedFrom?`<div>续期来源：<span class="mono">${esc(r.renewedFrom)}</span></div>`:''}${r.renewedBy?`<div>已续期换发：<span class="mono">${esc(r.renewedBy)}</span></div>`:''}${r.revokeReason?`<div style="grid-column:1/-1;color:#fda4af">撤销原因：${esc(r.revokeReason)}</div>`:''}</div><div class="actions"><button class="btn small cyan" data-f12-a="copy" data-id="${esc(r.licenseId)}">复制密钥</button><button class="btn small green" data-f12-a="renewSmart" data-id="${esc(r.licenseId)}">智能续期</button><button class="btn small" data-f12-a="renew30" data-id="${esc(r.licenseId)}">+30天</button><button class="btn small" data-f12-a="renew365" data-id="${esc(r.licenseId)}">+365天</button><button class="btn small gray" data-f12-a="renewCustom" data-id="${esc(r.licenseId)}">自定义续期</button>${r.status==='revoked'?`<button class="btn small green" data-f12-a="restore" data-id="${esc(r.licenseId)}">恢复</button>`:`<button class="btn small red" data-f12-a="revoke" data-id="${esc(r.licenseId)}">立即撤销</button>`}${r.status!=='archived'?`<button class="btn small gray" data-f12-a="archive" data-id="${esc(r.licenseId)}">归档</button>`:`<button class="btn small green" data-f12-a="restore" data-id="${esc(r.licenseId)}">恢复</button>`}</div></article>`;
     }).join('')||'<div class="hint" style="padding:24px;text-align:center">暂无匹配的 F12 插件 License 记录</div>';
   }
 
@@ -3306,6 +3343,7 @@ function showF12IssuedResult(body,target='issue'){
   const metaParts=[
     `插件：${body.payload.productId}`,
     `License ID：${body.payload.licenseId}`,
+    body.payload.deviceId?`绑定设备：${f12DeviceShort(body.payload.deviceId)}`:'多人共用（未绑定设备）',
     `有效月份：${body.payload.month}`,
     `到期：${fmt(body.payload.expiresAt)}`
   ];
@@ -3375,6 +3413,10 @@ function openF12RenewModal(record,preset='smart'){
   f12PendingRenewal={record,mode:typeof preset==='number'?'days':(preset==='custom'?'month':'smart'),days:typeof preset==='number'?preset:null,payload:null};
   if($('f12RenewIdentity'))$('f12RenewIdentity').textContent=f12Identity(record);
   if($('f12RenewMonth'))$('f12RenewMonth').value=nextSmartMonth;
+  if($('f12RenewDevice'))$('f12RenewDevice').value='';
+  if($('f12RenewDevicePreview')){$('f12RenewDevicePreview').className='machine-preview';$('f12RenewDevicePreview').innerHTML='';}
+  if($('f12RenewDeviceLabel'))$('f12RenewDeviceLabel').textContent=record.deviceId?`换绑设备（可选，当前绑定 ${f12DeviceShort(record.deviceId)}）`:'绑定设备（可选，当前是多人共用）';
+  if($('f12RenewDevice'))$('f12RenewDevice').placeholder=record.deviceId?'留空则继续绑定当前设备':'留空则继续签发共用 License；填写设备码（F12D1. 开头）则改为只给这个浏览器用';
   if($('f12RenewDate')){
     $('f12RenewDate').min=localDateValue(Date.now());
     $('f12RenewDate').value=localDateValue(Math.max(Date.now(),Number(record.expiresAt)||Date.now())+30*86400000);
@@ -3552,7 +3594,8 @@ if($('f12IssueSubmit'))$('f12IssueSubmit').onclick=async()=>{
     return;
   }
   const label=($('f12IssueLabel')?.value||'').trim();
-  const payload={productId,label};
+  const deviceCode=($('f12IssueDevice')?.value||'').trim();
+  const payload={productId,label,...(deviceCode?{deviceCode}:{})};
   if(f12IssueMode==='days'){
     payload.days=Number.parseInt($('f12IssueDays')?.value,10);
   }else if(f12IssueMode==='month'){
@@ -3568,6 +3611,9 @@ if($('f12IssueSubmit'))$('f12IssueSubmit').onclick=async()=>{
   try{
     const body=await api('/f12/issue',{method:'POST',body:JSON.stringify(payload)});
     showF12IssuedResult(body,'issue');
+    // 设备码只用一次：清掉避免下一个人误绑到这台设备
+    if($('f12IssueDevice'))$('f12IssueDevice').value='';
+    if($('f12DevicePreview'))$('f12DevicePreview').className='machine-preview';
     await loadF12();
     showToast(body.smartRollover
       ?`签发成功！已智能顺延至 ${body.payload.month} 月底并立即生效。`
@@ -3595,7 +3641,7 @@ if($('f12RegistryCloseIssued'))$('f12RegistryCloseIssued').onclick=()=>{
   $('f12RegistryIssued')?.classList?.toggle?.('show',false);
 };
 if($('f12ExportCsv'))$('f12ExportCsv').onclick=()=>{
-  const header=['License ID','F12 插件名称','授权对象/备注','状态','有效月份','签发模式','签发时间','到期时间','续期来源','撤销原因'];
+  const header=['License ID','F12 插件名称','授权对象/备注','状态','有效月份','签发模式','签发时间','到期时间','续期来源','绑定设备','撤销原因'];
   const body=f12FilteredRecords().map(r=>[
     r.licenseId,
     r.productId||'',
@@ -3606,6 +3652,7 @@ if($('f12ExportCsv'))$('f12ExportCsv').onclick=()=>{
     fmt(Date.parse(r.issuedAt)),
     fmt(r.expiresAt),
     r.renewedFrom||'',
+    r.deviceId||'共用',
     r.revokeReason||''
   ]);
   exportCsv(`F12_Plugin_Licenses_${new Date().toISOString().slice(0,10)}.csv`,[header,...body]);
@@ -3634,7 +3681,9 @@ if($('cancelF12Renew'))$('cancelF12Renew').onclick=closeF12RenewModal;
 if($('f12RenewModal'))$('f12RenewModal').onclick=e=>{if(e.target===$('f12RenewModal'))closeF12RenewModal();};
 if($('confirmF12Renew'))$('confirmF12Renew').onclick=async()=>{
   if(!f12PendingRenewal||!f12PendingRenewal.payload)return;
-  const {record,payload}=f12PendingRenewal;
+  const {record}=f12PendingRenewal;
+  const deviceCode=($('f12RenewDevice')?.value||'').trim();
+  const payload={...f12PendingRenewal.payload,...(deviceCode?{deviceCode}:{})};
   const btn=$('confirmF12Renew');
   btn.disabled=true;
   if(btn.dataset)btn.dataset.loading='1';
@@ -3670,6 +3719,8 @@ function applyInitialUrlRoute({ switchOnly = false } = {}){
       renderF12Paginated();
     }
     if(label&&view!=='issue'&&$('f12IssueLabel'))$('f12IssueLabel').value=label;
+    const device=(params.get('device')||'').trim();
+    if(device&&view==='f12Issue'&&$('f12IssueDevice')){$('f12IssueDevice').value=device;$('f12IssueDevice').dispatchEvent(new Event('input'));}
     // 桌面版申请邮件里的链接：带入申请人和机器码，核对后点签发
     const machine=(params.get('machine')||'').trim();
     if(view==='issue'){

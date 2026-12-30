@@ -282,5 +282,8 @@
   "请先填写申请人。": "Enter the applicant first.",
   "已尝试打开邮件程序。如果没有反应，请点「复制申请内容」，手动发到上面的邮箱。": "Tried to open your email app. If nothing happened, choose Copy Request and send it to the address above.",
   "已复制，可粘贴到任意邮箱发送。": "Copied. Paste it into any email service to send.",
-  "自动复制失败，已选中邮件内容，请按 Ctrl+C（Mac 按 ⌘C）复制。": "Automatic copy failed. The email content is selected, press Ctrl+C (⌘C on Mac) to copy."
+  "自动复制失败，已选中邮件内容，请按 Ctrl+C（Mac 按 ⌘C）复制。": "Automatic copy failed. The email content is selected, press Ctrl+C (⌘C on Mac) to copy.",
+  "一个浏览器一个 License": "One License per browser",
+  "使用者在插件弹窗里复制设备码或发邮件申请，License 换到别的浏览器无效。需要多人共用时取消勾选。": "Users copy the device code or send a request email from the extension popup. The License does not work in another browser. Clear this box to share one License.",
+  "这个插件是一个浏览器一个 License，请由使用者自己申请：\n\n1. 安装打包好的插件，打开插件弹窗\n2. 填写申请人姓名，点「发邮件申请」\n3. 收到密钥后粘贴到弹窗里激活\n\n如果要多人共用一个 License，请取消勾选「一个浏览器一个 License」，重新打包后再申请。": "This extension uses one License per browser, so each user requests their own:\n\n1. Install the packed extension and open its popup\n2. Enter your name and choose Email request\n3. Paste the key you receive into the popup to activate\n\nTo share one License, clear One License per browser, pack the extension again, then request it."
 }

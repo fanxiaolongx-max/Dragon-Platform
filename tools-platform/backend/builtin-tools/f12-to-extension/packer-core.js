@@ -104,6 +104,25 @@
     return { errors, warnings, suggestions };
   }
 
+  function normalizeLicenseContact(contact) {
+    const input = contact && typeof contact === "object" ? contact : {};
+    const email = value => /^[^@\s]+@[^@\s]+$/.test(String(value || "")) ? String(value) : "";
+    if (!email(input.email) || !/^https:\/\//.test(String(input.adminUrl || ""))) return null;
+    return {
+      email: email(input.email),
+      emailIntranet: email(input.emailIntranet),
+      intranetHost: /^[a-z0-9.-]+$/i.test(String(input.intranetHost || "")) ? String(input.intranetHost) : "",
+      adminUrl: String(input.adminUrl)
+    };
+  }
+
+  function licenseDeviceSource() {
+    const device = typeof F12LicenseDevice !== "undefined" ? F12LicenseDevice
+      : (typeof require === "function" ? require("./license-device.js") : null);
+    if (!device) throw new Error("License 设备绑定模块未加载，请刷新页面后重试。");
+    return device.source();
+  }
+
   function normalizeOptions(options) {
     const input = options || {};
     const licenseInput = input.license && typeof input.license === "object" ? input.license : {};
@@ -113,7 +132,9 @@
       validationUrl: String(licenseInput.validationUrl || "").trim(),
       publicKeyJwk: licenseInput.publicKeyJwk && typeof licenseInput.publicKeyJwk === "object"
         ? licenseInput.publicKeyJwk
-        : null
+        : null,
+      deviceBinding: licenseInput.deviceBinding === true,
+      contact: normalizeLicenseContact(licenseInput.contact)
     };
     const matches = parseList(input.matches || input.matchPattern || "*://*/*");
     const optionalPermissions = parseList(input.optionalPermissions)
@@ -1108,13 +1129,21 @@ function netcareMatchesOrder(candidate, order) {
       <small data-i18n="licenseHint">请输入 Tools Platform 提供的本月 License 密钥（样例格式形如 F12L1.eyJwcm9kdWN0SWQi...）。</small>
       <textarea id="licenseInput" rows="4" placeholder="例如：F12L1.eyJwcm9kdWN0SWQi... (完整粘贴由句点分隔的三段式密钥)"></textarea>
       <button id="activateButton" class="license-button" data-i18n="activate">验证并授权</button>
+      <div id="devicePanel" class="device-panel">
+        <span data-i18n="deviceCode">本机设备码（发给管理员签发 License）</span>
+        <code id="deviceCode">…</code>
+        <button id="copyDeviceButton" class="plain" data-i18n="copyDevice">复制设备码</button>
+        ${settings.license.contact ? `<input id="applicantInput" maxlength="40" data-i18n-placeholder="applicant" placeholder="申请人姓名">
+        <div class="device-actions"><button id="mailButton" class="plain" data-i18n="mailRequest">发邮件申请</button><button id="copyRequestButton" class="plain" data-i18n="copyRequest">复制申请</button></div>` : ""}
+      </div>
     </section>` : ""}
     <button id="startButton" data-i18n="start">启动脚本</button>
     <button id="stopButton" class="secondary" data-i18n="stop">停止脚本</button>
   </main>
-  <script src="popup.js"><\/script>
+  ${licenseEnabled ? '<script src="license-device.js"><\/script>\n  ' : ''}<script src="popup.js"><\/script>
 </body>
 </html>`;
+      if (licenseEnabled) files["license-device.js"] = licenseDeviceSource();
       files["popup.css"] = `* { box-sizing: border-box; }
 body { width: 260px; margin: 0; padding: 12px; color: #172033; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: #f3f6f9; }
 .panel { padding: 14px; border-radius: 14px; background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
@@ -1134,6 +1163,12 @@ button { width: 100%; margin-top: 7px; padding: 9px 10px; border: 0; border-radi
 button:hover { background: #0958d9; }
 button:disabled { cursor: not-allowed; opacity: .45; }
 button.license-button { background: #d97706; }
+.device-panel { margin-top: 10px; padding-top: 9px; border-top: 1px dashed #fbbf24; color: #92400e; font-size: 10px; }
+.device-panel code { display: block; margin-top: 4px; padding: 6px; border-radius: 7px; color: #172033; background: #fff; font: 10px/1.45 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+.device-panel input { width: 100%; margin-top: 7px; padding: 7px; border: 1px solid #fbbf24; border-radius: 7px; font-size: 11px; }
+.device-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+button.plain { padding: 7px 8px; border: 1px solid #fbbf24; color: #92400e; background: #fff; font-size: 11px; }
+button.plain:hover { background: #fef3c7; }
 button.secondary { color: #fff; background: #ff4d4f; }
 button.secondary:hover { background: #cf1322; }`;
       files["popup.js"] = `const MANUAL_LAUNCH = ${JSON.stringify(settings.manualLaunch)};
@@ -1145,7 +1180,9 @@ const ALL_FRAMES = ${JSON.stringify(settings.allFrames)};
         enabled: licenseEnabled,
         productId: settings.license.productId,
         validationUrl: settings.license.validationUrl,
-        publicKeyJwk: settings.license.publicKeyJwk
+        publicKeyJwk: settings.license.publicKeyJwk,
+        deviceBinding: settings.license.deviceBinding,
+        contact: settings.license.contact
       })};
 const I18N = {
   zh: {
@@ -1164,6 +1201,19 @@ const I18N = {
     archived: "此 License 已被管理员归档",
     licenseNotFound: "服务器中不存在此 License，请联系管理员",
     verificationFailed: "验证失败",
+    deviceRequired: "此 License 未绑定设备，请把下方设备码发给管理员重新签发",
+    wrongDevice: "此 License 属于另一个浏览器，请用下方设备码重新申请",
+    deviceUnavailable: "无法读取本机设备码，请关闭弹窗后重试",
+    deviceCode: "本机设备码（发给管理员签发 License）",
+    copyDevice: "复制设备码",
+    applicant: "申请人姓名",
+    mailRequest: "发邮件申请",
+    copyRequest: "复制申请",
+    copied: "已复制",
+    applicantRequired: "请先填写申请人姓名",
+    preparing: "正在准备…",
+    mailOpened: "已打开邮件，收件人 {email}。没有反应请点「复制申请」手动发送",
+    requestCopied: "申请内容已复制，请发送到 {email}",
     onlineRequired: "无法连接授权服务器，请联网后重试",
     clockRollback: "检测到系统时间回拨，请联网重新校验",
     checkingOnline: "正在验证 License 签名与有效期…",
@@ -1195,6 +1245,19 @@ const I18N = {
     archived: "This License has been archived by the administrator",
     licenseNotFound: "This License was not found on the server. Contact the administrator",
     verificationFailed: "Verification failed",
+    deviceRequired: "This License is not bound to a device. Send the device code below to the administrator",
+    wrongDevice: "This License belongs to another browser. Request a new one with the device code below",
+    deviceUnavailable: "The device code is unavailable. Close this popup and try again",
+    deviceCode: "Device code (send it to the administrator)",
+    copyDevice: "Copy device code",
+    applicant: "Your name",
+    mailRequest: "Email request",
+    copyRequest: "Copy request",
+    copied: "Copied",
+    applicantRequired: "Enter your name first",
+    preparing: "Preparing…",
+    mailOpened: "Email opened, addressed to {email}. If nothing happened, choose Copy request and send it yourself",
+    requestCopied: "Request copied. Send it to {email}",
     onlineRequired: "Unable to reach the authorization server. Connect to the internet and try again",
     clockRollback: "A system clock rollback was detected. Reconnect to verify the License",
     checkingOnline: "Verifying the License signature and validity period…",
@@ -1225,6 +1288,9 @@ function applyLanguage() {
   document.getElementById("languageSelect").value = currentLanguage;
   document.querySelectorAll("[data-i18n]").forEach(element => {
     element.textContent = translate(element.dataset.i18n);
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach(element => {
+    element.placeholder = translate(element.dataset.i18nPlaceholder);
   });
 }
 
@@ -1292,6 +1358,8 @@ async function inspectLicenseToken(token) {
     return { valid: false, reasonKey: "invalidFormat" };
   }
   if (result.payload.productId !== LICENSE_CONFIG.productId) return { valid: false, reasonKey: "wrongProduct" };
+  const deviceProblem = await F12LicenseDevice.check(result.payload, LICENSE_CONFIG.deviceBinding);
+  if (deviceProblem) return { valid: false, reasonKey: deviceProblem };
   return result;
 }
 
@@ -1500,7 +1568,8 @@ async function refreshLicenseState(options) {
   const stored = await chrome.storage.local.get("f12LicenseToken");
   const result = await validateLicense(stored.f12LicenseToken, Boolean(options && options.requireOnline));
   startButton.disabled = !result.valid;
-  panel.hidden = result.valid;
+  // 到期前 7 天起重新显示授权区，方便提前复制设备码续期
+  panel.hidden = result.valid && Number(result.tokenExpiresAt) - Number(result.trustedNow) > 7 * 24 * 60 * 60 * 1000;
   if (result.valid) updateExpiryWarning(result.tokenExpiresAt, result.trustedNow);
   else updateExpiryWarning(0, 0);
   document.getElementById("status").textContent = result.valid
@@ -1574,7 +1643,47 @@ ${licenseEnabled ? `document.getElementById("activateButton").addEventListener("
   document.getElementById("licenseInput").value = "";
   await refreshLicenseState();
   activateButton.disabled = false;
-});` : ""}
+});
+async function initializeDevicePanel() {
+  const status = document.getElementById("status");
+  const codeBox = document.getElementById("deviceCode");
+  document.getElementById("devicePanel").hidden = !LICENSE_CONFIG.deviceBinding;
+  if (!LICENSE_CONFIG.deviceBinding) return;
+  try {
+    codeBox.textContent = (await F12LicenseDevice.identity()).code;
+  } catch (_) {
+    codeBox.textContent = translate("deviceUnavailable");
+    return;
+  }
+  document.getElementById("copyDeviceButton").addEventListener("click", async () => {
+    await navigator.clipboard.writeText(codeBox.textContent);
+    status.textContent = translate("copied");
+  });
+  if (!LICENSE_CONFIG.contact) return;
+  const applicant = document.getElementById("applicantInput");
+  applicant.value = (await chrome.storage.local.get("f12LicenseApplicant")).f12LicenseApplicant || "";
+  const requestLicense = async copy => {
+    const name = applicant.value.trim();
+    if (!name) { status.textContent = translate("applicantRequired"); applicant.focus(); return; }
+    status.textContent = translate("preparing");
+    await chrome.storage.local.set({ f12LicenseApplicant: name });
+    const mail = await F12LicenseDevice.prepareMail({
+      contact: LICENSE_CONFIG.contact, product: LICENSE_CONFIG.productId,
+      version: chrome.runtime.getManifest().version, applicant: name
+    });
+    if (copy) {
+      await navigator.clipboard.writeText(mail.text);
+    } else {
+      const link = document.createElement("a");
+      link.href = mail.url;
+      link.target = "_blank";
+      link.click();
+    }
+    status.textContent = translate(copy ? "requestCopied" : "mailOpened", { email: mail.email });
+  };
+  document.getElementById("mailButton").addEventListener("click", () => requestLicense(false));
+  document.getElementById("copyRequestButton").addEventListener("click", () => requestLicense(true));
+}` : ""}
 document.getElementById("startButton").addEventListener("click", () => sendToPage("START"));
 document.getElementById("stopButton").addEventListener("click", () => sendToPage("STOP"));
 document.getElementById("languageSelect").addEventListener("change", async event => {
@@ -1586,6 +1695,7 @@ document.getElementById("languageSelect").addEventListener("change", async event
 
 async function initializePopup() {
   await initializeLanguage();
+  ${licenseEnabled ? "await initializeDevicePanel();" : ""}
   await refreshLicenseState();
 }
 
@@ -1748,7 +1858,9 @@ initializePopup();`;
       enabled: settings.license.enabled === true,
       productId: settings.license.productId || settings.name || "Chrome Capture Pro",
       validationUrl: settings.license.validationUrl || "",
-      publicKeyJwk: settings.license.publicKeyJwk || null
+      publicKeyJwk: settings.license.publicKeyJwk || null,
+      deviceBinding: settings.license.deviceBinding,
+      contact: settings.license.contact
     };
   }
 

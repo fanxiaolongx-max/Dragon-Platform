@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { DATA_DIR } = require('./store');
 const licenseRegistry = require('./f12-license-registry');
+const { isDeviceId, parseDeviceCode } = require('./f12-device-code');
 
 const KEY_FILE = process.env.F12_LICENSE_SIGNING_KEY_FILE
     || path.join(DATA_DIR, 'f12-license-signing-key.json');
@@ -208,9 +209,12 @@ function issueMonthlyLicense({
     now = new Date(),
     label = '',
     renewedFrom = null,
-    startImmediately = true
+    startImmediately = true,
+    deviceCode = '',
+    deviceId = ''
 }) {
     const safeProductId = normalizeProductId(productId);
+    const boundDevice = parseDeviceCode(deviceCode) || (isDeviceId(deviceId) ? deviceId : '');
     const validity = resolveLicenseValidity({ month, days, expiresAt, now, startImmediately });
     const keys = ensureSigningKeys();
     const licenseId = crypto.randomUUID();
@@ -220,7 +224,8 @@ function issueMonthlyLicense({
         productId: safeProductId,
         month: validity.month,
         notBefore: validity.notBefore,
-        expiresAt: validity.expiresAt
+        expiresAt: validity.expiresAt,
+        ...(boundDevice ? { deviceId: boundDevice } : {})
     };
     const payloadPart = encodeBase64Url(JSON.stringify(payload));
     const signature = crypto.sign('sha256', Buffer.from(payloadPart), {
@@ -238,6 +243,7 @@ function issueMonthlyLicense({
         expiresAt: validity.expiresAt,
         token,
         renewedFrom,
+        deviceId: boundDevice,
         validityMode: validity.validityMode,
         smartRollover: validity.smartRollover
     });
@@ -258,7 +264,8 @@ function renewLicense(licenseId, {
     expiresAt,
     label,
     now = new Date(),
-    startImmediately = true
+    startImmediately = true,
+    deviceCode = ''
 } = {}) {
     const previous = licenseRegistry.getRecord(licenseId);
     if (!previous) {
@@ -270,6 +277,8 @@ function renewLicense(licenseId, {
     const nowMs = nowDate.getTime();
     if (!Number.isFinite(nowMs)) throw new Error('当前时间无效');
     const finalLabel = label !== undefined ? label : previous.label;
+    // 默认沿用原设备；填了新设备码即换绑
+    const deviceId = parseDeviceCode(deviceCode) || previous.deviceId || '';
 
     const parsedExpiresAt = parseExpiresAt(expiresAt);
     const parsedDays = parseDays(days);
@@ -281,6 +290,7 @@ function renewLicense(licenseId, {
             expiresAt: parsedExpiresAt,
             label: finalLabel,
             renewedFrom: previous.licenseId,
+            deviceId,
             now: nowDate,
             startImmediately
         });
@@ -291,6 +301,7 @@ function renewLicense(licenseId, {
             expiresAt: base + parsedDays * DAY_MS,
             label: finalLabel,
             renewedFrom: previous.licenseId,
+            deviceId,
             now: nowDate,
             startImmediately
         });
@@ -306,6 +317,7 @@ function renewLicense(licenseId, {
             month: targetMonth,
             label: finalLabel,
             renewedFrom: previous.licenseId,
+            deviceId,
             now: nowDate,
             startImmediately
         });

@@ -57,6 +57,7 @@ function createRecord(input) {
         revokedAt: null,
         revokeReason: '',
         archivedAt: null,
+        ...(input.deviceId ? { deviceId: String(input.deviceId) } : {}),
         ...(input.validityMode ? { validityMode: String(input.validityMode) } : {}),
         ...(input.smartRollover ? { smartRollover: input.smartRollover } : {})
     };
@@ -84,7 +85,7 @@ function queryRecords({ includeArchived = true, productId = '', q = '', page = 1
         if (!includeArchived && record.status === 'archived') return false;
         if (wantedProduct && record.productId !== wantedProduct) return false;
         if (!keyword) return true;
-        return [record.productId, record.label, record.licenseId, record.month, record.status]
+        return [record.productId, record.label, record.licenseId, record.month, record.status, record.deviceId]
             .some(value => String(value || '').toLocaleLowerCase().includes(keyword));
     });
     const total = filtered.length;

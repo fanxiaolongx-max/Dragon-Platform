@@ -34,6 +34,19 @@
       clockRollback: '检测到系统时钟回拨，请联网重新校验',
       verificationFailed: '校验失败：{reason}',
       onlineRequired: '无法连接授权服务器，请联网后重试',
+      deviceRequired: '此 License 未绑定设备，请把下方设备码发给管理员重新签发',
+      wrongDevice: '此 License 属于另一个浏览器，请用下方设备码重新申请',
+      deviceUnavailable: '无法读取本机设备码，请关闭弹窗后重试',
+      deviceCode: '本机设备码（发给管理员签发 License）',
+      copyDevice: '复制设备码',
+      applicant: '申请人姓名',
+      mailRequest: '发邮件申请',
+      copyRequest: '复制申请',
+      copied: '已复制',
+      applicantRequired: '请先填写申请人姓名',
+      preparing: '正在准备…',
+      mailOpened: '已打开邮件，收件人 {email}。没有反应请点「复制申请」手动发送',
+      requestCopied: '申请内容已复制，请发送到 {email}',
       proFeaturesUnlocked: '4K超清录制、60FPS、无限时长、无水印及全套编辑功能已全部解锁！'
     },
     en: {
@@ -61,6 +74,19 @@
       clockRollback: 'System clock rollback detected. Connect to internet to verify',
       verificationFailed: 'Verification failed: {reason}',
       onlineRequired: 'Unable to connect to authorization server. Please try online',
+      deviceRequired: 'This License is not bound to a device. Send the device code below to the administrator',
+      wrongDevice: 'This License belongs to another browser. Request a new one with the device code below',
+      deviceUnavailable: 'The device code is unavailable. Close this popup and try again',
+      deviceCode: 'Device code (send it to the administrator)',
+      copyDevice: 'Copy device code',
+      applicant: 'Your name',
+      mailRequest: 'Email request',
+      copyRequest: 'Copy request',
+      copied: 'Copied',
+      applicantRequired: 'Enter your name first',
+      preparing: 'Preparing…',
+      mailOpened: 'Email opened, addressed to {email}. If nothing happened, choose Copy request and send it yourself',
+      requestCopied: 'Request copied. Send it to {email}',
       proFeaturesUnlocked: '4K Recording, 60FPS, No duration limit, No watermark and Full Editor tools unlocked!'
     }
   };
@@ -242,6 +268,12 @@
       };
     }
 
+    if (config.deviceBinding || payload.deviceId) {
+      const device = globalThis.F12LicenseDevice;
+      const problem = device ? await device.check(payload, config.deviceBinding === true) : 'deviceUnavailable';
+      if (problem) return { valid: false, reasonCode: 'DEVICE_MISMATCH', reason: t(problem), payload };
+    }
+
     if (now < payload.notBefore) {
       return { valid: false, reasonCode: 'NOT_YET_VALID', reason: t('notYetValid'), payload };
     }
@@ -416,6 +448,56 @@
     return { success: true, payload: localCheck.payload };
   }
 
+  async function renderDevicePanel(panel, alertBox) {
+    const config = await readLicenseConfig();
+    const device = globalThis.F12LicenseDevice;
+    if (!config || !config.deviceBinding || !device) return;
+    const buttonStyle = 'flex:1;padding:7px 8px;border:1px solid rgba(148,163,184,.4);border-radius:8px;background:rgba(255,255,255,.06);color:#e2e8f0;font-size:11px;cursor:pointer';
+    panel.style.cssText = 'margin-top:12px;padding-top:10px;border-top:1px dashed rgba(148,163,184,.35);font-size:11px;color:#94a3b8';
+    panel.innerHTML = `
+      <div>${t('deviceCode')}</div>
+      <code id="cc-device-code" style="display:block;margin:5px 0 7px;padding:7px;border-radius:8px;background:rgba(15,23,42,.9);color:#c7d2fe;font:10px/1.45 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;user-select:all">…</code>
+      <div style="display:flex"><button id="cc-copy-device" style="${buttonStyle}">${t('copyDevice')}</button></div>
+      ${config.contact ? `<input id="cc-applicant" maxlength="40" placeholder="${t('applicant')}" style="width:100%;box-sizing:border-box;margin:7px 0;padding:7px;border:1px solid rgba(148,163,184,.4);border-radius:8px;background:rgba(15,23,42,.9);color:#f1f5f9;font-size:11px">
+      <div style="display:flex;gap:6px"><button id="cc-mail-request" style="${buttonStyle}">${t('mailRequest')}</button><button id="cc-copy-request" style="${buttonStyle}">${t('copyRequest')}</button></div>` : ''}`;
+    const notify = text => {
+      alertBox.style.cssText = 'display:block;padding:8px 10px;border-radius:8px;font-size:11px;line-height:1.4;margin-bottom:12px;background:rgba(99,102,241,.18);border:1px solid rgba(99,102,241,.45);color:#c7d2fe';
+      alertBox.textContent = text;
+    };
+    const codeBox = panel.querySelector('#cc-device-code');
+    try {
+      codeBox.textContent = (await device.identity()).code;
+    } catch (_) {
+      codeBox.textContent = t('deviceUnavailable');
+      return;
+    }
+    panel.querySelector('#cc-copy-device').addEventListener('click', async () => {
+      await navigator.clipboard.writeText(codeBox.textContent);
+      notify(t('copied'));
+    });
+    if (!config.contact) return;
+    const applicant = panel.querySelector('#cc-applicant');
+    applicant.value = (await chrome.storage.local.get('f12LicenseApplicant')).f12LicenseApplicant || '';
+    const requestLicense = async copy => {
+      const name = applicant.value.trim();
+      if (!name) { notify(t('applicantRequired')); applicant.focus(); return; }
+      notify(t('preparing'));
+      await chrome.storage.local.set({ f12LicenseApplicant: name });
+      const mail = await device.prepareMail({ contact: config.contact, product: config.productId, version: chrome.runtime.getManifest().version, applicant: name });
+      if (copy) {
+        await navigator.clipboard.writeText(mail.text);
+      } else {
+        const link = document.createElement('a');
+        link.href = mail.url;
+        link.target = '_blank';
+        link.click();
+      }
+      notify(t(copy ? 'requestCopied' : 'mailOpened', { email: mail.email }));
+    };
+    panel.querySelector('#cc-mail-request').addEventListener('click', () => requestLicense(false));
+    panel.querySelector('#cc-copy-request').addEventListener('click', () => requestLicense(true));
+  }
+
   function renderLicenseUI(containerElement, onActivatedCallback) {
     if (!containerElement) return;
 
@@ -450,6 +532,7 @@
         <button id="cc-activate-btn" style="width: 100%; background: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%); color: #fff; border: 0; border-radius: 10px; padding: 10px 14px; font-size: 13px; font-weight: 650; cursor: pointer; transition: opacity 0.2s; box-shadow: 0 4px 14px rgba(99,102,241,0.35);">
           ${t('activateBtn')}
         </button>
+        <div id="cc-device-panel"></div>
         <div style="margin-top: 12px; text-align: center; font-size: 11px; color: #64748b;">
           Tools Platform • ECDSA P-256
         </div>
@@ -462,6 +545,8 @@
     const input = wrapper.querySelector('#cc-license-input');
     const btn = wrapper.querySelector('#cc-activate-btn');
     const langBtn = wrapper.querySelector('#cc-lang-btn');
+
+    renderDevicePanel(wrapper.querySelector('#cc-device-panel'), alertBox);
 
     langBtn.addEventListener('click', () => {
       currentLang = currentLang === 'zh' ? 'en' : 'zh';

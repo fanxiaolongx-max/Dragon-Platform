@@ -32,6 +32,26 @@ async function requestEmail(config, refresh) {
     return net.intranet && config.requestEmailIntranet ? config.requestEmailIntranet : config.requestEmail;
 }
 
+/** 写进插件包的联系方式：用户在插件弹窗里发邮件申请时使用 */
+function licenseContact(config = readConfig()) {
+    return {
+        email: config.requestEmail,
+        emailIntranet: config.requestEmailIntranet || '',
+        intranetHost: require('./channels/welink-network').INTRANET_HOST,
+        adminUrl: config.licenseAdminUrl
+    };
+}
+
+/** 服务器自身就是配置里的授权中枢（公钥一致）时，插件统一使用公网地址；其他部署只用自己的地址 */
+function serverConfig(publicKeyJwk) {
+    const base = { publicKeyJwk, licenseAdminUrl: '/desktop-license-admin' };
+    try {
+        const config = readConfig();
+        if (config.publicKeyJwk.x !== publicKeyJwk.x || config.publicKeyJwk.y !== publicKeyJwk.y) return base;
+        return { ...base, validationUrl: config.validationUrl, licenseContact: licenseContact(config) };
+    } catch (_) { return base; }
+}
+
 async function packagingConfig({ refreshNetwork = false } = {}) {
     const config = readConfig();
     const [email, code] = await Promise.all([requestEmail(config, refreshNetwork), machineCode()]);
@@ -39,8 +59,9 @@ async function packagingConfig({ refreshNetwork = false } = {}) {
         publicKeyJwk: config.publicKeyJwk,
         validationUrl: config.validationUrl,
         licenseAdminUrl: config.licenseAdminUrl,
+        licenseContact: licenseContact(config),
         licenseRequest: { email, machineCode: code, clientVersion: require('../../package.json').version }
     };
 }
 
-module.exports = { isDesktop, packagingConfig, readConfig, requestEmail };
+module.exports = { isDesktop, licenseContact, serverConfig, packagingConfig, readConfig, requestEmail };

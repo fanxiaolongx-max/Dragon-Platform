@@ -243,6 +243,7 @@ router.get('/f12-to-extension/monthly-license', requireSuperAdmin, (req, res) =>
             days: req.query.days,
             expiresAt: req.query.expiresAt,
             label: req.query.label,
+            deviceCode: req.query.deviceCode,
             startImmediately: req.query.startImmediately !== '0'
         });
         res.setHeader('Cache-Control', 'no-store');
@@ -261,7 +262,7 @@ router.get('/f12-to-extension/license-config', requireSuperAdmin, async (req, re
         // 桌面版没有签发权：内置服务器公钥，用户通过邮件申请授权
         const config = f12LicenseDesktop.isDesktop()
             ? await f12LicenseDesktop.packagingConfig({ refreshNetwork: req.query.refreshNetwork === '1' })
-            : { publicKeyJwk: f12LicenseService.getPublicKeyJwk(), licenseAdminUrl: '/desktop-license-admin' };
+            : f12LicenseDesktop.serverConfig(f12LicenseService.getPublicKeyJwk());
         res.setHeader('Cache-Control', 'no-store');
         res.json({
             success: true,
