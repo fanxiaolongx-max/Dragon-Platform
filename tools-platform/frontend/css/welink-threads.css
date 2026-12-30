@@ -90,7 +90,8 @@
     font-variant-numeric: tabular-nums;
 }
 .wl-badge.is-open { background: rgba(251, 191, 36, 0.14); color: var(--wl-amber); }
-.wl-badge.is-open i { width: 6px; height: 6px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.6); animation: wl-ping 2s ease-out infinite; }
+.wl-badge.is-open i { width: 6px; height: 6px; border-radius: 50%; position: relative; background: #fbbf24; }
+.wl-badge.is-open i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; pointer-events: none; opacity: 0; animation: wl-ping 2s ease-out infinite; }
 .wl-badge.is-busy { background: rgba(45, 212, 191, 0.16); color: var(--wl-green); padding: 0 5px; }
 .wl-badge.is-busy i { width: 9px; height: 9px; border-radius: 50%; border: 1.6px solid currentColor; border-top-color: transparent; animation: wl-spin 0.8s linear infinite; }
 .wl-badge.is-done { background: rgba(52, 211, 153, 0.14); color: var(--wl-green); }
@@ -227,7 +228,6 @@ html[data-theme="light"] .wl-role-switch button[aria-pressed="true"], body.light
     position: absolute;
     inset: 0;
     background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.035) 45%, transparent 60%);
-    background-size: 250% 100%;
     animation: wl-sheen 7s ease-in-out infinite;
     pointer-events: none;
 }
@@ -260,10 +260,8 @@ html[data-theme="light"] .wl-role-switch button[aria-pressed="true"], body.light
 .wl-track-fill::after {
     content: '';
     position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 36px;
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), transparent) 0 0 / 36px 100% no-repeat;
     animation: wl-flow 2.2s linear infinite;
 }
 /* 节点：首尾贴边、中间居中，圆点中心正好落在轨道两端与中点 */
@@ -299,10 +297,12 @@ html[data-theme="light"] .wl-role-switch button[aria-pressed="true"], body.light
 .wl-node.is-current .wl-dot {
     border-color: var(--wl-b);
     background: radial-gradient(circle, #e0f2fe 0 3px, #0b1222 4px);
-    box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.55);
-    animation: wl-pulse 2s ease-out infinite;
+    position: relative;
 }
-.wl-stage.is-stage-0 .wl-node.is-current .wl-dot { border-color: var(--wl-a); background: radial-gradient(circle, #ccfbf1 0 3px, #0b1222 4px); animation-name: wl-pulse-a; }
+.wl-node.is-current .wl-dot::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; box-shadow: 0 0 0 2px var(--wl-b); pointer-events: none; opacity: 0; animation: wl-pulse 2s ease-out infinite; }
+.wl-stage.is-stage-0 .wl-node.is-current .wl-dot { border-color: var(--wl-a); background: radial-gradient(circle, #ccfbf1 0 3px, #0b1222 4px); }
+.wl-stage.is-stage-0 .wl-node.is-current .wl-dot::after { box-shadow: 0 0 0 2px var(--wl-a); }
+:is(.wl-stage.is-stage-2, :root:not([data-theme="dark"]) .wl-stage) .wl-node.is-current .wl-dot::after { display: none; }
 .wl-stage.is-stage-2 .wl-node.is-current .wl-dot {
     width: 24px;
     height: 24px;
@@ -317,7 +317,7 @@ html[data-theme="light"] .wl-role-switch button[aria-pressed="true"], body.light
 .wl-stage.is-stage-2 .wl-track-fill::after { display: none; }
 .wl-stage.is-paused { --wl-b: #fbbf24; }
 .wl-stage.is-paused .wl-track-fill::after,
-.wl-stage.is-paused .wl-node.is-current .wl-dot { animation-play-state: paused; }
+.wl-stage.is-paused .wl-node.is-current .wl-dot::after { animation-play-state: paused; }
 .wl-node-label { margin-top: 5px; color: var(--wl-muted); font-size: 11px; font-weight: 750; white-space: nowrap; }
 .wl-node.is-past .wl-node-label, .wl-node.is-current .wl-node-label { color: var(--wl-text); }
 .wl-node small { color: var(--wl-muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -487,12 +487,11 @@ html[data-theme="light"] .wl-role-switch button[aria-pressed="true"], body.light
 .wl-urgency { padding: 0 6px; background: var(--wl-input); }
 .wl-zone { margin: 10px 2px 0; color: var(--wl-muted); font-size: 10.5px; }
 
-@keyframes wl-flow { from { left: -40px; } to { left: 100%; } }
-@keyframes wl-pulse { 0% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.55); } 75%, 100% { box-shadow: 0 0 0 9px rgba(96, 165, 250, 0); } }
-@keyframes wl-pulse-a { 0% { box-shadow: 0 0 0 0 rgba(100, 255, 218, 0.55); } 75%, 100% { box-shadow: 0 0 0 9px rgba(100, 255, 218, 0); } }
-@keyframes wl-ping { 0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.6); } 80%, 100% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0); } }
+@keyframes wl-flow { from { transform: translateX(-40px); } to { transform: translateX(100%); } }
+@keyframes wl-pulse { 0% { transform: scale(1); opacity: .6; } 75%, 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes wl-ping { 0% { transform: scale(1); opacity: .6; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
 @keyframes wl-pop { from { transform: scale(0.4); } to { transform: scale(1); } }
-@keyframes wl-sheen { 0%, 100% { background-position: 120% 0; } 50% { background-position: -20% 0; } }
+@keyframes wl-sheen { 0%, 100% { transform: translateX(-60%); } 50% { transform: translateX(60%); } }
 @keyframes wl-stage-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 860px) {
@@ -501,7 +500,7 @@ html[data-theme="light"] .wl-role-switch button[aria-pressed="true"], body.light
     .wl-stage-actions { grid-row: 1; grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .wl-stage, .wl-stage::before, .wl-track-fill, .wl-track-fill::after, .wl-dot, .wl-badge i, .home-chat-tabs-ink { animation: none !important; transition: none !important; }
+    .wl-stage, .wl-stage::before, .wl-track-fill, .wl-track-fill::after, .wl-dot, .wl-dot::after, .wl-badge i, .wl-badge i::after, .home-chat-tabs-ink { animation: none !important; transition: none !important; }
 }
 
 /* Light channel view: quiet cards, readable states, and restrained progress accents. */

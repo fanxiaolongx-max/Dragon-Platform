@@ -12,6 +12,7 @@
     "@google/generative-ai": "^0.24.1",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@tutao/oxmsg": "^0.2.3",
+    "@whiskeysockets/baileys": "^7.3.1",
     "acorn": "^8.17.0",
     "cors": "^2.8.5",
     "docx": "^9.16.2",

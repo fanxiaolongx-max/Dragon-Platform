@@ -8,7 +8,7 @@
   <meta http-equiv="Expires" content="0">
   <meta name="tools-tool-theme" content="custom">
   <meta name="color-scheme" content="light dark">
-  <title>桌面端 License 签发与管理 - 授权中枢控制台</title>
+  <title>License 签发与管理 - 授权中枢控制台</title>
   <script id="theme-preload">
     window.__toolsPlatformTheme = {
       get theme() {
@@ -731,6 +731,46 @@
       background: #e0f2fe;
       color: #0369a1;
     }
+
+    /* ── F12 BROWSER PLUGIN LICENSE MODULE ── */
+    .f12-smart-banner{margin-top:12px;padding:12px 14px;border-radius:11px;border:1px solid rgba(56,189,248,.38);background:linear-gradient(115deg,rgba(8,145,178,.18),rgba(37,99,235,.08));color:#bae6fd;font-size:12.5px;line-height:1.65}
+    .f12-smart-banner.rollover{border-color:rgba(16,185,129,.45);background:linear-gradient(115deg,rgba(16,185,129,.18),rgba(6,182,212,.1));color:#a7f3d0}
+    .f12-plugin-pills{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;align-items:center}
+    .plugin-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--border-bright);background:var(--bg-card-alt);color:var(--text-muted);font-size:12px;font-weight:600;cursor:pointer;transition:.15s}
+    .plugin-pill:hover{border-color:#38bdf8;color:#e2e8f0;background:#10203a}
+    .plugin-pill.active{border-color:#38bdf8;background:rgba(14,116,144,.32);color:#e0f2fe}
+    .plugin-pill-count{padding:1px 6px;border-radius:999px;background:rgba(148,163,184,.16);font-size:10.5px;font-weight:700}
+    .plugin-pill.active .plugin-pill-count{background:rgba(56,189,248,.28);color:#e0f2fe}
+    .f12-mode-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+    .f12-mode-btn{padding:9px 8px;border:1px solid var(--border-bright);border-radius:9px;background:#091321;color:var(--text-muted);font-size:12px;font-weight:700;cursor:pointer;transition:.15s;text-align:center}
+    .f12-mode-btn:hover{border-color:#38bdf8;color:#e2e8f0}
+    .f12-mode-btn.active{border-color:#38bdf8;background:#0c4a6e;color:#e0f2fe;box-shadow:0 0 0 1px rgba(56,189,248,.3)}
+    .f12-form-row{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-bottom:12px}
+    .f12-mode-pane{margin-top:12px;padding:12px 14px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-card-alt)}
+    .f12-quick-days{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+    .badge.smart-tag{background:rgba(16,185,129,.22);color:#6ee7b7;border:1px solid rgba(16,185,129,.35)}
+    .badge.plugin-tag{background:rgba(56,189,248,.16);color:#7dd3fc;border:1px solid rgba(56,189,248,.28)}
+    .dash-f12-strip{margin-top:18px;padding:16px 20px;border-radius:14px;background:var(--bg-card);border:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+    .dash-f12-metrics{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--text-muted)}
+    .dash-f12-metrics b{font-size:16px;color:var(--text-main);margin-left:4px}
+    .chip-f12 .chip-dot{background:#38bdf8}
+    @media(max-width:760px){
+      .f12-mode-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .f12-form-row{grid-template-columns:1fr}
+    }
+    html[data-theme="light"] .f12-smart-banner{background:#f0f9ff;border-color:#bae6fd;color:#0369a1}
+    html[data-theme="light"] .f12-smart-banner.rollover{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+    html[data-theme="light"] .plugin-pill{background:#f8fafc;border-color:#cbd5e1;color:#334155}
+    html[data-theme="light"] .plugin-pill:hover{background:#f1f5f9;border-color:#0284c7;color:#0f172a}
+    html[data-theme="light"] .plugin-pill.active{background:#e0f2fe;border-color:#0284c7;color:#0369a1}
+    html[data-theme="light"] .plugin-pill.active .plugin-pill-count{background:#bae6fd;color:#0369a1}
+    html[data-theme="light"] .f12-mode-btn{background:#f8fafc;border-color:#cbd5e1;color:#475569}
+    html[data-theme="light"] .f12-mode-btn:hover{border-color:#0284c7;color:#0f172a}
+    html[data-theme="light"] .f12-mode-btn.active{background:#e0f2fe;border-color:#0284c7;color:#0369a1}
+    html[data-theme="light"] .f12-mode-pane{background:#f8fafc;border-color:#e2e8f0}
+    html[data-theme="light"] .badge.smart-tag{background:#dcfce7;color:#166534;border-color:#86efac}
+    html[data-theme="light"] .badge.plugin-tag{background:#e0f2fe;color:#0369a1;border-color:#7dd3fc}
+    html[data-theme="light"] .dash-f12-strip{background:#ffffff;border-color:#e2e8f0}
   </style>
 </head>
 <body>
@@ -740,13 +780,13 @@
     <div class="sidebar-brand">
       <div class="brand-logo" aria-hidden="true">🔑</div>
       <div class="brand-meta">
-        <div class="brand-title">Desktop License</div>
-        <div class="brand-sub">桌面端授权中枢控制台</div>
+        <div class="brand-title">License Hub</div>
+        <div class="brand-sub">桌面端 &amp; F12 插件授权中枢控制台</div>
       </div>
     </div>
     
     <nav class="sidebar-nav" id="sidebarNav">
-      <div class="nav-label">核心控制</div>
+      <div class="nav-label">桌面端 (EXE) 授权</div>
       <button class="nav-btn active" data-view="dashboard" type="button">
         <span class="nav-icon">📊</span>
         <span class="nav-title">可视化大屏</span>
@@ -754,17 +794,28 @@
       </button>
       <button class="nav-btn" data-view="registry" type="button">
         <span class="nav-icon">📋</span>
-        <span class="nav-title">授权台账</span>
+        <span class="nav-title">桌面端台账</span>
         <span class="nav-badge badge-warn" id="navRegistryBadge" style="display:none">0</span>
       </button>
       <button class="nav-btn" data-view="issue" type="button">
         <span class="nav-icon">⚡</span>
-        <span class="nav-title">快速签发</span>
+        <span class="nav-title">桌面端签发</span>
       </button>
       <button class="nav-btn" data-view="requests" type="button">
         <span class="nav-icon">📥</span>
         <span class="nav-title">在线申请审批</span>
         <span class="nav-badge badge-alert" id="navPendingBadge">0</span>
+      </button>
+
+      <div class="nav-label">F12 浏览器插件授权</div>
+      <button class="nav-btn" data-view="f12Registry" type="button">
+        <span class="nav-icon">🧩</span>
+        <span class="nav-title">F12 插件授权管理</span>
+        <span class="nav-badge badge-live" id="navF12Badge" style="display:none">0</span>
+      </button>
+      <button class="nav-btn" data-view="f12Issue" type="button">
+        <span class="nav-icon">✨</span>
+        <span class="nav-title">F12 智能签发</span>
       </button>
       
       <div class="nav-label">高级分析与全生命周期</div>
@@ -826,6 +877,10 @@
         <div class="stat-chip chip-pending" data-jump="requests" title="查看待审批">
           <span class="chip-dot"></span>
           <span>待审批: <b id="topPendingCount">0</b></span>
+        </div>
+        <div class="stat-chip chip-f12" data-jump="f12Registry" title="查看 F12 浏览器插件授权">
+          <span class="chip-dot"></span>
+          <span>F12 插件: <b id="topF12ActiveCount">0</b></span>
         </div>
         
         <button class="btn small cyan" id="topBtnIssue" type="button">+ 签发</button>
@@ -1059,6 +1114,28 @@
               <div class="mini-list" id="dashUrgentExpiring"></div>
             </div>
           </div>
+
+          <!-- 统一中枢：F12 浏览器插件授权概览条 -->
+          <div class="dash-f12-strip" id="dashF12Strip">
+            <div>
+              <div style="font-weight:750;font-size:14.5px;color:var(--text-main);display:flex;align-items:center;gap:8px">
+                <span>🧩</span>
+                <span>F12 浏览器插件 License 统一管控</span>
+                <span class="badge smart-tag" id="dashF12SmartTag">智能月度</span>
+              </div>
+              <div class="hint" id="dashF12SmartHint" style="margin-top:4px">支持按 F12 插件隔离签发、月底自动顺延至下月底与多周期续期管理。</div>
+            </div>
+            <div class="dash-f12-metrics">
+              <span>有效授权<b id="dashF12Active">0</b></span>
+              <span>即将到期<b id="dashF12Expiring" style="color:#fbbf24">0</b></span>
+              <span>覆盖插件<b id="dashF12Plugins" style="color:#38bdf8">0</b></span>
+              <span>累计签发<b id="dashF12Total">0</b></span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn small outline" data-jump="f12Registry" type="button">管理 F12 授权</button>
+              <button class="btn small cyan" data-jump="f12Issue" type="button">+ F12 智能签发</button>
+            </div>
+          </div>
         </section>
 
         <!-- ── VIEW 2: 授权台账 (Registry View) ── -->
@@ -1193,6 +1270,221 @@
           </section>
         </section>
 
+        <!-- ── VIEW F12-1: F12 浏览器插件授权管理 (F12 Plugin Registry View) ── -->
+        <section class="view-panel" id="viewF12Registry">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+            <div>
+              <h1 style="font-size:22px">F12 浏览器插件 License 独立管理</h1>
+              <p class="hint" style="margin:4px 0 0">统一管控所有 F12 打包扩展的独立授权台账（F12L1 / ECDSA P-256），按插件名称隔离筛选，支持月底智能顺延、按天/指定日期续期与单把撤销恢复。</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <a class="btn small outline" href="/tools/f12-to-extension" target="_blank" rel="noopener noreferrer">📦 打开 F12 打包器</a>
+              <button class="btn small cyan" id="f12JumpIssueBtn" type="button">✨ 签发 F12 License</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card kpi-active">
+              <div class="kpi-header">
+                <span>F12 在用有效授权</span>
+                <div class="kpi-icon">🧩</div>
+              </div>
+              <div class="kpi-value" id="f12KpiActiveCount">0</div>
+              <div class="kpi-footer">
+                <span class="kpi-trend trend-up" id="f12KpiActiveRate">占比 0%</span>
+                <span id="f12KpiActivePlugins">覆盖 0 个插件</span>
+              </div>
+            </div>
+            <div class="kpi-card kpi-expiring">
+              <div class="kpi-header">
+                <span>7 天内即将到期</span>
+                <div class="kpi-icon">⚠️</div>
+              </div>
+              <div class="kpi-value" id="f12KpiExpiringCount">0</div>
+              <div class="kpi-footer">
+                <span class="kpi-trend trend-warn" id="f12KpiExpiringHint">建议提前智能续期</span>
+                <a href="javascript:void(0)" class="hint" id="f12FilterExpiringLink" style="color:#fbbf24">查看临期 ➔</a>
+              </div>
+            </div>
+            <div class="kpi-card kpi-total">
+              <div class="kpi-header">
+                <span>已纳入管理插件数</span>
+                <div class="kpi-icon">🔌</div>
+              </div>
+              <div class="kpi-value" id="f12KpiPluginCount">0</div>
+              <div class="kpi-footer">
+                <span id="f12KpiCatalogHint">含系统内置与服务器脚本</span>
+              </div>
+            </div>
+            <div class="kpi-card kpi-pending">
+              <div class="kpi-header">
+                <span>累计签发与历史档案</span>
+                <div class="kpi-icon">🗂️</div>
+              </div>
+              <div class="kpi-value" id="f12KpiTotalCount">0</div>
+              <div class="kpi-footer">
+                <span id="f12KpiExpiredCount">已过期 0 条</span>
+                <span id="f12KpiArchivedCount">已归档 0 条</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="f12RegistrySmartTip" class="f12-smart-banner"></div>
+
+          <div id="f12RegistryIssued" class="issued">
+            <div id="f12RegistryIssuedMeta" class="hint" style="margin-bottom:8px"></div>
+            <textarea id="f12RegistryIssuedToken" class="input mono" readonly style="min-height:84px"></textarea>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap">
+              <div style="display:flex;gap:8px">
+                <button id="f12RegistryCopyIssued" class="btn small cyan" type="button">复制新密钥</button>
+                <button id="f12RegistryCloseIssued" class="btn small gray" type="button">收起</button>
+              </div>
+              <span class="hint">请将此 F12L1 密钥发给对应插件使用者粘贴激活。</span>
+            </div>
+          </div>
+
+          <section class="panel" style="margin-top:14px">
+            <div class="toolbar">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="hint">状态筛选：</span>
+                <div style="display:flex;gap:6px;flex-wrap:wrap" id="f12QuickFilters">
+                  <button class="btn small outline active" data-f12-status="all" type="button">全部</button>
+                  <button class="btn small outline" data-f12-status="active" type="button">有效</button>
+                  <button class="btn small outline" data-f12-status="expiring" type="button">即将到期</button>
+                  <button class="btn small outline" data-f12-status="expired" type="button">已过期</button>
+                  <button class="btn small outline" data-f12-status="revoked" type="button">已撤销</button>
+                </div>
+              </div>
+              <div class="list-controls">
+                <select id="f12ProductFilter" style="width:auto;min-width:180px;max-width:260px" aria-label="按 F12 插件筛选">
+                  <option value="">全部 F12 插件</option>
+                </select>
+                <input id="f12Search" class="input" style="width:200px;padding:7px 10px;font-size:12.5px" placeholder="搜索插件/备注/ID/月份…">
+                <label class="hint archive-toggle"><input id="f12ShowArchived" type="checkbox"> 显示已归档</label>
+                <label class="hint page-size">每页 <select id="f12PageSize"><option value="10" selected>10</option><option value="20">20</option><option value="50">50</option><option value="100">100</option></select> 条</label>
+                <button id="f12ExportCsv" class="btn small outline" type="button">导出</button>
+                <button id="f12Refresh" class="btn small gray" type="button">刷新</button>
+              </div>
+            </div>
+
+            <div class="f12-plugin-pills" id="f12PluginPills" aria-label="按插件快捷筛选"></div>
+            <div id="f12Summary" class="hint" style="margin-top:12px"></div>
+            <div id="f12List" class="list"></div>
+
+            <nav id="f12Pager" class="pager" aria-label="F12 License 分页">
+              <button id="f12FirstPage" class="btn small gray" type="button">首页</button>
+              <button id="f12PrevPage" class="btn small gray" type="button">上一页</button>
+              <span id="f12PageInfo" class="hint page-info"></span>
+              <button id="f12NextPage" class="btn small gray" type="button">下一页</button>
+              <button id="f12LastPage" class="btn small gray" type="button">末页</button>
+            </nav>
+          </section>
+        </section>
+
+        <!-- ── VIEW F12-2: F12 插件智能签发 (F12 Plugin Issue View) ── -->
+        <section class="view-panel" id="viewF12Issue">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+            <div>
+              <h1 style="font-size:22px">签发 F12 浏览器插件 License</h1>
+              <p class="hint" style="margin:4px 0 0">统一签发各 F12 扩展的离线可验签授权密钥（F12L1）。内置月底智能顺延策略，也支持固定天数、指定月份与自定义到期日期。</p>
+            </div>
+            <button class="btn small outline" data-jump="f12Registry" type="button">← 返回 F12 授权台账</button>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1.75fr 1.25fr;gap:20px;align-items:start">
+            <section class="panel" style="margin-top:0">
+              <h3 style="margin-bottom:14px;color:var(--text-main)">签发新 F12 插件授权</h3>
+              <div class="f12-form-row">
+                <div>
+                  <label class="field-label" for="f12IssueProductSelect" style="margin-top:0">选择 F12 插件（必填）</label>
+                  <select id="f12IssueProductSelect" aria-label="选择目标 F12 插件"></select>
+                  <input id="f12IssueProductCustom" class="input" maxlength="120" style="margin-top:8px;display:none" placeholder="输入自定义 F12 插件名称（需与打包时的扩展名称完全一致）">
+                </div>
+                <div>
+                  <label class="field-label" for="f12IssueLabel" style="margin-top:0">授权对象 / 备注</label>
+                  <input id="f12IssueLabel" class="input" maxlength="120" placeholder="例如：张三-办公电脑 / 运维团队">
+                </div>
+              </div>
+
+              <label class="field-label" style="margin-top:6px">有效期策略</label>
+              <div class="f12-mode-tabs" id="f12IssueModeTabs">
+                <button class="f12-mode-btn active" type="button" data-f12-mode="smart">🧠 智能月度 (推荐)</button>
+                <button class="f12-mode-btn" type="button" data-f12-mode="days">⏱️ 按固定天数</button>
+                <button class="f12-mode-btn" type="button" data-f12-mode="month">📆 指定目标月份</button>
+                <button class="f12-mode-btn" type="button" data-f12-mode="date">🎯 指定到期日期</button>
+              </div>
+
+              <div class="f12-mode-pane" id="f12ModePaneDays" style="display:none">
+                <div class="f12-quick-days" id="f12QuickDayBtns">
+                  <button class="quick-day" type="button" data-f12-days="7">7 天</button>
+                  <button class="quick-day selected" type="button" data-f12-days="30">30 天</button>
+                  <button class="quick-day" type="button" data-f12-days="90">90 天</button>
+                  <button class="quick-day" type="button" data-f12-days="180">180 天</button>
+                  <button class="quick-day" type="button" data-f12-days="365">365 天</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px">
+                  <span class="hint">自定义天数：</span>
+                  <input id="f12IssueDays" class="input" type="number" min="1" max="3650" value="30" style="max-width:130px">
+                  <span class="hint">天（1 ~ 3650 天，签发后立即生效）</span>
+                </div>
+              </div>
+
+              <div class="f12-mode-pane" id="f12ModePaneMonth" style="display:none">
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                  <input id="f12IssueMonth" class="input date-control" type="month" style="max-width:200px">
+                  <label class="hint" style="display:inline-flex;align-items:center;gap:6px">
+                    <input id="f12IssueImmediate" type="checkbox" checked> 立即生效（目标月份未到月初也能马上激活使用）
+                  </label>
+                </div>
+              </div>
+
+              <div class="f12-mode-pane" id="f12ModePaneDate" style="display:none">
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                  <input id="f12IssueDate" class="input date-control" type="date" style="max-width:220px">
+                  <span class="hint">将于所选日期当天 23:59:59 到期，签发后立即生效。</span>
+                </div>
+              </div>
+
+              <div id="f12IssuePreview" class="f12-smart-banner"></div>
+
+              <div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <button id="f12IssueSubmit" class="btn green" type="button">✨ 签发 F12 License</button>
+                <span class="hint" id="f12IssueProductHint">密钥仅对所选插件名称生效（productId 严格匹配）。</span>
+              </div>
+
+              <div id="f12IssuedBox" class="issued">
+                <div id="f12IssuedMeta" class="hint" style="margin-bottom:8px"></div>
+                <textarea id="f12IssuedToken" class="input mono" readonly style="min-height:92px"></textarea>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap">
+                  <button id="f12CopyIssued" class="btn small cyan" type="button">复制 F12 密钥</button>
+                  <span class="hint">提示：此密钥以 F12L1. 开头，发给用户在对应浏览器扩展 Popup 中粘贴即可。</span>
+                </div>
+              </div>
+            </section>
+
+            <section class="panel" style="margin-top:0">
+              <h3 style="margin-bottom:12px;color:var(--text-main)">💡 F12 插件授权与月底智能规则</h3>
+              <div style="font-size:12.5px;color:var(--text-muted);line-height:1.75;display:flex;flex-direction:column;gap:11px">
+                <div>
+                  <b style="color:var(--text-main)">1. 月底智能顺延（核心升级）：</b>
+                  <br>使用「智能月度」签发时，若当月剩余时间 <b>≤ 10 天</b>（例如月底 22 号～31 号），系统会自动签发至<b>下个月底</b>，并设置<b>签发即刻生效</b>（不会出现“尚未生效”或发完一两天就过期的尴尬）。
+                </div>
+                <div>
+                  <b style="color:var(--text-main)">2. 全周期兼容已安装扩展：</b>
+                  <br>无论是智能月度、30/90/365 天还是指定到期日期，均生成标准 <code class="mono" style="color:#38bdf8">F12L1</code> ECDSA P-256 签名载荷，无需重新打包扩展即可离线验签与在线核查撤销状态。
+                </div>
+                <div>
+                  <b style="color:var(--text-main)">3. 插件名称强隔离：</b>
+                  <br>每把密钥绑定对应插件的 <code class="mono" style="color:#38bdf8">productId</code>（即打包时填写的扩展名称），跨插件使用会被自动拒绝。
+                </div>
+                <div style="padding-top:6px;border-top:1px solid var(--border-subtle)">
+                  <a class="btn small outline" href="/tools/f12-to-extension" target="_blank" rel="noopener noreferrer">📦 前往 F12 扩展打包器 ↗</a>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+
         <!-- ── VIEW 5: 即将到期专区 (Expiring Watch View) ── -->
         <section class="view-panel" id="viewExpiring">
           <div style="margin-bottom:14px">
@@ -1215,6 +1507,16 @@
             </div>
 
             <div id="expiringCardsList" class="list"></div>
+          </div>
+
+          <div class="panel" id="f12ExpiringSection" style="margin-top:18px">
+            <div class="toolbar" style="margin-bottom:14px">
+              <div style="display:flex;align-items:center;gap:8px">
+                <b style="font-size:15px;color:var(--text-main)">🧩 F12 浏览器插件即将到期预警</b>
+              </div>
+              <span class="hint" id="f12ExpiringSummaryText"></span>
+            </div>
+            <div id="f12ExpiringCardsList" class="list"></div>
           </div>
         </section>
 
@@ -1337,6 +1639,45 @@
     <footer class="modal-actions">
       <button id="cancelRenew" class="btn gray" type="button">取消</button>
       <button id="confirmRenew" class="btn green" type="button">确认续期并换发</button>
+    </footer>
+  </section>
+</div>
+
+<!-- F12 插件续期模态框 -->
+<div id="f12RenewModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="f12RenewTitle">
+  <section class="modal-card">
+    <header class="modal-head">
+      <div>
+        <small>F12 PLUGIN LICENSE RENEWAL</small>
+        <h2 id="f12RenewTitle">F12 插件续期并生成新密钥</h2>
+      </div>
+      <button id="closeF12Renew" class="icon-btn" type="button" aria-label="关闭">×</button>
+    </header>
+    <div class="modal-body">
+      <div id="f12RenewIdentity" class="license-summary"></div>
+      <label class="field-label">快捷续期方式</label>
+      <div class="quick-days" id="f12RenewQuickModes">
+        <button class="quick-day selected" type="button" data-f12-renew-mode="smart">🧠 智能下一月</button>
+        <button class="quick-day" type="button" data-f12-renew-days="30">+30 天</button>
+        <button class="quick-day" type="button" data-f12-renew-days="90">+90 天</button>
+        <button class="quick-day" type="button" data-f12-renew-days="365">+365 天</button>
+      </div>
+      <div class="f12-form-row" style="margin-top:14px;margin-bottom:0">
+        <div>
+          <label class="field-label" for="f12RenewMonth" style="margin-top:0">或指定目标月份</label>
+          <input id="f12RenewMonth" class="input date-control" type="month">
+        </div>
+        <div>
+          <label class="field-label" for="f12RenewDate" style="margin-top:0">或指定精确到期日期</label>
+          <input id="f12RenewDate" class="input date-control" type="date">
+        </div>
+      </div>
+      <div id="f12RenewPreview" class="renew-preview"></div>
+      <p class="renew-warning">确认后会生成一把新的 F12L1 密钥并关联续期记录，旧密钥不会自动撤销；新密钥签发后立即可用，请复制并提供给插件使用者。</p>
+    </div>
+    <footer class="modal-actions">
+      <button id="cancelF12Renew" class="btn gray" type="button">取消</button>
+      <button id="confirmF12Renew" class="btn green" type="button">确认续期并生成密钥</button>
     </footer>
   </section>
 </div>
@@ -1602,6 +1943,10 @@ if($('copyIssued'))$('copyIssued').onclick=()=>{
 if($('search'))$('search').oninput=()=>{
   currentPage=1;
   renderPaginated();
+  if(typeof renderF12Paginated==='function'){
+    f12CurrentPage=1;
+    renderF12Paginated();
+  }
 };
 
 if($('showArchived'))$('showArchived').onchange=()=>load(true);
@@ -1634,7 +1979,10 @@ if($('closeRenew'))$('closeRenew').onclick=closeRenewModal;
 if($('cancelRenew'))$('cancelRenew').onclick=closeRenewModal;
 if($('renewModal'))$('renewModal').onclick=e=>{if(e.target===$('renewModal'))closeRenewModal();};
 if(typeof document!=='undefined'&&document.addEventListener){
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('renewModal')?.classList.contains('show'))closeRenewModal();});
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&$('renewModal')?.classList?.contains?.('show'))closeRenewModal();
+    if(e.key==='Escape'&&$('f12RenewModal')?.classList?.contains?.('show'))closeF12RenewModal();
+  });
 }
 
 if($('confirmRenew'))$('confirmRenew').onclick=async()=>{
@@ -1791,13 +2139,17 @@ if($('requestList'))$('requestList').onclick=async e=>{
 };
 
 /* ── VIEW SWITCHING & NAVIGATION ── */
+let activeView='dashboard';
 function switchView(viewName){
   if(typeof document==='undefined')return;
+  activeView=viewName||'dashboard';
   const viewTitles={
     dashboard:'可视化大屏',
-    registry:'授权台账',
-    issue:'快速签发',
+    registry:'桌面端授权台账',
+    issue:'桌面端快速签发',
     requests:'在线申请审批',
+    f12Registry:'F12 插件授权管理',
+    f12Issue:'F12 智能签发',
     expiring:'即将到期监控',
     users:'用户与设备画像',
     trends:'多维趋势统计'
@@ -1810,17 +2162,19 @@ function switchView(viewName){
       btn.classList.toggle('active',btn.dataset.view===viewName);
     });
     document.querySelectorAll('.view-panel').forEach(panel=>{
-      panel.classList.remove('active');
+      panel.classList.toggle('active',false);
     });
   }
   const targetId='view'+viewName.charAt(0).toUpperCase()+viewName.slice(1);
   const target=$(targetId);
-  if(target)target.classList.add('active');
+  if(target)target.classList.toggle('active',true);
 
-  if(viewName==='expiring')renderExpiringView();
+  if(viewName==='expiring'){renderExpiringView();renderF12ExpiringView();}
   if(viewName==='users')renderUsersAndDevicesView();
   if(viewName==='trends')renderTrendsAnalyticsView();
   if(viewName==='dashboard')updateDashboardMetrics();
+  if(viewName==='f12Registry')renderF12Paginated();
+  if(viewName==='f12Issue')updateF12IssuePreview();
 }
 
 if(typeof document!=='undefined'&&document.querySelectorAll){
@@ -1848,7 +2202,7 @@ if($('toggleSidebar'))$('toggleSidebar').onclick=()=>{
   if($('collapseIcon'))$('collapseIcon').textContent=isCollapsed?'▶':'◀';
 };
 
-if($('topBtnIssue'))$('topBtnIssue').onclick=()=>switchView('issue');
+if($('topBtnIssue'))$('topBtnIssue').onclick=()=>switchView(activeView==='f12Registry'||activeView==='f12Issue'?'f12Issue':'issue');
 if($('topBtnFullscreen'))$('topBtnFullscreen').onclick=()=>{
   if(!document.fullscreenElement){
     document.documentElement.requestFullscreen?.().catch(()=>{});
@@ -2162,10 +2516,11 @@ function renderExpiringView(){
 if(typeof document!=='undefined'&&document.querySelectorAll){
   document.querySelectorAll('#expiringWindowFilters button').forEach(btn=>{
     btn.onclick=()=>{
-      document.querySelectorAll('#expiringWindowFilters button').forEach(b=>b.classList.remove('active'));
-      btn.classList.add('active');
+      document.querySelectorAll('#expiringWindowFilters button').forEach(b=>b.classList.toggle('active',false));
+      btn.classList.toggle('active',true);
       currentExpiringWindow=btn.dataset.expWindow;
       renderExpiringView();
+      if(typeof renderF12ExpiringView==='function')renderF12ExpiringView();
     };
   });
 }
@@ -2443,6 +2798,10 @@ function exportCsv(filename,rows){
 }
 
 if($('topBtnExport'))$('topBtnExport').onclick=()=>{
+  if(activeView==='f12Registry'||activeView==='f12Issue'){
+    if($('f12ExportCsv'))$('f12ExportCsv').click();
+    return;
+  }
   const header=['License ID','授权对象/备注','状态','绑定主机','系统平台','硬件指纹','签发时间','到期时间','最后更新','失效原因'];
   const body=records.map(r=>[
     r.licenseId,
@@ -2560,9 +2919,774 @@ if($('topBtnTheme')){
   };
 }
 
+/* ── F12 BROWSER PLUGIN LICENSE MANAGEMENT ── */
+let f12Records=[];
+let f12Products=[];
+let f12ProductCatalog={builtin:[],server:[],history:[]};
+let f12SmartDefault=null;
+let f12CurrentPage=1;
+let f12FilterStatus='all';
+let f12SelectedProduct='';
+let f12IssueMode='smart';
+let f12PendingRenewal=null;
+const F12_ROLLOVER_DAYS=10;
+
+function f12FormatUtcMonth(date){
+  const d=date instanceof Date?date:new Date(date);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`;
+}
+
+function f12NextMonth(month){
+  const [y,m]=String(month||'').split('-').map(Number);
+  if(!y||!m)return f12FormatUtcMonth(new Date());
+  return f12FormatUtcMonth(new Date(Date.UTC(y,m,1,0,0,0,0)));
+}
+
+function f12MonthWindow(month){
+  const [y,m]=String(month||'').split('-').map(Number);
+  return {notBefore:Date.UTC(y,m-1,1,0,0,0,0),expiresAt:Date.UTC(y,m,1,0,0,0,0)};
+}
+
+function f12ComputeSmartDefault(nowMs=Date.now()){
+  if(f12SmartDefault&&Number.isFinite(Number(f12SmartDefault.expiresAt))){
+    return f12SmartDefault;
+  }
+  const now=new Date(nowMs);
+  const currentMonth=f12FormatUtcMonth(now);
+  const curWin=f12MonthWindow(currentMonth);
+  const remainingMs=curWin.expiresAt-nowMs;
+  const remainingDaysInCurrentMonth=Math.max(0,Math.ceil(remainingMs/86400000));
+  const rolledOver=remainingMs<=F12_ROLLOVER_DAYS*86400000;
+  const month=rolledOver?f12NextMonth(currentMonth):currentMonth;
+  const targetWin=f12MonthWindow(month);
+  return {
+    currentMonth,
+    month,
+    rolledOver,
+    rolloverThresholdDays:F12_ROLLOVER_DAYS,
+    remainingDaysInCurrentMonth,
+    notBefore:rolledOver?Math.min(targetWin.notBefore,nowMs-60000):targetWin.notBefore,
+    expiresAt:targetWin.expiresAt
+  };
+}
+
+function f12EffectiveStatus(r,now=Date.now()){
+  if(r.status!=='active')return r.status;
+  const expiry=Number(r.expiresAt);
+  if(!Number.isFinite(expiry)||expiry<=0)return'unknown';
+  if(now>=expiry)return'expired';
+  if(Number(r.notBefore)>now)return'scheduled';
+  return expiry-now<=EXPIRING_WINDOW?'expiring':'active';
+}
+
+function f12Presentation(r,now=Date.now()){
+  const status=f12EffectiveStatus(r,now);
+  const labels={active:'有效',expiring:'即将到期',expired:'已过期',revoked:'已撤销',archived:'已归档',scheduled:'待生效',unknown:'有效期待核实'};
+  const left=Number(r.expiresAt)-now;
+  const remaining=left<3600000?'不足 1 小时':left<86400000?`剩余 ${Math.ceil(left/3600000)} 小时`:`剩余 ${Math.ceil(left/86400000)} 天`;
+  return {status,label:labels[status]||'状态待核实',remaining:['active','expiring'].includes(status)?remaining:''};
+}
+
+function f12Identity(r){
+  return `F12 插件：${r.productId||'-'}\n授权对象：${r.label||'未填写'}\nLicense ID：${r.licenseId}\n有效月份：${r.month||'-'}\n到期：${fmt(r.expiresAt)}`;
+}
+
+function f12ValidityBadgeHtml(r){
+  if(r.smartRollover&&r.smartRollover.fromMonth){
+    return `<span class="badge smart-tag" title="原 ${esc(r.smartRollover.fromMonth)} 仅剩 ${esc(r.smartRollover.remainingDaysInCurrentMonth)} 天，自动顺延">月底顺延 ${esc(r.smartRollover.fromMonth)}→${esc(r.month)}</span>`;
+  }
+  if(r.validityMode==='days')return '<span class="badge plugin-tag">固定天数</span>';
+  if(r.validityMode==='custom')return '<span class="badge plugin-tag">指定日期</span>';
+  return '';
+}
+
+function f12SmartSummaryHtml(smart){
+  const daysTotal=Math.max(1,Math.ceil((Number(smart.expiresAt)-Date.now())/86400000));
+  if(smart.rolledOver){
+    return `🧠 <b>月底智能顺延已激活：</b>当月 <b>${esc(smart.currentMonth)}</b> 仅剩 <b>${smart.remainingDaysInCurrentMonth}</b> 天（≤ ${smart.rolloverThresholdDays||F12_ROLLOVER_DAYS} 天阈值），默认将自动签发至 <b>${esc(smart.month)}</b> 月底（到期：<b>${fmt(smart.expiresAt)}</b>，约 ${daysTotal} 天）且<b>今天立即生效</b>。`;
+  }
+  return `📅 <b>智能月度策略：</b>当前月份 <b>${esc(smart.currentMonth)}</b> 剩余 <b>${smart.remainingDaysInCurrentMonth}</b> 天，默认签发 <b>${esc(smart.month)}</b>（到期：<b>${fmt(smart.expiresAt)}</b>）；若距离月底 ≤ ${smart.rolloverThresholdDays||F12_ROLLOVER_DAYS} 天将自动顺延至下月底并立即生效。`;
+}
+
+function renderF12ProductSelectors(){
+  const builtin=(f12ProductCatalog&&Array.isArray(f12ProductCatalog.builtin))?f12ProductCatalog.builtin:[];
+  const server=(f12ProductCatalog&&Array.isArray(f12ProductCatalog.server))?f12ProductCatalog.server:[];
+  const history=(f12ProductCatalog&&Array.isArray(f12ProductCatalog.history))?f12ProductCatalog.history:[];
+  const used=new Set();
+  const buildGroups=(includeDisabledTag)=>{
+    const groups=[];
+    const addGroup=(label,items)=>{
+      const opts=[];
+      items.forEach(item=>{
+        const name=typeof item==='string'?item.trim():String(item&&item.name||'').trim();
+        if(!name||used.has(name))return;
+        used.add(name);
+        const suffix=includeDisabledTag&&typeof item==='object'&&item.licenseSupported===false?'（默认免授权）':'';
+        opts.push(`<option value="${esc(name)}">${esc(name)}${suffix}</option>`);
+      });
+      if(opts.length)groups.push(`<optgroup label="${esc(label)}">${opts.join('')}</optgroup>`);
+    };
+    addGroup('系统内置插件',builtin);
+    addGroup('服务器保存脚本',server);
+    addGroup('历史已签发插件',history);
+    return groups.join('');
+  };
+
+  const filterSelect=$('f12ProductFilter');
+  if(filterSelect){
+    used.clear();
+    const prev=f12SelectedProduct||filterSelect.value||'';
+    filterSelect.innerHTML=`<option value="">全部 F12 插件</option>${buildGroups(false)}`;
+    if(prev&&!used.has(prev)){
+      filterSelect.innerHTML+=`<option value="${esc(prev)}">${esc(prev)}</option>`;
+    }
+    filterSelect.value=prev;
+  }
+
+  const issueSelect=$('f12IssueProductSelect');
+  if(issueSelect){
+    used.clear();
+    const prev=issueSelect.value||'';
+    const groupsHtml=buildGroups(true);
+    issueSelect.innerHTML=`${groupsHtml}<option value="__custom__">✏️ 自定义插件名称…</option>`;
+    if(prev&&prev!=='__custom__'&&used.has(prev)){
+      issueSelect.value=prev;
+    }else if(prev==='__custom__'){
+      issueSelect.value='__custom__';
+    }else{
+      const preferred=builtin.find(item=>item.licenseSupported!==false)?.name||server[0]?.name||history[0]||'__custom__';
+      issueSelect.value=preferred;
+    }
+    syncF12CustomProductInput();
+  }
+}
+
+function syncF12CustomProductInput(){
+  const sel=$('f12IssueProductSelect');
+  const custom=$('f12IssueProductCustom');
+  if(!sel||!custom)return;
+  const isCustom=sel.value==='__custom__';
+  if(custom.style)custom.style.display=isCustom?'block':'none';
+}
+
+function selectedF12IssueProduct(){
+  const sel=$('f12IssueProductSelect');
+  if(!sel)return'';
+  if(sel.value==='__custom__')return ($('f12IssueProductCustom')?.value||'').trim();
+  return String(sel.value||'').trim();
+}
+
+function setF12IssueProduct(productName){
+  const name=String(productName||'').trim();
+  if(!name)return;
+  const sel=$('f12IssueProductSelect');
+  const custom=$('f12IssueProductCustom');
+  if(!sel)return;
+  const known=new Set([
+    ...(f12Products||[]),
+    ...((f12ProductCatalog?.builtin||[]).map(i=>i.name)),
+    ...((f12ProductCatalog?.server||[]).map(i=>i.name)),
+    ...(f12ProductCatalog?.history||[])
+  ]);
+  if(known.has(name)){
+    sel.value=name;
+  }else{
+    sel.value='__custom__';
+    if(custom)custom.value=name;
+  }
+  syncF12CustomProductInput();
+}
+
+function renderF12PluginPills(){
+  const box=$('f12PluginPills');
+  if(!box)return;
+  const now=Date.now();
+  const counts=new Map();
+  f12Records.forEach(r=>{
+    const name=String(r.productId||'').trim();
+    if(!name)return;
+    if(!counts.has(name))counts.set(name,{total:0,active:0,expiring:0});
+    const entry=counts.get(name);
+    entry.total++;
+    const st=f12EffectiveStatus(r,now);
+    if(st==='active')entry.active++;
+    else if(st==='expiring')entry.expiring++;
+  });
+  const ordered=[...counts.entries()].sort((a,b)=>(b[1].active+b[1].expiring)-(a[1].active+a[1].expiring)||b[1].total-a[1].total||a[0].localeCompare(b[0],'zh-CN'));
+  const allBtn=`<button type="button" class="plugin-pill ${f12SelectedProduct===''?'active':''}" data-f12-pill="">全部插件<span class="plugin-pill-count">${f12Records.length}</span></button>`;
+  const items=ordered.map(([name,stat])=>{
+    const activeTotal=stat.active+stat.expiring;
+    return `<button type="button" class="plugin-pill ${f12SelectedProduct===name?'active':''}" data-f12-pill="${esc(name)}" title="有效 ${activeTotal} / 共 ${stat.total} 条">${esc(name)}<span class="plugin-pill-count">${activeTotal}/${stat.total}</span></button>`;
+  });
+  const quickAction=f12SelectedProduct
+    ?`<button type="button" class="btn small cyan" data-f12-quick-issue="${esc(f12SelectedProduct)}" style="margin-left:auto">+ 为「${esc(f12SelectedProduct)}」签发</button>`
+    :'';
+  box.innerHTML=allBtn+items.join('')+quickAction;
+}
+
+function f12FilteredRecords(){
+  const globalQ=($('search')?.value||'').trim().toLowerCase();
+  const localQ=($('f12Search')?.value||'').trim().toLowerCase();
+  const q=localQ||globalQ;
+  const now=Date.now();
+  return f12Records.filter(r=>{
+    if(f12SelectedProduct&&r.productId!==f12SelectedProduct)return false;
+    if(f12FilterStatus!=='all'){
+      const st=f12EffectiveStatus(r,now);
+      if(st!==f12FilterStatus)return false;
+    }
+    if(!q)return true;
+    const view=f12Presentation(r,now);
+    return [r.productId,r.label,r.licenseId,r.month,r.status,view.status,view.label,r.revokeReason].join(' ').toLowerCase().includes(q);
+  });
+}
+
+function renderF12Paginated(){
+  const filtered=f12FilteredRecords();
+  const pageSize=Math.max(1,Number($('f12PageSize')?.value)||10);
+  const totalPages=Math.max(1,Math.ceil(filtered.length/pageSize));
+  f12CurrentPage=Math.min(Math.max(1,f12CurrentPage),totalPages);
+  const start=(f12CurrentPage-1)*pageSize;
+  const rows=filtered.slice(start,start+pageSize);
+  const now=Date.now();
+
+  const listEl=$('f12List');
+  if(listEl){
+    listEl.innerHTML=rows.map(r=>{
+      const view=f12Presentation(r,now),s=view.status;
+      return `<article class="card is-${esc(s)}"><div class="row"><div><span class="name">${esc(r.productId||'未知插件')}</span><span class="badge ${esc(s)}">${esc(view.label)}${view.remaining?` · ${esc(view.remaining)}`:''}</span>${f12ValidityBadgeHtml(r)}</div><span class="hint">有效月份：<b>${esc(r.month||'-')}</b></span></div><div class="meta"><div>授权对象/备注：<span class="device">${esc(r.label||'未填写授权对象/备注')}</span></div><div>到期：<b class="expiry-date ${esc(s)}">${fmt(r.expiresAt)}</b></div><div>License ID：<span class="mono">${esc(r.licenseId)}</span></div><div>签发时间：${fmt(Date.parse(r.issuedAt))}</div>${r.renewedFrom?`<div>续期来源：<span class="mono">${esc(r.renewedFrom)}</span></div>`:''}${r.renewedBy?`<div>已续期换发：<span class="mono">${esc(r.renewedBy)}</span></div>`:''}${r.revokeReason?`<div style="grid-column:1/-1;color:#fda4af">撤销原因：${esc(r.revokeReason)}</div>`:''}</div><div class="actions"><button class="btn small cyan" data-f12-a="copy" data-id="${esc(r.licenseId)}">复制密钥</button><button class="btn small green" data-f12-a="renewSmart" data-id="${esc(r.licenseId)}">智能续期</button><button class="btn small" data-f12-a="renew30" data-id="${esc(r.licenseId)}">+30天</button><button class="btn small" data-f12-a="renew365" data-id="${esc(r.licenseId)}">+365天</button><button class="btn small gray" data-f12-a="renewCustom" data-id="${esc(r.licenseId)}">自定义续期</button>${r.status==='revoked'?`<button class="btn small green" data-f12-a="restore" data-id="${esc(r.licenseId)}">恢复</button>`:`<button class="btn small red" data-f12-a="revoke" data-id="${esc(r.licenseId)}">立即撤销</button>`}${r.status!=='archived'?`<button class="btn small gray" data-f12-a="archive" data-id="${esc(r.licenseId)}">归档</button>`:`<button class="btn small green" data-f12-a="restore" data-id="${esc(r.licenseId)}">恢复</button>`}</div></article>`;
+    }).join('')||'<div class="hint" style="padding:24px;text-align:center">暂无匹配的 F12 插件 License 记录</div>';
+  }
+
+  const range=filtered.length?`${start+1}-${start+rows.length}`:'0';
+  if($('f12Summary'))$('f12Summary').textContent=`共 ${filtered.length} 条 F12 授权${f12SelectedProduct?`（插件：${f12SelectedProduct}）`:''}，当前显示 ${range} 条${$('f12ShowArchived')?.checked?'（含已归档）':''}`;
+  if($('f12PageInfo'))$('f12PageInfo').textContent=`第 ${f12CurrentPage} / ${totalPages} 页`;
+  if($('f12FirstPage'))$('f12FirstPage').disabled=f12CurrentPage<=1;
+  if($('f12PrevPage'))$('f12PrevPage').disabled=f12CurrentPage<=1;
+  if($('f12NextPage'))$('f12NextPage').disabled=f12CurrentPage>=totalPages;
+  if($('f12LastPage'))$('f12LastPage').disabled=f12CurrentPage>=totalPages;
+  if($('f12Pager'))$('f12Pager').hidden=filtered.length===0;
+}
+
+function updateF12Metrics(){
+  const now=Date.now();
+  let active=0,expiring=0,expired=0,revoked=0,archived=0;
+  const activePlugins=new Set();
+  const allPlugins=new Set(f12Products||[]);
+  f12Records.forEach(r=>{
+    if(r.productId)allPlugins.add(r.productId);
+    const s=f12EffectiveStatus(r,now);
+    if(s==='active'){active++;if(r.productId)activePlugins.add(r.productId);}
+    else if(s==='expiring'){expiring++;if(r.productId)activePlugins.add(r.productId);}
+    else if(s==='expired')expired++;
+    else if(s==='revoked')revoked++;
+    else if(s==='archived')archived++;
+  });
+  const total=f12Records.length;
+  const usable=active+expiring;
+  const rate=total?Math.round((usable/total)*100):0;
+  const smart=f12ComputeSmartDefault(now);
+
+  if($('topF12ActiveCount'))$('topF12ActiveCount').textContent=String(usable);
+  if($('navF12Badge')){
+    $('navF12Badge').textContent=String(usable);
+    if($('navF12Badge').style)$('navF12Badge').style.display=usable?'inline-block':'none';
+  }
+  if($('f12KpiActiveCount'))$('f12KpiActiveCount').textContent=String(usable);
+  if($('f12KpiActiveRate'))$('f12KpiActiveRate').textContent=`有效率 ${rate}%`;
+  if($('f12KpiActivePlugins'))$('f12KpiActivePlugins').textContent=`活跃插件 ${activePlugins.size} 个`;
+  if($('f12KpiExpiringCount'))$('f12KpiExpiringCount').textContent=String(expiring);
+  if($('f12KpiPluginCount'))$('f12KpiPluginCount').textContent=String(allPlugins.size);
+  if($('f12KpiTotalCount'))$('f12KpiTotalCount').textContent=String(total);
+  if($('f12KpiExpiredCount'))$('f12KpiExpiredCount').textContent=`已过期 ${expired} 条`;
+  if($('f12KpiArchivedCount'))$('f12KpiArchivedCount').textContent=`已归档 ${archived} 条`;
+
+  if($('dashF12Active'))$('dashF12Active').textContent=String(usable);
+  if($('dashF12Expiring'))$('dashF12Expiring').textContent=String(expiring);
+  if($('dashF12Plugins'))$('dashF12Plugins').textContent=String(allPlugins.size);
+  if($('dashF12Total'))$('dashF12Total').textContent=String(total);
+  if($('dashF12SmartTag'))$('dashF12SmartTag').textContent=smart.rolledOver?`月底顺延 → ${smart.month}`:`智能月度 · ${smart.month}`;
+  if($('dashF12SmartHint'))$('dashF12SmartHint').textContent=smart.rolledOver
+    ?`当月 ${smart.currentMonth} 仅剩 ${smart.remainingDaysInCurrentMonth} 天，签发默认顺延至 ${smart.month} 月底并立即生效。`
+    :`当前月份 ${smart.currentMonth} 剩余 ${smart.remainingDaysInCurrentMonth} 天；支持月底自动顺延与多周期签发。`;
+
+  const tip=$('f12RegistrySmartTip');
+  if(tip){
+    tip.className=`f12-smart-banner${smart.rolledOver?' rollover':''}`;
+    tip.innerHTML=f12SmartSummaryHtml(smart);
+  }
+  renderF12PluginPills();
+}
+
+function renderF12ExpiringView(){
+  const listEl=$('f12ExpiringCardsList');
+  if(!listEl)return;
+  const now=Date.now();
+  const windowDays=currentExpiringWindow==='all'?9999:Number(currentExpiringWindow);
+  const matched=f12Records.filter(r=>{
+    const s=f12EffectiveStatus(r,now);
+    if(!['active','expiring'].includes(s))return false;
+    const diffDays=(Number(r.expiresAt)-now)/86400000;
+    return diffDays>=0&&diffDays<=windowDays;
+  }).sort((a,b)=>Number(a.expiresAt)-Number(b.expiresAt));
+  if($('f12ExpiringSummaryText'))$('f12ExpiringSummaryText').textContent=`共筛选出 ${matched.length} 把即将到期 F12 插件授权`;
+  listEl.innerHTML=matched.map(r=>{
+    const view=f12Presentation(r,now);
+    return `<article class="card is-expiring"><div class="row"><div><span class="name">${esc(r.productId||'未知插件')}</span><span class="badge expiring">${esc(view.remaining||'即将到期')}</span><span class="badge plugin-tag">${esc(r.month||'-')}</span></div><span class="hint">${esc(r.label||'未填写备注')}</span></div><div class="meta"><div>License ID：<span class="mono">${esc(r.licenseId)}</span></div><div>到期时间：<b style="color:#fde68a">${fmt(r.expiresAt)}</b></div></div><div class="actions"><button class="btn small cyan" data-f12-a="copy" data-id="${esc(r.licenseId)}">复制密钥</button><button class="btn small green" data-f12-a="renewSmart" data-id="${esc(r.licenseId)}">智能续期</button><button class="btn small" data-f12-a="renew30" data-id="${esc(r.licenseId)}">+30天</button><button class="btn small gray" data-f12-a="renewCustom" data-id="${esc(r.licenseId)}">自定义续期</button></div></article>`;
+  }).join('')||'<div class="hint" style="padding:18px;text-align:center">当前周期内无即将到期的 F12 插件授权。</div>';
+}
+
+function updateF12IssuePreview(){
+  const box=$('f12IssuePreview');
+  if(!box)return;
+  const now=Date.now();
+  if(f12IssueMode==='smart'){
+    const smart=f12ComputeSmartDefault(now);
+    box.className=`f12-smart-banner${smart.rolledOver?' rollover':''}`;
+    box.innerHTML=f12SmartSummaryHtml(smart);
+    return;
+  }
+  if(f12IssueMode==='days'){
+    const days=Math.max(1,Math.min(3650,Number.parseInt($('f12IssueDays')?.value,10)||30));
+    const exp=now+days*86400000;
+    const month=f12FormatUtcMonth(new Date(exp-1));
+    box.className='f12-smart-banner';
+    box.innerHTML=`⏱️ <b>固定天数模式：</b>立即生效，共 <b>${days} 天</b>，到期时间：<b>${fmt(exp)}</b>（载荷有效月份标签：<b>${esc(month)}</b>）。`;
+    return;
+  }
+  if(f12IssueMode==='month'){
+    const val=$('f12IssueMonth')?.value||f12ComputeSmartDefault(now).month;
+    const immediate=$('f12IssueImmediate')?$('f12IssueImmediate').checked:true;
+    if(!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(val)){
+      box.className='f12-smart-banner';
+      box.innerHTML='<span class="warn">请选择有效的目标月份（YYYY-MM）</span>';
+      return;
+    }
+    const win=f12MonthWindow(val);
+    const start=immediate?Math.min(win.notBefore,now-60000):win.notBefore;
+    const days=Math.max(0,Math.ceil((win.expiresAt-now)/86400000));
+    box.className='f12-smart-banner';
+    box.innerHTML=`📆 <b>指定月份模式（${esc(val)}）：</b>生效时间：<b>${immediate?'立即生效':fmt(start)}</b> ｜ 到期时间：<b>${fmt(win.expiresAt)}</b>（距今约 ${days} 天）。`;
+    return;
+  }
+  const dateVal=$('f12IssueDate')?.value||'';
+  const exp=dateVal?new Date(dateVal+'T23:59:59.999').getTime():NaN;
+  if(!Number.isFinite(exp)||exp<=now){
+    box.className='f12-smart-banner';
+    box.innerHTML='<span class="warn">请选择一个晚于当前时间的到期日期</span>';
+    return;
+  }
+  const month=f12FormatUtcMonth(new Date(exp-1));
+  const days=Math.max(1,Math.ceil((exp-now)/86400000));
+  box.className='f12-smart-banner';
+  box.innerHTML=`🎯 <b>指定到期日期模式：</b>立即生效，到期时间：<b>${fmt(exp)}</b>（约 ${days} 天，载荷有效月份标签：<b>${esc(month)}</b>）。`;
+}
+
+function selectF12IssueMode(mode){
+  f12IssueMode=mode||'smart';
+  if(typeof document!=='undefined'&&document.querySelectorAll){
+    document.querySelectorAll('#f12IssueModeTabs [data-f12-mode]').forEach(btn=>{
+      btn.classList.toggle('active',btn.dataset.f12Mode===f12IssueMode);
+    });
+  }
+  if($('f12ModePaneDays')?.style)$('f12ModePaneDays').style.display=f12IssueMode==='days'?'block':'none';
+  if($('f12ModePaneMonth')?.style)$('f12ModePaneMonth').style.display=f12IssueMode==='month'?'block':'none';
+  if($('f12ModePaneDate')?.style)$('f12ModePaneDate').style.display=f12IssueMode==='date'?'block':'none';
+  if(f12IssueMode==='month'&&$('f12IssueMonth')&&!$('f12IssueMonth').value){
+    $('f12IssueMonth').value=f12ComputeSmartDefault().month;
+  }
+  if(f12IssueMode==='date'&&$('f12IssueDate')&&!$('f12IssueDate').value){
+    $('f12IssueDate').min=localDateValue(Date.now());
+    $('f12IssueDate').value=localDateValue(Date.now()+30*86400000);
+  }
+  updateF12IssuePreview();
+}
+
+function showF12IssuedResult(body,target='issue'){
+  const metaParts=[
+    `插件：${body.payload.productId}`,
+    `License ID：${body.payload.licenseId}`,
+    `有效月份：${body.payload.month}`,
+    `到期：${fmt(body.payload.expiresAt)}`
+  ];
+  if(body.smartRollover&&body.smartRollover.fromMonth){
+    metaParts.push(`月底顺延（${body.smartRollover.fromMonth} → ${body.smartRollover.toMonth}，立即生效）`);
+  }
+  const metaText=metaParts.join(' ｜ ');
+  if(target==='registry'){
+    if($('f12RegistryIssuedMeta'))$('f12RegistryIssuedMeta').textContent=`续期成功 ｜ ${metaText}`;
+    if($('f12RegistryIssuedToken'))$('f12RegistryIssuedToken').value=body.token||'';
+    $('f12RegistryIssued')?.classList?.toggle?.('show',true);
+  }else{
+    if($('f12IssuedMeta'))$('f12IssuedMeta').textContent=metaText;
+    if($('f12IssuedToken'))$('f12IssuedToken').value=body.token||'';
+    $('f12IssuedBox')?.classList?.toggle?.('show',true);
+  }
+}
+
+function f12RenewPreviewCalc(){
+  if(!f12PendingRenewal)return;
+  const now=Date.now();
+  const rec=f12PendingRenewal.record;
+  let previewHtml='',valid=false,payload={};
+  if(f12PendingRenewal.mode==='smart'){
+    const smart=f12ComputeSmartDefault(now);
+    const targetMonth=(rec.month||'')>=smart.month?f12NextMonth(rec.month):smart.month;
+    const win=f12MonthWindow(targetMonth);
+    valid=true;
+    payload={};
+    previewHtml=`新有效月份：<b>${esc(targetMonth)}</b>（到期：<b>${fmt(win.expiresAt)}</b>）<br>续期方式：智能下一有效月，签发后立即生效`;
+  }else if(f12PendingRenewal.mode==='days'){
+    const days=Number(f12PendingRenewal.days)||30;
+    const next=Math.max(now,Number(rec.expiresAt)||now)+days*86400000;
+    const month=f12FormatUtcMonth(new Date(next-1));
+    valid=next>now;
+    payload={days};
+    previewHtml=`新到期时间：<b>${fmt(next)}</b>（载荷月份：${esc(month)}）<br>续期方式：原到期时间基础上 +${days} 天，立即生效`;
+  }else if(f12PendingRenewal.mode==='month'){
+    const val=$('f12RenewMonth')?.value||'';
+    if(/^\d{4}-(?:0[1-9]|1[0-2])$/.test(val)){
+      const win=f12MonthWindow(val);
+      valid=win.expiresAt>now;
+      payload={month:val};
+      previewHtml=valid
+        ?`新有效月份：<b>${esc(val)}</b>（到期：<b>${fmt(win.expiresAt)}</b>）<br>续期方式：指定目标月份，立即生效`
+        :'<span class="warn">请选择一个尚未结束的目标月份</span>';
+    }else{
+      previewHtml='<span class="warn">请选择有效的目标月份（YYYY-MM）</span>';
+    }
+  }else if(f12PendingRenewal.mode==='date'){
+    const val=$('f12RenewDate')?.value||'';
+    const next=val?new Date(val+'T23:59:59.999').getTime():NaN;
+    valid=Number.isFinite(next)&&next>now;
+    payload={expiresAt:next};
+    previewHtml=valid
+      ?`新到期时间：<b>${fmt(next)}</b>（载荷月份：${esc(f12FormatUtcMonth(new Date(next-1)))}）<br>续期方式：指定精确日期（当天 23:59:59），立即生效`
+      :'<span class="warn">请选择一个晚于当前时间的日期</span>';
+  }
+  f12PendingRenewal.payload=valid?payload:null;
+  if($('f12RenewPreview'))$('f12RenewPreview').innerHTML=previewHtml;
+  if($('confirmF12Renew'))$('confirmF12Renew').disabled=!valid;
+}
+
+function openF12RenewModal(record,preset='smart'){
+  const smart=f12ComputeSmartDefault();
+  const nextSmartMonth=(record.month||'')>=smart.month?f12NextMonth(record.month):smart.month;
+  f12PendingRenewal={record,mode:typeof preset==='number'?'days':(preset==='custom'?'month':'smart'),days:typeof preset==='number'?preset:null,payload:null};
+  if($('f12RenewIdentity'))$('f12RenewIdentity').textContent=f12Identity(record);
+  if($('f12RenewMonth'))$('f12RenewMonth').value=nextSmartMonth;
+  if($('f12RenewDate')){
+    $('f12RenewDate').min=localDateValue(Date.now());
+    $('f12RenewDate').value=localDateValue(Math.max(Date.now(),Number(record.expiresAt)||Date.now())+30*86400000);
+  }
+  if(typeof document!=='undefined'&&document.querySelectorAll){
+    document.querySelectorAll('#f12RenewQuickModes button').forEach(btn=>{
+      const matchSmart=f12PendingRenewal.mode==='smart'&&btn.dataset.f12RenewMode==='smart';
+      const matchDays=f12PendingRenewal.mode==='days'&&Number(btn.dataset.f12RenewDays)===f12PendingRenewal.days;
+      btn.classList.toggle('selected',matchSmart||matchDays);
+    });
+  }
+  $('f12RenewModal')?.classList?.toggle?.('show',true);
+  f12RenewPreviewCalc();
+}
+
+function closeF12RenewModal(){
+  if($('confirmF12Renew')?.disabled&&$('confirmF12Renew')?.dataset?.loading==='1')return;
+  $('f12RenewModal')?.classList?.toggle?.('show',false);
+  f12PendingRenewal=null;
+}
+
+async function handleF12CardAction(e){
+  const b=e.target.closest('[data-f12-a]');
+  if(!b)return;
+  const r=f12Records.find(x=>x.licenseId===b.dataset.id);
+  if(!r)return;
+  const a=b.dataset.f12A;
+  if(a==='copy'){
+    if(typeof navigator!=='undefined'&&navigator.clipboard){
+      await navigator.clipboard.writeText(r.token||'');
+      showToast('F12 密钥已复制');
+    }
+    return;
+  }
+  if(a==='renewSmart')return openF12RenewModal(r,'smart');
+  if(a==='renew30')return openF12RenewModal(r,30);
+  if(a==='renew365')return openF12RenewModal(r,365);
+  if(a==='renewCustom')return openF12RenewModal(r,'custom');
+  try{
+    if(a==='revoke'){
+      const reason=await AppDialog.prompt(f12Identity(r),{title:'确认撤销该 F12 插件 License？',tone:'danger',label:'撤销原因（选填）',defaultValue:r.revokeReason||'管理员手动撤销',confirmText:'立即撤销'});
+      if(reason===null)return;
+      await api(`/f12/${encodeURIComponent(r.licenseId)}/revoke`,{method:'POST',body:JSON.stringify({reason})});
+      showToast('已撤销该 F12 插件 License');
+    }else if(a==='restore'){
+      if(!(await AppDialog.confirm(f12Identity(r),{title:'确认恢复该 F12 插件 License？',hint:'若密钥已超过到期时间，恢复后仍需续期生成新密钥。',confirmText:'恢复',tone:'info'})))return;
+      await api(`/f12/${encodeURIComponent(r.licenseId)}/restore`,{method:'POST'});
+      showToast('已恢复该 F12 插件 License');
+    }else if(a==='archive'){
+      const typed=await AppDialog.prompt(f12Identity(r),{title:'归档后该 F12 License 将失效',tone:'danger',label:`为避免误操作，请输入插件名称（${r.productId}）或完整 License ID`,placeholder:r.productId,confirmText:'确认归档'});
+      if(typed===null)return;
+      const clean=typed.trim();
+      if(clean!==r.productId&&clean!==r.licenseId)return showToast('输入不匹配，已取消归档。','error');
+      await api(`/f12/${encodeURIComponent(r.licenseId)}/archive`,{method:'POST'});
+      showToast('已归档该 F12 插件 License');
+    }
+    await loadF12();
+  }catch(err){
+    showToast('F12 操作失败：'+err.message,'error');
+  }
+}
+
+async function loadF12(resetPage=false){
+  if(resetPage)f12CurrentPage=1;
+  try{
+    const includeArchived=$('f12ShowArchived')?.checked?'1':'0';
+    const res=await api(`/f12?includeArchived=${includeArchived}`);
+    f12Records=Array.isArray(res.licenses)?res.licenses:[];
+    f12Products=Array.isArray(res.products)?res.products:[];
+    f12ProductCatalog=res.productCatalog||{builtin:[],server:[],history:[]};
+    f12SmartDefault=res.smartDefault||null;
+    renderF12ProductSelectors();
+    updateF12Metrics();
+    renderF12Paginated();
+    renderF12ExpiringView();
+    updateF12IssuePreview();
+  }catch(e){
+    if($('f12Summary'))$('f12Summary').textContent='读取 F12 授权失败：'+e.message;
+  }
+}
+
+if($('f12ShowArchived'))$('f12ShowArchived').onchange=()=>loadF12(true);
+if($('f12PageSize'))$('f12PageSize').onchange=()=>{f12CurrentPage=1;renderF12Paginated();};
+if($('f12Refresh'))$('f12Refresh').onclick=()=>loadF12(false);
+if($('f12Search'))$('f12Search').oninput=()=>{f12CurrentPage=1;renderF12Paginated();};
+if($('f12ProductFilter'))$('f12ProductFilter').onchange=e=>{
+  f12SelectedProduct=e.target.value||'';
+  f12CurrentPage=1;
+  renderF12PluginPills();
+  renderF12Paginated();
+};
+if($('f12FirstPage'))$('f12FirstPage').onclick=()=>{f12CurrentPage=1;renderF12Paginated();};
+if($('f12PrevPage'))$('f12PrevPage').onclick=()=>{f12CurrentPage-=1;renderF12Paginated();};
+if($('f12NextPage'))$('f12NextPage').onclick=()=>{f12CurrentPage+=1;renderF12Paginated();};
+if($('f12LastPage'))$('f12LastPage').onclick=()=>{
+  const pageSize=Math.max(1,Number($('f12PageSize')?.value)||10);
+  f12CurrentPage=Math.max(1,Math.ceil(f12FilteredRecords().length/pageSize));
+  renderF12Paginated();
+};
+if($('f12JumpIssueBtn'))$('f12JumpIssueBtn').onclick=()=>{
+  if(f12SelectedProduct)setF12IssueProduct(f12SelectedProduct);
+  switchView('f12Issue');
+};
+if($('f12FilterExpiringLink'))$('f12FilterExpiringLink').onclick=()=>{
+  f12FilterStatus='expiring';
+  if(typeof document!=='undefined'&&document.querySelectorAll){
+    document.querySelectorAll('#f12QuickFilters button').forEach(b=>b.classList.toggle('active',b.dataset.f12Status==='expiring'));
+  }
+  f12CurrentPage=1;
+  renderF12Paginated();
+};
+if(typeof document!=='undefined'&&document.querySelectorAll){
+  document.querySelectorAll('#f12QuickFilters button').forEach(btn=>{
+    btn.onclick=()=>{
+      document.querySelectorAll('#f12QuickFilters button').forEach(b=>b.classList.toggle('active',false));
+      btn.classList.toggle('active',true);
+      f12FilterStatus=btn.dataset.f12Status||'all';
+      f12CurrentPage=1;
+      renderF12Paginated();
+    };
+  });
+  document.querySelectorAll('#f12IssueModeTabs [data-f12-mode]').forEach(btn=>{
+    btn.onclick=()=>selectF12IssueMode(btn.dataset.f12Mode);
+  });
+  document.querySelectorAll('#f12QuickDayBtns [data-f12-days]').forEach(btn=>{
+    btn.onclick=()=>{
+      document.querySelectorAll('#f12QuickDayBtns [data-f12-days]').forEach(b=>b.classList.toggle('selected',b===btn));
+      if($('f12IssueDays'))$('f12IssueDays').value=btn.dataset.f12Days;
+      updateF12IssuePreview();
+    };
+  });
+  document.querySelectorAll('#f12RenewQuickModes button').forEach(btn=>{
+    btn.onclick=()=>{
+      if(!f12PendingRenewal)return;
+      document.querySelectorAll('#f12RenewQuickModes button').forEach(b=>b.classList.toggle('selected',b===btn));
+      if(btn.dataset.f12RenewMode==='smart'){
+        f12PendingRenewal.mode='smart';
+        f12PendingRenewal.days=null;
+      }else{
+        f12PendingRenewal.mode='days';
+        f12PendingRenewal.days=Number(btn.dataset.f12RenewDays)||30;
+      }
+      f12RenewPreviewCalc();
+    };
+  });
+}
+if($('f12PluginPills'))$('f12PluginPills').onclick=e=>{
+  const quick=e.target.closest('[data-f12-quick-issue]');
+  if(quick){
+    setF12IssueProduct(quick.dataset.f12QuickIssue);
+    switchView('f12Issue');
+    return;
+  }
+  const pill=e.target.closest('[data-f12-pill]');
+  if(!pill)return;
+  f12SelectedProduct=pill.dataset.f12Pill||'';
+  if($('f12ProductFilter'))$('f12ProductFilter').value=f12SelectedProduct;
+  f12CurrentPage=1;
+  renderF12PluginPills();
+  renderF12Paginated();
+};
+if($('f12List'))$('f12List').onclick=handleF12CardAction;
+if($('f12ExpiringCardsList'))$('f12ExpiringCardsList').onclick=handleF12CardAction;
+
+if($('f12IssueProductSelect'))$('f12IssueProductSelect').onchange=syncF12CustomProductInput;
+if($('f12IssueDays'))$('f12IssueDays').oninput=updateF12IssuePreview;
+if($('f12IssueMonth'))$('f12IssueMonth').onchange=updateF12IssuePreview;
+if($('f12IssueImmediate'))$('f12IssueImmediate').onchange=updateF12IssuePreview;
+if($('f12IssueDate'))$('f12IssueDate').onchange=updateF12IssuePreview;
+
+if($('f12IssueSubmit'))$('f12IssueSubmit').onclick=async()=>{
+  const productId=selectedF12IssueProduct();
+  if(!productId){
+    showToast('请选择或填写目标 F12 插件名称。','error');
+    return;
+  }
+  const label=($('f12IssueLabel')?.value||'').trim();
+  const payload={productId,label};
+  if(f12IssueMode==='days'){
+    payload.days=Number.parseInt($('f12IssueDays')?.value,10);
+  }else if(f12IssueMode==='month'){
+    payload.month=($('f12IssueMonth')?.value||'').trim();
+    payload.startImmediately=$('f12IssueImmediate')?$('f12IssueImmediate').checked:true;
+  }else if(f12IssueMode==='date'){
+    const dateVal=$('f12IssueDate')?.value||'';
+    if(!dateVal){showToast('请选择到期日期。','error');return;}
+    payload.expiresAt=new Date(dateVal+'T23:59:59.999').getTime();
+  }
+  const btn=$('f12IssueSubmit');
+  btn.disabled=true;
+  try{
+    const body=await api('/f12/issue',{method:'POST',body:JSON.stringify(payload)});
+    showF12IssuedResult(body,'issue');
+    await loadF12();
+    showToast(body.smartRollover
+      ?`签发成功！已智能顺延至 ${body.payload.month} 月底并立即生效。`
+      :`签发成功！有效月份 ${body.payload.month}，请复制下方 F12 密钥。`);
+  }catch(e){
+    showToast('F12 签发失败：'+e.message,'error');
+  }finally{
+    btn.disabled=false;
+  }
+};
+
+if($('f12CopyIssued'))$('f12CopyIssued').onclick=()=>{
+  if(typeof navigator!=='undefined'&&navigator.clipboard){
+    navigator.clipboard.writeText($('f12IssuedToken')?.value||'');
+    showToast('F12 密钥已复制到剪贴板');
+  }
+};
+if($('f12RegistryCopyIssued'))$('f12RegistryCopyIssued').onclick=()=>{
+  if(typeof navigator!=='undefined'&&navigator.clipboard){
+    navigator.clipboard.writeText($('f12RegistryIssuedToken')?.value||'');
+    showToast('新 F12 密钥已复制到剪贴板');
+  }
+};
+if($('f12RegistryCloseIssued'))$('f12RegistryCloseIssued').onclick=()=>{
+  $('f12RegistryIssued')?.classList?.toggle?.('show',false);
+};
+if($('f12ExportCsv'))$('f12ExportCsv').onclick=()=>{
+  const header=['License ID','F12 插件名称','授权对象/备注','状态','有效月份','签发模式','签发时间','到期时间','续期来源','撤销原因'];
+  const body=f12FilteredRecords().map(r=>[
+    r.licenseId,
+    r.productId||'',
+    r.label||'',
+    f12Presentation(r).label,
+    r.month||'',
+    r.validityMode||'monthly',
+    fmt(Date.parse(r.issuedAt)),
+    fmt(r.expiresAt),
+    r.renewedFrom||'',
+    r.revokeReason||''
+  ]);
+  exportCsv(`F12_Plugin_Licenses_${new Date().toISOString().slice(0,10)}.csv`,[header,...body]);
+};
+
+if($('f12RenewMonth'))$('f12RenewMonth').onchange=()=>{
+  if(!f12PendingRenewal)return;
+  f12PendingRenewal.mode='month';
+  f12PendingRenewal.days=null;
+  if(typeof document!=='undefined'&&document.querySelectorAll){
+    document.querySelectorAll('#f12RenewQuickModes button').forEach(b=>b.classList.toggle('selected',false));
+  }
+  f12RenewPreviewCalc();
+};
+if($('f12RenewDate'))$('f12RenewDate').onchange=()=>{
+  if(!f12PendingRenewal)return;
+  f12PendingRenewal.mode='date';
+  f12PendingRenewal.days=null;
+  if(typeof document!=='undefined'&&document.querySelectorAll){
+    document.querySelectorAll('#f12RenewQuickModes button').forEach(b=>b.classList.toggle('selected',false));
+  }
+  f12RenewPreviewCalc();
+};
+if($('closeF12Renew'))$('closeF12Renew').onclick=closeF12RenewModal;
+if($('cancelF12Renew'))$('cancelF12Renew').onclick=closeF12RenewModal;
+if($('f12RenewModal'))$('f12RenewModal').onclick=e=>{if(e.target===$('f12RenewModal'))closeF12RenewModal();};
+if($('confirmF12Renew'))$('confirmF12Renew').onclick=async()=>{
+  if(!f12PendingRenewal||!f12PendingRenewal.payload)return;
+  const {record,payload}=f12PendingRenewal;
+  const btn=$('confirmF12Renew');
+  btn.disabled=true;
+  if(btn.dataset)btn.dataset.loading='1';
+  btn.textContent='正在生成…';
+  try{
+    const body=await api(`/f12/${encodeURIComponent(record.licenseId)}/renew`,{method:'POST',body:JSON.stringify(payload)});
+    if(btn.dataset)btn.dataset.loading='0';
+    closeF12RenewModal();
+    showF12IssuedResult(body,'registry');
+    await loadF12();
+    showToast(`续期成功！新有效月份 ${body.payload.month}，请复制上方新密钥。`);
+  }catch(err){
+    showToast('F12 续期失败：'+err.message,'error');
+  }finally{
+    btn.disabled=false;
+    if(btn.dataset)btn.dataset.loading='0';
+    btn.textContent='确认续期并生成密钥';
+  }
+};
+
+function applyInitialUrlRoute({ switchOnly = false } = {}){
+  if(typeof location==='undefined'||typeof URLSearchParams==='undefined')return;
+  const params=new URLSearchParams(location.search||'');
+  const view=params.get('view')||'';
+  const product=(params.get('product')||params.get('productId')||'').trim();
+  const label=(params.get('label')||'').trim();
+  if(!switchOnly){
+    if(product){
+      f12SelectedProduct=product;
+      if($('f12ProductFilter'))$('f12ProductFilter').value=product;
+      setF12IssueProduct(product);
+      renderF12PluginPills();
+      renderF12Paginated();
+    }
+    if(label&&view!=='issue'&&$('f12IssueLabel'))$('f12IssueLabel').value=label;
+    // 桌面版申请邮件里的链接：带入申请人和机器码，核对后点签发
+    const machine=(params.get('machine')||'').trim();
+    if(view==='issue'){
+      if(label)$('label').value=label;
+      if(machine){$('machineCode').value=machine;$('machineCode').dispatchEvent(new Event('input'));}
+    }
+  }
+  if(['dashboard','registry','issue','requests','f12Registry','f12Issue','expiring','users','trends'].includes(view)){
+    switchView(view);
+  }
+}
+
 initTheme();
+applyInitialUrlRoute({ switchOnly: true });
 load();
 loadRequests();
+loadF12().then(()=>applyInitialUrlRoute());
 </script>
 </body>
 </html>

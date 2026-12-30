@@ -54,6 +54,7 @@ const server = http.createServer((req, res) => {
 
 const { runWithTenant } = require('../backend/models/tenant-context');
 const appDb = require('../backend/models/app-db');
+const welinkNetwork = require('../backend/models/channels/welink-network');
 const client = require('../backend/models/channels/telegram-client');
 const configRepo = require('../backend/models/channels/telegram-config-repository');
 const targetsRepo = require('../backend/models/channels/channel-targets-repository');
@@ -74,10 +75,12 @@ function deliver(username, message) {
 }
 
 test.before(async () => {
+    welinkNetwork.setOverridesForTest({ isTelegramDisabled: async () => ({ disabled: false, intranet: false }) });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     process.env.TELEGRAM_API_BASE = `http://127.0.0.1:${server.address().port}`;
 });
 test.after(async () => {
+    welinkNetwork.setOverridesForTest({});
     await service.stopAll();
     server.closeAllConnections();
     server.close();
@@ -163,4 +166,31 @@ test('改名同步到 Telegram；移除一个 Bot 不影响另一个；被占用
     await assert.rejects(inTenant(() => service.addBot('10009:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC')), error => /令牌无效/.test(error.message) && !error.message.includes('CCCC'));
     fake.conflict = true;
     await waitFor(async () => /另一个程序/.test((await service.getStatus('default')).runtime.failureReason || ''));
+});
+
+test('华为内网环境自动禁用 Telegram：状态锁定、拒绝连接/加Bot/推送并断开现有轮询', async () => {
+    fake.conflict = false;
+    welinkNetwork.setOverridesForTest({
+        isTelegramDisabled: async () => ({
+            disabled: true,
+            intranet: true,
+            reason: 'INTRANET_DISABLED',
+            hint: '华为内网环境无法访问 Telegram 外网服务（api.telegram.org），Telegram 助理已自动停用。'
+        })
+    });
+    try {
+        const stopped = await inTenant(() => service.applyConfig());
+        assert.equal(stopped.disabledByIntranet, true);
+        assert.equal(stopped.enabled, false);
+        assert.equal(stopped.connected, false);
+        assert.equal(stopped.runtime.state, 'idle');
+        await assert.rejects(inTenant(() => service.connect()), err => err.code === 'TELEGRAM_DISABLED_ON_INTRANET');
+        await assert.rejects(inTenant(() => service.addBot(TOKENS.alpha_bot)), err => err.code === 'TELEGRAM_DISABLED_ON_INTRANET');
+        await assert.rejects(inTenant(() => channels.push({ channel: 'telegram', text: 'hi', targets: [{ kind: 'user', id: `beta_bot.${OWNER}` }] })), err => err.code === 'TELEGRAM_DISABLED_ON_INTRANET');
+        const tested = await inTenant(() => service.testConnection());
+        assert.equal(tested.ok, false);
+        assert.equal(tested.steps[0].key, 'intranet');
+    } finally {
+        welinkNetwork.setOverridesForTest({ isTelegramDisabled: async () => ({ disabled: false, intranet: false }) });
+    }
 });

@@ -58,14 +58,46 @@
     /** 把本机回环地址的链接换成内网地址（拿不到内网地址时原样返回） */
     function toShareUrl(url) {
         const value = String(url || '');
-        if (!shareOrigin || !value) return value;
+        if (!value) return value;
         try {
             const parsed = new URL(value, window.location.origin);
-            if (!isLoopbackHost(parsed.hostname)) return value;
+            if (shareLinks[parsed.pathname]) return shareLinks[parsed.pathname];
+            if (!shareOrigin || !isLoopbackHost(parsed.hostname)) return value;
             return shareOrigin + parsed.pathname + parsed.search + parsed.hash;
         } catch { return value; }
     }
+    // ── 限时免登录下载：把报表文件地址换成带签名和有效期的内网链接（后端 report-share-links.js），
+    //    拿不到（外网打开、旧后端）或选了「需要登录」时沿用原地址 ──
+    const DAYS_KEY = 'expedite_link_days';
+    let shareLinks = {};
+    let autoLink = ''; // 上一次自动填进输入框的地址；用户手动改过就不再覆盖
+    let linkRun = 0;
+    async function refreshShareLinks() {
+        const run = ++linkRun;
+        const filePath = String(window._currentExcelPath || '');
+        const select = $('expedite-link-days');
+        const input = $('manual-excel-link');
+        shareLinks = {};
+        if (!select || !input || !filePath.startsWith('/api/db/images/')) { if (select) select.hidden = true; return; }
+        const saved = localStorage.getItem(DAYS_KEY);
+        if (saved !== null && [...select.options].some(option => option.value === saved)) select.value = saved;
+        const days = Number(select.value);
+        const plain = window.location.origin + filePath;
+        let link = '';
+        try {
+            const query = new URLSearchParams({ days: String(days || 7), path: filePath });
+            const res = await fetch(`/api/db/share-links?${query}`, { headers: headers(), credentials: 'same-origin', cache: 'no-store' });
+            if (res.ok) link = (await res.json()).links?.[filePath] || '';
+        } catch { /* 沿用需要登录的地址 */ }
+        if (run !== linkRun) return;
+        select.hidden = !link;
+        if (link && days) shareLinks = { [filePath]: link };
+        const next = shareLinks[filePath] || plain;
+        if ([plain, autoLink, ''].includes(input.value.trim())) input.value = next;
+        autoLink = next;
+    }
     window.expediteShareUrl = toShareUrl;
+    window.refreshExpediteShareLinks = refreshShareLinks;
     window.loadExpediteShareOrigin = loadShareOrigin;
 
     // ── 按钮状态 ──
@@ -168,6 +200,7 @@
                     <div class="ws-label">发送通道与接收人</div>
                     <div class="ws-channels" id="welink-send-channels"></div>
                     <label class="ws-media"><input type="checkbox" id="welink-send-media"> 附带报表图片 / Excel 附件（不勾选时以下载链接附在正文末尾）</label>
+                    <label class="ws-media" id="welink-send-days-row" hidden>下载链接 <select id="welink-send-days"></select></label>
                 </div>
                 <div class="ws-section">
                     <div class="ws-preview-head">
@@ -204,6 +237,12 @@
             if ($('welink-enable-media')) $('welink-enable-media').checked = event.target.checked;
             render();
         });
+        $('welink-send-days').addEventListener('change', async event => {
+            $('expedite-link-days').value = event.target.value; // 与页面上的有效期保持一致
+            localStorage.setItem(DAYS_KEY, event.target.value);
+            await refreshShareLinks();
+            render();
+        });
         $('welink-send-preview-target').addEventListener('change', renderPreview);
         $('welink-send-submit').addEventListener('click', execute);
     }
@@ -231,6 +270,9 @@
             </label>`;
         }).join('');
         $('welink-send-media').checked = built.enableMedia;
+        const days = $('expedite-link-days');
+        $('welink-send-days-row').hidden = !days || days.hidden || built.enableMedia;
+        if (days) { $('welink-send-days').innerHTML = days.innerHTML; $('welink-send-days').value = days.value; }
         const options = [['__global', '群聊 / 邮件 / 日程（全量简报）'], ...(built.plan.single || []).map(item => [item.to, `单聊 · ${item.to}`])];
         const select = $('welink-send-preview-target');
         const previous = select.value;
@@ -251,6 +293,7 @@
         const target = $('welink-send-preview-target').value;
         const item = (built.plan.single || []).find(entry => entry.to === target);
         $('welink-send-preview').value = item ? item.text : (built.plan.groups?.text || built.plan.email?.body || built.plan.meet?.body || $('brief-textarea')?.value || '');
+        $('welink-send-preview').scrollTop = 0; // 换接收人后从头看
     }
 
     async function open() {
@@ -260,7 +303,7 @@
             refreshStatus(true);
             return;
         }
-        await loadShareOrigin();
+        await Promise.all([loadShareOrigin(), refreshShareLinks()]); // 每次打开重新签发，有效期从现在算起
         ensureModal();
         $('welink-send-who').textContent = st.uid ? `本机 WeLink：${st.uid}` : '本机 WeLink 已登录';
         $('welink-send-progress').hidden = true;
@@ -394,7 +437,15 @@
 
     window.openWelinkSendModal = open;
     window.refreshWelinkSendStatus = refreshStatus;
-    const init = () => { refreshStatus(); loadShareOrigin(); };
+    const init = () => {
+        refreshStatus();
+        loadShareOrigin();
+        refreshShareLinks();
+        $('expedite-link-days')?.addEventListener('change', event => {
+            localStorage.setItem(DAYS_KEY, event.target.value);
+            refreshShareLinks();
+        });
+    };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 })();

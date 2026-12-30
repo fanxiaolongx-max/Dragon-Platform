@@ -266,7 +266,7 @@ body.home-sidebar-resizing * { cursor: col-resize !important; user-select: none 
 .home-chat-skeleton span:nth-child(2) { width: 82%; }
 .home-chat-skeleton span:nth-child(3) { width: 90%; }
 .home-chat-skeleton span:nth-child(4) { width: 70%; }
-@keyframes home-chat-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes home-chat-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 
 /* 历史按钮（对话头部）只在手机上出现，电脑上左侧已有列表 */
 .dc-history-btn { display: none; }

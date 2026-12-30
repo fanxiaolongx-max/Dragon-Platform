@@ -1,6 +1,6 @@
-// 频道对接 API（WeLink、微信、Telegram）。挂载在 /api/channels，已经过登录与租户中间件。
+// 频道对接 API（WeLink、微信、Telegram、WhatsApp）。挂载在 /api/channels，已经过登录与租户中间件。
 // 配置、连接控制、诊断、名单维护仅管理员；推送对普通用户仅在开启「允许普通用户推送」时
-// 开放，且只能推送到默认推送范围内的目标。状态、配置、联系人、日志、推送两个频道共用同一套接口。
+// 开放，且只能推送到默认推送范围内的目标。状态、配置、联系人、日志、推送各频道共用同一套接口。
 const express = require('express');
 const { requireAdmin, isSuperAdmin, inSuperAdminSpace } = require('../middleware/auth');
 const { getTenantId } = require('../models/tenant-context');
@@ -17,6 +17,8 @@ const welink = require('../models/channels/welink-bridge-service');
 const weixin = require('../models/channels/weixin-bridge-service');
 const telegram = require('../models/channels/telegram-bridge-service');
 const telegramConfigRepo = require('../models/channels/telegram-config-repository');
+const whatsapp = require('../models/channels/whatsapp-bridge-service');
+const whatsappConfigRepo = require('../models/channels/whatsapp-config-repository');
 const { followupsDirectOnly } = require('../models/channels/channel-config');
 const followupsRepo = require('../models/channels/channel-followups-repository');
 const followupScheduler = require('../models/channels/followup-scheduler');
@@ -24,7 +26,8 @@ const followupScheduler = require('../models/channels/followup-scheduler');
 const router = express.Router();
 const CHANNEL = 'welink';
 const KIND_RE = /^(user|group)$/;
-const CH = ':channel(welink|weixin|telegram)';
+const CH = ':channel(welink|weixin|telegram|whatsapp)';
+const EXTERNAL_INTRANET_CHANNELS = new Set(['weixin', 'telegram', 'whatsapp']);
 const BEHAVIOR_KEYS = ['enabled', 'replyEngine', 'modelId', 'slashCommandsEnabled', 'deniedReply', 'access', 'push', 'superAdmins'];
 const CHANNELS = {
     welink: {
@@ -44,6 +47,12 @@ const CHANNELS = {
         repo: telegramConfigRepo,
         label: 'Telegram',
         configKeys: [...BEHAVIOR_KEYS, 'ownerUserId', 'followup'] // Bot 的增删改名走 /telegram/bots，不随整份配置提交
+    },
+    whatsapp: {
+        service: whatsapp,
+        repo: whatsappConfigRepo,
+        label: 'WhatsApp',
+        configKeys: [...BEHAVIOR_KEYS, 'ownerPhone', 'selfChatEnabled', 'followup']
     }
 };
 
@@ -66,17 +75,17 @@ const handle = fn => async (req, res) => {
 const ch = req => CHANNELS[req.params.channel];
 
 // 扫码入口及其状态、验证码和本机身份操作只允许超级管理员使用。
-router.use(['/welink-cli', '/welink/status', '/weixin/status', '/telegram/status', '/telegram/bots', '/telegram/openclaw', '/welink/qrcode-auth', '/weixin/qrcode-auth'], (req, res, next) => {
+router.use(['/welink-cli', '/welink/status', '/weixin/status', '/telegram/status', '/telegram/bots', '/telegram/openclaw', '/whatsapp/status', '/whatsapp/qrcode-auth', '/whatsapp/pairing-code', '/whatsapp/logout', '/welink/qrcode-auth', '/weixin/qrcode-auth'], (req, res, next) => {
     if (isSuperAdmin(req.user)) return next();
     res.status(403).json({ code: 'SUPER_ADMIN_REQUIRED', error: '仅系统管理员可用' });
 });
 
-// 频道机器人（WeLink / 微信）与 welink-cli 个人身份是平台级能力，只给超级管理员：
+// 频道机器人（WeLink / 微信 / Telegram / WhatsApp）与 welink-cli 个人身份是平台级能力，只给超级管理员：
 // 团队账号读「已对接频道」时拿到空列表（首页不显示频道分类），其余频道接口一律 403。
 router.use((req, res, next) => {
     if (inSuperAdminSpace(req.user)) return next(); // 超级管理员空间里沿用各接口原有的角色规则
     if (req.method === 'GET' && req.path === '/available') return res.json({ items: [], summary: {}, network: {} });
-    if (req.method === 'GET' && /^\/(?:welink|weixin|telegram)\/threads$/.test(req.path)) return res.json({ items: [], total: 0, hasMore: false });
+    if (req.method === 'GET' && /^\/(?:welink|weixin|telegram|whatsapp)\/threads$/.test(req.path)) return res.json({ items: [], total: 0, hasMore: false });
     if (req.method === 'GET' && req.path === '/ops/pending') return res.json({ canManage: false, items: [], total: 0, hasMore: false, offset: 0 });
     res.status(403).json({ code: 'SUPER_ADMIN_REQUIRED', error: '频道对接仅超级管理员可用' });
 });
@@ -88,8 +97,10 @@ router.get('/available', handle(async (req, res) => {
     const superAdmin = inSuperAdminSpace(req.user);
     const { connectionHealth } = require('../models/channels/connection-health');
     const entries = Object.entries(CHANNELS).filter(([id]) => superAdmin || id === 'welink');
-    const [weixinCheck, ...statuses] = await Promise.all([
+    const [weixinCheck, telegramCheck, whatsappCheck, ...statuses] = await Promise.all([
         welinkNetwork.isWeixinDisabled(),
+        welinkNetwork.isTelegramDisabled(),
+        welinkNetwork.isWhatsappDisabled(),
         ...entries.map(async ([id, { service, label }]) => {
             try {
                 const status = await service.getStatus(tenantId);
@@ -100,18 +111,36 @@ router.get('/available', handle(async (req, res) => {
             }
         })
     ]);
+    const policyMap = { weixin: weixinCheck, telegram: telegramCheck, whatsapp: whatsappCheck };
     const items = [];
     const summary = {};
     for (const entry of statuses) {
         if (!entry) continue;
         const { id, label, status } = entry;
-        const disabledByIntranet = id === 'weixin' && weixinCheck.disabled;
-        summary[id] = { configured: Boolean(status.configured), enabled: Boolean(status.enabled), connected: Boolean(status.connected), disabledByIntranet, disabledHint: disabledByIntranet ? (weixinCheck.hint || '华为内网环境无法访问微信外网服务，已自动禁用') : undefined };
+        const policy = policyMap[id];
+        const disabledByIntranet = Boolean(policy?.disabled);
+        summary[id] = {
+            configured: Boolean(status.configured),
+            enabled: Boolean(status.enabled),
+            connected: Boolean(status.connected),
+            disabledByIntranet,
+            disabledHint: disabledByIntranet ? (policy.hint || `华为内网环境无法访问${label}外网服务，已自动禁用`) : undefined
+        };
         if (status.enabled && status.configured && !disabledByIntranet) {
             items.push({ id, label, connected: Boolean(status.connected), health: connectionHealth(status) });
         }
     }
-    res.json({ items, summary, network: { weixinDisabled: weixinCheck.disabled, intranet: weixinCheck.intranet, hint: weixinCheck.hint } });
+    res.json({
+        items,
+        summary,
+        network: {
+            weixinDisabled: Boolean(weixinCheck.disabled),
+            telegramDisabled: Boolean(telegramCheck.disabled),
+            whatsappDisabled: Boolean(whatsappCheck.disabled),
+            intranet: Boolean(weixinCheck.intranet || telegramCheck.intranet || whatsappCheck.intranet),
+            hint: weixinCheck.hint
+        }
+    });
 }));
 
 router.get(`/${CH}/status`, handle(async (req, res) => {
@@ -126,9 +155,9 @@ router.put(`/${CH}/config`, handle(async (req, res) => {
     const { repo, service, configKeys } = ch(req);
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const patch = Object.fromEntries(Object.entries(body).filter(([key]) => configKeys.includes(key)));
-    if (req.params.channel === 'weixin') {
-        const weixinCheck = await welinkNetwork.isWeixinDisabled();
-        if (weixinCheck.disabled && patch.enabled) {
+    if (EXTERNAL_INTRANET_CHANNELS.has(req.params.channel)) {
+        const netCheck = await welinkNetwork.isExternalChannelDisabled(req.params.channel);
+        if (netCheck.disabled && patch.enabled) {
             patch.enabled = false;
         }
     }
@@ -399,9 +428,13 @@ router.post('/weixin/openclaw/:action(pause|resume)', handle(async (req, res) =>
 const telegramBody = result => async (_req, res) => res.json({ ...result, config: await telegramConfigRepo.getPublicConfig() });
 router.post('/telegram/bots', handle(async (req, res) => {
     req.suppressBodyLog = true; // 请求里有令牌
+    const tgCheck = await welinkNetwork.isTelegramDisabled();
+    if (tgCheck.disabled) return res.status(400).json({ code: 'TELEGRAM_DISABLED_ON_INTRANET', error: tgCheck.hint || '华为内网环境无法使用 Telegram 服务' });
     await telegramBody(await telegram.addBot(req.body?.token))(req, res);
 }));
 router.put('/telegram/bots/:id', handle(async (req, res) => {
+    const tgCheck = await welinkNetwork.isTelegramDisabled();
+    if (tgCheck.disabled) return res.status(400).json({ code: 'TELEGRAM_DISABLED_ON_INTRANET', error: tgCheck.hint || '华为内网环境无法使用 Telegram 服务' });
     await telegramBody(await telegram.renameBot(req.params.id, req.body?.name))(req, res);
 }));
 router.delete('/telegram/bots/:id', handle(async (req, res) => {
@@ -409,7 +442,39 @@ router.delete('/telegram/bots/:id', handle(async (req, res) => {
 }));
 // 读取本机 OpenClaw 配置里的 Bot 令牌
 router.post('/telegram/openclaw/import', handle(async (req, res) => {
+    const tgCheck = await welinkNetwork.isTelegramDisabled();
+    if (tgCheck.disabled) return res.status(400).json({ code: 'TELEGRAM_DISABLED_ON_INTRANET', error: tgCheck.hint || '华为内网环境无法使用 Telegram 服务' });
     await telegramBody(await telegram.importFromOpenClaw())(req, res);
+}));
+
+// ── WhatsApp 多设备扫码登录 / 手机号配对码 / 注销 ──────────
+router.post('/whatsapp/qrcode-auth', async (req, res) => {
+    const tenantId = getTenantId();
+    const write = ndjson(res);
+    try {
+        const waCheck = await welinkNetwork.isWhatsappDisabled({ refresh: true });
+        if (waCheck.disabled) {
+            write({ type: 'error', code: 'WHATSAPP_DISABLED_ON_INTRANET', error: waCheck.hint || '华为内网环境无法连接 WhatsApp 外网服务，无法扫码接入。' });
+            return res.end();
+        }
+        const result = await whatsapp.runQrAuth(tenantId, snapshot => write({ type: 'snapshot', snapshot }));
+        write({ type: 'done', saved: result.saved, status: result.status });
+    } catch (error) {
+        write({ type: 'error', code: error.code || 'WHATSAPP_QR_FAILED', error: error.message });
+    }
+    res.end();
+});
+
+router.post('/whatsapp/pairing-code', handle(async (req, res) => {
+    const waCheck = await welinkNetwork.isWhatsappDisabled({ refresh: true });
+    if (waCheck.disabled) {
+        return res.status(400).json({ code: 'WHATSAPP_DISABLED_ON_INTRANET', error: waCheck.hint || '华为内网环境无法连接 WhatsApp 外网服务' });
+    }
+    res.json(await whatsapp.requestPairingCode(getTenantId(), req.body?.phone));
+}));
+
+router.post('/whatsapp/logout', handle(async (_req, res) => {
+    res.json(await whatsapp.logout(getTenantId()));
 }));
 
 router.get(`/${CH}/targets`, handle(async (req, res) => {

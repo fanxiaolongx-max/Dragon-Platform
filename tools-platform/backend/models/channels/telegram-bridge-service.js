@@ -9,6 +9,7 @@ const { runWithTenant, getTenantId } = require('../tenant-context');
 const api = require('./telegram-client');
 const configRepo = require('./telegram-config-repository');
 const targetsRepo = require('./channel-targets-repository');
+const welinkNetwork = require('./welink-network');
 const access = require('./welink-access');
 const { WeLinkProvider } = require('./welink-provider');
 
@@ -244,7 +245,15 @@ async function syncWorkers(instance, bots) {
     }
 }
 
+async function assertNotDisabledOnIntranet(refresh = false) {
+    const check = await welinkNetwork.isTelegramDisabled({ refresh });
+    if (check.disabled) {
+        throw serviceError('TELEGRAM_DISABLED_ON_INTRANET', check.hint || '华为内网环境无法连接 Telegram 外网服务，已自动禁用', 400);
+    }
+}
+
 async function connect(tenantId = getTenantId()) {
+    await assertNotDisabledOnIntranet();
     const instance = getInstance(tenantId);
     return withLock(instance, () => runWithTenant(tenantId, async () => {
         await syncWorkers(instance, (await configRepo.getRawConfig()).bots);
@@ -261,14 +270,16 @@ async function disconnect(tenantId = getTenantId()) {
 }
 
 async function restart(tenantId = getTenantId()) {
+    await assertNotDisabledOnIntranet();
     await disconnect(tenantId);
     return connect(tenantId);
 }
 
 async function applyConfig(tenantId = getTenantId()) {
+    const tgCheck = await welinkNetwork.isTelegramDisabled();
     const config = await runWithTenant(tenantId, () => configRepo.getRawConfig());
     const instance = getInstance(tenantId);
-    if (!config.enabled || !config.bots.length) {
+    if (!config.enabled || !config.bots.length || tgCheck.disabled) {
         if (isRunning(instance)) await disconnect(tenantId);
         return getStatus(tenantId);
     }
@@ -293,6 +304,7 @@ async function describeToken(token) {
 }
 
 async function addTokens(tenantId, tokens) {
+    await assertNotDisabledOnIntranet();
     const found = [];
     const errors = [];
     for (const [index, token] of tokens.entries()) {
@@ -329,6 +341,7 @@ async function removeBot(id, tenantId = getTenantId()) {
 
 /** 改 Telegram 里显示的名字（@用户名不能改）。 */
 async function renameBot(id, name, tenantId = getTenantId()) {
+    await assertNotDisabledOnIntranet();
     const value = String(name || '').trim();
     if (!value || value.length > 64) throw serviceError('TELEGRAM_NAME_INVALID', '名字需为 1 到 64 个字');
     await runWithTenant(tenantId, async () => {
@@ -357,6 +370,7 @@ function readOpenClawTokens() {
 }
 
 async function importFromOpenClaw(tenantId = getTenantId()) {
+    await assertNotDisabledOnIntranet();
     const tokens = readOpenClawTokens();
     if (!tokens.length) throw serviceError('OPENCLAW_TELEGRAM_NOT_FOUND', '本机 OpenClaw 配置里没有 Telegram Bot', 404);
     return addTokens(tenantId, tokens);
@@ -373,20 +387,28 @@ function runtimeOf(instance) {
 }
 
 async function getStatus(tenantId = getTenantId()) {
+    const tgCheck = await welinkNetwork.isTelegramDisabled();
     return runWithTenant(tenantId, async () => {
         const config = await configRepo.getRawConfig();
         const instance = getInstance(tenantId);
-        const runtime = runtimeOf(instance);
+        const rawRuntime = runtimeOf(instance);
+        const runtime = tgCheck.disabled
+            ? { state: 'idle', failureReason: tgCheck.hint || '华为内网已自动停用' }
+            : rawRuntime;
         const workers = [...instance.workers.values()];
         const polls = workers.map(worker => worker.lastPollAt).filter(Boolean).sort();
         const summary = await targetsRepo.countSummary(CHANNEL).catch(() => null);
         return {
             channel: CHANNEL,
             tenantId,
-            enabled: config.enabled,
+            enabled: tgCheck.disabled ? false : config.enabled,
+            configEnabled: config.enabled,
+            disabledByIntranet: Boolean(tgCheck.disabled),
+            disabledReason: tgCheck.reason || null,
+            disabledHint: tgCheck.hint || null,
             configured: config.bots.length > 0,
             runtime,
-            connected: runtime.state === 'ready',
+            connected: tgCheck.disabled ? false : (runtime.state === 'ready'),
             startedAt: instance.startedAt,
             lastPollAt: polls.at(-1) || null,
             lastError: instance.lastError,
@@ -399,7 +421,7 @@ async function getStatus(tenantId = getTenantId()) {
             summary,
             bots: config.bots.map(bot => {
                 const worker = instance.workers.get(bot.id);
-                return { id: bot.id, username: bot.username, name: bot.name, state: worker?.runtime || 'idle', failureReason: worker?.failureReason || null, lastPollAt: worker?.lastPollAt || null };
+                return { id: bot.id, username: bot.username, name: bot.name, state: tgCheck.disabled ? 'idle' : (worker?.runtime || 'idle'), failureReason: tgCheck.disabled ? null : (worker?.failureReason || null), lastPollAt: worker?.lastPollAt || null };
             }),
             ownerUserId: config.ownerUserId,
             openclaw: { available: readOpenClawTokens().length }
@@ -414,6 +436,13 @@ async function getDiagnostics(tenantId = getTenantId()) {
 }
 
 async function testConnection(tenantId = getTenantId()) {
+    const tgCheck = await welinkNetwork.isTelegramDisabled();
+    if (tgCheck.disabled) {
+        return {
+            ok: false,
+            steps: [{ key: 'intranet', label: '网络环境检查', ok: false, detail: tgCheck.hint || '华为内网环境无法访问 Telegram 外网服务（api.telegram.org），已自动禁用' }]
+        };
+    }
     const config = await runWithTenant(tenantId, () => configRepo.getRawConfig());
     if (!config.bots.length) return { ok: false, steps: [{ key: 'config', label: 'Bot 令牌', ok: false, detail: '还没有添加 Bot' }] };
     const steps = [{ key: 'owner', label: '机主 ID', ok: Boolean(config.ownerUserId), detail: config.ownerUserId || '未填写，目前没有人能使用（除非已在白名单里）' }];
@@ -440,6 +469,7 @@ function describeSendError(error) {
 }
 
 async function push(tenantId = getTenantId(), { text, targets, trigger = 'system', source = '' } = {}) {
+    await assertNotDisabledOnIntranet();
     const content = String(text || '').trim();
     if (!content) throw serviceError('TELEGRAM_PUSH_EMPTY', '推送内容不能为空');
     if (content.length > MAX_PUSH_CHARS) throw serviceError('TELEGRAM_PUSH_TOO_LONG', `推送内容不能超过 ${MAX_PUSH_CHARS} 字`);
@@ -468,6 +498,11 @@ async function push(tenantId = getTenantId(), { text, targets, trigger = 'system
 }
 
 async function autoStartAll(listTenantIds) {
+    const tgCheck = await welinkNetwork.isTelegramDisabled();
+    if (tgCheck.disabled) {
+        console.log('[Telegram] 检测到处于华为内网环境，自动禁用 Telegram 助理的长轮询与连接。');
+        return;
+    }
     const ids = new Set(['default']);
     try {
         (await listTenantIds()).forEach(id => id && ids.add(id));

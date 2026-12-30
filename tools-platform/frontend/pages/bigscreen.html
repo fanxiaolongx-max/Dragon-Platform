@@ -191,7 +191,7 @@
             color: #06101e;
             background: linear-gradient(90deg, var(--cyan), var(--green));
             border-color: transparent;
-            animation: language-rotation-glow 1.8s ease-in-out infinite;
+            box-shadow: 0 0 13px rgba(57, 213, 255, 0.4);
         }
 
         #autoLanguageBtn[aria-pressed="true"]::after {
@@ -199,13 +199,9 @@
             position: absolute;
             inset: -3px;
             border: 1px solid rgba(91, 225, 255, 0.72);
+            box-shadow: 0 0 10px rgba(57, 213, 255, 0.4);
             pointer-events: none;
             animation: language-rotation-edge 1.8s ease-in-out infinite;
-        }
-
-        @keyframes language-rotation-glow {
-            0%, 100% { box-shadow: 0 0 8px rgba(57, 213, 255, 0.24); }
-            50% { box-shadow: 0 0 19px rgba(57, 213, 255, 0.58); }
         }
 
         @keyframes language-rotation-edge {
@@ -1034,27 +1030,31 @@
             background: rgba(255, 93, 115, 0.04);
             border: 1px solid rgba(255, 93, 115, 0.15);
             border-radius: 4px;
+            position: relative;
+        }
+
+        /* 告警光晕单独一层淡入淡出，由显卡合成 */
+        .carousel-cat-row::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            box-shadow: 0 0 10px 0 rgba(255, 93, 115, 0.3) inset, 0 0 5px 0 rgba(255, 93, 115, 0.2);
+            pointer-events: none;
+            opacity: 0;
             animation: failingPulse 2.5s infinite ease-in-out;
         }
 
-        @keyframes failingPulse {
-            0% {
-                box-shadow: 0 0 0 0 rgba(255, 93, 115, 0);
-            }
-
-            50% {
-                box-shadow: 0 0 10px 0 rgba(255, 93, 115, 0.3) inset, 0 0 5px 0 rgba(255, 93, 115, 0.2);
-            }
-
-            100% {
-                box-shadow: 0 0 0 0 rgba(255, 93, 115, 0);
-            }
-        }
+        @keyframes failingPulse { 50% { opacity: 1; } }
 
         .carousel-cat-row.zero-alert {
             background: rgba(255, 93, 115, 0.12);
             border-color: rgba(255, 93, 115, 0.4);
-            animation: failingPulseZero 1.5s infinite ease-in-out;
+        }
+
+        .carousel-cat-row.zero-alert::after {
+            box-shadow: 0 0 16px 0 rgba(255, 93, 115, 0.5) inset, 0 0 8px 0 rgba(255, 93, 115, 0.4);
+            animation-duration: 1.5s;
         }
 
         .carousel-cat-row.zero-alert .carousel-cat-name {
@@ -1064,20 +1064,6 @@
 
         .text-red {
             color: #ff5d73 !important;
-        }
-
-        @keyframes failingPulseZero {
-            0% {
-                box-shadow: 0 0 0 0 rgba(255, 93, 115, 0);
-            }
-
-            50% {
-                box-shadow: 0 0 16px 0 rgba(255, 93, 115, 0.5) inset, 0 0 8px 0 rgba(255, 93, 115, 0.4);
-            }
-
-            100% {
-                box-shadow: 0 0 0 0 rgba(255, 93, 115, 0);
-            }
         }
 
         .carousel-cat-name {

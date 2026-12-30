@@ -5,6 +5,53 @@ const { requireCurrentSuperAdmin, checkHtmlAuth } = require('../middleware/auth'
 const { versionAssetUrls } = require('../models/asset-versioning');
 const authority = require('../models/desktop-license-authority');
 const registry = require('../models/desktop-license-registry');
+const f12LicenseService = require('../models/f12-license-service');
+const f12LicenseRegistry = require('../models/f12-license-registry');
+const f12ScriptPresetsRepository = require('../models/f12-script-presets-repository');
+const { DEFAULT_TENANT_ID, runWithTenant } = require('../models/tenant-context');
+const f12BuiltinCatalog = require('../builtin-tools/f12-to-extension/builtin-catalog');
+
+const F12_LICENSE_DISABLED_BUILTINS = new Set([
+    'netcare-rfc-word',
+    'ppo-traffic-autofill',
+    'overseas-salary-calculator'
+]);
+
+async function buildF12ProductCatalog(allRecords) {
+    const builtin = Object.entries(f12BuiltinCatalog || {}).map(([id, item]) => ({
+        id,
+        name: String(item && item.name || '').trim(),
+        nameEn: String(item && item.nameEn || '').trim(),
+        description: String(item && item.description || '').trim(),
+        licenseSupported: !F12_LICENSE_DISABLED_BUILTINS.has(id)
+    })).filter(item => item.name);
+
+    let server = [];
+    try {
+        const presets = await runWithTenant(DEFAULT_TENANT_ID, () => f12ScriptPresetsRepository.listPresets());
+        server = (Array.isArray(presets) ? presets : []).map(item => ({
+            id: item.id,
+            name: String(item.name || '').trim(),
+            description: String(item.description || '').trim(),
+            licenseSupported: true
+        })).filter(item => item.name);
+    } catch (_) {
+        server = [];
+    }
+
+    const history = [...new Set(
+        (allRecords || []).map(record => String(record && record.productId || '').trim()).filter(Boolean)
+    )].sort((left, right) => left.localeCompare(right, 'zh-CN'));
+
+    const products = [...new Set([
+        ...builtin.filter(item => item.licenseSupported).map(item => item.name),
+        ...server.map(item => item.name),
+        ...history,
+        ...builtin.filter(item => !item.licenseSupported).map(item => item.name)
+    ])];
+
+    return { products, productCatalog: { builtin, server, history } };
+}
 
 const router = express.Router();
 const publicDir = path.join(__dirname, '../../frontend');
@@ -79,6 +126,101 @@ router.post('/issue', (req, res) => {
         res.json({ success: true, ...authority.issue(req.body || {}) });
     } catch (error) {
         res.status(400).json({ error: error.message || '签发 EXE License 失败' });
+    }
+});
+
+// ── F12 浏览器插件 License 统一管理 ──
+router.get('/f12', async (req, res) => {
+    try {
+        const includeArchived = req.query.includeArchived === '1';
+        const wantedProduct = String(req.query.productId || '').trim();
+        const keyword = String(req.query.q || '').trim().toLocaleLowerCase();
+        const allRecords = f12LicenseRegistry.listRecords({ includeArchived: true });
+        const licenses = allRecords.filter(record => {
+            if (!includeArchived && record.status === 'archived') return false;
+            if (wantedProduct && record.productId !== wantedProduct) return false;
+            if (!keyword) return true;
+            return [record.productId, record.label, record.licenseId, record.month, record.status]
+                .some(value => String(value || '').toLocaleLowerCase().includes(keyword));
+        });
+        const { products, productCatalog } = await buildF12ProductCatalog(allRecords);
+        res.json({
+            success: true,
+            licenses,
+            products,
+            productCatalog,
+            smartDefault: f12LicenseService.resolveSmartMonth()
+        });
+    } catch (error) {
+        res.status(500).json({ error: error.message || '读取 F12 插件 License 失败' });
+    }
+});
+
+router.post('/f12/issue', (req, res) => {
+    try {
+        const body = req.body || {};
+        const issued = f12LicenseService.issueMonthlyLicense({
+            productId: body.productId,
+            label: body.label,
+            month: body.month,
+            days: body.days,
+            expiresAt: body.expiresAt,
+            startImmediately: body.startImmediately !== false
+        });
+        res.json({ success: true, ...issued });
+    } catch (error) {
+        res.status(400).json({ error: error.message || '签发 F12 插件 License 失败' });
+    }
+});
+
+router.post('/f12/:licenseId/renew', (req, res) => {
+    try {
+        const body = req.body || {};
+        const issued = f12LicenseService.renewLicense(req.params.licenseId, {
+            month: body.month,
+            days: body.days,
+            expiresAt: body.expiresAt,
+            label: body.label,
+            startImmediately: body.startImmediately !== false
+        });
+        res.json({ success: true, ...issued });
+    } catch (error) {
+        res.status(error.status || 400).json({ error: error.message || '续期 F12 插件 License 失败' });
+    }
+});
+
+router.post('/f12/:licenseId/revoke', (req, res) => {
+    try {
+        res.json({
+            success: true,
+            record: f12LicenseRegistry.setStatus(req.params.licenseId, 'revoked', {
+                reason: req.body && req.body.reason
+            })
+        });
+    } catch (error) {
+        res.status(400).json({ error: error.message || '撤销 F12 插件 License 失败' });
+    }
+});
+
+router.post('/f12/:licenseId/restore', (req, res) => {
+    try {
+        res.json({
+            success: true,
+            record: f12LicenseRegistry.setStatus(req.params.licenseId, 'active')
+        });
+    } catch (error) {
+        res.status(400).json({ error: error.message || '恢复 F12 插件 License 失败' });
+    }
+});
+
+router.post('/f12/:licenseId/archive', (req, res) => {
+    try {
+        res.json({
+            success: true,
+            record: f12LicenseRegistry.setStatus(req.params.licenseId, 'archived')
+        });
+    } catch (error) {
+        res.status(400).json({ error: error.message || '归档 F12 插件 License 失败' });
     }
 });
 

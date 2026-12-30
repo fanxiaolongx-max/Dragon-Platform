@@ -97,17 +97,18 @@
 .dqb-glow {
   position:absolute; z-index:0; pointer-events:none; top:0; left:calc(var(--ear) - 3px); right:calc(var(--ear) - 3px); height:calc(100% + 6px);
   border-radius:0 0 18px 18px; filter:blur(var(--glow-blur)); opacity:var(--glow-strength);
-  background:linear-gradient(90deg,#7c5cff,#3aa8ff,#2ee6c5,#ffd166,#ff6ba6,#7c5cff,#3aa8ff); background-size:300% 100%;
-  animation:dqb-flow 14s linear infinite,dqb-breathe 5.2s ease-in-out infinite; transition:opacity 260ms ease;
+  overflow:hidden; animation:dqb-breathe 5.2s ease-in-out infinite; transition:opacity 260ms ease;
 }
-@keyframes dqb-flow { to { background-position:-300% 0; } }
+/* 彩带整条平移（只动 transform，由显卡合成）：宽 400%，每 300% 一个循环，首尾同色所以无缝 */
+.dqb-glow::before,.dqb-sensor i::before { content:''; position:absolute; top:0; bottom:0; left:0; width:400%; background:linear-gradient(90deg,#7c5cff,#3aa8ff,#2ee6c5,#ffd166,#ff6ba6,#7c5cff); background-size:75% 100%; animation:dqb-flow 7s linear infinite; }
+@keyframes dqb-flow { from { transform:translateX(-75%); } to { transform:none; } }
 @keyframes dqb-breathe { 0%,100% { opacity:calc(var(--glow-strength) * .35); } 50% { opacity:var(--glow-strength); } }
-.dqb.tucked .dqb-glow,.dqb.dragging .dqb-glow { animation:none; opacity:0; }
+.dqb.tucked .dqb-glow,.dqb.dragging .dqb-glow,.dqb.tucked .dqb-glow::before,.dqb.dragging .dqb-glow::before { animation:none; opacity:0; }
 .dqb.dragging .dqb-panel { cursor:grabbing; transition:none; }
 /* 收起：在原位置只留一枚精致的小横条（带一点流光），鼠标移过去或点击即展开；感应区比横条大，好碰到 */
 .dqb-sensor { display:none; position:absolute; z-index:2; top:0; left:calc(50% - 44px); width:88px; height:14px; border:0; padding:0; background:transparent; cursor:pointer; pointer-events:auto; }
 .dqb-sensor span { position:absolute; left:22px; right:22px; top:0; height:6px; border-radius:0 0 7px 7px; background:var(--surface); border:1px solid var(--line); border-top:0; box-shadow:0 2px 8px #0000001f; transition:height 200ms var(--ease),left 200ms var(--ease),right 200ms var(--ease); }
-.dqb-sensor span::after { content:''; position:absolute; left:9px; right:9px; bottom:1px; height:2px; border-radius:2px; background:linear-gradient(90deg,#7c5cff,#3aa8ff,#2ee6c5,#ffd166,#ff6ba6); background-size:300% 100%; opacity:.75; animation:dqb-flow 14s linear infinite; }
+.dqb-sensor i { position:absolute; left:9px; right:9px; bottom:1px; height:2px; border-radius:2px; overflow:hidden; opacity:.75; }
 .dqb-sensor:hover span,.dqb-sensor:focus-visible span { left:14px; right:14px; height:8px; }
 .dqb.tucked .dqb-sensor { display:block; }
 .dqb.tucked .dqb-panel { transform:translateY(calc(-100% - 4px)); pointer-events:none; }

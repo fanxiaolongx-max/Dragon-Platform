@@ -77,7 +77,7 @@ html.is-embedded-tool { --navbar-h: 0px; }
     border-radius: 4px;
     margin-left: 6px;
     vertical-align: middle;
-    animation: new-pulse 2s infinite;
+    position: relative;
     text-shadow: 0 1px 2px rgba(0,0,0,0.3);
     white-space: nowrap;
 }
@@ -132,14 +132,9 @@ html.is-embedded-tool { --navbar-h: 0px; }
     color: #fbbf24;
 }
 
-@keyframes new-pulse {
+.new-badge::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px rgba(255, 65, 108, .6); pointer-events: none; opacity: 0; animation: new-pulse 2s ease-out infinite; }
 
-0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 65, 108, 0.7); }
-
-70% { transform: scale(1.05); box-shadow: 0 0 0 4px rgba(255, 65, 108, 0); }
-
-100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 65, 108, 0); }
-}
+@keyframes new-pulse { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(1.25); opacity: 0; } }
 
 @keyframes nav-more-enter {
 
@@ -4544,14 +4539,9 @@ from { opacity: 0; transform: translateX(-5px); }
 .nav-security-table .nav-security-severity { width: 100%; min-width: 0; }
 }
 
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #4CAF50; animation: pulse-green 2s infinite; }
-@keyframes pulse-green {
-
-0%,
-100% { box-shadow: 0 0 0 0 rgba(76,175,80,0.6); }
-
-50% { box-shadow: 0 0 0 4px rgba(76,175,80,0); }
-}
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #4CAF50; position: relative; }
+.status-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; pointer-events: none; opacity: 0; animation: pulse-green 2s ease-out infinite; }
+@keyframes pulse-green { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(2.2); opacity: 0; } }
 
 body.service-status-open { overflow: hidden; }
 
@@ -6109,12 +6099,7 @@ to { transform: rotate(360deg); }
     animation: builtin-sync-shimmer 1.5s infinite ease-in-out;
 }
 
-@keyframes builtin-sync-shimmer {
-
-0% { background-position: 200% 0; }
-
-100% { background-position: -200% 0; }
-}
+@keyframes builtin-sync-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 
 .builtin-sync-error-card {
     display: flex;
@@ -6848,7 +6833,6 @@ html[data-theme="dark"] .builtin-sync-error-card p { color: #fca5a5; }
 .tool-card.custom-tool.is-hosted-app {
     border-color: rgba(255, 212, 59, 0.32);
     box-shadow: 0 0 0 1px rgba(55, 118, 171, 0.28), 0 0 16px rgba(55, 118, 171, 0.32), 0 0 28px rgba(255, 212, 59, 0.1);
-    animation: hosted-app-glow 4.5s ease-in-out infinite;
 }
 
 .tool-card.custom-tool.is-hosted-app:hover {
@@ -6856,20 +6840,6 @@ html[data-theme="dark"] .builtin-sync-error-card p { color: #fca5a5; }
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 212, 59, 0.3), 0 0 22px rgba(55, 118, 171, 0.45), 0 0 34px rgba(255, 212, 59, 0.16);
 }
 
-@keyframes hosted-app-glow {
-
-0%,
-100% { box-shadow: 0 0 0 1px rgba(55, 118, 171, 0.28), 0 0 14px rgba(55, 118, 171, 0.28), 0 0 26px rgba(255, 212, 59, 0.08); }
-
-50% { box-shadow: 0 0 0 1px rgba(255, 212, 59, 0.3), 0 0 20px rgba(55, 118, 171, 0.4), 0 0 32px rgba(255, 212, 59, 0.14); }
-}
-
-.tool-card.custom-tool.is-hosted-app:hover { animation: none; }
-
-@media (prefers-reduced-motion: reduce) {
-
-.tool-card.custom-tool.is-hosted-app { animation: none; }
-}
 /* ============================================================
    🌙 全局设置弹窗暗色模式适配 (Global Settings Modal Dark Mode)
    适用: html[data-theme="dark"] 与 html[data-platform-theme="dark"]

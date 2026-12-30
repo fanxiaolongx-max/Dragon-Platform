@@ -1,4 +1,4 @@
-// 频道对接公共能力入口（welink / weixin / telegram）：其他后端模块、Dragon Claw 工具都通过这里调用，不直接依赖具体频道实现。
+// 频道对接公共能力入口（welink / weixin / telegram / whatsapp）：其他后端模块、Dragon Claw 工具都通过这里调用，不直接依赖具体频道实现。
 //
 //   const channels = require('./models/channels');
 //   await channels.push({ channel: 'welink', text: '本月报表已发布', targets: [{ kind: 'group', id: 'xxx' }] });
@@ -9,9 +9,10 @@ const { getTenantId } = require('../tenant-context');
 const welink = require('./welink-bridge-service');
 const weixin = require('./weixin-bridge-service');
 const telegram = require('./telegram-bridge-service');
+const whatsapp = require('./whatsapp-bridge-service');
 const targetsRepo = require('./channel-targets-repository');
 
-const CHANNELS = { welink, weixin, telegram };
+const CHANNELS = { welink, weixin, telegram, whatsapp };
 
 function resolveChannel(channel = 'welink') {
     const service = CHANNELS[channel];

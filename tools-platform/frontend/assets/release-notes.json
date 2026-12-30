@@ -1,12 +1,16 @@
 {
   "zh": [
-    "全局搜索会先显示应用和技能，换词或使用中文输入法时不再误开旧结果。搜索失败可直接重试。",
-    "桌面端可记住关闭窗口时隐藏或退出的选择。托盘菜单按用途分组，主窗口加载失败时可重新加载、查看日志或重启本地服务。",
-    "导入、下载、重命名和移除工具时可查看耗时。导入后分享失败、保存后列表未刷新时会分别提示。"
+    "新增 WhatsApp 频道，可在频道设置里连接和管理，华为内网环境会自动跳过。",
+    "一键催办的报表下载链接支持限时免登录，内网同事在有效期内可直接下载，可选 1 到 30 天。发送内容预览和模板文本框现在可以滚动。",
+    "批量抓取完成后不再把已导入的文件误报为失败，进度浮窗会自动避开画中画小窗。画中画切换和各处循环动画更流畅、更省资源。",
+    "License 申请更方便：桌面版激活窗口和 F12 插件打包页都能一键写好申请邮件，自动带上机器码。F12 插件的 License 统一由授权中枢签发和管理。",
+    "小设备新增小应用、电台和电视直播。"
   ],
   "en": [
-    "Global search shows apps and skills first. Changing a query or confirming Chinese input no longer opens stale results. Failed searches can be retried.",
-    "Choose whether closing the desktop window hides or quits the app. The tray menu groups related actions, and a recovery dialog offers reload, logs and service restart options.",
-    "Longer tool imports, downloads, renames and removals show elapsed time. Separate notices explain when sharing or refreshing the list fails after a successful change."
+    "Added a WhatsApp channel you can connect and manage in channel settings. It is skipped automatically on the Huawei intranet.",
+    "Report links in expedite messages can now work without sign-in for 1 to 30 days on the intranet. The message preview and template boxes now scroll.",
+    "Batch capture no longer reports imported files as failed, and its progress panel moves clear of the picture-in-picture window. Picture-in-picture and looping animations are smoother and use fewer resources.",
+    "Requesting a license is easier. The desktop activation window and the F12 packer can write the request email for you, machine code included. F12 extension licenses are issued and managed in the license hub.",
+    "The companion device gains small apps, radio and live TV."
   ]
 }

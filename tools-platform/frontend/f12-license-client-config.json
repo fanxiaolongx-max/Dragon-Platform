@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "validationUrl": "https://cs.fanxiaolong.uk/api/public/f12-license/validate",
+  "licenseAdminUrl": "https://cs.fanxiaolong.uk/desktop-license-admin",
+  "requestEmail": "fanxiaolongx@gmail.com",
+  "requestEmailIntranet": "dragon1@huawei-partners.com",
+  "publicKeyJwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "GabJKkUAV0HSLS3ynOIzYwce6GkvIQ3lKJRtSklLXgM",
+    "y": "blDfeI015JmKXIwbaHdIlTE-6raitd7injbVGTdoD-8"
+  }
+}

@@ -7,8 +7,8 @@ const { run, get } = require('./app-db');
 const { getTenantId, runWithTenant } = require('./tenant-context');
 const { redactText } = require('./ai-sensitive-data');
 
-const CHANNELS = ['welink', 'weixin', 'telegram', 'welink-cli'];
-const CHANNEL_LABELS = { welink: 'WeLink 助理', weixin: '微信', telegram: 'Telegram', 'welink-cli': 'WeLink 个人身份（welink-cli）' };
+const CHANNELS = ['welink', 'weixin', 'telegram', 'whatsapp', 'welink-cli'];
+const CHANNEL_LABELS = { welink: 'WeLink 助理', weixin: '微信', telegram: 'Telegram', whatsapp: 'WhatsApp', 'welink-cli': 'WeLink 个人身份（welink-cli）' };
 const DELAYS = [0, 30, 60, 120, 300];
 const DEFAULT_SETTINGS = { enabled: false, channel: 'welink', targets: [], delaySec: 30 };
 const MAX_TARGETS = 20;

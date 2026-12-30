@@ -192,3 +192,12 @@ test('silent login gives up at once when a QR scan is required and tells the use
     assert.deepEqual([out.visible, out.ready], [true, false]);
     assert.equal(logins().length, 1);
 });
+
+test('the message preview and the template boxes scroll although the main editor hides its overflow', () => {
+    const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '../frontend/pages/expedite.html'), 'utf8');
+    for (const selector of ['.welink-send-dialog textarea', '.template-group textarea']) {
+        const start = page.indexOf(`        ${selector} {`);
+        assert.ok(start > 0, selector);
+        assert.match(page.slice(start, page.indexOf('}', start)), /overflow-y: auto/, selector);
+    }
+});

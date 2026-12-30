@@ -945,6 +945,9 @@
     .machine-code { max-height:none; overflow:visible; font-size:10.5px; line-height:1.45; padding:8px; }
     .request-fields { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
     .request-btn { grid-column:1/-1; }
+    .request-btn[hidden] { display:none; }
+    .request-btn.is-mail { grid-column:auto; background:var(--input-bg); color:var(--text-main); border:1px solid var(--input-border); }
+    .request-btn.is-mail:hover { border-color:var(--input-border-focus); }
     .request-status { grid-template-columns:auto minmax(0,1fr); }
     .request-status-actions { grid-column:2; flex-wrap:wrap; }
     .input-section { margin-bottom:10px; }
@@ -1037,6 +1040,8 @@
             <input type="text" id="request-name" class="request-input" maxlength="40" autocomplete="name" placeholder="申请人（必填）">
             <input type="text" id="request-note" class="request-input" maxlength="200" placeholder="备注（选填，如部门/用途）">
             <button type="button" id="btn-request" class="request-btn">提交申请</button>
+            <button type="button" id="btn-mail" class="request-btn is-mail" hidden>发邮件给管理员</button>
+            <button type="button" id="btn-mail-copy" class="request-btn is-mail" hidden>复制申请内容</button>
           </div>
         </div>
         <div class="request-status" id="request-status" hidden>
@@ -1207,7 +1212,15 @@
           requestTitle: '或在线一键申请，管理员审批后自动激活',
           requestName: '申请人（必填）',
           requestNote: '备注（选填，如部门/用途）',
-          requestSubmit: '提交申请',
+          requestSubmit: '在线提交申请',
+          requestTitleMail: '填好申请人，一键发邮件给管理员（机器码会自动带上）',
+          requestTitleBoth: '在线申请，批准后自动激活；也可以发邮件给管理员',
+          mailSend: '发邮件给管理员',
+          mailCopy: '复制申请内容',
+          mailBusy: '正在准备…',
+          mailOpened: '已打开邮件，收件人 {email}，确认后发送即可。如果没有反应，请点「复制申请内容」手动发送。',
+          mailCopied: '申请内容已复制，请发送到 {email}。',
+          mailFailed: '打开邮件失败，请点「复制申请内容」手动发送：',
           requestSubmitting: '正在提交…',
           requestNameRequired: '请填写申请人，便于管理员识别',
           requestPending: '申请已提交，等待管理员审批',
@@ -1217,7 +1230,7 @@
           requestRejectedDetail: '{reason}可修改信息后重新提交',
           requestRefresh: '立即查询',
           requestCancel: '撤回',
-          requestOffline: '当前无法连接授权服务器，暂不能在线申请（每 30 秒自动重试）。也可复制机器码发给管理员，收到 License 后粘贴到密钥输入框。',
+          requestOffline: '当前无法连接授权服务器，暂不能在线申请（每 30 秒自动重试）。请用上面的邮件申请，收到 License 后粘贴到密钥输入框。',
           requestRetry: '重新检测',
           requestRetrying: '检测中…',
           requestFailed: '提交失败：',
@@ -1302,7 +1315,15 @@
           requestTitle: 'Or apply online — it activates automatically once approved',
           requestName: 'Applicant (required)',
           requestNote: 'Note (optional, e.g. team/purpose)',
-          requestSubmit: 'Apply',
+          requestSubmit: 'Apply online',
+          requestTitleMail: 'Enter your name and email the administrator (the machine code is included)',
+          requestTitleBoth: 'Apply online to activate automatically once approved, or email the administrator',
+          mailSend: 'Email administrator',
+          mailCopy: 'Copy request',
+          mailBusy: 'Preparing…',
+          mailOpened: 'Email opened, addressed to {email}. Review and send it. If nothing happened, choose Copy request and send it yourself.',
+          mailCopied: 'Request copied. Send it to {email}.',
+          mailFailed: 'Could not open email. Choose Copy request and send it yourself: ',
           requestSubmitting: 'Submitting…',
           requestNameRequired: 'Please enter the applicant name so the administrator can identify you',
           requestPending: 'Request submitted, waiting for approval',
@@ -1312,7 +1333,7 @@
           requestRejectedDetail: '{reason}You can edit the details and apply again',
           requestRefresh: 'Check now',
           requestCancel: 'Withdraw',
-          requestOffline: 'The license server is unreachable, so online requests are unavailable (retrying every 30s). You can also send the machine code to your administrator and paste the license you receive into the License Key field.',
+          requestOffline: 'The license server is unreachable, so online requests are unavailable (retrying every 30s). Email the administrator above, then paste the license you receive into the License Key field.',
           requestRetry: 'Retry',
           requestRetrying: 'Checking…',
           requestFailed: 'Request failed: ',
@@ -1462,6 +1483,8 @@
         requestName: document.getElementById('request-name'),
         requestNote: document.getElementById('request-note'),
         btnRequest: document.getElementById('btn-request'),
+        btnMail: document.getElementById('btn-mail'),
+        btnMailCopy: document.getElementById('btn-mail-copy'),
         requestStatus: document.getElementById('request-status'),
         requestStatusTitle: document.getElementById('request-status-title'),
         requestStatusDetail: document.getElementById('request-status-detail'),
@@ -1476,6 +1499,8 @@
       let requestState = null;
       let requestOnline = null; // null = 尚在探测
       let requestSubmitting = false;
+      let mailBusy = false;
+      const mailSupported = Boolean(window.DesktopLicense && typeof window.DesktopLicense.mailRequest === 'function');
 
       function formatClock(value) {
         if (!value) return '-';
@@ -1487,7 +1512,7 @@
       function renderRequest() {
         const t = I18N[currentLang];
         if (!elements.requestBox) return;
-        elements.requestTitle.textContent = t.requestTitle;
+        elements.requestTitle.textContent = !mailSupported ? t.requestTitle : requestOnline ? t.requestTitleBoth : t.requestTitleMail;
         elements.requestName.placeholder = t.requestName;
         elements.requestNote.placeholder = t.requestNote;
         elements.btnRequest.textContent = requestSubmitting ? t.requestSubmitting : t.requestSubmit;
@@ -1496,7 +1521,12 @@
         const pending = Boolean(requestState && requestState.status === 'pending');
         const rejected = Boolean(requestState && requestState.status === 'rejected');
         // 有待审批申请时即使暂时连不上也展示状态（网络恢复后会继续查询）
-        elements.requestBox.hidden = !(requestOnline || pending);
+        elements.requestBox.hidden = !(requestOnline || pending || mailSupported);
+        elements.btnRequest.hidden = !requestOnline;
+        elements.btnMail.hidden = elements.btnMailCopy.hidden = !mailSupported;
+        elements.btnMail.disabled = elements.btnMailCopy.disabled = mailBusy;
+        elements.btnMail.textContent = mailBusy ? t.mailBusy : t.mailSend;
+        elements.btnMailCopy.textContent = t.mailCopy;
         elements.requestOffline.hidden = requestOnline !== false || pending;
         elements.requestOfflineText.textContent = t.requestOffline;
         if (!elements.btnRequestRetry.disabled) elements.btnRequestRetry.textContent = t.requestRetry;
@@ -1868,6 +1898,27 @@
         setTimeout(() => { elements.btnCopyMachineText.textContent = I18N[currentLang].machineCopy; }, 1600);
       });
 
+      if (mailSupported) {
+        const mailRequest = async mode => {
+          const t = I18N[currentLang];
+          const applicantName = elements.requestName.value.trim();
+          if (!applicantName) {
+            showStatus(t.requestNameRequired, 'error');
+            elements.requestName.focus();
+            return;
+          }
+          mailBusy = true;
+          renderRequest();
+          const result = await window.DesktopLicense.mailRequest({ applicantName, applicantNote: elements.requestNote.value.trim(), mode })
+            .catch(error => ({ ok: false, error: error.message }));
+          mailBusy = false;
+          renderRequest();
+          if (result && result.ok) showStatus((mode === 'copy' ? t.mailCopied : t.mailOpened).replace('{email}', result.email), 'success');
+          else showStatus(`${t.mailFailed}${(result && result.error) || ''}`, 'error');
+        };
+        elements.btnMail.addEventListener('click', () => mailRequest('open'));
+        elements.btnMailCopy.addEventListener('click', () => mailRequest('copy'));
+      }
       if (window.DesktopLicense && typeof window.DesktopLicense.requestInfo === 'function') {
         // 探测授权服务器：首次打开、点「重新检测」、以及离线时每 30 秒自动重试
         const probeRequestService = async () => {

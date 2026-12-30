@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'f12-license-test-'));
 process.env.F12_LICENSE_REGISTRY_FILE = path.join(testDir, 'registry.json');
+process.env.F12_LICENSE_SIGNING_KEY_FILE = path.join(testDir, 'signing-key.json');
 process.on('exit', () => fs.rmSync(testDir, { recursive: true, force: true }));
 const service = require('./models/f12-license-service');
 const registry = require('./models/f12-license-registry');

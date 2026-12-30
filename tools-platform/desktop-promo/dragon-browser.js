@@ -10,6 +10,7 @@ const TAB_HEIGHT = 34;
 const TOOLBAR_HEIGHT = 40;
 const PANEL_HEIGHT = 240, FIND_HEIGHT = 38;
 const NOTICE_HEIGHT = 32;
+const SNAPSHOT_WIDTH = 1280;
 const OPERATOR_EXIT_MS = 480; // Allow the shared 440 ms exit transition to finish.
 const ZOOM_LEVELS = [.25, .33, .5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 
@@ -66,6 +67,20 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
         getHost: () => sidebarMode && sidebarHost && !sidebarHost.isDestroyed() ? sidebarHost : null,
         onEvent: value => { if (sidebarHost && !sidebarHost.isDestroyed()) sidebarHost.webContents.send('dragon-browser:pip-pointer', value); }
     });
+    // 批量抓取页右下角有进度浮窗：告诉它小窗盖住了哪一块（换算成页面自己的坐标），由它让开
+    let pipRect = null;
+    function tellPip(tab, reloaded = false) {
+        if (!tab?.pipAware || tab.closed || tab.page.webContents.isDestroyed()) return;
+        let area = null;
+        if (pipRect && sidebarMode && sidebarHost && !sidebarHost.isDestroyed() && sidebarBounds && attached === tab.page) {
+            const host = sidebarHost.webContents.getZoomFactor() || 1, page = tab.page.webContents.getZoomFactor() || 1;
+            area = { x: (pipRect.x * host - sidebarBounds.x) / page, y: (pipRect.y * host - sidebarBounds.y) / page, width: pipRect.width * host / page, height: pipRect.height * host / page };
+        }
+        const key = JSON.stringify(area);
+        if (!reloaded && key === (tab.pipKey || 'null')) return;
+        tab.pipKey = key;
+        tab.page.webContents.executeJavaScript(`window.__dragonPipRect=${key};window.__uivf12AvoidPip?.();void 0`).catch(() => {});
+    }
     async function snapshot() {
         const wc = active()?.page.webContents;
         if (!wc || wc.isDestroyed()) return null;
@@ -75,7 +90,10 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
             new Promise(resolve => { timer = setTimeout(() => resolve(null), 700); })
         ]);
         clearTimeout(timer);
-        return image && !image.isEmpty() ? 'data:image/jpeg;base64,' + image.toJPEG(82).toString('base64') : null;
+        if (!image || image.isEmpty()) return null;
+        // 只用来衔接动画和显示小窗，缩小后编码、传输、解码都快得多
+        const small = image.getSize().width > SNAPSHOT_WIDTH ? image.resize({ width: SNAPSHOT_WIDTH, quality: 'good' }) : image;
+        return 'data:image/jpeg;base64,' + small.toJPEG(82).toString('base64');
     }
     // 侧栏模式没有下载面板/提示条：在「下载」按钮下方用置顶透明视图显示下载横幅。
     const downloadToast = createDownloadToast({
@@ -198,6 +216,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
             if (tab) { tab.page.setBounds(sidebarBounds); tab.onLayout?.();layoutOperator(tab); }
             pipOverlay.raise();
             downloadToast.raise();
+            tellPip(tab);
             return;
         }
         const [width, height] = win.getContentSize();
@@ -553,6 +572,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
             tab.readingLayout=null;layoutEpoch++;pushState();clearTimeout(layoutTimer);
             layoutTimer=setTimeout(measureLayout,700);
         };
+        wc.on('dom-ready', () => tellPip(tab, true));
         const events = ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading'];
         events.forEach(event => wc.on(event, changed));
         wc.on('before-input-event', keyboard);
@@ -811,7 +831,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
             layout(); pushState();
         },
         setSidebarBounds(bounds) { sidebarBounds = bounds; if (bounds) lastBounds = bounds; layout(); },
-        setPip: rect => pipOverlay.set(rect), snapshot,
+        setPip(rect) { pipRect = rect || null; tellPip(active()); return pipOverlay.set(rect); }, snapshot,
         // Compatibility for older renderer callers: open externally, never detach the native page.
         popout() {
             const url=webUrl(active()?.page.webContents.getURL());

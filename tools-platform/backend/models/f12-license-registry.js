@@ -56,7 +56,9 @@ function createRecord(input) {
         renewedBy: null,
         revokedAt: null,
         revokeReason: '',
-        archivedAt: null
+        archivedAt: null,
+        ...(input.validityMode ? { validityMode: String(input.validityMode) } : {}),
+        ...(input.smartRollover ? { smartRollover: input.smartRollover } : {})
     };
     state.licenses.unshift(record);
     writeState(state);

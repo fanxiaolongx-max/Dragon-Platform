@@ -104,6 +104,8 @@ html[data-platform-theme="light"] .packer-feedback button {
 }
 html[data-platform-theme="light"] .packer-feedback button.accept {
     border-color: #115eee !important;
+    background: #1f5fe0 !important;
+    color: #fff !important;
 }
 html[data-platform-theme="light"] .packer-feedback button:focus-visible, html[data-platform-theme="light"] .packer-feedback input:focus-visible {
     outline: 2px solid #005fff !important;
@@ -253,16 +255,18 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
             </label>
             <label class="flex items-start gap-2">
               <input id="extLicense" type="checkbox" checked class="mt-0.5 accent-indigo-500">
-              <span>启用每月 License <small class="block text-slate-500">密钥内含签名有效期，可完全离线验证；联网时额外检查失效状态。</small></span>
+              <span>启用 License 授权 <small class="block text-slate-500">密钥内含签名有效期，可完全离线验证；联网时额外检查失效状态。</small></span>
             </label>
-            <input id="licenseLabel" type="text" maxlength="120" class="input-field w-full rounded-lg px-3 py-2 text-xs" placeholder="授权对象/备注（例如：张三的办公电脑）">
-            <div class="grid grid-cols-2 gap-2">
-              <button id="issueLicenseBtn" type="button" class="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/25">
-                单独签发本月 License
-              </button>
-              <button id="manageLicensesBtn" type="button" class="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25">
-                管理 License
-              </button>
+            <div class="rounded-lg border border-cyan-400/25 bg-slate-950/45 p-2.5 space-y-2">
+              <p id="licenseHubHint" class="text-[11px] leading-relaxed text-slate-400">F12 插件 License 已统一收口至「授权中枢控制台」签发与管理，支持月底智能顺延至下月底与多周期续期。</p>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="openLicenseIssueBtn" type="button" class="rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-500/25">
+                  前往授权中心签发 ↗
+                </button>
+                <button id="manageLicensesBtn" type="button" class="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25">
+                  统一管理 F12 License ↗
+                </button>
+              </div>
             </div>
             <label class="flex items-start gap-2">
               <input id="extManualLaunch" type="checkbox" checked class="mt-0.5 accent-indigo-500">
@@ -327,55 +331,35 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
       <div id="netcareStoreGuideActions" hidden style="display:none" class="flex flex-wrap items-center gap-2">
         <span class="text-xs text-slate-400">NetCare 方案审计打包时附带上架指南，点击可查看并复制提交文案。</span>
       </div>
-      <div id="licenseResult" class="hidden rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-100">
-        <div class="mb-2 font-semibold">本月 License 密钥（请单独提供给扩展使用者）</div>
-        <textarea id="licenseToken" readonly rows="4" class="input-field w-full rounded-lg p-2 font-mono text-[10px]"></textarea>
-        <div class="mt-2 flex items-center justify-between gap-2">
-          <span id="licenseExpiry" class="text-amber-200/80"></span>
-          <button id="copyLicenseBtn" type="button" class="rounded-lg bg-amber-500 px-3 py-1.5 font-semibold text-slate-950">复制密钥</button>
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-400/25 bg-slate-950/30 px-3.5 py-2.5 text-xs text-slate-300">
+        <span id="licenseBarHint">🔑 F12 插件 License 已统一至项目「授权中枢控制台」管理（支持月底智能顺延）</span>
+        <div class="flex items-center gap-2">
+          <button id="quickOpenLicenseIssueBtn" type="button" class="rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/25">签发当前插件 License ↗</button>
+          <button id="quickOpenLicenseManageBtn" type="button" class="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-500/25">管理台账 ↗</button>
         </div>
       </div>
     </div>
 
   </div>
 
-  <div id="licenseManager" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
-    <section class="glass-panel flex max-h-[88vh] w-full max-w-5xl flex-col rounded-2xl p-5">
-      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-xl font-bold text-white">License 管理</h2>
-          <p class="mt-1 text-xs text-slate-400">每把新版 License 均可单独撤销、恢复、续期或归档。旧版无 ID 密钥不在此列表中。</p>
-        </div>
-        <div class="flex gap-2">
-          <button id="refreshLicensesBtn" type="button" class="rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-500">刷新</button>
-          <button id="closeLicenseManagerBtn" type="button" class="rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-600">关闭</button>
-        </div>
-      </div>
-      <div class="mb-3 grid gap-2 md:grid-cols-[minmax(180px,0.8fr)_minmax(240px,1.2fr)_auto_auto]">
-        <select id="licenseProductFilter" class="input-field rounded-lg px-3 py-2 text-sm" aria-label="按扩展名称筛选">
-          <option value="">全部扩展</option>
-        </select>
-        <input id="licenseSearchInput" type="search" class="input-field rounded-lg px-3 py-2 text-sm" placeholder="搜索扩展名称、备注、License ID 或月份">
-        <select id="licensePageSize" class="input-field rounded-lg px-3 py-2 text-sm" aria-label="每页数量">
-          <option value="10">每页 10 条</option>
-          <option value="20">每页 20 条</option>
-          <option value="50">每页 50 条</option>
-        </select>
-        <label class="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">
-          <input id="showArchivedLicenses" type="checkbox" checked class="accent-indigo-500">显示已归档
-        </label>
-      </div>
-      <div id="licenseManagerStatus" class="mb-2 text-xs text-slate-400"></div>
-      <div id="licenseList" class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"></div>
-      <div id="licensePagination" class="mt-3 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-        <button id="licensePrevPage" type="button" class="rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">上一页</button>
-        <span id="licensePageInfo" class="text-xs text-slate-300">第 1 / 1 页</span>
-        <button id="licenseNextPage" type="button" class="rounded-lg bg-slate-700 px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">下一页</button>
-      </div>
-    </section>
-  </div>
+  <dialog id="licenseRequestDialog" class="packer-feedback" aria-labelledby="licenseRequestTitle">
+    <h2 id="licenseRequestTitle">邮件申请 License</h2>
+    <p>授权由管理员签发。填好下面两项，点「打开邮件」会自动写好申请内容，你确认后发送即可。</p>
+    <label class="license-request-field"><span>申请人（必填）</span><input id="licenseRequestName" maxlength="60" placeholder="姓名或团队"></label>
+    <label class="license-request-field"><span>用途说明（可选）</span><input id="licenseRequestNote" maxlength="200" placeholder="例如：部门内部使用，希望授权 3 个月"></label>
+    <label class="license-request-field"><span id="licenseRequestTo"></span><textarea id="licenseRequestBody" readonly rows="9"></textarea></label>
+    <p id="licenseRequestStatus" role="status"></p>
+    <div>
+      <button id="licenseRequestClose" type="button">关闭</button>
+      <button id="licenseRequestCopy" type="button">复制申请内容</button>
+      <button id="licenseRequestSend" type="button" class="accept">打开邮件</button>
+    </div>
+  </dialog>
 
   <style>
+    .license-request-field{display:block;margin:12px 0;font-size:12px}.license-request-field span{display:block;margin-bottom:5px}
+    #licenseRequestStatus:not(:empty){margin-bottom:12px}
+    .license-request-field textarea{width:100%;padding:9px;border:1px solid #52627e;border-radius:9px;background:transparent;color:inherit;font:11px/1.55 ui-monospace,Menlo,Consolas,monospace;resize:vertical;overflow-wrap:anywhere}
     .packer-feedback{width:min(500px,calc(100vw - 32px));max-height:calc(100vh - 40px);padding:24px;border:1px solid #3b4b66;border-radius:16px;background:#182337;color:#e7eef8;box-shadow:0 24px 80px #0006;overflow:auto}
     .packer-feedback::backdrop{background:#111c3266;backdrop-filter:blur(4px)}.packer-feedback h2{font-size:18px;font-weight:650;margin:0 0 14px}.packer-feedback p{font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;color:#b9c8dc}.packer-feedback input{width:100%;margin:10px 0;padding:10px 12px;border:1px solid #425575;border-radius:8px;background:#111c2c;color:inherit}.packer-feedback input[hidden]{display:none}.packer-feedback form>div{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}.packer-feedback button{padding:8px 18px;border:1px solid #405575;border-radius:8px;background:#23334c;color:inherit;font:inherit;cursor:pointer}.packer-feedback button.accept{background:#286ef0;border-color:#286ef0;color:white}.packer-feedback button:focus-visible,.packer-feedback input:focus-visible{outline:2px solid #89b5ff;outline-offset:3px}
   </style>
@@ -495,8 +479,6 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
       document.getElementById('extObfuscate').checked = false;
       document.getElementById('extLicense').checked = true;
       document.getElementById('extManualLaunch').checked = true;
-      document.getElementById('licenseLabel').value = '';
-      document.getElementById('licenseResult').classList.add('hidden');
       setOptionalPermissions();
       if (clearCode) document.getElementById('extCode').value = '';
       updateStoreGuideUI();
@@ -824,7 +806,6 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
         obfuscateRequested: document.getElementById('extPackageTarget').value !== 'store'
           && document.getElementById('extObfuscate').checked,
         licenseRequested: document.getElementById('extLicense').checked,
-        licenseLabel: document.getElementById('licenseLabel').value.trim(),
         runAt: document.getElementById('extRunAt').value,
         allFrames: document.getElementById('extAllFrames').checked,
         optionalPermissions: [...document.querySelectorAll('[data-extra-permission]:checked')]
@@ -833,18 +814,7 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
       };
     }
 
-    async function issueMonthlyLicense(productId, label = '') {
-      const token = localStorage.getItem('tools_token');
-      const params = new URLSearchParams({ productId });
-      if (label) params.set('label', label);
-      const res = await fetch(`/api/custom-tools/f12-to-extension/monthly-license?${params.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(payload.error || `License 签发失败（HTTP ${res.status}）`);
-      return payload;
-    }
-
+    let resolvedLicenseAdminUrl = '/desktop-license-admin';
     const cachedLicensePackagingConfigs = new Map();
     async function getLicensePackagingConfig(productId) {
       const cacheKey = String(productId || '').trim();
@@ -857,6 +827,8 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok || !payload.publicKeyJwk || !payload.manifestKey) throw new Error(payload.error || `读取扩展身份配置失败（HTTP ${res.status}）`);
+      if (payload.licenseAdminUrl) resolvedLicenseAdminUrl = payload.licenseAdminUrl;
+      applyLicenseRequestMode(payload.licenseRequest);
       cachedLicensePackagingConfigs.set(cacheKey, payload);
       return payload;
     }
@@ -884,274 +856,147 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
         ? '/* TP_NETCARE_RFC_WORD_V1 */\n' + obfuscated : obfuscated;
     }
 
-    function showLicenseResult(issued) {
-      const result = document.getElementById('licenseResult');
-      document.getElementById('licenseToken').value = issued.token;
-      document.getElementById('licenseExpiry').textContent = `License ID：${issued.payload.licenseId || '旧版'}｜有效月份：${issued.payload.month}｜到期：${new Date(issued.payload.expiresAt).toLocaleString()}`;
-      result.classList.remove('hidden');
+    let licenseRequestInfo = null;
+    // 桌面版没有签发权，按钮改为「邮件申请授权」；服务器网页仍打开授权中枢
+    function applyLicenseRequestMode(info) {
+      if (!info || !info.email || licenseRequestInfo) return;
+      licenseRequestInfo = info;
+      for (const id of ['openLicenseIssueBtn', 'quickOpenLicenseIssueBtn']) document.getElementById(id).textContent = '邮件申请授权';
+      for (const id of ['manageLicensesBtn', 'quickOpenLicenseManageBtn']) document.getElementById(id).hidden = true;
+      document.getElementById('licenseHubHint').textContent = '桌面版打包的插件由管理员统一授权。点下方按钮会自动写好申请邮件，发送后等管理员回复密钥。';
+      document.getElementById('licenseBarHint').textContent = '🔑 插件需要 License 才能使用，请发邮件向管理员申请';
     }
 
-    const licenseManager = document.getElementById('licenseManager');
-    const licenseList = document.getElementById('licenseList');
-    const licenseManagerStatus = document.getElementById('licenseManagerStatus');
-    let managedLicenses = [];
-    const licenseManagerState = { page: 1, pageSize: 10, total: 0, totalPages: 1, products: [], productId: '', loading: false };
-
-    function escapeLicenseHtml(value) {
-      return String(value ?? '').replace(/[&<>"']/g, char => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
-      })[char]);
-    }
-
-    function licenseIdentity(record) {
-      return [
-        `扩展名称：${record.productId}`,
-        `授权对象/备注：${record.label || '未填写'}`,
-        `License ID：${record.licenseId}`,
-        `有效月份：${record.month}`,
-        `到期时间：${new Date(record.expiresAt).toLocaleString()}`
-      ].join('\n');
-    }
-
-    async function licenseAdminRequest(path, options = {}) {
-      const authToken = localStorage.getItem('tools_token');
-      const response = await fetch(path, {
-        ...options,
-        headers: {
-          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-          ...(options.headers || {})
-        }
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || `请求失败（HTTP ${response.status}）`);
-      return body;
-    }
-
-    function displayedLicenseStatus(record) {
-      if (record.status === 'revoked') return { text: '已撤销', css: 'border-red-500/40 bg-red-500/15 text-red-200' };
-      if (record.status === 'archived') return { text: '已归档', css: 'border-slate-500/40 bg-slate-500/15 text-slate-300' };
-      if (Date.now() >= Number(record.expiresAt)) return { text: '已过期', css: 'border-amber-500/40 bg-amber-500/15 text-amber-200' };
-      if (Date.now() < Number(record.notBefore)) return { text: '待生效', css: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200' };
-      return { text: '有效', css: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200' };
-    }
-
-    function renderLicenseManager() {
-      const records = managedLicenses;
-      if (!records.length) {
-        licenseList.innerHTML = '<div class="rounded-xl border border-white/10 p-8 text-center text-sm text-slate-400">没有符合条件的 License 记录</div>';
-        return;
+    let licenseConfigReady = null;
+    function loadLicenseMode() {
+      if (!licenseConfigReady) {
+        const token = localStorage.getItem('tools_token');
+        licenseConfigReady = fetch('/api/custom-tools/f12-to-extension/license-config', {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        }).then(async res => {
+          const payload = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error('license-config');
+          if (payload.licenseAdminUrl) resolvedLicenseAdminUrl = payload.licenseAdminUrl;
+          applyLicenseRequestMode(payload.licenseRequest);
+        }).catch(() => { licenseConfigReady = null; });
       }
-      licenseList.innerHTML = records.map(record => {
-        const status = displayedLicenseStatus(record);
-        return `<article class="rounded-xl border border-white/10 bg-slate-950/45 p-4" data-license-card="${escapeLicenseHtml(record.licenseId)}">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <strong class="text-base text-white">${escapeLicenseHtml(record.productId)}</strong>
-                <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${status.css}">${status.text}</span>
-              </div>
-              <div class="mt-1 text-xs text-cyan-200">${escapeLicenseHtml(record.label || '未填写授权对象/备注')}</div>
-            </div>
-            <div class="flex flex-wrap justify-end gap-1.5">
-              <button data-license-action="copy" data-license-id="${escapeLicenseHtml(record.licenseId)}" class="rounded-md bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white">复制密钥</button>
-              <button data-license-action="renew" data-license-id="${escapeLicenseHtml(record.licenseId)}" class="rounded-md bg-cyan-600 px-2.5 py-1.5 text-[11px] font-semibold text-white">续期</button>
-              ${record.status === 'active'
-                ? `<button data-license-action="revoke" data-license-id="${escapeLicenseHtml(record.licenseId)}" class="rounded-md bg-red-600 px-2.5 py-1.5 text-[11px] font-semibold text-white">撤销</button>`
-                : `<button data-license-action="restore" data-license-id="${escapeLicenseHtml(record.licenseId)}" class="rounded-md bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white">恢复</button>`}
-              ${record.status !== 'archived' ? `<button data-license-action="archive" data-license-id="${escapeLicenseHtml(record.licenseId)}" class="rounded-md bg-slate-700 px-2.5 py-1.5 text-[11px] font-semibold text-white">归档/清除</button>` : ''}
-            </div>
-          </div>
-          <dl class="mt-3 grid gap-x-4 gap-y-1 text-[11px] text-slate-400 md:grid-cols-2">
-            <div><dt class="inline text-slate-500">License ID：</dt><dd class="inline break-all font-mono text-slate-300">${escapeLicenseHtml(record.licenseId)}</dd></div>
-            <div><dt class="inline text-slate-500">有效月份：</dt><dd class="inline text-slate-300">${escapeLicenseHtml(record.month)}</dd></div>
-            <div><dt class="inline text-slate-500">签发时间：</dt><dd class="inline text-slate-300">${escapeLicenseHtml(new Date(record.issuedAt).toLocaleString())}</dd></div>
-            <div><dt class="inline text-slate-500">到期时间：</dt><dd class="inline text-slate-300">${escapeLicenseHtml(new Date(record.expiresAt).toLocaleString())}</dd></div>
-            ${record.revokeReason ? `<div class="md:col-span-2"><dt class="inline text-red-300">撤销原因：</dt><dd class="inline text-red-200">${escapeLicenseHtml(record.revokeReason)}</dd></div>` : ''}
-          </dl>
-        </article>`;
-      }).join('');
+      return licenseConfigReady;
     }
+    loadLicenseMode();
 
-    function renderLicenseProductFilter() {
-      const select = document.getElementById('licenseProductFilter');
-      const currentName = document.getElementById('extName').value.trim();
-      select.replaceChildren();
-      const allOption = document.createElement('option');
-      allOption.value = '';
-      allOption.textContent = '全部扩展';
-      select.appendChild(allOption);
-      const usedNames = new Set();
-      const appendGroup = (label, names) => {
-        const uniqueNames = names
-          .map(name => String(name || '').trim())
-          .filter(name => name && !usedNames.has(name));
-        uniqueNames.forEach(name => usedNames.add(name));
-        if (!uniqueNames.length) return;
-        const group = document.createElement('optgroup');
-        group.label = label;
-        uniqueNames.forEach(productId => {
-          const option = document.createElement('option');
-          option.value = productId;
-          option.textContent = productId === currentName ? `${productId}（当前选择）` : productId;
-          group.appendChild(option);
-        });
-        select.appendChild(group);
+    function buildLicenseRequest() {
+      const value = id => document.getElementById(id).value.trim();
+      const product = value('extName');
+      const applicant = value('licenseRequestName');
+      const note = value('licenseRequestNote');
+      const hub = `${resolvedLicenseAdminUrl}?${new URLSearchParams({ view: 'f12Issue', product, label: applicant })}`;
+      return {
+        subject: `[F12 License 申请] ${product} - ${applicant || '待填写'}`,
+        body: [
+          '您好，申请 F12 插件 License，信息如下：',
+          '',
+          `插件名称：${product}`,
+          `插件版本：${value('extVersion') || '未填写'}`,
+          `申请人：${applicant || '待填写'}`,
+          `用途说明：${note || '无'}`,
+          `机器码：${licenseRequestInfo.machineCode || '未能读取'}`,
+          `桌面版版本：${licenseRequestInfo.clientVersion || '未知'}`,
+          `申请时间：${new Date().toLocaleString()}`,
+          '',
+          `管理员签发入口：${hub}`
+        ].join('\n')
       };
-      appendGroup('当前编辑', [currentName]);
-      appendGroup('系统内置脚本', Object.values(BUILTIN_SCRIPTS).map(script => script.name));
-      appendGroup('服务器保存脚本', serverScripts.map(script => script.name));
-      appendGroup('License 历史扩展', licenseManagerState.products);
-      select.value = licenseManagerState.productId;
     }
 
-    function renderLicensePagination() {
-      document.getElementById('licensePageInfo').textContent = `第 ${licenseManagerState.page} / ${licenseManagerState.totalPages} 页`;
-      document.getElementById('licensePrevPage').disabled = licenseManagerState.loading || licenseManagerState.page <= 1;
-      document.getElementById('licenseNextPage').disabled = licenseManagerState.loading || licenseManagerState.page >= licenseManagerState.totalPages;
-    }
+    function refreshLicenseRequest() { document.getElementById('licenseRequestBody').value = buildLicenseRequest().body; }
 
-    async function refreshLicenseManager({ resetPage = false } = {}) {
-      if (resetPage) licenseManagerState.page = 1;
-      licenseManagerState.loading = true;
-      licenseManagerStatus.textContent = '正在读取 License 台账…';
-      renderLicensePagination();
+    let licenseRecipientReady = null;
+    function showLicenseRecipient() {
+      document.getElementById('licenseRequestTo').textContent = `邮件内容（收件人：${licenseRequestInfo.email}）`;
+    }
+    // 收件人随网络环境变化，每次打开都重新获取；失败时沿用上次的结果
+    async function refreshLicenseRecipient() {
       try {
-        const params = new URLSearchParams({
-          includeArchived: document.getElementById('showArchivedLicenses').checked ? '1' : '0',
-          page: String(licenseManagerState.page),
-          pageSize: String(licenseManagerState.pageSize)
+        const token = localStorage.getItem('tools_token');
+        const res = await fetch('/api/custom-tools/f12-to-extension/license-config?refreshNetwork=1', {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          signal: AbortSignal.timeout(8000)
         });
-        const keyword = document.getElementById('licenseSearchInput').value.trim();
-        if (licenseManagerState.productId) params.set('productId', licenseManagerState.productId);
-        if (keyword) params.set('q', keyword);
-        const body = await licenseAdminRequest(`/api/custom-tools/f12-to-extension/licenses?${params}`);
-        managedLicenses = body.licenses || [];
-        licenseManagerState.page = Number(body.page) || 1;
-        licenseManagerState.pageSize = Number(body.pageSize) || licenseManagerState.pageSize;
-        licenseManagerState.total = Number(body.total) || 0;
-        licenseManagerState.totalPages = Number(body.totalPages) || 1;
-        licenseManagerState.products = Array.isArray(body.products) ? body.products : [];
-        const filterText = licenseManagerState.productId || '全部扩展';
-        licenseManagerStatus.textContent = `共 ${licenseManagerState.total} 条记录 · 当前筛选：${filterText}`;
-        renderLicenseProductFilter();
-        renderLicenseManager();
-      } catch (error) {
-        licenseManagerStatus.textContent = `读取失败：${error.message}`;
-        licenseList.innerHTML = '';
-      } finally {
-        licenseManagerState.loading = false;
-        renderLicensePagination();
-      }
+        const info = (await res.json()).licenseRequest;
+        if (res.ok && info && info.email) licenseRequestInfo = info;
+      } catch (_) {}
+      showLicenseRecipient();
+      refreshLicenseRequest();
     }
 
-    document.getElementById('manageLicensesBtn').addEventListener('click', async () => {
-      const currentProductId = document.getElementById('extName').value.trim();
-      licenseManagerState.productId = currentProductId;
-      licenseManagerState.page = 1;
-      licenseManagerState.pageSize = Number(document.getElementById('licensePageSize').value) || 10;
-      document.getElementById('licenseSearchInput').value = '';
-      licenseManager.classList.remove('hidden');
-      licenseManager.classList.add('flex');
-      await refreshLicenseManager();
-    });
-    document.getElementById('closeLicenseManagerBtn').addEventListener('click', () => {
-      licenseManager.classList.add('hidden');
-      licenseManager.classList.remove('flex');
-    });
-    document.getElementById('refreshLicensesBtn').addEventListener('click', refreshLicenseManager);
-    document.getElementById('licenseProductFilter').addEventListener('change', event => {
-      licenseManagerState.productId = event.target.value;
-      refreshLicenseManager({ resetPage: true });
-    });
-    let licenseSearchTimer = null;
-    document.getElementById('licenseSearchInput').addEventListener('input', () => {
-      clearTimeout(licenseSearchTimer);
-      licenseSearchTimer = setTimeout(() => refreshLicenseManager({ resetPage: true }), 260);
-    });
-    document.getElementById('showArchivedLicenses').addEventListener('change', () => refreshLicenseManager({ resetPage: true }));
-    document.getElementById('licensePageSize').addEventListener('change', event => {
-      licenseManagerState.pageSize = Number(event.target.value) || 10;
-      refreshLicenseManager({ resetPage: true });
-    });
-    document.getElementById('licensePrevPage').addEventListener('click', () => {
-      if (licenseManagerState.page <= 1 || licenseManagerState.loading) return;
-      licenseManagerState.page -= 1;
-      refreshLicenseManager();
-    });
-    document.getElementById('licenseNextPage').addEventListener('click', () => {
-      if (licenseManagerState.page >= licenseManagerState.totalPages || licenseManagerState.loading) return;
-      licenseManagerState.page += 1;
-      refreshLicenseManager();
-    });
+    async function openLicenseRequest() {
+      if (!document.getElementById('extName').value.trim()) return packerAlert('请先填写扩展名称，License 只对这个名称有效。');
+      licenseRecipientReady = refreshLicenseRecipient();
+      showLicenseRecipient();
+      document.getElementById('licenseRequestStatus').textContent = '';
+      refreshLicenseRequest();
+      document.getElementById('licenseRequestDialog').showModal();
+      document.getElementById('licenseRequestName').focus();
+    }
 
-    licenseList.addEventListener('click', async event => {
-      const button = event.target.closest('[data-license-action]');
-      if (!button) return;
-      const record = managedLicenses.find(item => item.licenseId === button.dataset.licenseId);
-      if (!record) return;
-      const action = button.dataset.licenseAction;
-      button.disabled = true;
+    function licenseRequestReady() {
+      if (document.getElementById('licenseRequestName').value.trim()) return true;
+      document.getElementById('licenseRequestStatus').textContent = '请先填写申请人。';
+      document.getElementById('licenseRequestName').focus();
+      return false;
+    }
+
+    for (const id of ['licenseRequestName', 'licenseRequestNote']) document.getElementById(id).addEventListener('input', refreshLicenseRequest);
+    document.getElementById('licenseRequestClose').addEventListener('click', () => document.getElementById('licenseRequestDialog').close());
+    document.getElementById('licenseRequestSend').addEventListener('click', async () => {
+      if (!licenseRequestReady()) return;
+      await licenseRecipientReady;
+      const mail = buildLicenseRequest();
+      // Windows 打开外部链接上限约 2081 字符：超长时依次缩短说明、去掉签发链接（复制的内容始终完整）
+      const shortNote = mail.body.replace(/^(用途说明：.{40}).*$/m, '$1…');
+      const hrefs = [mail.body, shortNote, shortNote.replace(/\n+管理员签发入口：.*$/, '')]
+        .map(body => `mailto:${licenseRequestInfo.email}?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`);
+      const link = document.createElement('a');
+      link.href = hrefs.find(href => href.length <= 1900) || hrefs[2];
+      link.target = '_blank';
+      link.click();
+      document.getElementById('licenseRequestStatus').textContent = '已尝试打开邮件程序。如果没有反应，请点「复制申请内容」，手动发到上面的邮箱。';
+    });
+    document.getElementById('licenseRequestCopy').addEventListener('click', async () => {
+      if (!licenseRequestReady()) return;
+      await licenseRecipientReady;
+      const mail = buildLicenseRequest();
+      const text = `收件人：${licenseRequestInfo.email}\n主题：${mail.subject}\n\n${mail.body}`;
+      const status = document.getElementById('licenseRequestStatus');
       try {
-        if (action === 'copy') {
-          await navigator.clipboard.writeText(record.token);
-          button.textContent = '已复制';
-          setTimeout(() => { button.textContent = '复制密钥'; button.disabled = false; }, 1200);
-          return;
-        }
-        if (action === 'revoke') {
-          if (!await packerConfirm(`确认立即撤销以下 License？\n\n${licenseIdentity(record)}\n\n撤销后，扩展下次在线校验即会失效；此操作可以恢复。`)) return;
-          const reason = await packerPrompt('可填写撤销原因（可留空）：', record.revokeReason || '');
-          if(reason===null)return;
-          await licenseAdminRequest(`/api/custom-tools/f12-to-extension/licenses/${encodeURIComponent(record.licenseId)}/revoke`, {
-            method: 'POST', body: JSON.stringify({ reason })
-          });
-        } else if (action === 'restore') {
-          if (!await packerConfirm(`确认恢复以下 License？\n\n${licenseIdentity(record)}\n\n若密钥本身已过期，恢复状态后仍不会重新生效，需要续期。`)) return;
-          await licenseAdminRequest(`/api/custom-tools/f12-to-extension/licenses/${encodeURIComponent(record.licenseId)}/restore`, { method: 'POST' });
-        } else if (action === 'renew') {
-          if (!await packerConfirm(`确认为以下 License 续期并生成一把新密钥？\n\n${licenseIdentity(record)}\n\n旧密钥不会自动撤销。`)) return;
-          const month = await packerPrompt('目标月份（YYYY-MM）；留空则自动选择下一有效月份：', '') ?? null;
-          if (month === null) return;
-          const body = await licenseAdminRequest(`/api/custom-tools/f12-to-extension/licenses/${encodeURIComponent(record.licenseId)}/renew`, {
-            method: 'POST', body: JSON.stringify({ month: month.trim() || undefined })
-          });
-          showLicenseResult(body);
-          packerAlert(`续期成功。\n\n新 License ID：${body.payload.licenseId}\n有效月份：${body.payload.month}\n请复制并提供新密钥。`);
-        } else if (action === 'archive') {
-          const typedName = await packerPrompt(`归档/清除以下 License 记录：\n\n${licenseIdentity(record)}\n\n归档会让密钥失效，但记录仍可恢复。\n为避免误操作，请完整输入扩展名称确认：`, '');
-          if (typedName === null) return;
-          if (typedName !== record.productId) throw new Error('输入的扩展名称不一致，已取消归档');
-          await licenseAdminRequest(`/api/custom-tools/f12-to-extension/licenses/${encodeURIComponent(record.licenseId)}/archive`, { method: 'POST' });
-        }
-        await refreshLicenseManager();
-      } catch (error) {
-        packerAlert(`License 操作失败：${error.message}`);
-      } finally {
-        if (action !== 'copy') button.disabled = false;
+        await navigator.clipboard.writeText(text);
+        status.textContent = '已复制，可粘贴到任意邮箱发送。';
+      } catch (_) {
+        document.getElementById('licenseRequestBody').select();
+        status.textContent = '自动复制失败，已选中邮件内容，请按 Ctrl+C（Mac 按 ⌘C）复制。';
       }
     });
 
-    document.getElementById('copyLicenseBtn').addEventListener('click', async () => {
-      await navigator.clipboard.writeText(document.getElementById('licenseToken').value);
-      document.getElementById('copyLicenseBtn').textContent = '已复制';
-      setTimeout(() => { document.getElementById('copyLicenseBtn').textContent = '复制密钥'; }, 1200);
-    });
+    async function openUnifiedLicenseHub(view) {
+      await loadLicenseMode();
+      if (licenseRequestInfo) return openLicenseRequest();
+      const base = resolvedLicenseAdminUrl;
+      const productId = document.getElementById('extName').value.trim();
+      const params = new URLSearchParams({ view: view || 'f12Registry' });
+      if (productId) params.set('product', productId);
+      const targetUrl = `${base}${base.includes('?') ? '&' : '?'}${params.toString()}`;
+      // window.open 带 noopener 时总是返回 null，无法判断是否打开；用链接打开，避免把当前打包页一起跳走
+      const link = document.createElement('a');
+      link.href = targetUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.click();
+    }
 
-    document.getElementById('issueLicenseBtn').addEventListener('click', async () => {
-      const button = document.getElementById('issueLicenseBtn');
-      button.disabled = true;
-      button.textContent = '签发中…';
-      try {
-        const productId = document.getElementById('extName').value.trim() || 'My Extension';
-        showLicenseResult(await issueMonthlyLicense(productId, document.getElementById('licenseLabel').value.trim()));
-      } catch (error) {
-        packerAlert('License 签发失败: ' + error.message);
-      } finally {
-        button.disabled = false;
-        button.textContent = '单独签发本月 License';
-      }
-    });
+    document.getElementById('openLicenseIssueBtn').addEventListener('click', () => openUnifiedLicenseHub('f12Issue'));
+    document.getElementById('manageLicensesBtn').addEventListener('click', () => openUnifiedLicenseHub('f12Registry'));
+    document.getElementById('quickOpenLicenseIssueBtn').addEventListener('click', () => openUnifiedLicenseHub('f12Issue'));
+    document.getElementById('quickOpenLicenseManageBtn').addEventListener('click', () => openUnifiedLicenseHub('f12Registry'));
 
     document.getElementById('extLicense').addEventListener('change', event => {
       if (event.target.checked) {
@@ -1209,7 +1054,7 @@ html[data-platform-theme="light"] h1.bg-clip-text { background: none; color: #1e
           options.license = {
             enabled: true,
             productId: options.name,
-            validationUrl: new URL('/api/public/f12-license/validate', window.location.origin).href,
+            validationUrl: licenseConfig.validationUrl || new URL('/api/public/f12-license/validate', window.location.origin).href,
             publicKeyJwk: licenseConfig.publicKeyJwk
           };
           options.manualLaunch = true;

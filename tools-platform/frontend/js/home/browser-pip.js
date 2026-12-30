@@ -54,8 +54,10 @@
             if (!front) return;
             const g = geometry(), { full, small } = nodes();
             document.body.style.setProperty('--dc-pip-left', g.area.left + 'px');
-            full.style.transform = ''; full.classList.remove('is-pip'); full.inert = false;
-            small.style.transform = g.transform; small.classList.add('is-pip'); small.inert = true;
+            full.style.transform = ''; full.classList.remove('is-pip');
+            small.style.transform = g.transform; small.classList.add('is-pip');
+            // 切换可交互状态要重算整页样式，数据多的页面很慢：动画期间先不动，停稳后再切
+            if (settled) { full.inert = false; small.inert = true; }
             small.style.setProperty('--dc-pip-radius', RADIUS / g.scale + 'px');
             Object.assign(card.style, { left: g.x + 'px', top: g.y + 'px', width: g.width + 'px', height: g.outer + 'px' });
             const name = front === 'browser' ? (context() === 'tool' ? document.querySelector('.v2-tool-frame-title')?.textContent : '') || L('当前对话', 'Conversation') : host.title() || L('Dragon 浏览器', 'Dragon Browser');
@@ -75,8 +77,8 @@
             overlayKey = key;
             return bridge.pip(rect);
         }
-        async function takeSnapshot() {
-            const source = await bridge.snapshot().catch(() => null);
+        async function takeSnapshot(early) {
+            const source = await (early || bridge.snapshot().catch(() => null));
             if (!source || !front) return;
             // 窗口不可见时图片解码可能一直不返回，切换不能因此卡住
             await Promise.race([
@@ -101,6 +103,7 @@
                 host.layout();
                 setTimeout(() => { if (run === epoch && front === 'browser') snapshot.hidden = true; }, 250);
             } else { settled = true; host.layout(); }
+            paint();
             watchSnapshot();
         }
         async function dockSmall(node, duration) {
@@ -144,7 +147,8 @@
         async function swap(target = front === 'browser' ? 'page' : 'browser') {
             if (!front || front === target || !settled) return;
             const run = ++epoch;
-            if (bridge && target === 'page') { await takeSnapshot(); if (run !== epoch) return; }
+            const early = primed; primed = null;
+            if (bridge && target === 'page') { await takeSnapshot(early); if (run !== epoch) return; }
             const before = geometry(), outgoing = nodes().full, incoming = nodes().small;
             settled = false;
             if (bridge) { await nextFrame(); if (run !== epoch) return; }
@@ -154,7 +158,9 @@
                 // 小窗原地长大铺满；原来的全屏页面压到下层，临近结束时再作为新的小窗弹出
                 document.body.classList.add('dc-pip-swapping');
                 card.hidden = true;
-                const grow = play(incoming, [{ transform: before.transform, borderRadius: RADIUS / before.scale + 'px' }, { transform: 'translate(0px, 0px) scale(1)', borderRadius: '0px' }], { duration: 520 });
+                // 只动 transform：显卡先把现有画面直接放大，停下后再重绘清晰，页面正忙也不掉帧。
+                // 加上圆角之类的属性，整段动画就会退回页面主线程逐帧重画
+                const grow = play(incoming, [{ transform: before.transform }, { transform: 'translate(0px, 0px) scale(1)' }], { duration: 520 });
                 const recede = outgoing.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.965)', opacity: .5 }], { duration: 300, easing: EASE, fill: 'both' });
                 await recede.finished.catch(() => {});
                 if (run === epoch) {
@@ -194,10 +200,10 @@
         function setPreferred(pip) { try { localStorage.setItem(prefKey(), pip ? 'pip' : 'split'); } catch { /* 仅本次生效 */ } host.changed(); }
 
         // 拖动与点击：网页小窗的指针事件和桌面镜像转来的事件走同一套逻辑
-        let drag = null;
+        let drag = null, primed = null;   // primed：按下时就开始截图，松开切换时不用再等
         function pointer({ type, x, y, dx, dy }) {
             if (!front || !settled) { drag = null; return; }
-            if (type === 'down') { const g = geometry(); drag = { x: g.x, y: g.y, hit: hitAt(x, y), moved: false }; return; }
+            if (type === 'down') { const g = geometry(); drag = { x: g.x, y: g.y, hit: hitAt(x, y), moved: false }; primed = bridge && front === 'browser' && drag.hit === 'swap' ? bridge.snapshot().catch(() => null) : null; return; }
             if (!drag) return;
             if (!drag.moved && Math.hypot(dx, dy) >= DRAG_SLOP) { drag.moved = true; card.classList.add('is-dragging'); }
             if (drag.moved && type !== 'cancel') {
@@ -208,6 +214,7 @@
             if (type === 'move') return;
             const { moved, hit } = drag; drag = null;
             card.classList.remove('is-dragging');
+            if (moved || type !== 'up') primed = null;
             if (moved) { try { localStorage.setItem('dragon_pip_place_v1', JSON.stringify(place)); } catch { /* 下次用默认位置 */ } }
             else if (type === 'up') act(hit);
         }

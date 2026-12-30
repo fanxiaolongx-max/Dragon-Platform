@@ -320,7 +320,7 @@
             try { history.replaceState(history.state, '', location.pathname + location.search + '#channels'); } catch { location.hash = '#channels'; }
             const available = (window.HomeWelinkThreads?.channels?.() || []).map(c => c.id);
             const tabs = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(el => el.dataset.chatSource);
-            const channel = ['welink', 'weixin', 'telegram'].find(id => available.includes(id) || tabs.includes(id)) || 'welink';
+            const channel = ['welink', 'weixin', 'telegram', 'whatsapp'].find(id => available.includes(id) || tabs.includes(id)) || 'welink';
             window.HomeWelinkThreads?.setSource?.(channel, { openLatest: true });
             renderModes();
             queueGroups();
@@ -2093,8 +2093,8 @@
     });
 
     // ── 模式切换（对话 / 工具 / 频道会话） ──
-    const channelName = id => (id === 'weixin' ? t('scanWeixin') : id === 'telegram' ? 'Telegram' : 'WeLink');
-    const isChannelSource = s => ['welink', 'weixin', 'telegram'].includes(s);
+    const channelName = id => (id === 'weixin' ? t('scanWeixin') : id === 'telegram' ? 'Telegram' : id === 'whatsapp' ? 'WhatsApp' : 'WeLink');
+    const isChannelSource = s => ['welink', 'weixin', 'telegram', 'whatsapp'].includes(s);
     function renderModes() {
         const mode = window.HomeMode?.get?.() || (document.body.classList.contains('home-mode-tools') ? 'tools' : 'chat');
         document.querySelectorAll('[data-v2-modes]').forEach(seg => {
@@ -2355,7 +2355,7 @@
             // 频道会话视图：只出现微信或者 WeLink 对话
             const tabs = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(btn => btn.dataset.chatSource);
             const available = (window.HomeWelinkThreads?.channels?.() || []).map(c => c.id);
-            const channelIds = ['weixin', 'welink', 'telegram'].filter(id => available.includes(id) || tabs.includes(id));
+            const channelIds = ['weixin', 'welink', 'telegram', 'whatsapp'].filter(id => available.includes(id) || tabs.includes(id));
             const list = [];
             for (const id of (channelIds.length ? channelIds : [source])) {
                 list.push({ id, label: channelName(id) });
@@ -2494,7 +2494,7 @@
             return (data?.items || []).map(item => ({ type: 'chats', icon: 'chat', title: item.title || item.preview || item.id, sub: item.updatedAt || '', open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.('mine'); window.DragonClaw?.openChat?.(item); } }));
         },
         async channels(q) {
-            const channels = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(btn => btn.dataset.chatSource).filter(id => ['welink', 'weixin', 'telegram'].includes(id));
+            const channels = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(btn => btn.dataset.chatSource).filter(id => ['welink', 'weixin', 'telegram', 'whatsapp'].includes(id));
             const lists = await Promise.all(channels.map(async channel => {
                 const data = await searchJson(`/api/channels/${channel}/threads?limit=8&q=${encodeURIComponent(q)}`);
                 return (data?.items || data?.threads || []).map(thread => ({ type: 'channels', icon: 'channels', title: thread.title || thread.name || thread.targetName || thread.id, sub: channelName(channel), open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.(channel); window.HomeWelinkThreads?.open?.({ ...thread, channel }); } }));
@@ -2964,7 +2964,7 @@
                 return;
             }
             const tabs = [...document.querySelectorAll('.home-chat-tabs [data-chat-source]')].map(el => el.dataset.chatSource);
-            const channel = ['welink', 'weixin', 'telegram'].find(id => tabs.includes(id)) || 'welink';
+            const channel = ['welink', 'weixin', 'telegram', 'whatsapp'].find(id => tabs.includes(id)) || 'welink';
             window.HomeWelinkThreads?.setSource?.(channel, { openLatest: true });
         }
         renderModes();

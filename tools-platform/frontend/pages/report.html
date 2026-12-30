@@ -224,15 +224,21 @@
         .ranking-count-delta.changed {
             background: #fff7ed;
             color: #c2410c;
-            box-shadow: 0 0 0 0 rgba(249, 115, 22, .35);
-            animation: countPulse 1.8s ease-in-out infinite;
+            position: relative;
         }
 
-        @keyframes countPulse {
-            0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, .28); }
-            70% { box-shadow: 0 0 0 8px rgba(249, 115, 22, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); }
+        .ranking-count-delta.changed::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            box-shadow: 0 0 0 2px rgba(249, 115, 22, .45);
+            pointer-events: none;
+            opacity: 0;
+            animation: countPulse 1.8s ease-out infinite;
         }
+
+        @keyframes countPulse { 0% { transform: scale(1); opacity: .6; } 70%, 100% { transform: scale(1.18, 1.5); opacity: 0; } }
 
         .metric-trend-modal {
             display: none;

@@ -785,6 +785,7 @@
             padding: 10px;
             border: 1px solid #cbd5e1;
             border-radius: 6px;
+            overflow-y: auto;
             resize: vertical;
             font-size: 13px;
             font-family: monospace;
@@ -939,11 +940,13 @@
         .welink-send-dialog .ws-ch-text em { font-style: normal; font-size: 11px; color: #059669; background: #ecfdf5; padding: 0 6px; border-radius: 8px; margin-left: 4px; }
         .welink-send-dialog .ws-ch-text small { font-size: 11px; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .welink-send-dialog .ws-media { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: #475569; cursor: pointer; }
+        .welink-send-dialog .ws-media[hidden] { display: none; }
+        .welink-send-dialog .ws-media select { font-size: 12px; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 4px; color: #334155; }
         .welink-send-dialog .ws-empty { grid-column: 1 / -1; font-size: 13px; color: #b45309; }
         .welink-send-dialog .ws-preview-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
         .welink-send-dialog .ws-preview-head .ws-label { margin: 0; }
         .welink-send-dialog .ws-preview-head select { font-size: 12px; padding: 2px 6px; border: 1px solid #cbd5e1; border-radius: 4px; color: #334155; max-width: 60%; }
-        .welink-send-dialog textarea { width: 100%; box-sizing: border-box; height: 170px; resize: vertical; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; line-height: 1.6; color: #334155; background: #fff; font-family: inherit; }
+        .welink-send-dialog textarea { width: 100%; box-sizing: border-box; height: 240px; overflow-y: auto; resize: vertical; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; line-height: 1.6; color: #334155; background: #fff; font-family: inherit; }
         .welink-send-dialog .ws-progress { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; }
         .welink-send-dialog .ws-progress[hidden] { display: none; }
         .welink-send-dialog .ws-progress-bar { height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 8px; }
@@ -1082,6 +1085,8 @@
                         <input type="text" id="manual-excel-link" placeholder="https://..."
                             data-i18n-placeholder="ph_excel_link"
                             style="flex: 1; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; color: #334155;">
+                        <select id="expedite-link-days" hidden aria-label="链接有效期" data-i18n-title="link_days_hint" title="内网同事在有效期内打开链接即可下载，不用登录"
+                            style="padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; color: #334155;"><option value="1" data-i18n="link_days_1">1 天内免登录</option><option value="3" data-i18n="link_days_3">3 天内免登录</option><option value="7" selected data-i18n="link_days_7">7 天内免登录</option><option value="15" data-i18n="link_days_15">15 天内免登录</option><option value="30" data-i18n="link_days_30">30 天内免登录</option><option value="0" data-i18n="link_days_0">需要登录</option></select>
                     </div>
                 </div>
                 <div class="text-area-wrapper">
@@ -1367,6 +1372,13 @@
                 "fs_help": "Scroll to zoom / Left click to drag",
                 "lbl_img_link": "Img DL Link",
                 "lbl_excel_link": "Excel DL Link",
+                "link_days_1": "No sign-in for 1 day",
+                "link_days_3": "No sign-in for 3 days",
+                "link_days_7": "No sign-in for 7 days",
+                "link_days_15": "No sign-in for 15 days",
+                "link_days_30": "No sign-in for 30 days",
+                "link_days_0": "Sign-in required",
+                "link_days_hint": "Colleagues on the intranet can download without signing in until the link expires",
                 "ph_img_link": "https://...",
                 "ph_excel_link": "https://...",
                 "ignore_empty": "No ignore keywords",
@@ -1444,6 +1456,13 @@
                 "fs_help": "鼠标滚轮缩放 / 左键拖拽平移",
                 "lbl_img_link": "截图下载链接",
                 "lbl_excel_link": "Excel下载链接",
+                "link_days_1": "1 天内免登录",
+                "link_days_3": "3 天内免登录",
+                "link_days_7": "7 天内免登录",
+                "link_days_15": "15 天内免登录",
+                "link_days_30": "30 天内免登录",
+                "link_days_0": "需要登录",
+                "link_days_hint": "内网同事在有效期内打开链接即可下载，不用登录",
                 "ph_img_link": "https://...",
                 "ph_excel_link": "https://...",
                 "ignore_empty": "暂无忽略关键词",
@@ -1949,6 +1968,7 @@
                 let fullExcelUrl = data.excel_path;
                 if (!fullExcelUrl.startsWith('http')) fullExcelUrl = origin + fullExcelUrl;
                 document.getElementById('manual-excel-link').value = fullExcelUrl;
+                window.refreshExpediteShareLinks?.(); // 换成内网同事可直接下载的限时链接
             } else {
                 document.getElementById('excel-report-container').style.display = 'none';
                 window._currentExcelPath = null;

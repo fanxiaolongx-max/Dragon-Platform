@@ -15,7 +15,7 @@ process.env.TOOLS_REPORT_DATA_DIR = path.join(sandbox, 'report-data');
 const express = require('express');
 const request = require('supertest');
 const { forwardRunDownloads, parseCsvTable } = require('../desktop-promo/uiv-download-import');
-const { createUivBatchRunner } = require('../desktop-promo/uiv-batch-runner');
+const { createUivBatchRunner, relayImportStatus } = require('../desktop-promo/uiv-batch-runner');
 
 test.after(() => fs.rmSync(sandbox, { recursive: true, force: true }));
 
@@ -241,4 +241,58 @@ test('the retained capture dialog shows the import receipt for its own staged ba
     assert.equal(banner.textContent, 'uiv.repo.importStatus.completed');
     assert.equal(elements.get('#uivf12-import-open-hint').hidden, true);
     assert.equal(timers.size, 0);
+});
+
+test('files the site refused to upload from the page are not reported as failed once the desktop delivered them', async () => {
+    const dir = fs.mkdtempSync(path.join(sandbox, 'refused-')), file = path.join(dir, 'a.csv');
+    fs.writeFileSync(file, 'k\n1\n');
+    const macro = loadBatchBuilder()([{ name: 'one', url: 'https://site.example', code: 'return 1;' }], 'test', { autoImportSessionId: SESSION, autoImportToken: TOKEN });
+    const dialog = macro.Commands.find(command => command.Description === 'Show UIVF12 completion summary dialog.');
+    const elements = new Map(), listeners = {};
+    const overlay = { isConnected: true, style: {}, addEventListener() {}, querySelector(id) { if (!elements.has(id)) elements.set(id, { addEventListener() {} }); return elements.get(id); } };
+    const page = {
+        // 站点把页面内的上传全拦了；第三个文件连桌面端也没送到
+        name: JSON.stringify({ uivf12Downloads: ['报表:一.csv', 'two.csv', 'lost.csv'], uivf12AutoImportFailures: ['报表:一.csv', 'two.csv', 'lost.csv'].map(name => ({ name, reason: 'Failed to fetch' })) }),
+        URL, location: { origin: 'https://site.example' }, setTimeout: () => 1, clearTimeout() {},
+        CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init.detail; } },
+        addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener() {}, dispatchEvent: event => listeners[event.type]?.(event),
+        document: { getElementById: () => (overlay.innerHTML ? overlay : null), createElement: () => overlay, documentElement: { appendChild() {} } },
+        fetch: async () => { throw new TypeError('Failed to fetch'); }
+    };
+    page.window = page; vm.createContext(page);
+    const session = new EventEmitter();
+    const webContents = Object.assign(new EventEmitter(), { session, isDestroyed: () => false, getURL: () => 'https://site.example/', executeJavaScript: async code => vm.runInContext(code, page) });
+    const names = { '报表_一.csv': true, 'two.csv': true, 'lost.csv': false };
+    const runner = createUivBatchRunner({
+        openPage: async () => ({ webContents }), onError: () => {}, getAppBaseUrl: () => ORIGIN,
+        forwardDownloads: options => forwardRunDownloads({ ...options, post: async (_url, init) => ({ ok: names[JSON.parse(init.body).name] }) })
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async url => { assert.match(String(url), /\/status\?token=/); return { ok: true, json: async () => ({ status: 'completed' }) }; };
+    try {
+        await runner.start({ Commands: [{ Command: 'pause', Target: '60' }, dialog] }, { autoImport: { sessionId: SESSION, token: TOKEN } });
+        const downloads = Object.keys(names).map(name => fakeDownload(file, name));
+        downloads.forEach(download => session.emit('will-download', {}, download.item, webContents));
+        // 最后一个文件在完成页要弹出时仍在写盘
+        downloads.slice(0, 2).forEach(download => download.finish());
+        setTimeout(() => downloads[2].finish(), 400);
+        for (let i = 0; i < 100 && elements.get('#uivf12-import-status')?.textContent !== 'uiv.repo.importStatus.completed'; i++) await new Promise(resolve => setTimeout(resolve, 20));
+    } finally { globalThis.fetch = realFetch; }
+    const failed = overlay.innerHTML.split('自动导入失败</div>')[1].split('max-height:320px')[0];
+    assert.ok(failed.includes('lost.csv'), 'a file nobody delivered is still reported');
+    assert.ok(!failed.includes('two.csv') && !failed.includes('报表'), 'delivered files are not');
+    assert.match(overlay.innerHTML, /importStatus\.count<\/div><div[^>]*>2</);
+    assert.equal(elements.get('#uivf12-import-status').textContent, 'uiv.repo.importStatus.completed', 'progress is relayed although the page cannot ask for it');
+    assert.equal(elements.get('#uivf12-import-open-hint').hidden, true);
+});
+
+test('import progress is relayed until the batch completes or its dialog is closed', async () => {
+    const run = async (statuses, open = () => true) => {
+        const sent = [];
+        const webContents = { isDestroyed: () => false, executeJavaScript: async code => { sent.push(/detail: "(\w+)"/.exec(code)[1]); return open(sent.length); } };
+        await relayImportStatus(webContents, { autoImport: { sessionId: SESSION, token: TOKEN }, baseUrl: ORIGIN, wait: async () => {}, get: async () => { const status = statuses.shift(); if (!status) throw new Error('offline'); return { ok: true, json: async () => ({ status }) }; } });
+        return sent;
+    };
+    assert.deepEqual(await run(['staged', null, 'processing', 'completed', 'staged']), ['staged', 'processing', 'completed']);
+    assert.deepEqual(await run(['staged', 'processing', 'completed'], count => count < 2), ['staged', 'processing']);
 });

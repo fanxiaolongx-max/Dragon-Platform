@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('DesktopLicense', {
     },
     requestInfo: () => ipcRenderer.invoke('desktop-license:request-info'),
     submitRequest: form => ipcRenderer.invoke('desktop-license:request-submit', form),
+    mailRequest: form => ipcRenderer.invoke('desktop-license:request-mail', form),
     refreshRequest: () => ipcRenderer.invoke('desktop-license:request-refresh'),
     cancelRequest: () => ipcRenderer.invoke('desktop-license:request-cancel'),
     onRequestUpdate: (callback) => {

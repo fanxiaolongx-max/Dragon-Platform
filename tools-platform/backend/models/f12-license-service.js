@@ -4,9 +4,13 @@ const path = require('path');
 const { DATA_DIR } = require('./store');
 const licenseRegistry = require('./f12-license-registry');
 
-const KEY_FILE = path.join(DATA_DIR, 'f12-license-signing-key.json');
+const KEY_FILE = process.env.F12_LICENSE_SIGNING_KEY_FILE
+    || path.join(DATA_DIR, 'f12-license-signing-key.json');
 const TOKEN_PREFIX = 'F12L1';
 const ATTESTATION_PREFIX = 'F12T1';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SMART_MONTH_ROLLOVER_DAYS = 10;
+const IMMEDIATE_NOT_BEFORE_SKEW_MS = 60 * 1000;
 
 function normalizeProductId(value) {
     const productId = String(value || '').trim().replace(/\s+/g, ' ').slice(0, 120);
@@ -14,8 +18,26 @@ function normalizeProductId(value) {
     return productId;
 }
 
+function formatUtcMonth(date) {
+    const target = date instanceof Date ? date : new Date(date);
+    return `${target.getUTCFullYear()}-${String(target.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function nextMonth(month) {
+    const safeMonth = normalizeMonth(month);
+    const [year, monthNumber] = safeMonth.split('-').map(Number);
+    const next = new Date(Date.UTC(year, monthNumber, 1, 0, 0, 0, 0));
+    return formatUtcMonth(next);
+}
+
+function monthFromTimestamp(timestampMs) {
+    const ms = Number(timestampMs);
+    if (!Number.isFinite(ms)) throw new Error('无效的时间戳');
+    return formatUtcMonth(new Date(ms - 1));
+}
+
 function normalizeMonth(value, now = new Date()) {
-    const fallback = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+    const fallback = formatUtcMonth(now);
     const month = String(value || fallback).trim();
     if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month)) throw new Error('month 必须为 YYYY-MM');
     return month;
@@ -26,6 +48,32 @@ function getMonthWindow(month) {
     const notBefore = Date.UTC(year, monthNumber - 1, 1, 0, 0, 0, 0);
     const expiresAt = Date.UTC(year, monthNumber, 1, 0, 0, 0, 0);
     return { notBefore, expiresAt };
+}
+
+function resolveSmartMonth(now = new Date(), { rolloverDays = SMART_MONTH_ROLLOVER_DAYS } = {}) {
+    const nowDate = now instanceof Date ? now : new Date(now);
+    const nowMs = nowDate.getTime();
+    if (!Number.isFinite(nowMs)) throw new Error('当前时间无效');
+    const currentMonth = formatUtcMonth(nowDate);
+    const currentWindow = getMonthWindow(currentMonth);
+    const remainingMs = currentWindow.expiresAt - nowMs;
+    const remainingDaysInCurrentMonth = Math.max(0, Math.ceil(remainingMs / DAY_MS));
+    const rolledOver = remainingMs <= rolloverDays * DAY_MS;
+    const month = rolledOver ? nextMonth(currentMonth) : currentMonth;
+    const targetWindow = getMonthWindow(month);
+    const notBefore = rolledOver
+        ? Math.min(targetWindow.notBefore, nowMs - IMMEDIATE_NOT_BEFORE_SKEW_MS)
+        : targetWindow.notBefore;
+    const expiresAt = targetWindow.expiresAt;
+    return {
+        currentMonth,
+        month,
+        rolledOver,
+        rolloverThresholdDays: rolloverDays,
+        remainingDaysInCurrentMonth,
+        notBefore,
+        expiresAt
+    };
 }
 
 function writeKeyFile(record) {
@@ -67,19 +115,112 @@ function getPublicKeyJwk() {
     return crypto.createPublicKey(keys.publicKeyPem).export({ format: 'jwk' });
 }
 
-function issueMonthlyLicense({ productId, month, now = new Date(), label = '', renewedFrom = null }) {
+function parseExpiresAt(value) {
+    if (value === undefined || value === null || String(value).trim() === '') return null;
+    const raw = typeof value === 'number'
+        ? value
+        : (/^-?\d+(?:\.\d+)?$/.test(String(value).trim()) ? Number(value) : Date.parse(String(value)));
+    if (!Number.isFinite(raw)) throw new Error('到期时间格式无效');
+    return Math.round(raw);
+}
+
+function parseDays(value) {
+    if (value === undefined || value === null || String(value).trim() === '') return null;
+    const num = Number(value);
+    if (!Number.isInteger(num) || num < 1 || num > 3650) {
+        throw new Error('有效天数必须在 1 到 3650 之间');
+    }
+    return num;
+}
+
+function resolveLicenseValidity({ month, days, expiresAt, now = new Date(), startImmediately = true } = {}) {
+    const nowDate = now instanceof Date ? now : new Date(now);
+    const nowMs = nowDate.getTime();
+    if (!Number.isFinite(nowMs)) throw new Error('当前时间无效');
+
+    const explicitMonth = month !== undefined && month !== null && String(month).trim() !== ''
+        ? String(month).trim()
+        : '';
+    const parsedExpiresAt = parseExpiresAt(expiresAt);
+    const parsedDays = parseDays(days);
+
+    if (parsedExpiresAt !== null) {
+        if (parsedExpiresAt <= nowMs) throw new Error('到期时间必须晚于当前时间');
+        const safeMonth = explicitMonth ? normalizeMonth(explicitMonth, nowDate) : monthFromTimestamp(parsedExpiresAt);
+        return {
+            month: safeMonth,
+            notBefore: nowMs - IMMEDIATE_NOT_BEFORE_SKEW_MS,
+            expiresAt: parsedExpiresAt,
+            validityMode: 'custom',
+            smartRollover: null
+        };
+    }
+
+    if (parsedDays !== null) {
+        const finalExpiresAt = nowMs + parsedDays * DAY_MS;
+        const safeMonth = explicitMonth ? normalizeMonth(explicitMonth, nowDate) : monthFromTimestamp(finalExpiresAt);
+        return {
+            month: safeMonth,
+            notBefore: nowMs - IMMEDIATE_NOT_BEFORE_SKEW_MS,
+            expiresAt: finalExpiresAt,
+            validityMode: 'days',
+            smartRollover: null
+        };
+    }
+
+    if (explicitMonth) {
+        const safeMonth = normalizeMonth(explicitMonth, nowDate);
+        const window = getMonthWindow(safeMonth);
+        const notBefore = startImmediately
+            ? Math.min(window.notBefore, nowMs - IMMEDIATE_NOT_BEFORE_SKEW_MS)
+            : window.notBefore;
+        return {
+            month: safeMonth,
+            notBefore,
+            expiresAt: window.expiresAt,
+            validityMode: 'month',
+            smartRollover: null
+        };
+    }
+
+    const smart = resolveSmartMonth(nowDate);
+    return {
+        month: smart.month,
+        notBefore: smart.notBefore,
+        expiresAt: smart.expiresAt,
+        validityMode: 'smart-month',
+        smartRollover: smart.rolledOver
+            ? {
+                fromMonth: smart.currentMonth,
+                toMonth: smart.month,
+                remainingDaysInCurrentMonth: smart.remainingDaysInCurrentMonth,
+                thresholdDays: smart.rolloverThresholdDays
+            }
+            : null
+    };
+}
+
+function issueMonthlyLicense({
+    productId,
+    month,
+    days,
+    expiresAt,
+    now = new Date(),
+    label = '',
+    renewedFrom = null,
+    startImmediately = true
+}) {
     const safeProductId = normalizeProductId(productId);
-    const safeMonth = normalizeMonth(month, now);
-    const { notBefore, expiresAt } = getMonthWindow(safeMonth);
+    const validity = resolveLicenseValidity({ month, days, expiresAt, now, startImmediately });
     const keys = ensureSigningKeys();
     const licenseId = crypto.randomUUID();
     const payload = {
         version: 1,
         licenseId,
         productId: safeProductId,
-        month: safeMonth,
-        notBefore,
-        expiresAt
+        month: validity.month,
+        notBefore: validity.notBefore,
+        expiresAt: validity.expiresAt
     };
     const payloadPart = encodeBase64Url(JSON.stringify(payload));
     const signature = crypto.sign('sha256', Buffer.from(payloadPart), {
@@ -92,19 +233,86 @@ function issueMonthlyLicense({ productId, month, now = new Date(), label = '', r
         licenseId,
         productId: safeProductId,
         label,
-        month: safeMonth,
-        notBefore,
-        expiresAt,
+        month: validity.month,
+        notBefore: validity.notBefore,
+        expiresAt: validity.expiresAt,
         token,
-        renewedFrom
+        renewedFrom,
+        validityMode: validity.validityMode,
+        smartRollover: validity.smartRollover
     });
     return {
         token,
         payload,
         record,
         publicKeyJwk,
-        algorithm: 'ECDSA_P256_SHA256'
+        algorithm: 'ECDSA_P256_SHA256',
+        validityMode: validity.validityMode,
+        smartRollover: validity.smartRollover
     };
+}
+
+function renewLicense(licenseId, {
+    month,
+    days,
+    expiresAt,
+    label,
+    now = new Date(),
+    startImmediately = true
+} = {}) {
+    const previous = licenseRegistry.getRecord(licenseId);
+    if (!previous) {
+        const error = new Error('未找到 License 记录');
+        error.status = 404;
+        throw error;
+    }
+    const nowDate = now instanceof Date ? now : new Date(now);
+    const nowMs = nowDate.getTime();
+    if (!Number.isFinite(nowMs)) throw new Error('当前时间无效');
+    const finalLabel = label !== undefined ? label : previous.label;
+
+    const parsedExpiresAt = parseExpiresAt(expiresAt);
+    const parsedDays = parseDays(days);
+    let issued;
+
+    if (parsedExpiresAt !== null) {
+        issued = issueMonthlyLicense({
+            productId: previous.productId,
+            expiresAt: parsedExpiresAt,
+            label: finalLabel,
+            renewedFrom: previous.licenseId,
+            now: nowDate,
+            startImmediately
+        });
+    } else if (parsedDays !== null) {
+        const base = Math.max(nowMs, Number(previous.expiresAt) || nowMs);
+        issued = issueMonthlyLicense({
+            productId: previous.productId,
+            expiresAt: base + parsedDays * DAY_MS,
+            label: finalLabel,
+            renewedFrom: previous.licenseId,
+            now: nowDate,
+            startImmediately
+        });
+    } else {
+        const explicitMonth = month !== undefined && month !== null && String(month).trim() !== ''
+            ? normalizeMonth(month, nowDate)
+            : '';
+        const smart = resolveSmartMonth(nowDate);
+        const targetMonth = explicitMonth
+            || (previous.month >= smart.month ? nextMonth(previous.month) : smart.month);
+        issued = issueMonthlyLicense({
+            productId: previous.productId,
+            month: targetMonth,
+            label: finalLabel,
+            renewedFrom: previous.licenseId,
+            now: nowDate,
+            startImmediately
+        });
+    }
+
+    licenseRegistry.linkRenewal(previous.licenseId, issued.payload.licenseId);
+    return issued;
 }
 
 function verifyLicenseToken(token, { productId, now = Date.now() } = {}) {
@@ -151,13 +359,20 @@ function signValidationAttestation(payload) {
 module.exports = {
     ATTESTATION_PREFIX,
     KEY_FILE,
+    SMART_MONTH_ROLLOVER_DAYS,
     TOKEN_PREFIX,
     ensureSigningKeys,
+    formatUtcMonth,
     getPublicKeyJwk,
     getMonthWindow,
     issueMonthlyLicense,
+    monthFromTimestamp,
+    nextMonth,
     normalizeMonth,
     normalizeProductId,
+    renewLicense,
+    resolveLicenseValidity,
+    resolveSmartMonth,
     signValidationAttestation,
     verifyLicenseToken
 };

@@ -5,7 +5,7 @@
 const { EventEmitter } = require('events');
 const { getTenantId } = require('../tenant-context');
 
-const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram', ops: '运营' };
+const CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram', whatsapp: 'WhatsApp', ops: '运营' };
 const MAX_THINKING_CHARS = 24000;
 const MAX_LIVE_CONTENT_CHARS = 120000;
 const FINISHED_TURN_TTL_MS = 20000;
@@ -89,6 +89,20 @@ async function isSuperAdminUser(channel, account) {
             if (!config) return false;
             const id = repo.telegramId(actor);
             return Boolean(config.ownerUserId && id === config.ownerUserId) || config.superAdmins.some(item => [actor, id].includes(item.toLowerCase()));
+        }
+        if (channel === 'whatsapp') {
+            const repo = require('./whatsapp-config-repository');
+            const config = await repo.getRawConfig().catch(() => null);
+            if (!config) return false;
+            const stripped = repo.stripDeviceSuffix(actor).toLowerCase();
+            const phone = (repo.phoneFromJid(stripped) || repo.normalizePhone(stripped)).toLowerCase();
+            const ownerSet = new Set(repo.ownerIdsOf(config).map(v => v.toLowerCase()));
+            if (ownerSet.has(actor) || ownerSet.has(stripped) || (phone && ownerSet.has(phone))) return true;
+            return (config.superAdmins || []).some(item => {
+                const candidate = String(item || '').trim().toLowerCase();
+                const candPhone = repo.normalizePhone(candidate);
+                return [actor, stripped, phone].includes(candidate) || (candPhone && candPhone === phone);
+            });
         }
         if (channel === 'welink') {
             const config = await require('./welink-config-repository').getConfig().catch(() => null);

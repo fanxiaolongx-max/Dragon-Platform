@@ -736,6 +736,32 @@ function registerDesktopLicenseIpcHandlers() {
             return { ok: false, code: error.code || 'REQUEST_FAILED', error: error.message };
         }
     });
+    // 发邮件申请：收件人按内外网自动选择；mode=copy 只复制内容，供没有邮件程序的电脑使用
+    ipcMain.handle('desktop-license:request-mail', async (_event, form = {}) => {
+        try {
+            await ensureDesktopMachineIdentity().catch(() => null);
+            const mail = await require('./backend/models/desktop-license-mail').prepare({
+                machine: getPublicMachineInfo(),
+                applicantName: form.applicantName,
+                applicantNote: form.applicantNote,
+                clientVersion: app.getVersion()
+            });
+            if (form.mode === 'copy') {
+                clipboard.writeText(mail.text);
+                return { ok: true, email: mail.email };
+            }
+            // 授权窗口是置顶的，先放下来，避免挡住邮件窗口；用户回到授权窗口时恢复置顶
+            const target = licenseWindow;
+            if (target && !target.isDestroyed()) {
+                target.setAlwaysOnTop(false);
+                target.once('focus', () => { if (!target.isDestroyed()) target.setAlwaysOnTop(true); });
+            }
+            await shell.openExternal(mail.url);
+            return { ok: true, email: mail.email };
+        } catch (error) {
+            return { ok: false, code: error.code || 'MAIL_FAILED', error: error.message };
+        }
+    });
     ipcMain.handle('desktop-license:request-refresh', async () => {
         const result = await pollLicenseRequestOnce().catch(error => ({ error: error.code || 'REQUEST_FAILED' }));
         scheduleLicenseRequestPolling();

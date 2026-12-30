@@ -337,7 +337,7 @@ html[data-theme="dark"] .shc-avatar{color:hsl(var(--shc-h) 70% 82%);background:h
 .dc-msg--user .dc-msg-author{justify-content:flex-end}
 .dc-msg-author b{font-weight:600;color:var(--v2-ink2,#4b5563)}
 .dc-shared-busy-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 12px;margin:4px 0 8px;background:color-mix(in srgb,var(--v2-accent,#10a37f) 8%,var(--v2-bg,#fff));border:1px solid color-mix(in srgb,var(--v2-accent,#10a37f) 25%,transparent);border-radius:10px;font-size:12.5px;color:var(--v2-ink,#1f2328);overflow-wrap:anywhere;animation:shcIn .2s ease}
-.dc-shared-busy-bar .shc-live{width:7px;height:7px;border-radius:50%;background:var(--v2-accent,#10a37f);box-shadow:0 0 0 0 color-mix(in srgb,var(--v2-accent,#10a37f) 50%,transparent);animation:shcLive 1.4s ease-in-out infinite;flex:none}
+.dc-shared-busy-bar .shc-live{width:7px;height:7px;border-radius:50%;background:var(--v2-accent,#10a37f);position:relative;flex:none}
 .dc-msg[data-shc-live="ai"].is-streaming .dc-msg-author b::after{content:' · 实时同步中';font-weight:400;color:var(--v2-accent,#10a37f);font-size:11px}
 .dc-shared-live-error{color:var(--v2-danger,#f04438);margin-top:6px}
 .dc-msg-author .shc-avatar{width:18px;height:18px;font-size:9px}
@@ -345,8 +345,9 @@ html[data-theme="dark"] .shc-avatar{color:hsl(var(--shc-h) 70% 82%);background:h
 .shc-thread-bar .shc-stack{display:flex}
 .shc-thread-bar .shc-stack .shc-avatar{width:20px;height:20px;font-size:9px;margin-left:-5px;box-shadow:0 0 0 2px var(--v2-bg,#fff)}
 .shc-thread-bar .shc-stack .shc-avatar:first-child{margin-left:0}
-.shc-thread-bar .shc-live{width:7px;height:7px;border-radius:50%;background:var(--v2-accent,#10a37f);box-shadow:0 0 0 0 color-mix(in srgb,var(--v2-accent,#10a37f) 50%,transparent);animation:shcLive 2.2s ease-in-out infinite}
-@keyframes shcLive{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--v2-accent,#10a37f) 45%,transparent)}50%{box-shadow:0 0 0 5px transparent}}
+.shc-thread-bar .shc-live{width:7px;height:7px;border-radius:50%;background:var(--v2-accent,#10a37f);position:relative}
+.shc-live::after{content:"";position:absolute;inset:0;border-radius:inherit;background:inherit;pointer-events:none;opacity:0;animation:shcLive 1.8s ease-out infinite}
+@keyframes shcLive {from{transform:scale(1);opacity:.6}to{transform:scale(2.4);opacity:0}}
 .shc-thread-bar button{border:0;background:transparent;color:inherit;font:inherit;font-size:12px;padding:3px 8px;border-radius:999px;cursor:pointer}
 .shc-thread-bar button:hover{background:var(--v2-chip,#f2f2f4)}
 .home-chat-shared-ico{display:inline-grid;place-items:center;width:16px;height:16px;flex:none;margin-right:6px;color:var(--v2-accent,#10a37f)}
@@ -365,7 +366,7 @@ body:not(.dc-chatting) .shc-cap-bar{display:none}
 .shc-cap-note{font-size:11.5px;color:var(--v2-ink3,#8a9099)}
 .shc-cap-close{margin-left:auto;width:24px;height:24px;border:0;border-radius:999px;background:transparent;color:var(--v2-ink3,#8a9099);font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center;flex:none;transition:background .15s,color .15s}
 .shc-cap-close:hover{background:var(--v2-chip,#f2f2f4);color:var(--v2-ink,#1f2328)}
-@media (prefers-reduced-motion: reduce){.shc-overlay,.shc-dialog,.shc-banner,.shc-card,.shc-row,.shc-pill,.shc-chip,.dc-msg-author,.shc-thread-bar,.shc-cap-bar{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion: reduce){.shc-overlay,.shc-dialog,.shc-banner,.shc-card,.shc-row,.shc-pill,.shc-chip,.dc-msg-author,.shc-thread-bar,.shc-cap-bar,.shc-live::after{animation:none!important;transition:none!important}}
 `;
         document.head.appendChild(style);
     }

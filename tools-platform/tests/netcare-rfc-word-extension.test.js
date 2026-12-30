@@ -335,7 +335,7 @@ test('RFC popup start injects the script and stop sends the existing page contro
 test('local packaging preserves the RFC worker registration marker after obfuscation', () => {
     const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
     const start = html.indexOf('    function obfuscateCode(code) {');
-    const end = html.indexOf('    function showLicenseResult', start);
+    const end = html.indexOf('\n    }\n', start) + '\n    }\n'.length; // 函数自己的结尾，不依赖后面是什么
     const context = { window: { JavaScriptObfuscator: { obfuscate: () => ({ getObfuscatedCode: () => 'console.log("obfuscated");' }) } } };
     vm.runInNewContext(html.slice(start, end), context);
     const obfuscated = context.obfuscateCode(code);

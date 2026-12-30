@@ -14,6 +14,7 @@ const { waitForStartupBuiltinTools } = require('../models/builtin-tools-startup'
 const aiSettingsRepo = require('../models/ai-settings-repository');
 const aiProviderClient = require('../models/ai-provider-client');
 const f12LicenseService = require('../models/f12-license-service');
+const f12LicenseDesktop = require('../models/f12-license-desktop');
 const f12LicenseRegistry = require('../models/f12-license-registry');
 const f12ExtensionIdentityService = require('../models/f12-extension-identity-service');
 const f12ExtensionVersionService = require('../models/f12-extension-version-service');
@@ -239,7 +240,10 @@ router.get('/f12-to-extension/monthly-license', requireSuperAdmin, (req, res) =>
         const issued = f12LicenseService.issueMonthlyLicense({
             productId: req.query.productId,
             month: req.query.month,
-            label: req.query.label
+            days: req.query.days,
+            expiresAt: req.query.expiresAt,
+            label: req.query.label,
+            startImmediately: req.query.startImmediately !== '0'
         });
         res.setHeader('Cache-Control', 'no-store');
         res.json({ success: true, ...issued });
@@ -248,17 +252,21 @@ router.get('/f12-to-extension/monthly-license', requireSuperAdmin, (req, res) =>
     }
 });
 
-router.get('/f12-to-extension/license-config', requireSuperAdmin, (req, res) => {
+router.get('/f12-to-extension/license-config', requireSuperAdmin, async (req, res) => {
     try {
         const requestedProductId = String(req.query.productId || '').trim();
         const identity = requestedProductId
             ? f12ExtensionIdentityService.getOrCreateIdentity(requestedProductId)
             : null;
+        // 桌面版没有签发权：内置服务器公钥，用户通过邮件申请授权
+        const config = f12LicenseDesktop.isDesktop()
+            ? await f12LicenseDesktop.packagingConfig({ refreshNetwork: req.query.refreshNetwork === '1' })
+            : { publicKeyJwk: f12LicenseService.getPublicKeyJwk(), licenseAdminUrl: '/desktop-license-admin' };
         res.setHeader('Cache-Control', 'no-store');
         res.json({
             success: true,
             algorithm: 'ECDSA_P256_SHA256',
-            publicKeyJwk: f12LicenseService.getPublicKeyJwk(),
+            ...config,
             ...(identity ? { productId: identity.productId, manifestKey: identity.manifestKey } : {})
         });
     } catch (error) {
@@ -411,28 +419,18 @@ router.post('/f12-to-extension/licenses/:licenseId/restore', requireSuperAdmin, 
     }
 });
 
-function nextLicenseMonth(month) {
-    const [year, monthNumber] = String(month).split('-').map(Number);
-    const next = new Date(Date.UTC(year, monthNumber, 1));
-    return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
 router.post('/f12-to-extension/licenses/:licenseId/renew', requireSuperAdmin, (req, res) => {
     try {
-        const previous = f12LicenseRegistry.getRecord(req.params.licenseId);
-        if (!previous) return res.status(404).json({ error: '未找到 License 记录' });
-        const currentMonth = f12LicenseService.normalizeMonth();
-        const defaultMonth = previous.month >= currentMonth ? nextLicenseMonth(previous.month) : currentMonth;
-        const issued = f12LicenseService.issueMonthlyLicense({
-            productId: previous.productId,
-            month: req.body && req.body.month || defaultMonth,
-            label: req.body && req.body.label !== undefined ? req.body.label : previous.label,
-            renewedFrom: previous.licenseId
+        const issued = f12LicenseService.renewLicense(req.params.licenseId, {
+            month: req.body && req.body.month,
+            days: req.body && req.body.days,
+            expiresAt: req.body && req.body.expiresAt,
+            label: req.body && req.body.label,
+            startImmediately: req.body ? req.body.startImmediately !== false : true
         });
-        f12LicenseRegistry.linkRenewal(previous.licenseId, issued.payload.licenseId);
         res.json({ success: true, ...issued });
     } catch (error) {
-        res.status(400).json({ error: error.message || '续期 License 失败' });
+        res.status(error.status || 400).json({ error: error.message || '续期 License 失败' });
     }
 });
 

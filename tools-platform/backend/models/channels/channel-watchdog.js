@@ -7,6 +7,7 @@ const { runWithTenant, getTenantId, normalizeTenantId, DEFAULT_TENANT_ID } = req
 const welink = require('./welink-bridge-service');
 const weixin = require('./weixin-bridge-service');
 const telegram = require('./telegram-bridge-service');
+const whatsapp = require('./whatsapp-bridge-service');
 const welinkConfigRepo = require('./welink-config-repository');
 const weixinConfigRepo = require('./weixin-config-repository');
 
@@ -401,10 +402,19 @@ async function inspectWeixin(tenantId) {
     });
 }
 
-/** Telegram：各 Bot 自己重连，这里只汇报状态 */
+/** Telegram：各 Bot 自己重连，这里只汇报状态；内网环境自动停用时不报故障 */
 async function inspectTelegram(tenantId) {
     const status = await telegram.getStatus(tenantId);
     const tracker = getTracker(tenantId, 'telegram');
+    if (status.disabledByIntranet) {
+        return {
+            id: 'telegram', name: 'Telegram', tenantId, enabled: false, configured: status.configured, status: 'disabled', state: 'disabled', stateLabel: '内网禁用',
+            heartbeat: { healthy: false, type: 'Bot API Long-Polling', lastHeartbeatAt: status.lastPollAt },
+            lastCheckAt: new Date().toISOString(),
+            autoHeal: { recoveredCount: tracker.totalRecoveries, lastRecoveredAt: tracker.lastRecoveredAt },
+            lastError: null
+        };
+    }
     const on = status.enabled && status.configured;
     const connecting = ['starting', 'reconnecting'].includes(status.runtime.state);
     const partial = status.connected && Boolean(status.runtime.failureReason);
@@ -416,6 +426,34 @@ async function inspectTelegram(tenantId) {
     return {
         id: 'telegram', name: 'Telegram', tenantId, enabled: status.enabled, configured: status.configured, status: code, state, stateLabel,
         heartbeat: { healthy: Boolean(on && status.connected), type: 'Bot API Long-Polling', lastHeartbeatAt: status.lastPollAt },
+        lastCheckAt: new Date().toISOString(),
+        autoHeal: { recoveredCount: tracker.totalRecoveries, lastRecoveredAt: tracker.lastRecoveredAt },
+        lastError: on ? status.runtime.failureReason : null
+    };
+}
+
+/** WhatsApp：WebSocket 断线内部自动重连，这里只汇报状态；内网环境自动停用时不报故障 */
+async function inspectWhatsapp(tenantId) {
+    const status = await whatsapp.getStatus(tenantId);
+    const tracker = getTracker(tenantId, 'whatsapp');
+    if (status.disabledByIntranet) {
+        return {
+            id: 'whatsapp', name: 'WhatsApp', tenantId, enabled: false, configured: status.configured, status: 'disabled', state: 'disabled', stateLabel: '内网禁用',
+            heartbeat: { healthy: false, type: 'WhatsApp Multi-Device WS', lastHeartbeatAt: status.lastEventAt },
+            lastCheckAt: new Date().toISOString(),
+            autoHeal: { recoveredCount: tracker.totalRecoveries, lastRecoveredAt: tracker.lastRecoveredAt },
+            lastError: null
+        };
+    }
+    const on = status.enabled && status.configured;
+    const connecting = ['starting', 'reconnecting'].includes(status.runtime.state);
+    const [code, state, stateLabel] = !status.enabled ? ['disabled', 'disabled', '未启用']
+        : !status.configured ? ['unconfigured', 'degraded', '未绑定设备']
+            : status.connected ? ['connected', 'operational', '多设备在线']
+                : connecting ? ['reconnecting', 'degraded', '正在连接'] : ['failed', 'incident', '连接中断'];
+    return {
+        id: 'whatsapp', name: 'WhatsApp', tenantId, enabled: status.enabled, configured: status.configured, status: code, state, stateLabel,
+        heartbeat: { healthy: Boolean(on && status.connected), type: 'WhatsApp Multi-Device WS', lastHeartbeatAt: status.lastEventAt },
         lastCheckAt: new Date().toISOString(),
         autoHeal: { recoveredCount: tracker.totalRecoveries, lastRecoveredAt: tracker.lastRecoveredAt },
         lastError: on ? status.runtime.failureReason : null
@@ -485,6 +523,13 @@ async function inspectTenantNow(tenantId = getTenantId()) {
             if (telegramResult.enabled || telegramResult.configured) channelResults.push(telegramResult);
         } catch (err) {
             channelResults.push({ id: 'telegram', name: 'Telegram', tenantId, enabled: false, configured: false, status: 'error', state: 'incident', stateLabel: '抽查异常', heartbeat: { healthy: false, type: 'Bot API Long-Polling', lastHeartbeatAt: null }, lastError: err.message });
+        }
+        try {
+            const whatsappResult = await inspectWhatsapp(tenantId);
+            // 没用过 WhatsApp 的平台不多显示一行
+            if (whatsappResult.enabled || whatsappResult.configured) channelResults.push(whatsappResult);
+        } catch (err) {
+            channelResults.push({ id: 'whatsapp', name: 'WhatsApp', tenantId, enabled: false, configured: false, status: 'error', state: 'incident', stateLabel: '抽查异常', heartbeat: { healthy: false, type: 'WhatsApp Multi-Device WS', lastHeartbeatAt: null }, lastError: err.message });
         }
         const previous = tenantSummaries.get(tenantId);
         const trackers = ['welink', 'weixin'].map(channel => getTracker(tenantId, channel));

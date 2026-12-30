@@ -75,19 +75,53 @@ async function checkIntranet({ refresh = false } = {}) {
     return startRefresh();
 }
 
+const EXTERNAL_CHANNEL_META = {
+    weixin: {
+        label: '微信',
+        serviceHost: 'ilinkai.weixin.qq.com',
+        disableEnv: 'DISABLE_WEIXIN',
+        intranetEnv: 'DISABLE_WEIXIN_ON_INTRANET',
+        overrideKey: 'isWeixinDisabled'
+    },
+    telegram: {
+        label: 'Telegram',
+        serviceHost: 'api.telegram.org',
+        disableEnv: 'DISABLE_TELEGRAM',
+        intranetEnv: 'DISABLE_TELEGRAM_ON_INTRANET',
+        overrideKey: 'isTelegramDisabled'
+    },
+    whatsapp: {
+        label: 'WhatsApp',
+        serviceHost: 'web.whatsapp.com',
+        disableEnv: 'DISABLE_WHATSAPP',
+        intranetEnv: 'DISABLE_WHATSAPP_ON_INTRANET',
+        overrideKey: 'isWhatsappDisabled'
+    }
+};
+
 /**
- * 判断当前是否由于处于华为内网环境（或显式配置）而禁用微信助理的所有功能。
- * 华为内网下无法访问微信外网服务（https://ilinkai.weixin.qq.com），自动禁用收发消息、长轮询、扫码授权与推送。
+ * 判断外网频道（微信 / Telegram / WhatsApp）是否因处于华为内网环境（或显式环境变量）而自动禁用。
+ * 华为内网下无法访问对应外网服务，自动禁用收发消息、长连接/长轮询、扫码授权与主动推送。
  * @returns {Promise<{ disabled: boolean, intranet?: boolean, reason?: string, hint?: string }>}
  */
-async function isWeixinDisabled({ refresh = false } = {}) {
-    if (typeof overrides.isWeixinDisabled === 'function') {
-        return overrides.isWeixinDisabled({ refresh });
+async function isExternalChannelDisabled(channel, { refresh = false } = {}) {
+    const meta = EXTERNAL_CHANNEL_META[channel];
+    if (!meta) return { disabled: false, intranet: false };
+    if (typeof overrides[meta.overrideKey] === 'function') {
+        return overrides[meta.overrideKey]({ refresh });
     }
-    if (process.env.DISABLE_WEIXIN === '1' || process.env.DISABLE_WEIXIN === 'true') {
-        return { disabled: true, intranet: false, reason: 'ENV_DISABLED', hint: '微信助理功能已通过环境变量（DISABLE_WEIXIN）禁用。' };
+    if (typeof overrides.isExternalChannelDisabled === 'function') {
+        return overrides.isExternalChannelDisabled(channel, { refresh });
     }
-    if (process.env.DISABLE_WEIXIN_ON_INTRANET === '0' || process.env.DISABLE_WEIXIN_ON_INTRANET === 'false') {
+    if (process.env[meta.disableEnv] === '1' || process.env[meta.disableEnv] === 'true') {
+        return {
+            disabled: true,
+            intranet: false,
+            reason: 'ENV_DISABLED',
+            hint: `${meta.label}助理功能已通过环境变量（${meta.disableEnv}）禁用。`
+        };
+    }
+    if (process.env[meta.intranetEnv] === '0' || process.env[meta.intranetEnv] === 'false') {
         return { disabled: false, intranet: false };
     }
     const net = await checkIntranet({ refresh });
@@ -96,10 +130,25 @@ async function isWeixinDisabled({ refresh = false } = {}) {
             disabled: true,
             intranet: true,
             reason: 'INTRANET_DISABLED',
-            hint: '华为内网环境无法访问微信外网服务（ilinkai.weixin.qq.com），微信助理已自动停用。'
+            hint: `华为内网环境无法访问${meta.label}外网服务（${meta.serviceHost}），${meta.label}助理已自动停用。`
         };
     }
     return { disabled: false, intranet: false };
+}
+
+/**
+ * 判断当前是否由于处于华为内网环境（或显式配置）而禁用微信助理的所有功能。
+ */
+function isWeixinDisabled({ refresh = false } = {}) {
+    return isExternalChannelDisabled('weixin', { refresh });
+}
+
+function isTelegramDisabled({ refresh = false } = {}) {
+    return isExternalChannelDisabled('telegram', { refresh });
+}
+
+function isWhatsappDisabled({ refresh = false } = {}) {
+    return isExternalChannelDisabled('whatsapp', { refresh });
 }
 
 function setOverridesForTest(next = {}) {
@@ -108,4 +157,14 @@ function setOverridesForTest(next = {}) {
     pending = null;
 }
 
-module.exports = { INTRANET_HOST, EXTRANET_HINT, checkIntranet, isWeixinDisabled, setOverridesForTest };
+module.exports = {
+    INTRANET_HOST,
+    EXTRANET_HINT,
+    EXTERNAL_CHANNEL_META,
+    checkIntranet,
+    isExternalChannelDisabled,
+    isWeixinDisabled,
+    isTelegramDisabled,
+    isWhatsappDisabled,
+    setOverridesForTest
+};

@@ -154,6 +154,9 @@ function expandCompressedReportPayload(body) {
     return payload;
 }
 
+// 报表文件的限时免登录下载链接（只签发地址，不改数据）
+router.get('/share-links', (req, res, next) => require('../models/report-share-links').handleCreate(req, res).catch(next));
+
 // Serve static images
 router.use('/images', (req, res, next) => {
     const relative = String(req.path || '').replace(/^\/+/, '');

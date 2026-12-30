@@ -121,7 +121,7 @@ app.whenReady().then(async () => {
     stack = require('../desktop-promo/promo-stack').createPromoStack({ statePath: path.join(temp, 'promo.json'), getSidebarHost: () => host, getAppBaseUrl: () => base });
     require('../desktop-browser-sidebar').registerBrowserSidebar({ ipcMain, getWindow: () => host, getBaseUrl: () => base, browser: stack });
     await open(true);
-    const native = await stack.openAgentPage({ url: base + '/page' });
+    const native = await stack.openAgentPage({ url: base + '/page', pipAware: true });
     await native.webContents.loadURL(base + '/page');
     const views = () => host.getBrowserViews();
     const overlay = () => views().find(view => view.webContents.getURL().endsWith('pip-overlay.html'));
@@ -132,11 +132,31 @@ app.whenReady().then(async () => {
     assert.ok(mirrored[0] > 230 && mirrored[2] < 150, 'the card shows the tool page: ' + mirrored);
     const nativeWidth = native.webContents.executeJavaScript('innerWidth');
     assert.ok(await nativeWidth >= 1480, 'the browser uses the whole window');
+    // 批量抓取的进度浮窗在右下角：小窗盖上来时往上让，小窗移走后回到原位；刷新进度不挪动
+    const panelScript = (() => {
+        const vm = require('node:vm'), handler = { get: (target, key) => (key in target ? target[key] : new Proxy(function () {}, handler)), apply: () => new Proxy(function () {}, handler) };
+        const context = { console, crypto: require('node:crypto').webcrypto, URL, setTimeout, clearTimeout, UIVT: key => key, location: { origin: base }, document: new Proxy({}, handler), localStorage: { getItem: () => null, setItem() {} } };
+        context.window = context; vm.createContext(context);
+        vm.runInContext(fs.readFileSync(path.join(root, 'frontend/js/uivf12/copy.js'), 'utf8'), context);
+        return context.buildUivBatchMacro([{ name: 'one', url: base, code: 'return 1;' }], 'demo', { speed: 1 }).Commands.find(command => command.Description === 'Render UIVF12 floating progress panel.').Target;
+    })();
+    const renderPanel = () => native.webContents.executeJavaScript(`(function(){${panelScript}\n})();void 0`);
+    const panelBox = () => native.webContents.executeJavaScript(`(() => { const r = document.getElementById('uivf12-batch-progress-panel').getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, h: r.height, vh: innerHeight }; })()`);
+    const small = await native.webContents.executeJavaScript('window.__dragonPipRect');
+    assert.ok(small && small.width > 200, 'the page knows where the card is: ' + JSON.stringify(small));
+    const clear = r => r.bottom <= small.y - 10 || r.right <= small.x - 10;
+    await renderPanel(); await wait(400);
+    const avoided = await panelBox();
+    assert.ok(clear(avoided) && avoided.y >= 0, 'the progress panel makes room: ' + JSON.stringify([avoided, small]));
+    if (process.env.SHOT_DIR) fs.writeFileSync(path.join(process.env.SHOT_DIR, 'pip-panel.png'), (await native.webContents.capturePage()).toPNG());
+    await renderPanel(); await wait(60);
+    assert.ok(Math.abs((await panelBox()).y - avoided.y) <= 1, 'refreshing the progress does not move it');
     await native.webContents.executeJavaScript('window.widths=[]');
     // 从原生镜像拖动、点击
     const card = overlay().getBounds(), pointer = events => overlay().webContents.executeJavaScript(`(() => { for (const [type, dx, dy] of ${JSON.stringify(events)}) DragonPipBridge.pointer({ type, x: 60, y: 80, dx, dy }); })()`);
     await pointer([['down', 0, 0], ['move', -150, -60], ['up', -300, -120]]);
     await until(() => Math.abs(overlay().getBounds().x - card.x + 300) <= 2, 'native card follows the drag');
+    await until(async () => { const r = await native.webContents.executeJavaScript('window.__dragonPipRect'), p = await panelBox(); return p.bottom <= r.y || p.right <= r.x || p.y >= r.y + r.height || p.x >= r.x + r.width; }, 'the panel keeps clear while the card moves');
     await pointer([['down', 0, 0], ['up', 0, 0]]);
     await until(async () => views().length === 0 && await docked(), 'browser shrinks into the card');
     assert.ok((await box('.home-main')).w >= 1490);
@@ -146,6 +166,7 @@ app.whenReady().then(async () => {
     await until(() => run(`(() => { const i = document.querySelector('.dc-pip-snapshot'), c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(50, 50, 1, 1).data[0] > 180; })()`), 'the small browser stays live');
     await shot('pip-desktop-tool');
     await kept('swapping keeps the tool page');
+    await until(async () => { const r = await panelBox(); return views().length === 0 && Math.abs(r.vh - r.bottom - 18) <= 1; }, 'the panel returns to its corner once the card is gone');
     await run(`document.querySelector('.dc-pip-hit').click()`);
     await until(() => views().length === 2, 'browser back to full size');
     assert.deepEqual(await native.webContents.executeJavaScript('widths'), [], 'the web page is not re-laid out by swapping');

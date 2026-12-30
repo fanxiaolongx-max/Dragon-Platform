@@ -50,7 +50,7 @@ function createPromoStack({ statePath, extensionsStatePath, siteScriptsPath, get
         openPage: async options => {
             ensureSession();
             await extensions.whenReady();
-            return api.openAgentPage(options);
+            return api.openAgentPage({ ...options, pipAware: true });
         },
         onError: () => dialog.showMessageBox({
             type: 'error', title: 'UIVF12',
@@ -631,9 +631,10 @@ function createPromoStack({ statePath, extensionsStatePath, siteScriptsPath, get
         snapshotBrowser() { return browser.snapshot(); },
         browserSidebarAction(sender, action, payload) { return browser.handleAction(sender, action, payload); },
         popoutBrowser() { browser.popout(); },
-        openAgentPage({ name = 'Dragon Claw', url = 'about:blank', revealReason = 'manual', background = false } = {}) {
+        openAgentPage({ name = 'Dragon Claw', url = 'about:blank', revealReason = 'manual', background = false, pipAware = false } = {}) {
             ensureSession();
             const tab = openBrowser({ link: { name, url }, revealReason, background });
+            tab.pipAware = pipAware;
             const wc = tab.page.webContents;
             return new Promise(resolve => {
                 const timer = setTimeout(done, 3000);

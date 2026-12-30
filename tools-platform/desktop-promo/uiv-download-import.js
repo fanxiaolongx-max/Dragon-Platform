@@ -50,6 +50,7 @@ function forwardRunDownloads({ webContents, autoImport, baseUrl, post = (url, in
     const session = webContents && webContents.session;
     const stop = () => { if (session) session.removeListener('will-download', onDownload); };
     stop.settled = () => Promise.allSettled([...pending]);
+    stop.received = new Set();   // 平台已经收下（或本来就有）的文件名
     if (!session || !autoImport || !baseUrl) return stop;
     const url = new URL(`/api/uiv-auto-import/${autoImport.sessionId}/datasets`, baseUrl);
     url.searchParams.set('token', autoImport.token);
@@ -59,9 +60,9 @@ function forwardRunDownloads({ webContents, autoImport, baseUrl, post = (url, in
     // 专题分析等附加 JSON：原文分块补传，服务端识别类型；页面内已上传的同名内容会被跳过
     async function forwardJson(file, name, origin) {
         const { size } = await fs.promises.stat(file);
-        if (!size || size > MAX_JSON_BYTES) return;
+        if (!size || size > MAX_JSON_BYTES) return false;
         const text = await fs.promises.readFile(file, 'utf8');
-        try { if (JSON.parse(text)?.schema !== 'uivf12-topic-snapshot') return; } catch { return; }
+        try { if (JSON.parse(text)?.schema !== 'uivf12-topic-snapshot') return false; } catch { return false; }
         const clientUploadId = require('crypto').randomBytes(8).toString('hex');
         const parts = [];
         for (let start = 0; start < text.length;) {
@@ -78,20 +79,22 @@ function forwardRunDownloads({ webContents, autoImport, baseUrl, post = (url, in
                 body: JSON.stringify({ kind: 'topic-snapshot', name, text: parts[index], clientUploadId, chunkIndex: index, chunkCount: parts.length, origin, fallback: true })
             });
             if (!response.ok) throw new Error('HTTP ' + response.status);
-            if (index === 0 && (await response.clone().json().catch(() => ({}))).skipped) return;
+            if (index === 0 && (await response.clone().json().catch(() => ({}))).skipped) return true;
         }
+        return true;
     }
     async function forward(file, name, origin) {
         const { size } = await fs.promises.stat(file);
-        if (!size || size > MAX_CSV_BYTES) return;
+        if (!size || size > MAX_CSV_BYTES) return false;
         const table = parseCsvTable(await fs.promises.readFile(file, 'utf8'));
-        if (!table.values.length) return;
+        if (!table.values.length) return false;
         const response = await post(url, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ name, rows: tableToRows(table), origin, fallback: true })
         });
         if (!response.ok) throw new Error('HTTP ' + response.status);
+        return true;
     }
     function onDownload(_event, item, source) {
         if (source !== webContents) return;
@@ -99,13 +102,13 @@ function forwardRunDownloads({ webContents, autoImport, baseUrl, post = (url, in
         const isJson = /\.json$/i.test(name);
         if (!/\.csv$/i.test(name) && !isJson) return;
         const origin = pageOrigin(webContents);
-        item.once('done', (_doneEvent, state) => {
-            if (state !== 'completed') return;
-            const job = (isJson ? forwardJson : forward)(item.getSavePath(), name, origin)
-                .catch(error => onError(name, error))
-                .finally(() => pending.delete(job));
-            pending.add(job);
-        });
+        // 从开始下载就算进行中，settled() 才等得到最后还在写盘的文件
+        const job = new Promise(resolve => item.once('done', (_doneEvent, state) => resolve(state)))
+            .then(state => state === 'completed' && (isJson ? forwardJson : forward)(item.getSavePath(), name, origin))
+            .then(accepted => { if (accepted) stop.received.add(name); })
+            .catch(error => onError(name, error))
+            .finally(() => pending.delete(job));
+        pending.add(job);
     }
     session.on('will-download', onDownload);
     return stop;

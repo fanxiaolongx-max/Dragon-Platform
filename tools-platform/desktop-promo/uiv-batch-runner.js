@@ -43,7 +43,7 @@ function substitute(source, variables, javascript = false) {
     });
 }
 
-async function runMacro(macro, page, { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), onCommand = () => {} } = {}) {
+async function runMacro(macro, page, { wait = ms => new Promise(resolve => setTimeout(resolve, ms)), onCommand = () => {}, beforeCommand = null } = {}) {
     const { labels, loops } = prepareMacro(macro);
     const variables = Object.create(null);
     const wc = page.webContents;
@@ -64,6 +64,7 @@ async function runMacro(macro, page, { wait = ms => new Promise(resolve => setTi
         if (wc.isDestroyed()) return;
         const command = macro.Commands[index];
         onCommand(command, index);
+        if (beforeCommand) await beforeCommand(command);
         const target = substitute(command.Target, variables, command.Command === 'executeScript' || command.Command === 'gotoIf_v2' || command.Command === 'while_v2');
         switch (command.Command) {
         case 'store': variables[command.Value] = target; break;
@@ -141,6 +142,41 @@ const STOP_SCRIPT = `(() => {
     window.name = JSON.stringify(bag);
 })()`;
 
+// 站点常会拦下页面自己发往平台的请求（Failed to fetch），文件其实已由桌面端补传成功。
+// 完成页弹出前把平台真正收下的文件名告诉它，弹出后再替它查询导入进度。
+const COMPLETION_COMMAND = 'Show UIVF12 completion summary dialog.';
+const SETTLE_MS = 20000, STATUS_MS = 2500, STATUS_LIMIT_MS = 30 * 60 * 1000;
+const confirmScript = names => `(() => {
+    let bag = {};
+    try { bag = JSON.parse(window.name) || {}; } catch (_) {}
+    bag.uivf12ImportConfirmed = ${JSON.stringify(names)};
+    window.name = JSON.stringify(bag);
+})()`;
+const statusScript = status => `(() => {
+    if (!document.getElementById('uivf12-completion-dialog')) return false;
+    window.dispatchEvent(new CustomEvent('uivf12-import-status', { detail: ${JSON.stringify(status)} }));
+    return true;
+})()`;
+
+async function confirmImports(webContents, forwarding) {
+    if (!forwarding?.settled || !forwarding.received) return;
+    let timer;
+    await Promise.race([forwarding.settled(), new Promise(resolve => { timer = setTimeout(resolve, SETTLE_MS); })]);
+    clearTimeout(timer);
+    if (!webContents.isDestroyed() && forwarding.received.size) await webContents.executeJavaScript(confirmScript([...forwarding.received])).catch(() => {});
+}
+async function relayImportStatus(webContents, { autoImport, baseUrl, get = url => fetch(url, { cache: 'no-store' }), wait = ms => new Promise(resolve => { setTimeout(resolve, ms).unref?.(); }) }) {
+    if (!autoImport || !baseUrl) return;
+    const url = new URL(`/api/uiv-auto-import/${autoImport.sessionId}/status`, baseUrl);
+    url.searchParams.set('token', autoImport.token);
+    for (const until = Date.now() + STATUS_LIMIT_MS; Date.now() < until && !webContents.isDestroyed(); await wait(STATUS_MS)) {
+        const status = await get(url).then(response => response.ok ? response.json() : null).then(body => body?.status, () => null);
+        if (!status || webContents.isDestroyed()) continue;
+        const open = await webContents.executeJavaScript(statusScript(status)).catch(() => false);
+        if (!open || status === 'completed') return;
+    }
+}
+
 function createUivBatchRunner({ openPage, onError, getAppBaseUrl = null, forwardDownloads = forwardRunDownloads }) {
     let active = null, latest = null;
     const alive = job => job.page && !job.page.webContents.isDestroyed();
@@ -193,14 +229,18 @@ function createUivBatchRunner({ openPage, onError, getAppBaseUrl = null, forward
             try {
                 const page = await openPage({ name: macro.Name || 'UIVF12', url: 'about:blank', background });
                 job.page = page;
+                const baseUrl = autoImport && getAppBaseUrl ? getAppBaseUrl() : '';
                 const stopForwarding = forwardDownloads({
-                    webContents: page.webContents, autoImport, baseUrl: autoImport && getAppBaseUrl ? getAppBaseUrl() : '',
+                    webContents: page.webContents, autoImport, baseUrl,
                     onError: () => console.warn('[UIVF12] 下载文件补传自动导入失败')
                 });
                 page.webContents.once('destroyed', () => { stopForwarding(); if (active === job) active = null; });
-                job.done = runMacro(macro, page, { onCommand: progress.onCommand }).then(() => {
+                job.done = runMacro(macro, page, {
+                    onCommand: progress.onCommand,
+                    beforeCommand: command => command.Description === COMPLETION_COMMAND ? confirmImports(page.webContents, stopForwarding) : null
+                }).then(() => {
                     if (page.webContents.isDestroyed()) progress.state = 'closed';
-                    else if (progress.state !== 'stopped') progress.state = 'completed';
+                    else if (progress.state !== 'stopped') { progress.state = 'completed'; relayImportStatus(page.webContents, { autoImport, baseUrl }).catch(() => {}); }
                 }, () => {
                     progress.state = page.webContents.isDestroyed() ? 'closed' : 'failed';
                     // Do not surface raw page errors: they may contain tokens.
@@ -219,4 +259,4 @@ function createUivBatchRunner({ openPage, onError, getAppBaseUrl = null, forward
     };
 }
 
-module.exports = { prepareMacro, substitute, runMacro, createUivBatchRunner };
+module.exports = { prepareMacro, substitute, runMacro, createUivBatchRunner, relayImportStatus };
