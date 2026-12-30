@@ -2138,6 +2138,7 @@ async function persistUploads(req, files) {
 }
 
 const chatUploadChunks = require('../models/chat-upload-chunks');
+const chatUploadTrajectory = require('../models/chat-upload-trajectory');
 /**
  * POST /api/ai/uploads/chunk：大文件或单次上传失败时的回退通道。
  * 网页侧把文件（可选 gzip）编码成 base64，切成 <500KB 的小包逐个传来；收齐后还原落盘，返回与 /uploads 相同的 files。
@@ -2150,6 +2151,55 @@ router.post('/uploads/chunk', checkAuth, async (req, res) => {
         res.json(await persistUploads(req, [file]));
     } catch (error) {
         res.status(error.statusCode || 500).json({ code: error.code || 'AGENT_UPLOAD_FAILED', error: error.message });
+    }
+});
+
+/**
+ * POST /api/ai/uploads/trajectory/handshake：ECDH (P-256) 临时公钥协商，本地派生 AES-256-GCM / 白化 / 跳点密钥。
+ */
+router.post('/uploads/trajectory/handshake', checkAuth, (req, res) => {
+    try {
+        const owner = agentRunManager.ownerKey(req.user, getTenantId());
+        res.json(chatUploadTrajectory.handshake(req.body || {}, owner));
+    } catch (error) {
+        res.status(error.statusCode || 500).json({ code: error.code || 'TRAJECTORY_HANDSHAKE_FAILED', error: error.message });
+    }
+});
+
+/**
+ * POST /api/ai/uploads/trajectory/verify-log：上传纯坐标轨迹 JSON 日志独立验证解码与还原。
+ */
+router.post('/uploads/trajectory/verify-log', checkAuth, (req, res) => {
+    try {
+        const owner = agentRunManager.ownerKey(req.user, getTenantId());
+        res.json(chatUploadTrajectory.verifyLog(req.body || {}, owner));
+    } catch (error) {
+        const body = { code: error.code || 'TRAJECTORY_VERIFY_FAILED', error: error.message };
+        if (error.expectedCrc) body.expectedCrc = error.expectedCrc;
+        if (error.actualCrc) body.actualCrc = error.actualCrc;
+        res.status(error.statusCode || 500).json(body);
+    }
+});
+
+/**
+ * POST /api/ai/uploads/trajectory：实验性鼠标轨迹隐蔽信道上传通道。
+ * 前端仅提交 1024×1024 整数坐标点序列 (x, y)，服务端逐点提取比特、Hamming FEC 纠错、反白化、校验 CRC32、解密并还原文件落盘。
+ */
+router.post('/uploads/trajectory', checkAuth, async (req, res) => {
+    try {
+        const owner = agentRunManager.ownerKey(req.user, getTenantId());
+        const progress = chatUploadTrajectory.receive(req.body || {}, owner);
+        if (progress.cancelled || !progress.done) return res.json(progress);
+        const assembled = chatUploadTrajectory.assemble(progress.uploadId, owner);
+        const persisted = await persistUploads(req, [{ originalname: assembled.originalname, buffer: assembled.buffer }]);
+        res.json({ ...persisted, done: true, verified: true, trajectory: assembled.trajectory });
+    } catch (error) {
+        const body = { code: error.code || 'TRAJECTORY_UPLOAD_FAILED', error: error.message };
+        if (error.expectedCrc) body.expectedCrc = error.expectedCrc;
+        if (error.actualCrc) body.actualCrc = error.actualCrc;
+        if (error.missingSeq !== undefined) body.missingSeq = error.missingSeq;
+        if (error.fecCorrectedBits !== undefined) body.fecCorrectedBits = error.fecCorrectedBits;
+        res.status(error.statusCode || 500).json(body);
     }
 });
 

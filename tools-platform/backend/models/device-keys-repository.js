@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { run, get, all } = require('./control-db');
 const { DEFAULT_TENANT_ID } = require('./tenant-context');
 const usersRepo = require('./auth-users-repository');
+const web = require('./device-web');
 
 const KEY_PREFIX = 'dck_';
 const MAX_KEYS_PER_USER = 20;
@@ -134,13 +135,14 @@ async function setDisabled({ id, username, disabled }) {
 /**
  * 用明文钥匙换出设备身份：{ device, user }，user 与登录会话的 req.user 同形。
  * 钥匙格式不对、已作废、已停用或账号不存在都返回 null（不区分原因，避免探测）。
+ * 也接受网页版卡片的通行证（device-web.js），身份是这张卡片的网页版。
  */
 async function authenticate(key) {
-    const value = String(key || '');
-    if (!value.startsWith(KEY_PREFIX) || value.length < 20 || value.length > 100) return null;
+    const value = String(key || ''), pass = web.read(value);
+    if (!pass && (!value.startsWith(KEY_PREFIX) || value.length < 20 || value.length > 100)) return null;
     await ensureReady();
-    const row = await get('SELECT * FROM device_keys WHERE key_hash = ? AND revoked_at IS NULL AND disabled_at IS NULL', [hashKey(value)]);
-    if (!row) return null;
+    const row = await get(`SELECT * FROM device_keys WHERE ${pass ? 'id' : 'key_hash'} = ? AND revoked_at IS NULL AND disabled_at IS NULL`, [pass ? pass.id : hashKey(value)]);
+    if (!row || (pass && !pass.genuine(row.key_hash))) return null;
     const account = await usersRepo.getUser(row.username);
     if (!account) return null;
     const tenantId = account.tenantId || DEFAULT_TENANT_ID;
@@ -149,8 +151,9 @@ async function authenticate(key) {
         await run('UPDATE device_keys SET last_used_at = ? WHERE id = ?', [now, row.id]).catch(() => {});
     }
     const effectiveVoiceId = row.voice_id || (await require('./device-favorite-voices').shared.getSelectedVoice(account.username).catch(() => '')) || '';
+    const device = { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null, voiceId: effectiveVoiceId, alertSeen: row.alert_seen_id || 0 };
     return {
-        device: { ...publicKey(row), chatSessionId: row.chat_session_id || '', chatTurnAt: row.chat_turn_at || null, voiceId: effectiveVoiceId, alertSeen: row.alert_seen_id || 0 },
+        device: pass ? web.asWeb(device) : device,
         user: {
             username: account.username,
             role: account.role,
@@ -167,15 +170,23 @@ async function activeKeyHashes() {
     return (await all('SELECT key_hash FROM device_keys WHERE revoked_at IS NULL AND disabled_at IS NULL')).map(row => row.key_hash);
 }
 
+/** 给网页版卡片发通行证：按钥匙摘要，或按编号和账号。没有这把有效的钥匙返回 null。 */
+async function openWeb({ keyHash = '', id = '', username = '' }) {
+    await ensureReady();
+    const row = await get(`SELECT id, name, key_hash FROM device_keys WHERE ${keyHash ? 'key_hash = ?' : 'id = ? AND username = ?'} AND kind <> 'glasses' AND revoked_at IS NULL AND disabled_at IS NULL`, keyHash ? [keyHash] : [id, username]);
+    return row ? { ...web.issue({ id: row.id, keyHash: row.key_hash }), name: row.name } : null;
+}
+
 /** 记录设备当前对话与这一轮完成的时间（每轮成功回答后调用）。 */
 async function setChatSession(id, sessionId, at = Date.now()) {
+    if (web.isWeb(id)) return void Object.assign(web.stateOf(id), { chatSessionId: sessionId ? String(sessionId) : '', chatTurnAt: at });
     await ensureReady();
     await run('UPDATE device_keys SET chat_session_id = ?, chat_turn_at = ? WHERE id = ?', [sessionId ? String(sessionId) : null, at, String(id || '')]);
 }
 
 async function setVoice(id, voiceId) {
     await ensureReady();
-    await run('UPDATE device_keys SET voice_id = ? WHERE id = ?', [voiceId ? String(voiceId) : null, String(id || '')]);
+    await run('UPDATE device_keys SET voice_id = ? WHERE id = ?', [voiceId ? String(voiceId) : null, web.cardOf(String(id || ''))]);
 }
 
 /** 四端统一音色：同步更新该账号名下所有有效硬件设备（眼镜 / AI Passport）的朗读音色。 */
@@ -186,8 +197,9 @@ async function setVoiceForUser(username, voiceId) {
 
 /** 设备报告看过的提醒，只会往后走。 */
 async function setAlertSeen(id, seen) {
+    if (web.isWeb(id)) return void (web.stateOf(id).alertSeen = Math.max(web.stateOf(id).alertSeen || 0, seen));
     await ensureReady();
     await run('UPDATE device_keys SET alert_seen_id = ? WHERE id = ? AND alert_seen_id < ?', [seen, String(id || ''), seen]);
 }
 
-module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, revokeKey, setAlertSeen, setChatSession, setDisabled, setVoice, setVoiceForUser };
+module.exports = { KEY_PREFIX, MAX_KEYS_PER_USER, activeKeyHashes, authenticate, createKey, ensureReady, hashKey, listKeys, openWeb, revokeKey, setAlertSeen, setChatSession, setDisabled, setVoice, setVoiceForUser };

@@ -9,7 +9,7 @@ const { getDataDir, DEFAULT_TENANT_ID } = require('./tenant-context');
 const LABEL = 'dragon-apps-v1';
 const CATALOG_MAGIC = 0x54414344;
 const HEAD = 8, ENTRY = 864;
-const CODE_MAX = 0x8000 - 64, RAM_MAX = 12288, COUNT_MAX = 64;
+const CODE_MAX = 0x8000 - 64, RAM_MAX = 12288, COUNT_MAX = 52;   // 卡片最多收 64 条，另外 12 条留给固件自带的（device-desk.js）
 
 const directory = () => path.join(getDataDir(DEFAULT_TENANT_ID), 'device-apps');
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
@@ -76,9 +76,9 @@ const signature = (keyHash, nonce, abi, info) => crypto.createHmac('sha256', Buf
     .update([LABEL, nonce, abi, info.size, info.sha256].join('|'), 'utf8').digest('hex');
 
 /** 给设备的三行文本：签名、目录字节数、目录的 SHA-256。没有发布过或参数不对返回 null。 */
-async function manifestText({ keyHash, nonce, abi }) {
+async function manifestText({ keyHash, nonce, abi, catalog = current }) {
     if (!/^[0-9a-f]{32}$/.test(nonce || '') || !/^\d{1,4}$/.test(abi || '')) return null;
-    const info = await current(abi);
+    const info = await catalog(abi);
     return info && [signature(keyHash, nonce, Number(abi), info), info.size, info.sha256].join('\n') + '\n';
 }
 

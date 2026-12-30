@@ -560,3 +560,75 @@ test('HomeToolMenu: admin does not see submitUpdate, normal user only sees submi
     assert.equal(confirmCalled, true, 'confirmation dialog was prompted before submitting');
     assert.equal(promptCalled, true, 'reason prompt was requested');
 });
+
+test('HomeToolMenu: prioritizeNavigation puts open/external/copyLink first and invokes onOpen/onAction/onClose', async () => {
+    const { win, body } = createDOM();
+    const storage = { tools_role: 'admin', tools_super: '1' };
+    win.localStorage = { getItem: k => storage[k] || null };
+    win.isNavSuperAdmin = () => true;
+    win.ToolsNavigation = {
+        toolUrl: href => `${href}?standalone=1`
+    };
+    win.__homeCustomTools = [
+        { slug: 'f12-to-extension', name: 'F12扩展打包', href: '/tools/f12-to-extension', builtIn: false }
+    ];
+    win.NavFavorites = { has: () => false, toggle: () => true };
+    win.downloadCustomTool = () => {};
+    let openedUrl = null;
+    win.open = url => { openedUrl = url; };
+
+    const script = fs.readFileSync(path.join(__dirname, '../frontend/js/home/tool-menu.js'), 'utf8');
+    vm.runInNewContext(script, {
+        window: win,
+        document: win.document,
+        localStorage: win.localStorage,
+        location: win.location,
+        URL,
+        navigator: win.navigator,
+        CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+        console
+    });
+
+    let inlineOpened = null;
+    const actionIds = [];
+    let closedCount = 0;
+    const openMenu = () => win.HomeToolMenu.open({
+        x: 120,
+        y: 160,
+        prioritizeNavigation: true,
+        item: { kind: 'tool', id: 'custom:f12-to-extension', title: 'F12扩展打包', href: '/tools/f12-to-extension' },
+        onOpen: target => { inlineOpened = target.href; },
+        onAction: id => { actionIds.push(id); },
+        onClose: () => { closedCount++; }
+    });
+
+    openMenu();
+    const menuEl = body.querySelector('.tool-context-menu');
+    const actionOrder = menuEl.querySelectorAll('[data-tool-action]').map(btn => btn.dataset.toolAction);
+    assert.deepEqual(actionOrder.slice(0, 3), ['open', 'external', 'copyLink'], 'navigation actions are prioritized at the top');
+
+    const openBtn = menuEl.querySelector('[data-tool-action="open"]');
+    menuEl.dispatchEvent({ type: 'click', target: openBtn, preventDefault() {}, stopPropagation() {} });
+    await new Promise(r => setImmediate(r));
+    assert.equal(inlineOpened, '/tools/f12-to-extension');
+    assert.deepEqual(actionIds, ['open']);
+    assert.equal(closedCount, 1);
+
+    openMenu();
+    const menuEl2 = body.querySelector('.tool-context-menu');
+    const extBtn = menuEl2.querySelector('[data-tool-action="external"]');
+    menuEl2.dispatchEvent({ type: 'click', target: extBtn, preventDefault() {}, stopPropagation() {} });
+    await new Promise(r => setImmediate(r));
+    assert.equal(openedUrl, '/tools/f12-to-extension?standalone=1');
+    assert.deepEqual(actionIds, ['open', 'external']);
+    assert.equal(closedCount, 2);
+
+    // Escape closes context menu and stops propagation so parent popovers stay open
+    openMenu();
+    const menuEl3 = body.querySelector('.tool-context-menu');
+    let stopped = false;
+    menuEl3.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault() {}, stopPropagation() { stopped = true; } });
+    assert.equal(stopped, true, 'Escape stops propagation');
+    assert.equal(win.HomeToolMenu.isOpen(), false);
+    assert.equal(closedCount, 3);
+});

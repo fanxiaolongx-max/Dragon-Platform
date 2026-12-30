@@ -9,7 +9,7 @@ const { pipeline } = require('stream/promises');
 const adpcm = require('../models/device-adpcm');
 const { createMusicEncoder } = require('../models/device-adpcm-music');
 const voice = require('../models/device-voice');
-const { runWithTenant } = require('../models/tenant-context');
+const { runWithTenant, DEFAULT_TENANT_ID } = require('../models/tenant-context');
 const { claimDevice, fishStreamPcm, readPcmBody } = require('./device');
 
 const LIST_MAX = 60;               // 设备一次全放进内存
@@ -158,7 +158,7 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
 }
 
 /** 挂在登录鉴权之后：/api/device-library，网页上传、删除和看进度。 */
-function createLibraryRouter({ books = require('../models/device-books'), music = require('../models/device-music') } = {}) {
+function createLibraryRouter({ books = require('../models/device-books'), music = require('../models/device-music'), tv = require('../models/device-tv-channels'), desk = require('../models/device-desk'), firmware = require('../models/device-firmware'), keys = require('../models/device-keys-repository') } = {}) {
     const router = express.Router();
     const answer = work => async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -178,6 +178,12 @@ function createLibraryRouter({ books = require('../models/device-books'), music 
         return { ...bookView(book), chapters: book.chapters };
     }));
     router.post('/books', answer(async (req, username) => bookView(await books.add({ username, name: String(req.query.name || ''), data: await readPcmBody(req, books.MAX_BYTES, '这本书太大了，最大 50 MB') }))));
+    // 试看一屏：?at=从哪里&back=1 往前翻。只看，不改设备上的进度
+    router.get('/books/:id/text', answer(async (req, username) => {
+        const book = await books.load(username, req.params.id);
+        if (!book) throw Object.assign(new Error('没有这本书'), { statusCode: 404, code: 'BOOK_UNKNOWN' });
+        return books.excerpt(book, whole(req.query.at) ?? book.at, req.query.back === '1');
+    }));
     // 跳到某一章：{ at }
     router.post('/books/:id', answer(async (req, username) => {
         await books.setPosition(username, req.params.id, req.body?.at);
@@ -186,6 +192,29 @@ function createLibraryRouter({ books = require('../models/device-books'), music 
         return bookView(book);
     }));
     router.delete('/books/:id', answer(async (req, username) => { await books.remove(username, req.params.id); return { ok: true }; }));
+    const songOf = async req => {
+        const song = await music.load(req.user.username, req.params.id);
+        if (!song || !music.exists(song.id)) throw Object.assign(new Error('没有这首歌'), { statusCode: 404, code: 'MUSIC_UNKNOWN' });
+        return song;
+    };
+    router.get('/songs/:id', answer(async req => { const song = await songOf(req); return { ...songView(song), lines: song.lyrics }; }));
+    // 试播：原文件直接给浏览器（能拖进度）；放不了的格式或 ?convert=1 转成 MP3
+    router.get('/songs/:id/audio', async (req, res) => {
+        res.setHeader('Cache-Control', 'private, no-store');
+        try {
+            if (!req.user?.username) return res.status(401).json({ code: 'AUTH_REQUIRED', error: '请先登录' });
+            const { id } = await songOf(req), type = req.query.convert === '1' ? '' : await music.webType(id);
+            if (type) return res.type(type).sendFile(music.audioFile(id), { dotfiles: 'allow', cacheControl: false }, error => { if (error && !res.headersSent) res.status(404).end(); });
+            const child = music.asMp3(id);
+            res.on('close', () => child.kill('SIGKILL'));
+            child.on('error', () => res.destroy());
+            child.on('close', code => { if (code !== 0) res.destroy(); });
+            child.stdout.pipe(res.type('audio/mpeg'));
+        } catch (error) {
+            if (!error.statusCode) console.error('[device] song play failed:', error.message);
+            if (!res.headersSent) res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_LIBRARY_ERROR', error: error.statusCode ? error.message : '处理失败，请重试' });
+        }
+    });
     router.post('/songs', answer(async (req, username) => {
         const temp = await music.tempFile();
         try {
@@ -199,6 +228,57 @@ function createLibraryRouter({ books = require('../models/device-books'), music 
     }));
     router.post('/songs/:id/lyrics', answer(async (req, username) => songView(await music.setLyrics(username, req.params.id, String(req.body?.text || '').slice(0, 200000)))));
     router.delete('/songs/:id', answer(async (req, username) => { await music.remove(username, req.params.id); return { ok: true }; }));
+    // 电视频道表：各账号自己的。改动要管理员：服务器会去连填的地址（server.js 里没有放行普通用户，这里再看一次）
+    const tvView = async (req, username) => {
+        const { channels, often } = await tv.load(username);
+        return { channels: channels.map(([id, name, url]) => ({ id, name, url, own: /^u[0-9a-f]{8}$/.test(id) })), often, missing: tv.missing(channels), max: tv.MAX, nameMax: tv.NAME_MAX, canEdit: req.user.role === 'admin' };
+    };
+    const tvEdit = work => answer(async (req, username) => {
+        if (req.user.role !== 'admin') throw Object.assign(new Error('只有管理员能改频道'), { statusCode: 403, code: 'ADMIN_REQUIRED' });
+        const done = await work(req, username);
+        return done?.video ? done : { ...done, ...await tvView(req, username) };
+    });
+    router.get('/tv', answer(tvView));
+    // 试播：{ url } 或已有的 { id }，返回 8 秒 MP4（base64）
+    router.post('/tv/try', tvEdit(async (req, username) => {
+        const known = req.body?.id && (await tv.load(username)).channels.find(([id]) => id === req.body.id);
+        return tv.tryUrl(known ? known[2] : await tv.urlFrom(req.body?.url));
+    }));
+    router.post('/tv/order', tvEdit((req, username) => tv.sort(username, req.body?.ids)));
+    router.post('/tv/often', tvEdit((req, username) => tv.setOften(username, req.body?.on)));
+    router.post('/tv/restore', tvEdit((_req, username) => tv.restore(username)));
+    router.post('/tv', tvEdit((req, username) => tv.add(username, req.body || {})));
+    router.post('/tv/:id', tvEdit((req, username) => tv.rename(username, req.params.id, req.body?.name)));
+    router.delete('/tv/:id', tvEdit((req, username) => tv.remove(username, req.params.id)));
+    // 卡片主界面：各账号自己的顺序和藏起来的。改动和频道一样要管理员
+    const deskView = async (req, username) => ({ ...await desk.load(username), canEdit: req.user.role === 'admin' });
+    const deskEdit = work => answer(async (req, username) => {
+        if (req.user.role !== 'admin') throw Object.assign(new Error('只有管理员能改卡片主界面'), { statusCode: 403, code: 'ADMIN_REQUIRED' });
+        await work(req, username);
+        return deskView(req, username);
+    });
+    router.get('/desk', answer(deskView));
+    router.post('/desk/often', deskEdit((req, username) => desk.setOften(username, req.body?.on)));
+    router.post('/desk', deskEdit((req, username) => desk.save(username, req.body)));
+    router.delete('/desk', deskEdit((_req, username) => desk.reset(username)));
+
+    // 固件版本：整个平台的设备共用一份，所以只有主空间的管理员能换
+    const canPublish = req => req.user.role === 'admin' && (req.user.tenantId || DEFAULT_TENANT_ID) === DEFAULT_TENANT_ID;
+    const firmwareView = async (req, username) => {
+        const [live, items, got, devices] = await Promise.all([firmware.current(), firmware.history(), firmware.downloads(), keys.listKeys(username)]);
+        return {
+            current: live && { version: live.version, sha256: live.sha256, at: live.publishedAt }, keep: firmware.KEEP, canEdit: canPublish(req),
+            items: items.map(({ version, sha256, size, publishedAt, notes }) => ({ version, sha256, size, publishedAt, notes })),
+            devices: devices.filter(item => !item.revoked && got[item.id]).map(item => ({ name: item.name, ...got[item.id] }))
+        };
+    };
+    router.get('/firmware', answer(firmwareView));
+    router.post('/firmware/restore', answer(async (req, username) => {
+        if (!canPublish(req)) throw Object.assign(new Error('只有管理员能换固件版本'), { statusCode: 403, code: 'ADMIN_REQUIRED' });
+        const info = await firmware.restore(String(req.body?.sha256 || ''));
+        console.log(`[device] firmware switched to ${info.version} by ${username}`);
+        return firmwareView(req, username);
+    }));
     return router;
 }
 

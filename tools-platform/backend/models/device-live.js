@@ -29,13 +29,33 @@ function reader(stream, size, most) {
     };
 }
 
+/** 一串连着的 JPEG：只留最近 keep 张，从不让 ffmpeg 等。JPEG 里的数据不会出现 FF D9，见到就是一张的结尾。 */
+const JPEG_MAX = 2 * 1024 * 1024;
+function keepShots(stream, { stepMs, keep }) {
+    const shots = [];
+    let rest = Buffer.alloc(0), n = 0;
+    stream.on('data', data => {
+        let from = Math.max(0, rest.length - 1), at;
+        rest = rest.length ? Buffer.concat([rest, data]) : data;
+        while ((at = rest.indexOf('ffd9', from, 'hex')) >= 0) {
+            shots.push({ ms: n++ * stepMs, jpeg: Buffer.from(rest.subarray(0, at + 2)) });
+            if (shots.length > keep) shots.shift();
+            rest = rest.subarray(at + 2);
+            from = 0;
+        }
+        if (rest.length > JPEG_MAX) rest = Buffer.alloc(0);
+    });
+    stream.on('error', () => {});
+    return shots;
+}
+
 const alive = new Set();
 process.on('exit', () => { for (const child of alive) child.kill('SIGKILL'); });
 
-/** outs：[{ fd, size, stepMs, most }]，每路每块多大、多长时间、最多攒多少。 */
-function openSource(ffmpeg, args, outs) {
+/** outs：[{ fd, size, stepMs, most }]，每路每块多大、多长时间、最多攒多少。shots：{ fd, stepMs, keep }，另一路 JPEG，只留最近几张。 */
+function openSource(ffmpeg, args, outs, shots) {
     const stdio = ['ignore', 'ignore', 'pipe'];
-    for (const { fd } of outs) stdio[fd] = 'pipe';
+    for (const { fd } of shots ? [...outs, shots] : outs) stdio[fd] = 'pipe';
     const child = spawn(ffmpeg, args, { stdio, windowsHide: true });
     alive.add(child);
     const source = { problem: '', closed: null, dead: false };
@@ -50,10 +70,11 @@ function openSource(ffmpeg, args, outs) {
         const out = { n: 0, get ms() { return out.n * stepMs; }, get ready() { return from.ready; }, get ended() { return from.ended; }, onData: from.onData, take() { out.n++; return from.take(); } };
         return out;
     });
+    source.shots = shots ? keepShots(child.stdio[shots.fd], shots) : [];
     source.close = () => {
         source.rest();
         child.kill('SIGKILL');
-        for (const { fd } of outs) child.stdio[fd].destroy();      // 可能还有没读的，不关掉就等不到 close
+        for (const { fd } of shots ? [...outs, shots] : outs) child.stdio[fd].destroy();      // 可能还有没读的，不关掉就等不到 close
         return source.closed;
     };
     // 没人看时照正常速度往前走，旧的丢掉；断粮就停下来等，和播放器一样。

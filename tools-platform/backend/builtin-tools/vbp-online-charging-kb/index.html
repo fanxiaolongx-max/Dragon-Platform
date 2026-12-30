@@ -1,0 +1,2022 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-kb-theme="dark" data-tools-native-i18n="true">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="tools-mobile-layout" content="responsive">
+  <title>VBP 在线计费 (Gy/Gx) 架构、知识体系与交互式状态机推演器</title>
+  <style>
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
+      --r-sm: 6px;
+      --r-md: 10px;
+      --r-lg: 14px;
+      --r-pill: 999px;
+      --tr: 0.16s ease;
+    }
+    [data-kb-theme="dark"] {
+      --bg: #070c17;
+      --surface: #0e1628;
+      --card: #131e33;
+      --card-h: #192844;
+      --input: #0a1120;
+      --hdr: rgba(7, 12, 23, 0.94);
+      --bd: #223250;
+      --bd-s: #364d74;
+      --txt: #f1f5f9;
+      --txt2: #94a3b8;
+      --txt3: #64748b;
+      --blue: #38bdf8;   --blue-bg: rgba(56,189,248,0.13);   --blue-bd: rgba(56,189,248,0.42);
+      --teal: #2dd4bf;   --teal-bg: rgba(45,212,191,0.13);   --teal-bd: rgba(45,212,191,0.42);
+      --purple: #c084fc; --purple-bg: rgba(192,132,252,0.14);--purple-bd: rgba(192,132,252,0.44);
+      --indigo: #818cf8; --indigo-bg: rgba(129,140,248,0.14);--indigo-bd: rgba(129,140,248,0.44);
+      --green: #34d399;  --green-bg: rgba(52,211,153,0.14);  --green-bd: rgba(52,211,153,0.42);
+      --red: #fb7185;    --red-bg: rgba(251,113,133,0.14);   --red-bd: rgba(251,113,133,0.44);
+      --amber: #fbbf24;  --amber-bg: rgba(251,191,36,0.15);  --amber-bd: rgba(251,191,36,0.48);
+      --svg-bg: #09101f;
+      --svg-pcef: rgba(56,189,248,0.06);
+      --svg-lane: #101b31;
+      --svg-node: #16243d;
+      --shadow: 0 8px 24px rgba(0,0,0,0.42);
+    }
+    [data-kb-theme="light"] {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --card: #ffffff;
+      --card-h: #f8fafc;
+      --input: #f8fafc;
+      --hdr: rgba(255,255,255,0.95);
+      --bd: #e2e8f0;
+      --bd-s: #cbd5e1;
+      --txt: #0f172a;
+      --txt2: #475569;
+      --txt3: #64748b;
+      --blue: #0284c7;   --blue-bg: rgba(2,132,199,0.1);     --blue-bd: rgba(2,132,199,0.36);
+      --teal: #0f766e;   --teal-bg: rgba(15,118,110,0.1);    --teal-bd: rgba(15,118,110,0.36);
+      --purple: #7e22ce; --purple-bg: rgba(126,34,206,0.1);  --purple-bd: rgba(126,34,206,0.36);
+      --indigo: #4338ca; --indigo-bg: rgba(67,56,202,0.1);   --indigo-bd: rgba(67,56,202,0.36);
+      --green: #059669;  --green-bg: rgba(5,150,105,0.11);   --green-bd: rgba(5,150,105,0.38);
+      --red: #e11d48;    --red-bg: rgba(225,29,72,0.1);      --red-bd: rgba(225,29,72,0.36);
+      --amber: #b45309;  --amber-bg: rgba(245,158,11,0.15);  --amber-bd: rgba(217,119,6,0.46);
+      --svg-bg: #f8fafc;
+      --svg-pcef: rgba(2,132,199,0.05);
+      --svg-lane: #eef2f7;
+      --svg-node: #ffffff;
+      --shadow: 0 6px 20px rgba(15,23,42,0.07);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 14px; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--txt);
+      line-height: 1.55;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    code, .mono {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--input);
+      border: 1px solid var(--bd);
+    }
+    button, input, select { font-family: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; }
+
+    .container { width: 100%; max-width: 1560px; margin: 0 auto; padding: 0 16px; }
+
+    /* Header */
+    .header {
+      position: sticky; top: 0; z-index: 90;
+      background: var(--hdr); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--bd); padding: 10px 0;
+    }
+    .hdr-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand-title { font-size: 1.06rem; font-weight: 800; line-height: 1.25; }
+    .brand-sub { font-size: 0.75rem; color: var(--txt2); margin-top: 2px; }
+    .hdr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+    .btn {
+      padding: 6px 11px; border-radius: var(--r-pill);
+      border: 1px solid var(--bd-s); background: var(--card);
+      font-size: 0.78rem; font-weight: 600; transition: all var(--tr);
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .btn:hover { border-color: var(--blue); background: var(--card-h); }
+    .btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .btn-primary:hover { filter: brightness(1.08); background: var(--blue); }
+    .btn-green { background: var(--green-bg); color: var(--green); border-color: var(--green-bd); }
+    .btn-blue { background: var(--blue-bg); color: var(--blue); border-color: var(--blue-bd); }
+    .btn-amber { background: var(--amber-bg); color: var(--amber); border-color: var(--amber-bd); }
+    .btn-purple { background: var(--purple-bg); color: var(--purple); border-color: var(--purple-bd); }
+    .btn-sm { padding: 4px 9px; font-size: 0.73rem; }
+    .btn-lg { padding: 11px 22px; font-size: 0.92rem; font-weight: 800; }
+
+    /* Tabs */
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0;
+      padding: 5px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-lg);
+    }
+    .tab-btn {
+      flex: 1 1 auto; padding: 8px 12px; border-radius: var(--r-md);
+      font-size: 0.84rem; font-weight: 700; color: var(--txt2); text-align: center; transition: all var(--tr);
+    }
+    .tab-btn:hover { color: var(--txt); background: var(--card-h); }
+    .tab-btn.active { background: var(--blue); color: #fff; box-shadow: 0 2px 10px rgba(2,132,199,0.35); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Cards & Badges */
+    .card {
+      background: var(--card); border: 1px solid var(--bd);
+      border-radius: var(--r-lg); padding: 15px 17px; margin-bottom: 14px; box-shadow: var(--shadow);
+    }
+    .card-hdr {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding-bottom: 9px; margin-bottom: 12px; border-bottom: 1px solid var(--bd);
+    }
+    .card-title { font-size: 0.95rem; font-weight: 800; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+      border-radius: var(--r-pill); font-size: 0.71rem; font-weight: 700; white-space: nowrap;
+    }
+    .b-blue { background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-bd); }
+    .b-teal { background: var(--teal-bg); color: var(--teal); border: 1px solid var(--teal-bd); }
+    .b-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--purple-bd); }
+    .b-indigo { background: var(--indigo-bg); color: var(--indigo); border: 1px solid var(--indigo-bd); }
+    .b-green { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+    .b-red { background: var(--red-bg); color: var(--red); border: 1px solid var(--red-bd); }
+    .b-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-bd); }
+
+    .callout {
+      padding: 10px 13px; border-radius: var(--r-md); border: 1px solid var(--bd);
+      background: var(--input); font-size: 0.82rem; margin-bottom: 10px;
+    }
+    .callout-amber { background: var(--amber-bg); border-color: var(--amber-bd); }
+    .callout-blue { background: var(--blue-bg); border-color: var(--blue-bd); }
+    .callout-teal { background: var(--teal-bg); border-color: var(--teal-bd); }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-concepts { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; }
+
+    .concept-card {
+      padding: 13px 14px; border-radius: var(--r-md); background: var(--input);
+      border: 1px solid var(--bd); display: flex; flex-direction: column; gap: 6px;
+    }
+    .concept-card:hover { border-color: var(--blue-bd); }
+    .concept-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .concept-title { font-size: 0.88rem; font-weight: 800; color: var(--txt); }
+    .concept-body { font-size: 0.8rem; color: var(--txt2); }
+
+    /* Priority Funnel */
+    .funnel { display: flex; flex-direction: column; gap: 8px; }
+    .funnel-step {
+      display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+      border-radius: var(--r-md); background: var(--input); border: 1px solid var(--bd);
+    }
+    .funnel-num {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.8rem;
+      background: var(--blue-bg); color: var(--blue); border: 1px solid var(--blue-bd);
+    }
+
+    /* CTA Banner */
+    .cta-banner {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 18px 22px; border-radius: var(--r-lg);
+      background: linear-gradient(135deg, var(--blue-bg), var(--purple-bg));
+      border: 1px solid var(--blue-bd); margin-bottom: 14px;
+    }
+
+    /* Simulator Workspace */
+    .preset-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .preset-btn {
+      padding: 5px 10px; border-radius: var(--r-pill); font-size: 0.76rem; font-weight: 600;
+      border: 1px solid var(--bd-s); background: var(--input); color: var(--txt2); transition: all var(--tr);
+    }
+    .preset-btn:hover { border-color: var(--blue); color: var(--txt); background: var(--card-h); }
+
+    .workspace { display: grid; grid-template-columns: 390px 1fr; gap: 14px; align-items: start; }
+    .cfg-group {
+      padding: 10px 12px; border-radius: var(--r-md); background: var(--input);
+      border: 1px solid var(--bd); margin-bottom: 10px;
+    }
+    .cfg-title {
+      font-size: 0.73rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+      color: var(--blue); margin-bottom: 8px;
+    }
+    .seg-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 7px; }
+    .seg-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 7px; }
+    .seg-btn {
+      padding: 6px 7px; border-radius: var(--r-sm); font-size: 0.75rem; font-weight: 700;
+      border: 1px solid var(--bd-s); background: var(--card); color: var(--txt2); text-align: center;
+      transition: all var(--tr);
+    }
+    .seg-btn:hover:not(:disabled) { border-color: var(--blue); color: var(--txt); }
+    .seg-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .seg-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .f-row { margin-bottom: 8px; }
+    .f-row:last-child { margin-bottom: 0; }
+    .f-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+    .f-lbl { display: block; font-size: 0.74rem; font-weight: 600; color: var(--txt2); margin-bottom: 3px; }
+    .f-ctrl {
+      width: 100%; padding: 6px 9px; border-radius: var(--r-sm);
+      border: 1px solid var(--bd-s); background: var(--card); font-size: 0.8rem; outline: none;
+    }
+    .f-ctrl:focus { border-color: var(--blue); }
+    .chk-row { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--txt2); margin-top: 4px; cursor: pointer; }
+
+    /* Right Output */
+    .verdict-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .v-box { padding: 8px 10px; border-radius: var(--r-md); background: var(--input); border: 1px solid var(--bd); }
+    .v-lbl { font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: var(--txt3); }
+    .v-val { font-size: 0.83rem; font-weight: 800; margin-top: 2px; word-break: break-word; }
+
+    .bc-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+      padding: 8px 10px; border-radius: var(--r-md); background: var(--input);
+      border: 1px solid var(--bd); margin-bottom: 10px; font-size: 0.76rem;
+    }
+    .bc-pill { padding: 2px 8px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--bd-s); font-weight: 600; }
+    .bc-pill.leaf { background: var(--blue-bg); border-color: var(--blue-bd); color: var(--blue); }
+
+    /* SVG Stages */
+    .svg-box {
+      width: 100%; overflow-x: auto; background: var(--svg-bg);
+      border: 1px solid var(--bd); border-radius: var(--r-md); padding: 8px;
+    }
+    .svg-box svg { display: block; width: 100%; height: auto; }
+    .svg-box-wide svg { min-width: 720px; }
+    .topo-node { cursor: pointer; transition: opacity 0.15s ease; }
+    .topo-node:hover { opacity: 0.92; }
+    .svg-step { cursor: pointer; transition: opacity 0.15s ease; }
+    .svg-step.dim { opacity: 0.18; }
+    .svg-st-node { cursor: pointer; transition: opacity 0.15s ease; }
+    .svg-st-node.dim { opacity: 0.22; }
+    .svg-st-node:hover rect { filter: brightness(1.14); }
+
+    .stage-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .step-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+    .inspector {
+      margin-top: 9px; padding: 10px 13px; border-radius: var(--r-md);
+      background: var(--input); border: 1px solid var(--blue-bd); font-size: 0.81rem;
+    }
+    .insp-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }
+
+    /* Tables */
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--bd); vertical-align: top; }
+    th { background: var(--surface); color: var(--txt2); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+    tr:hover td { background: var(--card-h); }
+
+    .filter-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 11px; }
+    .search-in {
+      padding: 6px 12px; border-radius: var(--r-pill); border: 1px solid var(--bd-s);
+      background: var(--input); font-size: 0.8rem; width: 240px; outline: none;
+    }
+    .search-in:focus { border-color: var(--blue); }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(16px);
+      background: var(--card); color: var(--txt); border: 1px solid var(--blue-bd);
+      padding: 8px 16px; border-radius: var(--r-pill); font-size: 0.8rem; font-weight: 700;
+      box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: all 0.2s ease; z-index: 200;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    footer { text-align: center; padding: 20px 0 32px; font-size: 0.76rem; color: var(--txt3); }
+
+    @media (max-width: 1140px) {
+      .workspace { grid-template-columns: 1fr; }
+      .verdict-grid { grid-template-columns: repeat(2, 1fr); }
+      .insp-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 760px) {
+      .grid-2, .grid-3, .verdict-grid, .insp-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="container hdr-row">
+      <div>
+        <div class="brand-title" id="hdrTitle"></div>
+        <div class="brand-sub" id="hdrSub"></div>
+      </div>
+      <div class="hdr-actions">
+        <button class="btn btn-green btn-sm" id="pillVer"></button>
+        <button class="btn btn-blue btn-sm" id="pillCor"></button>
+        <button class="btn btn-amber btn-sm" id="pillUnv"></button>
+        <button class="btn btn-purple btn-sm" id="pillGap"></button>
+        <button class="btn btn-sm" id="btnLang"></button>
+        <button class="btn btn-sm" id="btnTheme"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" id="tabsBar"></nav>
+    <section class="tab-panel active" id="panel-arch"></section>
+    <section class="tab-panel" id="panel-sim"></section>
+    <section class="tab-panel" id="panel-matrix"></section>
+    <section class="tab-panel" id="panel-params"></section>
+    <section class="tab-panel" id="panel-audit"></section>
+  </main>
+
+  <footer class="container" id="footerTxt"></footer>
+  <div class="toast" id="toastEl"></div>
+
+  <script>
+    /* ==========================================================================
+       1. PERSISTENCE, DEFAULT SIM CONFIG & GLOBAL STATE
+       ========================================================================== */
+    const STORE = {
+      get(k, d) { try { const v = localStorage.getItem('vbp_oc_kb_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+      set(k, v) { try { localStorage.setItem('vbp_oc_kb_' + k, JSON.stringify(v)); } catch {} }
+    };
+    const URL_Q = new URLSearchParams(location.search);
+    const INIT_LANG = ['zh', 'en'].includes(URL_Q.get('lang')) ? URL_Q.get('lang') : STORE.get('lang', 'zh');
+    const PLATFORM_THEME = document.documentElement.getAttribute('data-theme');
+    const INIT_THEME = ['dark', 'light'].includes(URL_Q.get('theme'))
+      ? URL_Q.get('theme')
+      : (STORE.get('theme', null) || (['dark', 'light'].includes(PLATFORM_THEME) ? PLATFORM_THEME : 'dark'));
+
+    const DEFAULT_SIM = Object.freeze({
+      scenario: 'cmd',      // normal | cmd | mscc | noreply | ocs_fault
+      normalFlow: 'online', // online | update | offline
+      phase: 'ccai',        // ccai | ccau | ccrt
+      initSps: 'Temp',      // Initial | Temp | Overdraft | Wait
+      ccsf: 'disable',      // disable | enable | avp418
+      ocsMode: 'active',    // active | inactive
+      secResult: 'fail',    // ok | fail
+      timeoutType: 'tx',    // tx | tr
+      applyTpl: 'yes',      // yes | no
+      faultTpl: 'no',       // yes | no (for noreply / ocs_fault template layer per 0267.html)
+      codeType: 'spec',     // spec | 4010 | 4011 | 3004 | 5005 | other
+      cfgOthers: 'no',      // yes | no
+      tplAct: 'Block',      // Block | Redirect | Continue | Terminate | RetryT
+      blkTimer: 3,
+      permTimer: 3,
+      permTraffic: 100,
+      redirUrl: 'yes',
+      termCcrt: 'yes',
+      hasVt: 'yes',
+      ccfh: 'Continue',     // Continue | Terminate | RetryT
+      avp427: false,
+      gyTimer: 5,
+      gxReport: 'yes',
+      spsTime: 30,
+      spsTraffic: 102400
+    });
+
+    const APP = {
+      lang: INIT_LANG,
+      theme: INIT_THEME,
+      tab: 'arch',          // Default Tab 1: Architecture & Concepts first
+      topoFocus: 'PCEF',
+      playStep: -1,
+      autoTimer: null,
+      selectedState: null,  // { plane: 'SAS'|'SPS', name: string }
+      matrixPage: 'all',
+      matrixCcsf: 'all',
+      auditFilter: 'all',
+      auditSearch: '',
+      sim: { ...DEFAULT_SIM }
+    };
+
+    const T = (o) => (typeof o === 'string' ? o : (o ? (o[APP.lang] || o.zh || '') : ''));
+    const esc = (s) => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+    function showToast(msg) {
+      const el = document.getElementById('toastEl');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2000);
+    }
+
+    const L = {
+      title: {
+        zh: 'VBP 在线计费 (Gy/Gx) 架构、知识体系与交互式状态机推演器',
+        en: 'VBP Online Charging (Gy/Gx) Architecture, Knowledge Base & Interactive State-Machine Simulator'
+      },
+      sub: {
+        zh: '3GPP PCC: PCEF [SPS+SAS] ↔ Gy: OCS & Gx: PCRF | VBP V800R026C00SPC500 | 8页 Visio 决策引擎',
+        en: '3GPP PCC: PCEF [SPS+SAS] ↔ Gy: OCS & Gx: PCRF | VBP V800R026C00SPC500 | 8-Page Visio Logic'
+      },
+      footer: {
+        zh: '3GPP TS 23.203 / TS 29.212 / TS 32.299 / RFC 4006 · 华为 VBP (PCEF = SPS + SAS) · 100% 离线零依赖单文件',
+        en: '3GPP TS 23.203 / TS 29.212 / TS 32.299 / RFC 4006 · Huawei VBP (PCEF = SPS + SAS) · 100% Offline Single-File'
+      },
+      tabs: [
+        { id: 'arch',   zh: '1. 架构与核心概念',       en: '1. Architecture & Concepts' },
+        { id: 'sim',    zh: '2. 场景推演 & 实时状态机', en: '2. Simulator & Live FSM' },
+        { id: 'matrix', zh: '3. 8页 Visio 决策矩阵',   en: '3. 8-Page Visio Matrix' },
+        { id: 'params', zh: '4. 参数与优先级速查',      en: '4. Params & Priority' },
+        { id: 'audit',  zh: '5. 核查台账与存疑项',      en: '5. Audit & Doubts' }
+      ]
+    };
+
+    /* ==========================================================================
+       2. TAB 1 DATA & RENDERER: ARCHITECTURE & CORE CONCEPTS
+       ========================================================================== */
+    const TOPO_INFO = {
+      RPD: {
+        badge: 'RADIUS Trigger', color: 'b-blue',
+        title: { zh: 'RPD / BNG — 用户上下线触发源', en: 'RPD / BNG — Online/Offline Trigger Source' },
+        desc: { zh: '并非 Gy/Gx Diameter 对端。通过 RADIUS Accounting-Start / Stop 向 PCEF 发送用户上线与下线通知，触发 PCEF 建立或拆除在线计费会话。', en: 'Not a Gy/Gx peer. Sends RADIUS Accounting-Start/Stop to PCEF to trigger online charging session setup and teardown.' }
+      },
+      PCEF: {
+        badge: '3GPP TS 23.203', color: 'b-blue',
+        title: { zh: 'PCEF (Huawei VBP) — 策略与计费执行功能实体', en: 'PCEF (Huawei VBP) — Policy & Charging Enforcement Function' },
+        desc: { zh: '整个 VBP 设备在 3GPP PCC 架构中是一个完整的 PCEF 网元，内部解耦为 SPS（用户面/转发面）与 SAS（控制面/Diameter 客户端）两个功能平面，切勿将 SPS/SAS/OCS 误称为“三网元”。', en: 'Huawei VBP acts as a single PCEF network element internally split into SPS (User Plane) and SAS (Control Plane). Never call SPS/SAS/OCS "three NEs".' }
+      },
+      SPS: {
+        badge: 'PCEF · User Plane', color: 'b-teal',
+        title: { zh: 'SPS (前台业务板 / 用户面) — 配额监控与流控执行', en: 'SPS (User Plane / Forwarding) — Quota & Enforcement' },
+        desc: { zh: '负责 DPI 业务识别、按计费组 (RG) 维护 10 个计费配额状态、执行用户流量动作 (Permit / Block / Redirect)、管理本地临时配额 (Temp/Overdraft) 及 QHT / VT 定时器。', en: 'Performs DPI detection, maintains 10 per-RG quota states, enforces Permit/Block/Redirect, manages local temp quota (Temp/Overdraft) and QHT/VT timers.' }
+      },
+      SAS: {
+        badge: 'PCEF · Control Plane', color: 'b-blue',
+        title: { zh: 'SAS (后台控制面 / Diameter 客户端) — 信令与决策引擎', en: 'SAS (Control Plane / Diameter Client) — Signaling & Decision' },
+        desc: { zh: '维护 7 个 Gy 会话状态 (RFC 4006)，终结 Diameter Gy (App-Id 4) 与 Gx (App-Id 16777238) 信令，执行 4 级错误码匹配、CCFH/CCSF 故障切换判决、Gy 故障恢复定时器及 PCRF 事件上报。', en: 'Maintains 7 Gy session states (RFC 4006), terminates Gy (App-Id 4) & Gx (16777238), runs 4-tier error code matching, CCFH/CCSF failover, and PCRF reporting.' }
+      },
+      OCS: {
+        badge: 'External NE · Gy (App-Id 4)', color: 'b-purple',
+        title: { zh: 'OCS (在线计费系统，主/备服务器组)', en: 'OCS (Online Charging System — Primary & Backup)' },
+        desc: { zh: '外部在线计费网元，经 Diameter Gy 接口接收 CCR-I/U/T、下发 GSU 配额与 CMD/MSCC 返回码、主动发起 RAR 恢复，并可通过 AVP 418 (CCSF) 与 AVP 427 (CCFH) 覆盖本地配置。', en: 'External NE over Diameter Gy. Grants GSU, returns CMD/MSCC Result-Codes, initiates RAR, and can override local config via AVP 418 (CCSF) & AVP 427 (CCFH).' }
+      },
+      PCRF: {
+        badge: 'External NE · Gx (16777238)', color: 'b-indigo',
+        title: { zh: 'PCRF (策略与计费规则功能实体)', en: 'PCRF (Policy & Charging Rules Function)' },
+        desc: { zh: '外部策略网元，经 Diameter Gx 接口下发动态 PCC 规则，并接收 PCEF(SAS) 上报的计费异常事件：CMD 4010/4012 上报 OUT_OF_CREDIT；其余错误码及 MSCC 层统一上报 CREDIT_MANAGEMENT_SESSION_FAILURE (46)。', en: 'External policy NE over Diameter Gx. Receives OUT_OF_CREDIT (CMD 4010/4012) and CREDIT_MANAGEMENT_SESSION_FAILURE (46) for other/MSCC errors.' }
+      }
+    };
+
+    const CONCEPTS_7 = [
+      { n: 1, tag: 'b-blue', t: { zh: 'PCEF = SPS + SAS（非三网元）', en: 'PCEF = SPS + SAS (Not 3 NEs)' }, b: { zh: 'SPS（用户面）与 SAS（控制面）同属 <strong>PCEF (VBP)</strong> 内部两个平面；外部对端网元只有 <strong>OCS (Gy)</strong> 与 <strong>PCRF (Gx)</strong>。', en: 'SPS (User Plane) and SAS (Control Plane) are two internal planes inside <strong>PCEF (VBP)</strong>; external NEs are <strong>OCS (Gy)</strong> & <strong>PCRF (Gx)</strong>.' } },
+      { n: 2, tag: 'b-amber', t: { zh: 'CCFH 是策略 ≠ 定时器（纠偏 #5）', en: 'CCFH is a Policy ≠ Timer (Fix #5)' }, b: { zh: '<strong>CCFH</strong> (AVP 427: Continue / Terminate / Retry&amp;T) 是失败处理策略；<code>Faulty Recovery Duration</code> (Gy 接口 0~60m) 才是 Gy 恢复定时器；<code>Block/Permit Duration</code> 是模板定时器。', en: '<strong>CCFH</strong> (AVP 427) is a failure policy; <code>Faulty Recovery Duration</code> (Gy 0–60m) is the Gy recovery timer; <code>Block/Permit Duration</code> are template timers.' } },
+      { n: 3, tag: 'b-teal', t: { zh: 'CMD Level vs MSCC Level', en: 'CMD Level vs MSCC Level' }, b: { zh: '<strong>CMD</strong> (顶层 AVP 268)：影响整条会话与所有 RG，5 种动作，支持 CCSF 切备与 RAR 恢复。<strong>MSCC</strong> (嵌套 AVP 456)：仅影响单 RG，4 种动作（无 Retry&amp;T），<strong>不涉及 CCSF</strong>，依赖 VT / Block Timer / 5005。', en: '<strong>CMD</strong> (top AVP 268): whole session &amp; all RGs, 5 actions, supports CCSF &amp; RAR. <strong>MSCC</strong> (AVP 456): per-RG, 4 actions (no Retry&amp;T), <strong>NO CCSF</strong>, relies on VT / Block / 5005.' } },
+      { n: 4, tag: 'b-purple', t: { zh: 'CCSF 开关与 Failover 3 个必要条件', en: 'CCSF & 3 Mandatory Failover Conditions' }, b: { zh: '仅适用于 CMD 与超时/故障。Failover=TRUE 需同时满足：① CCSF 使能（或 OCS AVP 418）；② 主备模式（非纯负载分担）；③ 备 OCS 为 Active。例外：CCR-I OCS 故障只要备机可用即切备。', en: 'Applies only to CMD &amp; Timeout/Fault. Needs ALL 3: (1) CCSF=Enable (or AVP 418), (2) Active/Standby group, (3) Backup=Active. Exception: CCR-I OCS Fault tries available backup.' } },
+      { n: 5, tag: 'b-amber', t: { zh: 'Permit Traffic ≠ 速率 × 时长（纠偏 #8）', en: 'Permit Traffic ≠ Rate × Duration (Fix #8)' }, b: { zh: '<code>Permit Traffic</code> (MB) 与 <code>Permit Duration</code> 是两个独立的<strong>“或”阈值</strong>，任意一个先到达立即阻断；两者无乘积计算关系，同为 0 表示永久放行。', en: '<code>Permit Traffic</code> (MB) and <code>Permit Duration</code> are independent <strong>OR-thresholds</strong>; whichever hits first triggers Block. Both 0 = permanent Permit.' } },
+      { n: 6, tag: 'b-red', t: { zh: 'OCS 故障 vs TR 超时 vs TX 超时', en: 'OCS Fault vs TR Timeout vs TX Timeout' }, b: { zh: '<strong>OCS 故障</strong>：发送前选路阶段 Diameter 链路已 Down；<strong>TR 超时</strong>：VBP 内部未发出（CCR-I 选任意活跃 Gy 链路，CCR-U/T 选新链路）；<strong>TX 超时</strong>：链路 Up 已发出但无回（选新 Gy 链路）。', en: '<strong>OCS Fault</strong>: Link Down before send. <strong>TR Timeout</strong>: VBP failed to send (CCR-I any active Gy link; U/T new link). <strong>TX Timeout</strong>: Sent on Up link, no reply (new Gy link).' } },
+      { n: 7, tag: 'b-green', t: { zh: 'New CCR vs Old CCR 精确界定', en: 'New CCR vs Old CCR Definition' }, b: { zh: '由 <code>Session-Id</code> 与 <code>CC-Request-Number</code> 是否与上一条一致界定：<code>new CCR-I</code> 分配新 Session-Id；切备发 <code>old CCR-U/T</code> 沿用原 Session-Id 与序号。', en: 'Defined by whether <code>Session-Id</code> &amp; <code>CC-Request-Number</code> match the prior request: <code>new CCR-I</code> uses new Session-Id; <code>old CCR-U/T</code> reuses them on backup OCS.' } }
+    ];
+
+    const SAS_7 = [
+      { k: 'Initial', n: 'No State / Initial', m: { zh: '初始状态，尚未发起 Gy 会话', en: 'Initial state before CCR-I' }, t: { zh: '用户上线前 / RPD 触发前', en: 'Before RPD online trigger' } },
+      { k: 'Pending-I', n: 'Pending-I', m: { zh: '已发 CCR-I，等待 CCA-I（含 CCSF 切备）', en: 'Sent CCR-I, awaiting CCA-I (incl. CCSF)' }, t: { zh: '首次申请配额 / 定时器或 5005 重建', en: 'Initial request / timer or 5005 rebuild' } },
+      { k: 'Open', n: 'Open', m: { zh: 'Gy 会话正常激活', en: 'Gy session active' }, t: { zh: '收 CCA 2001；4010/11/12 及 MSCC 非终止均保持 Open', en: 'CCA 2001; stays Open on 4010/11/12 & MSCC non-Term' } },
+      { k: 'Pending-U', n: 'Pending-U', m: { zh: '已发 CCR-U，等待 CCA-U（含 CCSF old CCR-U）', en: 'Sent CCR-U, awaiting CCA-U' }, t: { zh: '配额更新 / MSCC Block 恢复 / VT 超时', en: 'Quota update / MSCC Block / VT expiry' } },
+      { k: 'Pending-T', n: 'Pending-T', m: { zh: '已发 CCR-T，等待 CCA-T', en: 'Sent CCR-T, awaiting CCA-T' }, t: { zh: '用户下线 / Terminate 发 CCR-T / 5005', en: 'Offline / Terminate w/ CCR-T / 5005' } },
+      { k: 'Idle', n: 'Idle', m: { zh: 'Gy 会话故障挂起', en: 'Gy session fault-suspended' }, t: { zh: 'CMD Block / Redirect / Continue；等 Gy 故障恢复或 Block Timer', en: 'CMD Block/Redir/Cont; waits Gy or Block Timer' } },
+      { k: 'Close', n: 'Close', m: { zh: 'Gy 会话已关闭', en: 'Gy session closed' }, t: { zh: '下线完成 / Terminate；需 Gy 定时器或重上线恢复', en: 'Offline / Terminate; recovers via Gy timer or re-online' } }
+    ];
+
+    const SPS_10 = [
+      { n: 'Initial', act: 'No Traffic', gap: true, d: { zh: '初始计费态，未触发 CCR-I', en: 'Initial state before CCR-I' } },
+      { n: 'Normal', act: 'Permit', gap: false, d: { zh: '持有有效 OCS 配额分片，放行流量', en: 'Valid OCS quota active; permits traffic' } },
+      { n: 'Wait', act: 'Permit', gap: false, d: { zh: '配额消耗超阈值（未耗尽）请求新分片；CCA-I 无 Wait', en: 'Quota crossed threshold (not exhausted); absent in CCA-I' } },
+      { n: 'Temp', act: 'Permit', gap: false, d: { zh: '本地临时配额 (90s/2097151KB) 放行，超限转 Overdraft', en: 'Local temp quota active; timeout/over-volume → Overdraft' } },
+      { n: 'Overdraft', act: 'Block', gap: false, d: { zh: '临时配额耗尽（从 Temp 转入），阻断流量', en: 'Temp quota exhausted (from Temp); blocks traffic' } },
+      { n: 'Deny', act: 'Block / Redirect', gap: false, d: { zh: '配额耗尽或拒绝 (4010/12、Block/Redirect)，可经 RAR/定时器恢复', en: 'Denied (4010/12, Block/Redir); recovers via RAR/timer' } },
+      { n: 'End', act: 'Permit → Block', gap: false, d: { zh: '计费失败态，放行额度内 Permit，超限 Block；可经 Gy 定时器或重上线恢复', en: 'Failed state; Permit within limit then Block; recoverable' } },
+      { n: 'Free', act: 'Permit', gap: true, d: { zh: '免计费放行 (4011 信用控制不适用)', en: 'Free permit (4011 Credit Control Not Applicable)' } },
+      { n: 'Hold', act: 'Permit', gap: true, d: { zh: 'QHT 超时后挂起放行，有流量重新申请配额', en: 'Suspended after QHT timeout; requests quota on traffic' } },
+      { n: 'Fault', act: 'Block', gap: true, d: { zh: '内部系统故障（如内存不足），阻断流量', en: 'Internal system/OOM fault; blocks traffic' } }
+    ];
+
+    function renderTopoSvg() {
+      const zh = APP.lang === 'zh';
+      const f = APP.topoFocus;
+      const hi = (k, def) => (f === k ? 3 : def);
+      // Generous 1080px viewBox so Gy/Gx labels sit cleanly in the 210px gap between PCEF (x=646) and OCS/PCRF (x=858)
+      return `
+        <svg viewBox="0 0 1080 236" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="ta-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#38bdf8"/></marker>
+            <marker id="ta-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#c084fc"/></marker>
+            <marker id="ta-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#818cf8"/></marker>
+          </defs>
+
+          <!-- RPD / BNG -->
+          <g class="topo-node" data-topo="RPD">
+            <rect x="12" y="66" width="136" height="100" rx="10" fill="var(--svg-lane)" stroke="var(--bd-s)" stroke-width="${hi('RPD',1.5)}" stroke-dasharray="5,3"/>
+            <text x="80" y="94" text-anchor="middle" fill="var(--txt)" font-size="12" font-weight="800">RPD / BNG</text>
+            <text x="80" y="112" text-anchor="middle" fill="var(--txt2)" font-size="10">RADIUS Acct</text>
+            <text x="80" y="130" text-anchor="middle" fill="var(--txt3)" font-size="9.5">${zh?'用户上线/下线触发':'Online/Offline Trigger'}</text>
+            <text x="80" y="150" text-anchor="middle" fill="var(--teal)" font-size="9.5" font-weight="700">+ User Traffic →</text>
+          </g>
+          <line x1="148" y1="116" x2="198" y2="116" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4,3" marker-end="url(#ta-b)"/>
+
+          <!-- PCEF (Huawei VBP) Outer Container -->
+          <g class="topo-node" data-topo="PCEF">
+            <rect x="200" y="12" width="444" height="212" rx="14" fill="var(--svg-pcef)" stroke="var(--blue)" stroke-width="${hi('PCEF',2)}" stroke-dasharray="7,4"/>
+            <text x="422" y="34" text-anchor="middle" fill="var(--blue)" font-size="12.5" font-weight="800">PCEF (Huawei VBP) — ${zh?'策略与计费执行功能实体（单一网元）':'Policy &amp; Charging Enforcement (1 NE)'}</text>
+          </g>
+
+          <!-- SPS inside PCEF -->
+          <g class="topo-node" data-topo="SPS">
+            <rect x="216" y="48" width="172" height="160" rx="10" fill="var(--svg-node)" stroke="var(--teal)" stroke-width="${hi('SPS',1.8)}"/>
+            <text x="302" y="70" text-anchor="middle" fill="var(--teal)" font-size="12" font-weight="800">SPS (${zh?'用户面':'User Plane'})</text>
+            <text x="302" y="90" text-anchor="middle" fill="var(--txt2)" font-size="10">${zh?'DPI 流量识别 · RG 监控':'DPI · Per-RG Quota'}</text>
+            <text x="302" y="108" text-anchor="middle" fill="var(--txt2)" font-size="10">${zh?'10 计费配额状态':'10 Quota States'}</text>
+            <text x="302" y="126" text-anchor="middle" fill="var(--txt2)" font-size="10">Permit / Block / Redirect</text>
+            <text x="302" y="144" text-anchor="middle" fill="var(--txt3)" font-size="9.5">Temp / Overdraft · QHT / VT</text>
+            <rect x="235" y="164" width="134" height="26" rx="6" fill="var(--teal-bg)" stroke="var(--teal-bd)"/>
+            <text x="302" y="181" text-anchor="middle" fill="var(--teal)" font-size="10" font-weight="700">${zh?'前台转发面执行':'Forwarding Plane'}</text>
+          </g>
+
+          <!-- Internal Bus -->
+          <line x1="388" y1="128" x2="454" y2="128" stroke="#38bdf8" stroke-width="2.2" marker-start="url(#ta-b)" marker-end="url(#ta-b)"/>
+          <text x="421" y="108" text-anchor="middle" fill="var(--blue)" font-size="9.5" font-weight="800">${zh?'内部总线':'Internal Bus'}</text>
+          <text x="421" y="120" text-anchor="middle" fill="var(--txt3)" font-size="8.5">${zh?'配额指令':'Quota Cmd'}</text>
+          <text x="421" y="144" text-anchor="middle" fill="var(--txt3)" font-size="8.5">${zh?'消耗上报':'Usage Rpt'}</text>
+
+          <!-- SAS inside PCEF -->
+          <g class="topo-node" data-topo="SAS">
+            <rect x="456" y="48" width="172" height="160" rx="10" fill="var(--svg-node)" stroke="var(--blue)" stroke-width="${hi('SAS',1.8)}"/>
+            <text x="542" y="70" text-anchor="middle" fill="var(--blue)" font-size="12" font-weight="800">SAS (${zh?'控制面':'Control Plane'})</text>
+            <text x="542" y="90" text-anchor="middle" fill="var(--txt2)" font-size="10">${zh?'7 Gy 会话态 (RFC 4006)':'7 Gy States (RFC 4006)'}</text>
+            <text x="542" y="108" text-anchor="middle" fill="var(--txt2)" font-size="10">${zh?'错误码模板 · 4级优先级':'Templates · 4-Tier Engine'}</text>
+            <text x="542" y="126" text-anchor="middle" fill="var(--txt2)" font-size="10">CCFH · CCSF Failover</text>
+            <text x="542" y="144" text-anchor="middle" fill="var(--txt3)" font-size="9.5">Gy &amp; Gx Diameter Client</text>
+            <rect x="475" y="164" width="134" height="26" rx="6" fill="var(--blue-bg)" stroke="var(--blue-bd)"/>
+            <text x="542" y="181" text-anchor="middle" fill="var(--blue)" font-size="10" font-weight="700">${zh?'后台信令与决策':'Control &amp; Signaling'}</text>
+          </g>
+
+          <!-- Gy Interface to OCS (clean 228px horizontal span, zero overlap) -->
+          <line x1="628" y1="86" x2="854" y2="64" stroke="#c084fc" stroke-width="2.2" marker-start="url(#ta-p)" marker-end="url(#ta-p)"/>
+          <rect x="668" y="38" width="168" height="20" rx="5" fill="var(--svg-bg)" opacity="0.9"/>
+          <text x="752" y="52" text-anchor="middle" fill="var(--purple)" font-size="10.2" font-weight="800">Diameter Gy (App-Id 4)</text>
+          <rect x="666" y="80" width="172" height="18" rx="4" fill="var(--svg-bg)" opacity="0.9"/>
+          <text x="752" y="93" text-anchor="middle" fill="var(--txt3)" font-size="9">CCR/CCA/RAR · AVP 418/427</text>
+
+          <g class="topo-node" data-topo="OCS">
+            <rect x="858" y="14" width="208" height="96" rx="10" fill="var(--svg-node)" stroke="var(--purple)" stroke-width="${hi('OCS',1.8)}"/>
+            <text x="962" y="38" text-anchor="middle" fill="var(--purple)" font-size="12" font-weight="800">OCS (${zh?'外部计费网元':'External NE'})</text>
+            <text x="962" y="58" text-anchor="middle" fill="var(--txt2)" font-size="10">Primary / Backup OCS</text>
+            <text x="962" y="76" text-anchor="middle" fill="var(--txt3)" font-size="9.5">GSU · CMD/MSCC Code</text>
+            <text x="962" y="94" text-anchor="middle" fill="var(--purple)" font-size="9" font-weight="700">TS 32.299 · RFC 4006</text>
+          </g>
+
+          <!-- Gx Interface to PCRF -->
+          <line x1="628" y1="162" x2="854" y2="174" stroke="#818cf8" stroke-width="2.2" marker-start="url(#ta-i)" marker-end="url(#ta-i)"/>
+          <rect x="668" y="138" width="168" height="20" rx="5" fill="var(--svg-bg)" opacity="0.9"/>
+          <text x="752" y="152" text-anchor="middle" fill="var(--indigo)" font-size="10.2" font-weight="800">Diameter Gx (16777238)</text>
+          <rect x="666" y="178" width="172" height="18" rx="4" fill="var(--svg-bg)" opacity="0.9"/>
+          <text x="752" y="191" text-anchor="middle" fill="var(--txt3)" font-size="9">OOC / Event 46 · PCC Rules</text>
+
+          <g class="topo-node" data-topo="PCRF">
+            <rect x="858" y="126" width="208" height="96" rx="10" fill="var(--svg-node)" stroke="var(--indigo)" stroke-width="${hi('PCRF',1.8)}"/>
+            <text x="962" y="150" text-anchor="middle" fill="var(--indigo)" font-size="12" font-weight="800">PCRF (${zh?'外部策略网元':'External NE'})</text>
+            <text x="962" y="170" text-anchor="middle" fill="var(--txt2)" font-size="10">${zh?'动态 PCC 策略规则':'Dynamic PCC Rules'}</text>
+            <text x="962" y="188" text-anchor="middle" fill="var(--txt3)" font-size="9.5">OUT_OF_CREDIT / Event 46</text>
+            <text x="962" y="206" text-anchor="middle" fill="var(--indigo)" font-size="9" font-weight="700">TS 29.212</text>
+          </g>
+        </svg>
+      `;
+    }
+
+    function renderTabArch() {
+      const zh = APP.lang === 'zh';
+      const ti = TOPO_INFO[APP.topoFocus] || TOPO_INFO.PCEF;
+
+      document.getElementById('panel-arch').innerHTML = `
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">1.1 ${zh ? '3GPP PCC × 华为 VBP 架构全景（点击任意网元/平面查看职责与接口）' : '3GPP PCC × Huawei VBP Architecture Panorama (Click Any Block)'}</span>
+            <span class="badge b-blue">PCEF [SPS + SAS] ↔ OCS (Gy) &amp; PCRF (Gx)</span>
+          </div>
+          <div class="svg-box">${renderTopoSvg()}</div>
+          <div class="inspector">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>${T(ti.title)}</strong>
+              <span class="badge ${ti.color}">${ti.badge}</span>
+            </div>
+            <div style="color:var(--txt2);margin-top:4px;">${T(ti.desc)}</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">1.2 ${zh ? '7 大核心概念与高频误区澄清' : '7 Core Concepts &amp; High-Frequency Pitfall Clarifications'}</span>
+            <span class="badge b-amber">${zh ? '先理清概念再做推演' : 'Master Concepts Before Simulating'}</span>
+          </div>
+          <div class="grid-concepts">
+            ${CONCEPTS_7.map(c => `
+              <div class="concept-card">
+                <div class="concept-hdr">
+                  <span class="concept-title">${c.n}. ${T(c.t)}</span>
+                  <span class="badge ${c.tag}">#${c.n}</span>
+                </div>
+                <div class="concept-body">${T(c.b)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-hdr">
+              <span class="card-title">1.3A ${zh ? 'PCEF 控制面 · SAS Gy 会话状态（7 个）' : 'PCEF Control Plane · SAS Gy States (7)'}</span>
+              <span class="badge b-blue">0023.html</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>${zh?'状态':'State'}</th><th>${zh?'含义':'Meaning'}</th><th>${zh?'典型触发 / 恢复':'Trigger / Recovery'}</th></tr></thead>
+                <tbody>
+                  ${SAS_7.map(x => `<tr><td><strong style="color:var(--blue)">${x.n}</strong></td><td>${T(x.m)}</td><td>${T(x.t)}</td></tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-hdr">
+              <span class="card-title">1.3B ${zh ? 'PCEF 用户面 · SPS 计费配额状态（10 个）' : 'PCEF User Plane · SPS Quota States (10)'}</span>
+              <span class="badge b-teal">0023.html (+4 ${zh?'补漏':'Gap-Fills'})</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>${zh?'状态':'State'}</th><th>${zh?'流量动作':'Action'}</th><th>${zh?'说明':'Description'}</th></tr></thead>
+                <tbody>
+                  ${SPS_10.map(x => `
+                    <tr>
+                      <td><strong style="color:var(--teal)">${x.n}</strong> ${x.gap ? `<span class="badge b-purple">${zh?'补漏':'Gap'}</span>` : ''}</td>
+                      <td><code>${x.act}</code></td>
+                      <td>${T(x.d)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-hdr">
+              <span class="card-title">1.4A ${zh ? '动作体系：SPS 流量层 3 动作 vs 模板控制层 5 动作' : 'Action System: SPS 3 vs Template 5 Actions'}</span>
+              <span class="badge b-teal">0007.html</span>
+            </div>
+            <div class="callout callout-teal">
+              <strong>${zh?'SPS 流量层（3 种）：':'SPS User Plane (3):'}</strong> <code>Permit</code>（${zh?'放行':'Permit'}）、<code>Block</code>（${zh?'阻断':'Block'}）、<code>Redirect</code>（${zh?'HTTP 重定向，非 HTTP 阻断':'HTTP Redirect, non-HTTP Block'}）。
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>${zh?'模板控制动作':'Template Action'}</th><th>CMD</th><th>MSCC</th><th>${zh?'核心机制':'Mechanism'}</th></tr></thead>
+                <tbody>
+                  <tr><td><strong>Terminate</strong></td><td>✅</td><td>✅</td><td>${zh?'关闭 Gy 会话 (可选发 CCR-T)，SPS→End 阻断':'Close Gy session (opt CCR-T), SPS→End Block'}</td></tr>
+                  <tr><td><strong>Continue / Permit</strong></td><td>✅</td><td>✅</td><td>${zh?'按 Permit Duration 或 Traffic (独立或关系) 放行后阻断':'Permit by Duration OR Traffic, then Block'}</td></tr>
+                  <tr><td><strong>Retry &amp; Terminate</strong></td><td>✅</td><td>❌</td><td>${zh?'仅 CMD 支持；重试/切备失败后终止会话':'CMD only; retries/failover then terminates'}</td></tr>
+                  <tr><td><strong>Block</strong></td><td>✅</td><td>✅</td><td>${zh?'阻断固定时长后恢复（CMD 发 CCR-I，MSCC 发 CCR-U）':'Block for duration then recover (CMD CCR-I / MSCC CCR-U)'}</td></tr>
+                  <tr><td><strong>Redirect</strong></td><td>✅</td><td>✅</td><td>${zh?'HTTP 重定向至指定 URL，充值后 RAR/配额恢复':'HTTP redirect to URL; recovers after recharge'}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-hdr">
+              <span class="card-title">1.4B ${zh ? '4 级错误码匹配优先级漏斗（从高到低）' : '4-Tier Error Code Matching Priority Funnel'}</span>
+              <span class="badge b-blue">0020 / 0021.html</span>
+            </div>
+            <div class="funnel">
+              <div class="funnel-step"><div class="funnel-num">1</div><div><strong>Tier 1 (${zh?'最高':'Highest'}): ${zh?'在线计费模板 — 具体返回码 / 号段（非 other）':'Template — Specific Code / Segment (non-other)'}</strong><div style="font-size:0.78rem;color:var(--txt2)">${zh?'命中即直接执行模板动作（非默认模板优先级 1~32，默认模板 33）。':'Executes matched template action (custom 1–32 vs default 33).'}</div></div></div>
+              <div class="funnel-step"><div class="funnel-num">2</div><div><strong>Tier 2: ${zh?'4010 / 4011 / 4012 系统内部缺省处理':'4010 / 4011 / 4012 System Internal Default'}</strong><div style="font-size:0.78rem;color:var(--txt2)">${zh?'SAS 保持 <code>Open</code>（非透传 #13）：4010/4012 → SPS <code>Deny</code> 阻断；4011 → SPS <code>Free</code> 放行。':'SAS stays <code>Open</code> (NOT pass-through #13): 4010/12 → <code>Deny</code>; 4011 → <code>Free</code>.'}</div></div></div>
+              <div class="funnel-step"><div class="funnel-num">3</div><div><strong>Tier 3: ${zh?'在线计费模板 — other 规则':'Template — other Rule'}</strong><div style="font-size:0.78rem;color:var(--txt2)">${zh?'关键例外：CMD 层 <code>3004</code> 会<strong>跳过此层</strong>直通 Tier 4 CCFH！':'Key exception: CMD <code>3004</code> <strong>bypasses</strong> this tier straight to Tier 4 CCFH!'}</div></div></div>
+              <div class="funnel-step"><div class="funnel-num">4</div><div><strong>Tier 4 (${zh?'兜底':'Fallback'}): ${zh?'系统最终缺省':'System Final Fallback'}</strong><div style="font-size:0.78rem;color:var(--txt2)">${zh?'CMD 层走 <code>CCFH</code> 策略；MSCC 层走 SPS 默认 <code>Allow Time / Traffic Upon CC Failure</code>（仅 CCFH=Continue 时生效，缺省 30m / 102400KB）。':'CMD → <code>CCFH</code> policy; MSCC → SPS default Allow Time/Traffic (active when CCFH=Continue, default 30m / 102400KB).'}</div></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">1.5 ${zh ? '正常在线计费生命周期 3 条基准流（点击卡片按钮直接进入推演器演示）' : '3 Normal Online Charging Baseline Flows (Launch Directly in Simulator)'}</span>
+            <span class="badge b-green">0010.html</span>
+          </div>
+          <div class="grid-3">
+            <div class="concept-card">
+              <div class="concept-hdr"><span class="concept-title">① ${zh?'用户上线 · 首次申请配额':'User Online · Initial Quota'}</span><span class="badge b-green">CCR-I</span></div>
+              <div class="concept-body">
+                <code>RPD Online</code> → <code>CCR-I</code> → <code>CCA-I (2001 + GSU)</code><br>
+                SAS: <code>No State → Pending-I → Open</code><br>
+                SPS: <code>Initial → Normal (Permit)</code>
+              </div>
+              <div style="margin-top:6px;"><button class="btn btn-sm btn-primary" data-launch-normal="online">${zh?'在推演器中演示 →':'Run in Simulator →'}</button></div>
+            </div>
+            <div class="concept-card">
+              <div class="concept-hdr"><span class="concept-title">② ${zh?'达阈值更新 · 申请新分片':'Threshold Update · New Quota'}</span><span class="badge b-blue">CCR-U</span></div>
+              <div class="concept-body">
+                <code>Normal → Wait</code>（${zh?'超阈值非耗尽':'Threshold, not exhausted'}）→ <code>CCR-U</code> → <code>CCA-U (2001)</code><br>
+                SAS: <code>Open → Pending-U → Open</code><br>
+                SPS: <code>Wait → Normal (Permit)</code>
+              </div>
+              <div style="margin-top:6px;"><button class="btn btn-sm btn-primary" data-launch-normal="update">${zh?'在推演器中演示 →':'Run in Simulator →'}</button></div>
+            </div>
+            <div class="concept-card">
+              <div class="concept-hdr"><span class="concept-title">③ ${zh?'用户下线 · 结算与关闭':'User Offline · Settle &amp; Close'}</span><span class="badge b-purple">CCR-T</span></div>
+              <div class="concept-body">
+                <code>RPD Offline</code> → <code>CCR-U(Final)</code> → <code>CCR-T</code> → <code>CCA-T(2001)</code><br>
+                SAS: <code>Open → Pending-U → Pending-T → Close</code><br>
+                SPS: <code>Normal → End → Offline</code>
+              </div>
+              <div style="margin-top:6px;"><button class="btn btn-sm btn-primary" data-launch-normal="offline">${zh?'在推演器中演示 →':'Run in Simulator →'}</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cta-banner">
+          <div>
+            <div style="font-size:1.05rem;font-weight:800;">${zh ? '已掌握 PCEF (SPS+SAS) 架构与核心概念？' : 'Ready to Test Scenarios on the Live State Machine?'}</div>
+            <div style="font-size:0.82rem;color:var(--txt2);margin-top:3px;">${zh ? '进入交互式推演器，自由组合 8 页 Visio 条件（CMD / MSCC / 无响应 / 故障模板 / CCSF / 定时器竞态），实时生成 PCEF ↔ OCS ↔ PCRF 时序与耦合状态机。' : 'Launch the interactive simulator to combine all 8 Visio pages (CMD / MSCC / Timeout / Fault Templates / CCSF / Timer Races) and generate live sequence &amp; coupled FSMs.'}</div>
+          </div>
+          <button class="btn btn-primary btn-lg" id="btnGoSim">${zh ? '进入交互式场景推演器 · 实时生成状态机 →' : 'Launch Interactive Simulator &amp; Live FSM →'}</button>
+        </div>
+      `;
+
+      document.getElementById('btnGoSim')?.addEventListener('click', () => {
+        APP.tab = 'sim'; renderChrome(); renderTabSim(); window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
+    /* ==========================================================================
+       3. DETERMINISTIC SIMULATION ENGINE (ALL 8 VISIO PAGES + NORMAL + FAULT TPL)
+       ========================================================================== */
+    const PRESETS = [
+      { id:'p1', zh:'1. 正常上线/更新/下线', en:'1. Normal Online', cfg:{ scenario:'normal', normalFlow:'online' } },
+      { id:'p2', zh:'2. CMD CCA-I 模板 Block (定时竞态)', en:'2. CMD CCA-I Block (Race)', cfg:{ scenario:'cmd', phase:'ccai', initSps:'Temp', ccsf:'disable', applyTpl:'yes', codeType:'spec', tplAct:'Block', blkTimer:3, gyTimer:10 } },
+      { id:'p3', zh:'3. CMD CCA-U 3004 + CCSF 切备失败', en:'3. CMD 3004 + CCSF Fail', cfg:{ scenario:'cmd', phase:'ccau', initSps:'Wait', ccsf:'enable', ocsMode:'active', secResult:'fail', applyTpl:'yes', codeType:'3004', ccfh:'Continue', gyTimer:5 } },
+      { id:'p4', zh:'4. CMD 4010/4012 (RAR 恢复)', en:'4. CMD 4010/4012 (RAR)', cfg:{ scenario:'cmd', phase:'ccau', initSps:'Wait', ccsf:'disable', applyTpl:'no', codeType:'4010' } },
+      { id:'p5', zh:'5. MSCC CCA-U Block (USU+QUOTA_EXHAUSTED)', en:'5. MSCC CCA-U Block', cfg:{ scenario:'mscc', phase:'ccau', initSps:'Wait', applyTpl:'yes', codeType:'spec', tplAct:'Block', blkTimer:10 } },
+      { id:'p6', zh:'6. MSCC CCA-U Continue (Wait→End FINAL)', en:'6. MSCC Continue (Wait→End)', cfg:{ scenario:'mscc', phase:'ccau', initSps:'Wait', applyTpl:'yes', codeType:'spec', tplAct:'Continue', permTimer:10, permTraffic:100 } },
+      { id:'p7', zh:'7. MSCC 5005 30s 快速恢复', en:'7. MSCC 5005 Fast Rec', cfg:{ scenario:'mscc', phase:'ccau', initSps:'Wait', codeType:'5005' } },
+      { id:'p8', zh:'8. OCS 无响应 TR 超时 (CCSF)', en:'8. No Reply TR (CCSF)', cfg:{ scenario:'noreply', phase:'ccai', initSps:'Temp', timeoutType:'tr', ccsf:'enable', ocsMode:'active', secResult:'ok' } }
+    ];
+
+    function fmtPermit(dur, vol, unit, zh) {
+      if (dur === 0 && vol === 0) return zh ? '永久放行 (0/0)' : 'Permanent (0/0)';
+      if (dur > 0 && vol === 0) return `${dur}m`;
+      if (dur === 0 && vol > 0) return `${vol}${unit}`;
+      return `${dur}m OR ${vol}${unit}`;
+    }
+
+    function fmtGySig(prefix, gyTimer) {
+      return gyTimer > 0 ? `${prefix} | Gy (${gyTimer}m) → New CCR-I` : `${prefix} | Gy Timer=0 (Off)`;
+    }
+
+    function runSim(s) {
+      const zh = APP.lang === 'zh';
+      const steps = [], bc = [], alerts = [], sasPath = [], spsPath = [];
+      const add = (st) => {
+        steps.push(st);
+        if (st.sn && sasPath[sasPath.length - 1] !== st.sn) sasPath.push(st.sn);
+        if (st.pn && spsPath[spsPath.length - 1] !== st.pn) spsPath.push(st.pn);
+      };
+      let page = '', finalSas = '', spsTrans = '', flowAct = '', gySig = '', gxEvt = 'None', showBackup = false;
+
+      // Helper for CMD-style template execution (used by CMD error codes & OCS Fault/Timeout templates)
+      const execCmdTemplateAction = (iSas, iSps, act, isFaultTpl) => {
+        const permDesc = fmtPermit(s.permTimer, s.permTraffic, 'MB', zh);
+        if (act === 'Block') {
+          const gyWins = s.gyTimer > 0 && (s.blkTimer === 0 || s.blkTimer > s.gyTimer);
+          bc.push(`Block(${s.blkTimer}m) > Gy(${s.gyTimer}m)? ${gyWins ? 'Yes' : 'No'}`);
+          finalSas = 'Idle'; spsTrans = `${iSps} → Deny`; flowAct = 'Block';
+          add({ from:'SAS', to:'SPS', kind:'err', msg:`Internal: No CCR-T · Set Block Timer (${s.blkTimer}m) · Block`, sas:`${iSas} → Idle`, sps:`${iSps} → Deny`, sn:'Idle', pn:'Deny', detail:zh?(isFaultTpl?'故障/超时模板 Block（仅 CCR-I 可配）：SAS→Idle，SPS→Deny。':'CMD 模板 Block 不触发 CCSF，SAS→Idle，SPS→Deny。'):'Template Block does not failover; SAS→Idle, SPS→Deny.' });
+          if (gyWins) {
+            add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) < Block → New CCR-I`, sas:'Idle → Pending-I', sps:'Deny', sn:'Pending-I', pn:'Deny', detail:zh?'Gy 故障恢复时间先到，直接发新 CCR-I。':'Gy timer wins race; sends new CCR-I.' });
+            gySig = `No CCR-T | Gy (${s.gyTimer}m) Wins → New CCR-I`;
+          } else if (s.blkTimer > 0) {
+            add({ from:'SPS', to:'SAS', kind:'timer', msg:`⏱ Block Timer (${s.blkTimer}m) Expires → Trigger CCR-I`, sas:'Idle', sps:'Deny', sn:'Idle', pn:'Deny', detail:zh?'Block Timer 先到期触发恢复（存疑 #21：恢复标记位术语未见于文档）。':'Block Timer wins race (Doubt #21: recovery flag term).' });
+            add({ from:'SAS', to:'OCS1', kind:'gy', msg:'Gy: Send New CCR-I (New Session-Id)', sas:'Idle → Pending-I', sps:'Deny', sn:'Pending-I', pn:'Deny', detail:zh?'SAS 发全新 Session-Id 的 CCR-I。':'SAS sends new CCR-I.' });
+            gySig = `No CCR-T | Block (${s.blkTimer}m) Wins → New CCR-I`;
+            alerts.push(zh?'⚠ 存疑 #21：定时器先到触发 CCR-I 已证实，但“恢复标记位”内部术语未见于官方文档。':'⚠ Unverified #21: Timer race confirmed, but "Recovery Flag" term is absent from docs.');
+          } else {
+            gySig = 'No CCR-T | Permanent Block (Block=0, Gy=0)';
+          }
+          alerts.push(zh?'⚠ 存疑 #3：模板 Block/Permit Duration 单位文档存在“分钟”与“秒”冲突，请以现网 UI 为准。':'⚠ Doubt #3: Template duration unit conflicts (min vs sec) across docs.');
+        } else if (act === 'Redirect') {
+          bc.push(`Set Redirect URL: ${s.redirUrl}`);
+          finalSas = 'Idle'; spsTrans = `${iSps} → Deny`;
+          flowAct = s.redirUrl === 'yes' ? 'HTTP Redirect + Other Block' : 'Block';
+          add({ from:'SAS', to:'SPS', kind:'timer', msg:s.redirUrl==='yes'?'Internal: HTTP Redirect to URL, Other Block':'Internal: No URL → Block Traffic', sas:`${iSas} → Idle`, sps:`${iSps} → Deny`, sn:'Idle', pn:'Deny', detail:zh?'SAS→Idle，SPS→Deny 执行重定向或阻断。':'SAS→Idle, SPS→Deny.' });
+          if (s.gyTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) → New CCR-I (or Recharge RAR)`, sas:'Idle → Pending-I', sps:'Deny', sn:'Pending-I', pn:'Deny', detail:zh?'到期重连或用户充值后 RAR 恢复。':'Gy timer or RAR after recharge.' });
+          gySig = s.gyTimer > 0 ? `No CCR-T | Gy (${s.gyTimer}m) → New CCR-I` : 'No CCR-T | Wait RAR';
+        } else if (act === 'Continue') {
+          const isPermForever = s.permTimer === 0 && s.permTraffic === 0;
+          const gyWins = s.gyTimer > 0 && (s.permTimer === 0 || s.permTimer > s.gyTimer);
+          bc.push(isPermForever ? 'Permit: Permanent (0/0)' : `Permit(${permDesc}) vs Gy(${s.gyTimer}m)`);
+          finalSas = 'Idle'; spsTrans = `${iSps} → Deny → End`;
+          flowAct = isPermForever ? 'Permit (Permanent)' : `Permit (${permDesc}) → Block`;
+          add({ from:'SAS', to:'SPS', kind:'ok', msg:`Internal: Permit (${permDesc})`, sas:`${iSas} → Idle`, sps:`${iSps} → Deny → End`, sn:'Idle', pn:'End', detail:zh?'纠偏 #8：放行时长与放行流量为独立“或”阈值，任意先到即阻断；同为 0 则永久放行。':'Fix #8: Independent OR-thresholds (first hit blocks); both 0 = permanent permit.' });
+          if (isPermForever) {
+            if (s.gyTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) → New CCR-I`, sas:'Idle → Pending-I', sps:'End (Permit)', sn:'Pending-I', pn:'End', detail:zh?'放行无上限，Gy 定时器到期后发新 CCR-I 恢复会话。':'Permanent permit; Gy timer sends new CCR-I to recover.' });
+          } else if (gyWins && s.permTraffic === 0) {
+            add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) < Permit → New CCR-I`, sas:'Idle → Pending-I', sps:'End', sn:'Pending-I', pn:'End', detail:zh?'Gy 定时器先于放行时长到期，发新 CCR-I。':'Gy timer expires before permit limit; sends new CCR-I.' });
+          } else {
+            add({ from:'SPS', to:'SPS', kind:'err', msg:`⏱ Permit (${permDesc}) Limit Hit → Block`, sas:'Idle', sps:'End (Block)', sn:'Idle', pn:'End', detail:zh?'放行时长或流量任一阈值先到，SPS 立即阻断。':'Whichever permit limit hits first triggers Block.' });
+            if (s.gyTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) → New CCR-I`, sas:'Idle → Pending-I', sps:'End', sn:'Pending-I', pn:'End', detail:zh?'Gy 故障恢复定时器到期发新 CCR-I。':'Gy timer sends new CCR-I.' });
+          }
+          gySig = fmtGySig('No CCR-T', s.gyTimer);
+        } else {
+          // Terminate / RetryT (no failover)
+          bc.push(`Terminate w/ CCR-T: ${s.termCcrt}`);
+          finalSas = 'Close'; spsTrans = `${iSps} → Deny → End`; flowAct = 'Block';
+          if (s.termCcrt === 'yes') {
+            add({ from:'SAS', to:'OCS1', kind:'err', msg:'Gy: Send CCR-T (Terminate Session)', sas:`${iSas} → Pending-T → Close`, sps:`${iSps} → Deny → End`, sn:'Close', pn:'End', detail:zh?'勾选开关发 CCR-T 关闭会话。':'Sends CCR-T per switch.' });
+            gySig = fmtGySig('Send CCR-T', s.gyTimer);
+          } else {
+            add({ from:'SAS', to:'SPS', kind:'err', msg:'Internal: No CCR-T · Block Traffic', sas:`${iSas} → Close`, sps:`${iSps} → Deny → End`, sn:'Close', pn:'End', detail:zh?'未勾选开关，不发 CCR-T。':'No CCR-T sent.' });
+            gySig = fmtGySig('No CCR-T', s.gyTimer);
+          }
+          if (s.gxReport === 'yes') {
+            gxEvt = 'CREDIT_MANAGEMENT_SESSION_FAILURE (46)';
+            add({ from:'SAS', to:'PCRF', kind:'gx', msg:'Gx: Report Event 46', sas:'Close', sps:'End (Block)', sn:'Close', pn:'End', detail:zh?'经 Gx 上报 Event 46。':'Reports Event 46 over Gx.' });
+          }
+          if (s.gyTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) → New CCR-I`, sas:'Close → Pending-I', sps:'End', sn:'Pending-I', pn:'End', detail:zh?'到期发新 CCR-I。':'Sends new CCR-I on Gy timer.' });
+        }
+      };
+
+      // 1. NORMAL LIFECYCLE
+      if (s.scenario === 'normal') {
+        page = zh ? '正常生命周期 (0010.html)' : 'Normal Lifecycle (0010.html)';
+        if (s.normalFlow === 'online') {
+          bc.push('RPD Online (RADIUS)', 'PCEF(SAS) → Gy CCR-I', 'OCS → CCA-I (2001)');
+          add({ from:'RPD', to:'SAS', kind:'int', msg:zh?'RADIUS: RPD 用户上线通知 → PCEF(SAS)':'RADIUS: RPD User Online → PCEF(SAS)', sas:'No State', sps:'Initial', sn:'Initial', pn:'Initial', detail:zh?'外部 RPD/BNG 发送 RADIUS Acct-Start 通知 PCEF(SAS) 建立计费会话（非 SPS 发起）。':'External RPD/BNG sends RADIUS Acct-Start to PCEF(SAS) (not initiated by SPS).' });
+          add({ from:'SAS', to:'OCS1', kind:'gy', msg:'Gy: CCR-I (New Session-Id)', sas:'Initial → Pending-I', sps:'Initial', sn:'Pending-I', pn:'Initial', detail:zh?'PCEF(SAS) 分配全新 Session-Id 向 OCS 发起 CCR-I。':'PCEF(SAS) sends CCR-I with new Session-Id.' });
+          add({ from:'OCS1', to:'SAS', kind:'ok', msg:'Gy: CCA-I (2001 + GSU)', sas:'Pending-I → Open', sps:'Initial', sn:'Open', pn:'Initial', detail:zh?'OCS 授权成功并返回 GSU 配额。':'OCS grants GSU quota (2001).' });
+          add({ from:'SAS', to:'SPS', kind:'ok', msg:zh?'内部总线: 下发配额 → Normal':'Internal: Push GSU → Normal', sas:'Open', sps:'Initial → Normal (Permit)', sn:'Open', pn:'Normal', detail:zh?'PCEF(SPS) 切入 Normal 态放行用户流量。':'PCEF(SPS) enters Normal and permits traffic.' });
+          finalSas = 'Open'; spsTrans = 'Initial → Normal'; flowAct = 'Permit'; gySig = 'CCR-I → CCA-I (2001)';
+        } else if (s.normalFlow === 'update') {
+          bc.push(zh?'配额超阈值 (非耗尽)':'Quota > Threshold', 'CCR-U (USU+RSU)', 'CCA-U (2001)');
+          add({ from:'SPS', to:'SAS', kind:'int', msg:zh?'内部上报: 配额达阈值 (仍有剩余)':'Internal: Threshold Hit (Remainder Left)', sas:'Open', sps:'Normal → Wait (Permit)', sn:'Open', pn:'Wait', detail:zh?'SPS 进 Wait 态继续放行并请求新配额分片。':'SPS enters Wait (Permit) and requests new quota.' });
+          add({ from:'SAS', to:'OCS1', kind:'gy', msg:'Gy: CCR-U (USU + RSU)', sas:'Open → Pending-U', sps:'Wait', sn:'Pending-U', pn:'Wait', detail:zh?'SAS 上报已用流量并申请新配额。':'SAS reports USU and requests RSU.' });
+          add({ from:'OCS1', to:'SAS', kind:'ok', msg:'Gy: CCA-U (2001 + New GSU)', sas:'Pending-U → Open', sps:'Wait', sn:'Open', pn:'Wait', detail:zh?'OCS 下发新配额分片。':'OCS returns new GSU.' });
+          add({ from:'SAS', to:'SPS', kind:'ok', msg:zh?'内部总线: 下发新分片 → Normal':'Internal: Push New GSU → Normal', sas:'Open', sps:'Wait → Normal (Permit)', sn:'Open', pn:'Normal', detail:zh?'SPS 回到 Normal 态。':'SPS returns to Normal.' });
+          finalSas = 'Open'; spsTrans = 'Normal → Wait → Normal'; flowAct = 'Permit'; gySig = 'CCR-U → CCA-U (2001)';
+        } else {
+          bc.push('RPD Offline (RADIUS)', 'CCR-U (Final USU)', 'CCR-T → Close');
+          add({ from:'RPD', to:'SAS', kind:'int', msg:zh?'RADIUS: RPD 用户下线通知 → PCEF(SAS)':'RADIUS: RPD User Offline → PCEF(SAS)', sas:'Open', sps:'Normal → End', sn:'Open', pn:'End', detail:zh?'外部 RPD/BNG 发送 RADIUS Acct-Stop 通知 PCEF(SAS)，SPS 停止计费并上报最终消耗。':'External RPD/BNG sends RADIUS Acct-Stop to PCEF(SAS); SPS enters End and settles usage.' });
+          add({ from:'SAS', to:'OCS1', kind:'gy', msg:'Gy: CCR-U (Final) → CCA-U (2001)', sas:'Open → Pending-U → Open', sps:'End', sn:'Pending-U', pn:'End', detail:zh?'完成最终配额结算。':'Final usage settlement.' });
+          add({ from:'SAS', to:'OCS1', kind:'gy', msg:'Gy: CCR-T → CCA-T (2001)', sas:'Open → Pending-T → Close', sps:'End → Offline', sn:'Close', pn:'End', detail:zh?'终止 Gy 会话并清除 PCEF 资源。':'Terminates Gy session &amp; clears resources.' });
+          finalSas = 'Close'; spsTrans = 'Normal → End → Offline'; flowAct = 'Offline'; gySig = 'CCR-U(Final) → CCR-T → CCA-T';
+        }
+        return { page, bc, steps, sasPath, spsPath, finalSas, spsTrans, flowAct, gySig, gxEvt, alerts, showBackup };
+      }
+
+      // 2. CMD ERROR CODE (P1, P2, P6, P7)
+      if (s.scenario === 'cmd') {
+        const isU = s.phase === 'ccau';
+        const iSps = isU ? s.initSps : (s.initSps === 'Wait' ? 'Temp' : s.initSps);
+        const iSas = isU ? 'Pending-U' : 'Pending-I';
+        const foTrue = s.ccsf !== 'disable' && s.ocsMode === 'active';
+        page = foTrue ? (isU ? 'P7: CMD CCA-U (With CCSF)' : 'P6: CMD CCA-I (With CCSF)') : (isU ? 'P2: CMD CCA-U (No CCSF)' : 'P1: CMD CCA-I (No CCSF)');
+        const codeLbl = s.codeType === 'spec' ? 'Matched Specific' : (s.codeType === '4010' ? '4010/4012' : s.codeType);
+
+        bc.push(isU ? 'CMD CCA-U' : 'CMD CCA-I', foTrue ? 'Failover=TRUE' : 'Failover=FALSE', `Apply Template: ${s.applyTpl}`);
+        add({ from:'OCS1', to:'SAS', kind:'err', msg:`Gy: ${isU?'CCA-U':'CCA-I'} (CMD AVP 268: ${codeLbl})`, sas:iSas, sps:iSps, sn:iSas, pn:iSps, detail:zh?`主 OCS 返回命令层错误码 (${codeLbl})，PCEF(SAS) 按 4 级优先级判定。`:`Primary OCS returns CMD error (${codeLbl}); PCEF(SAS) evaluates 4-tier priority.` });
+
+        let branch = '';
+        if (s.applyTpl === 'yes' && s.codeType === 'spec') { bc.push('Tier 1: Match Specific'); branch = 'tpl'; }
+        else if (s.codeType === '4010') { bc.push('Tier 2: Built-in 4010/4012'); branch = 'sys4010'; }
+        else if (s.codeType === '4011') { bc.push('Tier 2: Built-in 4011'); branch = 'sys4011'; }
+        else if (s.codeType === '3004') { bc.push('3004 Skips Others → Tier 4 CCFH'); branch = 'ccfh'; }
+        else if (s.applyTpl === 'yes' && s.cfgOthers === 'yes') { bc.push('Tier 3: Template Others'); branch = 'tpl'; }
+        else { bc.push('Tier 4: CCFH Fallback'); branch = 'ccfh'; }
+
+        if (branch === 'sys4010' || branch === 'sys4011') {
+          const is4011 = branch === 'sys4011';
+          add({ from:'SAS', to:'SPS', kind:is4011?'ok':'err', msg:is4011?'Internal: No CCR-T · SPS→Free (Permit)':'Internal: No CCR-T · SPS→Deny (Block)', sas:`${iSas} → Open`, sps:`${iSps} → ${is4011?'Free':'Deny'}`, sn:'Open', pn:is4011?'Free':'Deny', detail:zh?'纠偏 #13：SAS 执行系统内部缺省逻辑并保持 Open（非透传）。':'Fix #13: Built-in SAS default keeping Open (NOT pass-through).' });
+          if (!is4011) {
+            gxEvt = 'OUT_OF_CREDIT';
+            add({ from:'SAS', to:'PCRF', kind:'gx', msg:'Gx: Report OUT_OF_CREDIT', sas:'Open', sps:'Deny (Block)', sn:'Open', pn:'Deny', detail:zh?'CMD 4010/4012 经 Gx 向 PCRF 上报 OUT_OF_CREDIT。':'CMD 4010/4012 reports OUT_OF_CREDIT over Gx.' });
+          }
+          add({ from:'OCS1', to:'SAS', kind:'ok', msg:'Gy: Receive RAR → Recover CCR-U/CCA-U', sas:'Open', sps:`${is4011?'Free':'Deny'} → Normal`, sn:'Open', pn:'Normal', detail:zh?'等待 OCS 发起 RAR 恢复正常计费。':'Recovers upon OCS RAR.' });
+          return { page, bc, steps, sasPath, spsPath, finalSas:'Open', spsTrans:`${iSps} → ${is4011?'Free':'Deny'}`, flowAct:is4011?'Permit':'Block', gySig:'No CCR-T | Wait RAR', gxEvt, alerts, showBackup };
+        }
+
+        // CCSF Failover (5 branches in P6/P7: CCFH 3 + Template Continue & Retry&T)
+        const doFo = foTrue && (branch === 'ccfh' || (branch === 'tpl' && (s.tplAct === 'Continue' || s.tplAct === 'RetryT')));
+        if (doFo) {
+          showBackup = true;
+          bc.push(branch === 'ccfh' ? `CCFH: ${s.ccfh}` : `Action: ${s.tplAct}`, isU ? 'CCSF → OLD CCR-U (Backup)' : 'CCSF → NEW CCR-I (Backup)');
+          const foWaitNote = iSps === 'Overdraft' ? (zh ? '（注：切备期间 SPS 保持 Overdraft 阻断，直至备机 2001 下发配额）' : ' (Note: SPS remains blocked in Overdraft until Backup 2001)') : '';
+          add({ from:'SAS', to:'OCS2', kind:'fo', msg:isU?'Gy: No CCR-T · Send OLD CCR-U → Backup OCS':'Gy: No CCR-T · Send NEW CCR-I → Backup OCS', sas:iSas, sps:iSps, sn:iSas, pn:iSps, detail:(zh?(isU?'沿用原 Session-Id & CC-Request-Number 发 old CCR-U 给备机。':'新 Session-Id 发 new CCR-I 给备机。'):(isU?'Sends old CCR-U to Backup OCS.':'Sends new CCR-I to Backup OCS.')) + foWaitNote });
+          if (s.secResult === 'ok') {
+            bc.push('Backup 2001 → Recovered');
+            add({ from:'OCS2', to:'SAS', kind:'ok', msg:`Gy: ${isU?'CCA-U':'CCA-I'} (2001 + GSU)`, sas:`${iSas} → Open`, sps:`${iSps} → Normal`, sn:'Open', pn:'Normal', detail:zh?'备 OCS 授权成功，业务恢复正常。':'Backup OCS grants quota.' });
+            return { page, bc, steps, sasPath, spsPath, finalSas:'Open', spsTrans:`${iSps} → Normal`, flowAct:'Permit (Failover OK)', gySig:isU?'OLD CCR-U → Backup 2001':'NEW CCR-I → Backup 2001', gxEvt, alerts, showBackup };
+          } else {
+            page += ` → ${isU?'P2':'P1'} Fallback`;
+            bc.push(`Backup Fail → Fallback ${isU?'P2':'P1'}`);
+            add({ from:'OCS2', to:'SAS', kind:'err', msg:zh?`Gy: 备机失败 → 回落 ${isU?'P2':'P1'} 本地处理`:`Gy: Backup Fails → Fallback ${isU?'P2':'P1'}`, sas:iSas, sps:iSps, sn:iSas, pn:iSps, detail:zh?'切备失败，回落至 No-CCSF 流程。':'Backup failed; falls back to No-CCSF flow.' });
+          }
+        } else {
+          bc.push(branch === 'ccfh' ? `CCFH: ${s.ccfh}${s.avp427?' (AVP 427)':''}` : `Action: ${s.tplAct}`);
+        }
+
+        // Local P1 / P2 execution
+        if (branch === 'ccfh') {
+          const isCont = s.ccfh === 'Continue';
+          const spsAllow = fmtPermit(s.spsTime, s.spsTraffic, 'KB', zh);
+          const spsForever = s.spsTime === 0 && s.spsTraffic === 0;
+          finalSas = isCont ? 'Idle' : 'Close';
+          spsTrans = `${iSps} → End`;
+          flowAct = isCont ? (spsForever ? 'Permit (SPS Permanent)' : `Permit (SPS ${spsAllow}) → Block`) : 'Block';
+          add({ from:'SAS', to:'SPS', kind:isCont?'ok':'err', msg:isCont?`Internal: No CCR-T · Permit (SPS ${spsAllow})`:'Internal: No CCR-T · Block Traffic', sas:`${iSas} → ${finalSas}`, sps:`${iSps} → End`, sn:finalSas, pn:'End', detail:zh?(isCont?'CCFH=Continue：按 SPS 默认信用控制失败放行参数执行。':'CCFH=Terminate/Retry&T：关闭会话阻断流量。'):(isCont?'CCFH=Continue: SPS default allowance.':'CCFH=Terminate/Retry&T: Close & Block.') });
+          if (isCont && !spsForever) {
+            add({ from:'SPS', to:'SPS', kind:'err', msg:`⏱ SPS Allowance (${spsAllow}) Exhausted → Block`, sas:'Idle', sps:'End (Block)', sn:'Idle', pn:'End', detail:zh?'SPS 默认放行时长或流量先耗尽时阻断流量。':'Blocks when SPS default time or volume expires.' });
+          }
+          if (!isCont && s.gxReport === 'yes') {
+            gxEvt = 'CREDIT_MANAGEMENT_SESSION_FAILURE (46)';
+            add({ from:'SAS', to:'PCRF', kind:'gx', msg:'Gx: Report Event 46', sas:'Close', sps:'End (Block)', sn:'Close', pn:'End', detail:zh?'经 Gx 上报会话失败事件 46。':'Reports Event 46 over Gx.' });
+          }
+          if (s.gyTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Faulty Recovery (${s.gyTimer}m) → New CCR-I`, sas:`${finalSas} → Pending-I`, sps:'End', sn:'Pending-I', pn:'End', detail:zh?'Gy 故障恢复时间到期，以新 Session-Id 重建会话。':'Gy timer expires; sends new CCR-I.' });
+          gySig = fmtGySig('No CCR-T', s.gyTimer);
+        } else {
+          execCmdTemplateAction(iSas, iSps, s.tplAct, false);
+        }
+        return { page, bc, steps, sasPath, spsPath, finalSas, spsTrans, flowAct, gySig, gxEvt, alerts, showBackup };
+      }
+
+      // 3. MSCC ERROR CODE (P3, P4)
+      if (s.scenario === 'mscc') {
+        const isU = s.phase === 'ccau';
+        const iSps = isU ? s.initSps : (s.initSps === 'Wait' ? 'Temp' : s.initSps);
+        const iSas = isU ? 'Pending-U' : 'Pending-I';
+        page = isU ? 'P4: MSCC CCA-U' : 'P3: MSCC CCA-I';
+        const codeLbl = s.codeType === 'spec' ? 'Matched Specific' : (s.codeType === '4010' ? '4010/4012' : s.codeType);
+        bc.push(isU ? 'MSCC CCA-U' : 'MSCC CCA-I', 'CCSF: N/A (MSCC)');
+        add({ from:'OCS1', to:'SAS', kind:'err', msg:`Gy: ${isU?'CCA-U':'CCA-I'} (MSCC AVP 456: ${codeLbl})`, sas:iSas, sps:iSps, sn:iSas, pn:iSps, detail:zh?`OCS 在 MSCC AVP 内返回 ${codeLbl}（MSCC 不涉及 CCSF）。`:`OCS returns MSCC ${codeLbl} (No CCSF for MSCC).` });
+
+        if (isU && s.codeType === '5005') {
+          bc.push('5005 → 30s Fast Recovery');
+          add({ from:'SAS', to:'OCS1', kind:'err', msg:'Gy (<30s): Send CCR-T (Close Old)', sas:'Pending-U → Pending-T → Close', sps:iSps, sn:'Pending-T', pn:iSps, detail:zh?'命中 MSCC 快速恢复码 5005，30s 内先发 CCR-T。':'Matches 5005; sends CCR-T within 30s.' });
+          add({ from:'SAS', to:'OCS1', kind:'ok', msg:'Gy (<30s): Send New CCR-I (New Session-Id)', sas:'Close → Pending-I → Open', sps:`${iSps} → Normal`, sn:'Open', pn:'Normal', detail:zh?'立即发新 CCR-I 重建会话。':'Immediately sends new CCR-I.' });
+          return { page:'MSCC 5005 Fast Recovery', bc, steps, sasPath, spsPath, finalSas:'Open', spsTrans:`${iSps} → Normal`, flowAct:'Fast Recovery → Permit', gySig:'CCR-T → New CCR-I (<30s)', gxEvt, alerts, showBackup };
+        }
+
+        const waitFinal = () => {
+          if (isU && iSps === 'Wait') {
+            bc.push('Prev=Wait → CCR-U(USU+FINAL)');
+            add({ from:'SPS', to:'SAS', kind:'int', msg:'Internal: Wait→End Report Residual USU+FINAL', sas:'Open', sps:'Wait → End', sn:'Open', pn:'End', detail:zh?'Visio P4：原状态为 Wait 仍有 OCS 配额消耗，切入 End 时补报残留流量。':'Visio P4: Prev Wait reports residual usage on End.' });
+            add({ from:'SAS', to:'OCS1', kind:'gy', msg:'Gy: Send CCR-U (USU + FINAL)', sas:'Open → Pending-U → Open', sps:'End', sn:'Pending-U', pn:'End', detail:zh?'SAS 向 OCS 上报 USU + FINAL。':'SAS sends CCR-U(USU+FINAL).' });
+            alerts.push(zh?'⚠ 存疑 #17：Wait→End 补报 CCR-U(USU+FINAL) 见 Visio P4 且逻辑合理，但官方文档 0021.html 未明文区分 Wait/Overdraft/Temp 来源差异。':'⚠ Doubt #17: Wait→End USU+FINAL is in Visio P4, but doc 0021.html does not distinguish source states.');
+          }
+        };
+
+        let branch = '';
+        if (s.applyTpl === 'yes' && s.codeType === 'spec') { bc.push('Tier 1: Match Specific'); branch = 'tpl'; }
+        else if (s.codeType === '4010') { bc.push('Tier 2: Built-in 4010/4012'); branch = 'sys4010'; }
+        else if (s.codeType === '4011') { bc.push('Tier 2: Built-in 4011'); branch = 'sys4011'; }
+        else if (s.applyTpl === 'yes' && s.cfgOthers === 'yes') { bc.push('Tier 3: Template Others'); branch = 'tpl'; }
+        else { bc.push('Tier 4: SPS Default Fallback'); branch = 'def'; }
+
+        if (branch === 'sys4010' || branch === 'sys4011') {
+          const is4011 = branch === 'sys4011';
+          bc.push(`Has VT: ${s.hasVt}`);
+          finalSas = 'Open'; spsTrans = `${iSps} → ${is4011?'Free':'Deny'}`; flowAct = is4011 ? 'Permit' : 'Block';
+          add({ from:'SAS', to:'SPS', kind:is4011?'ok':'err', msg:is4011?'Internal: No CCR-T · Permit (Free)':'Internal: No CCR-T · Block (Deny)', sas:`${iSas} → Open`, sps:spsTrans, sn:'Open', pn:is4011?'Free':'Deny', detail:zh?'MSCC 内置缺省，SAS 保持 Open。':'MSCC built-in default; SAS stays Open.' });
+          if (!is4011 && s.gxReport === 'yes') {
+            gxEvt = 'CREDIT_MANAGEMENT_SESSION_FAILURE (46)';
+            add({ from:'SAS', to:'PCRF', kind:'gx', msg:'Gx: Report Event 46 (MSCC Unified)', sas:'Open', sps:'Deny', sn:'Open', pn:'Deny', detail:zh?'MSCC 层统一上报 Event 46。':'MSCC reports Event 46.' });
+          }
+          if (s.hasVt === 'yes') {
+            add({ from:'SAS', to:'OCS1', kind:'timer', msg:'⏱ VT Timeout → Send CCR-U (RSU + Validity Time)', sas:'Open → Pending-U', sps:is4011?'Free':'Deny', sn:'Pending-U', pn:is4011?'Free':'Deny', detail:zh?'VT 超时后发 CCR-U 重新请求配额。':'VT expiry sends CCR-U(RSU+VT).' });
+            gySig = 'No CCR-T | VT → CCR-U(RSU+VT)';
+          } else gySig = 'No CCR-T | No VT';
+        } else if (branch === 'def') {
+          waitFinal();
+          const isCont = s.ccfh === 'Continue';
+          const spsAllow = fmtPermit(s.spsTime, s.spsTraffic, 'KB', zh);
+          const spsForever = s.spsTime === 0 && s.spsTraffic === 0;
+          bc.push(`CCFH=${s.ccfh}${s.avp427?' (AVP 427)':''}`);
+          finalSas = 'Open'; spsTrans = `${iSps} → End`;
+          if (isCont) {
+            flowAct = spsForever ? 'Permit (SPS Permanent)' : `Permit (SPS ${spsAllow}) → Block`;
+            add({ from:'SAS', to:'SPS', kind:'ok', msg:`Internal: SPS Default Permit (${spsAllow})`, sas:`${iSas} → Open`, sps:`${iSps} → End`, sn:'Open', pn:'End', detail:zh?'未匹配任何 MSCC 规则且 CCFH=Continue，使用 SPS 默认放行参数兜底。':'Unmatched MSCC with CCFH=Continue: falls back to SPS default allowance.' });
+            if (!spsForever) add({ from:'SPS', to:'SPS', kind:'err', msg:`⏱ SPS Allowance (${spsAllow}) Exhausted → Block`, sas:'Open', sps:'End (Block)', sn:'Open', pn:'End', detail:zh?'放行时长或流量耗尽后阻断。':'Blocks once allowance exhausted.' });
+          } else {
+            flowAct = 'Block (CCFH ≠ Continue)';
+            add({ from:'SAS', to:'SPS', kind:'err', msg:'Internal: CCFH ≠ Continue → SPS Default Inactive · Block', sas:`${iSas} → Open`, sps:`${iSps} → End (Block)`, sn:'Open', pn:'End', detail:zh?'按 0438.html，SPS 默认放行参数仅在 CCFH=Continue 时生效，因此直接阻断。':'Per 0438.html, SPS default allowance only takes effect when CCFH=Continue; traffic blocked.' });
+          }
+          gySig = (isU && iSps === 'Wait') ? 'CCR-U(USU+FINAL) | No CCR-T' : 'No CCR-T';
+        } else {
+          bc.push(`MSCC Action: ${s.tplAct}`);
+          if (s.tplAct === 'Block') {
+            finalSas = 'Open'; spsTrans = `${iSps} → Deny (Doc: End)`; flowAct = 'Block';
+            add({ from:'SAS', to:'OCS1', kind:'gy', msg:'Gy: IMMEDIATELY Send CCR-U (USU + QUOTA_EXHAUSTED)', sas:`${iSas} → Open`, sps:spsTrans, sn:'Open', pn:'Deny', detail:zh?'Visio P3/P4：MSCC Block 立即发一次 CCR-U(USU+QUOTA_EXHAUSTED)。':'Visio P3/P4: Immediately sends CCR-U(USU+QUOTA_EXHAUSTED).' });
+            if (s.blkTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Block Timer (${s.blkTimer}m) → CCR-U (RSU, Same Session)`, sas:'Open → Pending-U', sps:'Deny (Block)', sn:'Pending-U', pn:'Deny', detail:zh?'MSCC 阻断恢复发 CCR-U（非 CCR-I）。':'MSCC Block recovers via CCR-U(RSU).' });
+            gySig = s.blkTimer > 0 ? 'Immediate CCR-U(USU+QUOTA_EXHAUSTED) | Block → CCR-U(RSU)' : 'Immediate CCR-U(USU+QUOTA_EXHAUSTED) | Permanent Block';
+            alerts.push(zh?'⚠ 存疑 #6：MSCC Block 目标 SPS 状态，Visio P3/P4 写 Deny，官方文档 0021.html 写 End。':'⚠ Doubt #6: MSCC Block SPS target is Deny in Visio vs End in doc 0021.html.');
+            alerts.push(zh?'⚠ 存疑 #3：模板 Block Duration 单位文档存在“分钟”与“秒”冲突。':'⚠ Doubt #3: Template duration unit conflicts (min vs sec) across docs.');
+          } else if (s.tplAct === 'Redirect') {
+            bc.push(`Set Redirect URL: ${s.redirUrl}`);
+            finalSas = 'Open'; spsTrans = `${iSps} → Deny`; flowAct = s.redirUrl === 'yes' ? 'HTTP Redirect + Other Block' : 'Block';
+            add({ from:'SAS', to:'SPS', kind:'timer', msg:s.redirUrl==='yes'?'Internal: HTTP Redirect, Other Block':'Internal: Block Traffic', sas:`${iSas} → Open`, sps:`${iSps} → Deny`, sn:'Open', pn:'Deny', detail:zh?'SAS 保持 Open，SPS 进 Deny。':'SAS stays Open; SPS enters Deny.' });
+            gySig = 'No CCR-T | Recharge → OCS Push';
+          } else if (s.tplAct === 'Continue') {
+            waitFinal();
+            const permDesc = fmtPermit(s.permTimer, s.permTraffic, 'MB', zh);
+            const isPermForever = s.permTimer === 0 && s.permTraffic === 0;
+            finalSas = 'Open'; spsTrans = `${iSps} → End`;
+            flowAct = isPermForever ? 'Permit (Permanent)' : `Permit (${permDesc}) → Block`;
+            add({ from:'SAS', to:'SPS', kind:'ok', msg:`Internal: Permit (${permDesc})`, sas:`${iSas} → Open`, sps:`${iSps} → End`, sn:'Open', pn:'End', detail:zh?'纠偏 #8：放行时长与流量为独立“或”阈值，先到即阻断；同为 0 则永久放行。':'Fix #8: Independent OR-thresholds; both 0 = permanent permit.' });
+            if (!isPermForever) {
+              add({ from:'SPS', to:'SPS', kind:'err', msg:`⏱ Permit (${permDesc}) Limit Hit → Block`, sas:'Open', sps:'End (Block)', sn:'Open', pn:'End', detail:zh?'放行时长或流量任一阈值到期即阻断。':'Blocks when permit time or volume expires.' });
+            }
+            gySig = (isU && iSps === 'Wait') ? 'CCR-U(USU+FINAL) | No CCR-T' : 'No CCR-T';
+          } else {
+            bc.push(`Terminate w/ CCR-T: ${s.termCcrt}`);
+            waitFinal();
+            finalSas = 'Close'; spsTrans = `${iSps} → End`; flowAct = 'Block';
+            if (s.termCcrt === 'yes') {
+              add({ from:'SAS', to:'OCS1', kind:'err', msg:'Gy: Send CCR-T with MSCC · Block', sas:`${iSas} → Pending-T → Close`, sps:`${iSps} → End`, sn:'Close', pn:'End', detail:zh?'发送带 MSCC 的 CCR-T 并关闭会话。':'Sends CCR-T with MSCC.' });
+              gySig = fmtGySig('Send CCR-T with MSCC', s.gyTimer);
+            } else {
+              add({ from:'SAS', to:'SPS', kind:'err', msg:'Internal: Not Send CCR-T [Aligned] · Block', sas:`${iSas} → Close`, sps:`${iSps} → End`, sn:'Close', pn:'End', detail:zh?'已按确认口径将 Visio P3/P4 原图笔误对齐为 Not Send CCR-T。':'Harmonized from raw Visio typo to Not Send CCR-T.' });
+              gySig = fmtGySig('Not Send CCR-T [Aligned]', s.gyTimer);
+              alerts.push(zh?'🔀 口径对齐：Visio P3/P4 原图在 Terminate=No 写 Send CCR-T，已对齐为 Not Send CCR-T。':'🔀 Alignment: Raw Visio P3/P4 typo harmonized to Not Send CCR-T.');
+            }
+            if (s.gxReport === 'yes') {
+              gxEvt = 'CREDIT_MANAGEMENT_SESSION_FAILURE (46)';
+              add({ from:'SAS', to:'PCRF', kind:'gx', msg:'Gx: Report Event 46', sas:'Close', sps:'End', sn:'Close', pn:'End', detail:zh?'向 PCRF 上报 Event 46。':'Reports Event 46 to PCRF.' });
+            }
+            if (s.gyTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) → New CCR-I`, sas:'Close → Pending-I', sps:'End', sn:'Pending-I', pn:'End', detail:zh?'到期发新 CCR-I。':'Gy timer triggers new CCR-I.' });
+          }
+        }
+        return { page, bc, steps, sasPath, spsPath, finalSas, spsTrans, flowAct, gySig, gxEvt, alerts, showBackup };
+      }
+
+      // 4. NO REPLY (TX/TR TIMEOUT) & OCS FAULT (P5, P8 + Optional Fault/Timeout Template Layer)
+      const isFault = s.scenario === 'ocs_fault';
+      const isI = s.phase === 'ccai', isU = s.phase === 'ccau', isT = s.phase === 'ccrt';
+      const ccrName = isI ? 'CCR-I' : (isU ? 'CCR-U' : 'CCR-T');
+      const foTrue = (s.ccsf !== 'disable' && s.ocsMode === 'active') || (isFault && isI && s.ocsMode === 'active');
+      const iSps = isT ? 'End' : (isI && s.initSps === 'Wait' ? 'Temp' : s.initSps);
+      const iSas = isI ? 'Pending-I' : (isU ? 'Pending-U' : 'Pending-T');
+      const evtLbl = isFault ? (zh?'OCS 故障 (发送前链路Down)':'OCS Fault (Link Down)') : (s.timeoutType === 'tr' ? (zh?'TR 超时 (本地未发出)':'TR Timeout (Not Sent)') : (zh?'TX 超时 (链路Up无回)':'TX Timeout (No Reply)'));
+
+      page = foTrue ? 'P8: No Reply / Fault (With CCSF)' : 'P5: No Reply / Fault (No CCSF)';
+      bc.push(evtLbl, ccrName, foTrue ? 'Failover=TRUE' : 'Failover=FALSE');
+      add({ from:'SAS', to:'OCS1', kind:'err', msg:`Gy: ${ccrName} → ${evtLbl}`, sas:iSas, sps:iSps, sn:iSas, pn:iSps, detail:zh?`PCEF(SAS) 处理 ${ccrName} 时触发 ${evtLbl}。`:`PCEF(SAS) hits ${evtLbl} on ${ccrName}.` });
+
+      if (foTrue) {
+        showBackup = true;
+        const linkRule = (!isFault && s.timeoutType === 'tr' && isI) ? (zh?'选任意活跃 Gy 链路 (TR CCR-I)':'Any Active Gy Link (TR CCR-I)') : (zh?'选新 Gy 链路':'New Gy Link');
+        const foMsg = isI ? 'NEW CCR-I' : (isU ? 'OLD CCR-U' : 'OLD CCR-T');
+        bc.push(`Bypass CCFH → ${foMsg} (${linkRule})`);
+        add({ from:'SAS', to:'OCS2', kind:'fo', msg:`Gy: Send ${foMsg} → Backup OCS (${linkRule})`, sas:iSas, sps:iSps, sn:iSas, pn:iSps, detail:zh?`P8：先跳过 CCFH，向备 OCS 发送 ${foMsg}（${linkRule}）。`:`P8: Bypasses CCFH, sends ${foMsg} to Backup OCS (${linkRule}).` });
+        if (!isFault && s.timeoutType === 'tr') alerts.push(zh?'⚠ 存疑 #4：TR vs TX 超时选路差异来自 Visio P7 备注，待官方文档逐条核实。':'⚠ Doubt #4: TR vs TX link selection is from Visio P7 notes.');
+
+        if (s.secResult === 'ok') {
+          bc.push('Backup 2001 → OK');
+          if (isT) {
+            add({ from:'OCS2', to:'SAS', kind:'ok', msg:'Gy: CCA-T (2001) · User Offline', sas:'Pending-T → Close', sps:'IP Offline', sn:'Close', pn:'End', detail:zh?'备 OCS 关闭会话。':'Backup closed session.' });
+            return { page, bc, steps, sasPath, spsPath, finalSas:'Close', spsTrans:'End → IP Offline', flowAct:'Offline', gySig:'OLD CCR-T → Backup 2001', gxEvt, alerts, showBackup };
+          }
+          add({ from:'OCS2', to:'SAS', kind:'ok', msg:`Gy: ${isI?'CCA-I':'CCA-U'} (2001 + GSU)`, sas:`${iSas} → Open`, sps:`${iSps} → Normal`, sn:'Open', pn:'Normal', detail:zh?'备 OCS 授权成功。':'Backup granted quota.' });
+          return { page, bc, steps, sasPath, spsPath, finalSas:'Open', spsTrans:`${iSps} → Normal`, flowAct:'Permit (Failover OK)', gySig:`${foMsg} → Backup 2001`, gxEvt, alerts, showBackup };
+        } else {
+          page += ' → P5 Fallback';
+          bc.push('Backup Fail → Fallback P5');
+          add({ from:'OCS2', to:'SAS', kind:'err', msg:zh?'Gy: 备机失败 → 回落 P5 本地处理':'Gy: Backup Fails → Fallback P5', sas:iSas, sps:iSps, sn:iSas, pn:iSps, detail:zh?'切备失败，回落 P5。':'Falls back to P5.' });
+        }
+      }
+
+      if (isT) {
+        bc.push('CCR-T Bypasses CCFH → Offline');
+        add({ from:'SAS', to:'SPS', kind:'err', msg:'Internal: No CCR-T · User Offline', sas:'Pending-T → Close', sps:'IP Offline', sn:'Close', pn:'End', detail:zh?'CCR-T 无响应不走 CCFH，直接下线。':'CCR-T no reply bypasses CCFH; user offline.' });
+        return { page, bc, steps, sasPath, spsPath, finalSas:'Close', spsTrans:'End → IP Offline', flowAct:'Offline', gySig:'No CCR-T', gxEvt, alerts, showBackup };
+      }
+
+      // Optional OCS Fault/Timeout Template Layer (2564980267.html: CCR-I 5 actions, CCR-U/T Continue only)
+      if (s.faultTpl === 'yes') {
+        const effAct = isI ? s.tplAct : 'Continue';
+        bc.push(zh ? `故障/超时模板动作: ${effAct} (0267.html)` : `Fault/Timeout Template: ${effAct} (0267.html)`);
+        execCmdTemplateAction(iSas, iSps, effAct, true);
+        return { page: page + ' + Template', bc, steps, sasPath, spsPath, finalSas, spsTrans, flowAct, gySig, gxEvt, alerts, showBackup };
+      }
+
+      const isCont = s.ccfh === 'Continue';
+      const spsAllow = fmtPermit(s.spsTime, s.spsTraffic, 'KB', zh);
+      const spsForever = s.spsTime === 0 && s.spsTraffic === 0;
+      bc.push(`CCFH: ${s.ccfh}${s.avp427?' (AVP 427)':''}`);
+      finalSas = isCont ? 'Idle' : 'Close'; spsTrans = `${iSps} → End`;
+      flowAct = isCont ? (spsForever ? 'Permit (SPS Permanent)' : `Permit (SPS ${spsAllow}) → Block`) : 'Block';
+      add({ from:'SAS', to:'SPS', kind:isCont?'ok':'err', msg:isCont?`Internal: No CCR-T · Permit (SPS ${spsAllow})`:'Internal: No CCR-T · Block Traffic', sas:`${iSas} → ${finalSas}`, sps:`${iSps} → End`, sn:finalSas, pn:'End', detail:zh?(isCont?'CCFH=Continue：按 SPS 默认放行参数放行。':'CCFH=Terminate/Retry&T：关闭会话阻断流量。'):(isCont?'CCFH=Continue Permit.':'CCFH=Terminate/Retry&T Block.') });
+      if (isCont && !spsForever) {
+        add({ from:'SPS', to:'SPS', kind:'err', msg:`⏱ SPS Allowance (${spsAllow}) Exhausted → Block`, sas:'Idle', sps:'End (Block)', sn:'Idle', pn:'End', detail:zh?'SPS 默认放行时长或流量耗尽后阻断。':'Blocks once SPS allowance exhausted.' });
+      }
+      if (!isCont && s.gxReport === 'yes') {
+        gxEvt = 'CREDIT_MANAGEMENT_SESSION_FAILURE (46)';
+        add({ from:'SAS', to:'PCRF', kind:'gx', msg:'Gx: Report Event 46', sas:'Close', sps:'End', sn:'Close', pn:'End', detail:zh?'向 PCRF 上报 Event 46。':'Reports Event 46 to PCRF.' });
+      }
+      if (s.gyTimer > 0) add({ from:'SAS', to:'OCS1', kind:'timer', msg:`⏱ Gy Timer (${s.gyTimer}m) → New CCR-I`, sas:`${finalSas} → Pending-I`, sps:'End', sn:'Pending-I', pn:'End', detail:zh?'到期发新 CCR-I。':'Gy timer sends new CCR-I.' });
+      gySig = fmtGySig('No CCR-T', s.gyTimer);
+      return { page, bc, steps, sasPath, spsPath, finalSas, spsTrans, flowAct, gySig, gxEvt, alerts, showBackup };
+    }
+
+    /* ==========================================================================
+       4. TAB 2 SVG RENDERERS (SEQUENCE + COUPLED STATE GRAPH WITH STEP SYNC)
+       ========================================================================== */
+    function renderSeqSvg(res) {
+      const zh = APP.lang === 'zh';
+      const bk = res.showBackup;
+      const hasRpd = res.steps.some(st => st.from === 'RPD' || st.to === 'RPD');
+      const lx = bk
+        ? { RPD: 58, SPS: 150, SAS: 348, OCS1: 556, OCS2: 726, PCRF: 878 }
+        : (hasRpd
+          ? { RPD: 74, SPS: 214, SAS: 422, OCS1: 658, OCS2: 658, PCRF: 866 }
+          : { RPD: 58, SPS: 148, SAS: 372, OCS1: 636, OCS2: 636, PCRF: 860 });
+      const col = { int:'#2dd4bf', gy:'#38bdf8', ok:'#34d399', err:'#fb7185', fo:'#f59e0b', timer:'#fbbf24', gx:'#818cf8' };
+      const h = 112 + res.steps.length * 76 + 18;
+      const defs = Object.entries(col).map(([k,c]) => `<marker id="sq-${k}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="${c}"/></marker>`).join('');
+
+      const rows = res.steps.map((st, i) => {
+        const y = 120 + i * 76, c = col[st.kind] || '#38bdf8';
+        const dim = APP.playStep !== -1 && i > APP.playStep;
+        const cur = APP.playStep === i;
+        const x1 = lx[st.from], x2 = lx[st.to];
+        let body = '';
+        if (x1 === x2) {
+          const bw = Math.min(340, Math.max(210, st.msg.length * 6.5 + 28));
+          const cx = Math.max(bw / 2 + 46, Math.min(948 - bw / 2, x1));
+          body = `<rect x="${cx - bw/2}" y="${y-24}" width="${bw}" height="24" rx="12" fill="var(--amber-bg)" stroke="${c}" stroke-width="1.8" stroke-dasharray="5,3"/><text x="${cx}" y="${y-8}" text-anchor="middle" fill="${c}" font-size="10.2" font-weight="700">${esc(st.msg)}</text>`;
+        } else {
+          const rawMx = (x1 + x2) / 2;
+          const bw = Math.min(440, Math.max(190, st.msg.length * 6.3 + 24));
+          const mx = Math.max(bw / 2 + 46, Math.min(948 - bw / 2, rawMx));
+          body = `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${c}" stroke-width="${cur?3:2.1}" ${st.kind==='timer'?'stroke-dasharray="6,4"':''} marker-end="url(#sq-${st.kind})"/><rect x="${mx-bw/2}" y="${y-25}" width="${bw}" height="21" rx="6" fill="var(--svg-node)" stroke="${c}" stroke-width="1.3"/><text x="${mx}" y="${y-11}" text-anchor="middle" fill="var(--txt)" font-size="10.2" font-weight="700">${esc(st.msg)}</text>`;
+        }
+        return `
+          <g class="svg-step ${dim?'dim':''}" data-step="${i}">
+            <rect x="6" y="${y-34}" width="948" height="68" rx="8" fill="#38bdf8" opacity="${cur?0.1:0}"/>
+            <circle cx="24" cy="${y-4}" r="12" fill="${cur?c:'var(--svg-node)'}" stroke="${c}" stroke-width="1.8"/>
+            <text x="24" y="${y}" text-anchor="middle" fill="${cur?'#070c17':c}" font-size="9.5" font-weight="800">S${i+1}</text>
+            ${body}
+            <rect x="${lx.SPS-72}" y="${y+7}" width="144" height="19" rx="5" fill="var(--input)" stroke="var(--teal-bd)"/><text x="${lx.SPS}" y="${y+20}" text-anchor="middle" fill="var(--teal)" font-size="9.3" font-weight="700">SPS: ${esc(st.sps)}</text>
+            <rect x="${lx.SAS-78}" y="${y+7}" width="156" height="19" rx="5" fill="var(--input)" stroke="var(--blue-bd)"/><text x="${lx.SAS}" y="${y+20}" text-anchor="middle" fill="var(--blue)" font-size="9.3" font-weight="700">SAS: ${esc(st.sas)}</text>
+          </g>
+        `;
+      }).join('');
+
+      const pcefLeft = hasRpd ? (lx.SPS - 80) : 48;
+      const pcefRight = lx.SAS + 86;
+      const pcefW = pcefRight - pcefLeft;
+      return `
+        <svg viewBox="0 0 960 ${h}" xmlns="http://www.w3.org/2000/svg">
+          <defs>${defs}</defs>
+          ${hasRpd ? `
+            <rect x="${lx.RPD-44}" y="30" width="88" height="42" rx="8" fill="var(--svg-lane)" stroke="var(--bd-s)" stroke-dasharray="4,2"/>
+            <text x="${lx.RPD}" y="48" text-anchor="middle" fill="var(--txt)" font-size="10.5" font-weight="800">RPD / BNG</text>
+            <text x="${lx.RPD}" y="63" text-anchor="middle" fill="var(--txt3)" font-size="8.5">RADIUS</text>
+            <line x1="${lx.RPD}" y1="74" x2="${lx.RPD}" y2="${h-14}" stroke="var(--bd-s)" stroke-dasharray="4,4"/>
+          ` : ''}
+
+          <rect x="${pcefLeft}" y="6" width="${pcefW}" height="${h-14}" rx="12" fill="var(--svg-pcef)" stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="6,3"/>
+          <text x="${pcefLeft + pcefW/2}" y="22" text-anchor="middle" fill="var(--blue)" font-size="11.5" font-weight="800">PCEF (Huawei VBP)</text>
+
+          <rect x="${lx.SPS-72}" y="30" width="144" height="42" rx="8" fill="var(--svg-lane)" stroke="var(--teal-bd)"/><text x="${lx.SPS}" y="48" text-anchor="middle" fill="var(--teal)" font-size="11" font-weight="800">SPS (${zh?'用户面':'User Plane'})</text><text x="${lx.SPS}" y="63" text-anchor="middle" fill="var(--txt2)" font-size="9">Permit/Block/Redirect</text>
+          <rect x="${lx.SAS-78}" y="30" width="156" height="42" rx="8" fill="var(--svg-lane)" stroke="var(--blue-bd)"/><text x="${lx.SAS}" y="48" text-anchor="middle" fill="var(--blue)" font-size="11" font-weight="800">SAS (${zh?'控制面':'Control Plane'})</text><text x="${lx.SAS}" y="63" text-anchor="middle" fill="var(--txt2)" font-size="9">Gy/Gx · Rules &amp; CCFH</text>
+          <rect x="${lx.OCS1-70}" y="30" width="140" height="42" rx="8" fill="var(--svg-lane)" stroke="var(--purple-bd)"/><text x="${lx.OCS1}" y="48" text-anchor="middle" fill="var(--purple)" font-size="11" font-weight="800">Primary OCS (Gy)</text><text x="${lx.OCS1}" y="63" text-anchor="middle" fill="var(--txt2)" font-size="9">App-Id 4 · RFC 4006</text>
+          ${bk?`<rect x="${lx.OCS2-64}" y="30" width="128" height="42" rx="8" fill="var(--svg-lane)" stroke="var(--amber-bd)"/><text x="${lx.OCS2}" y="48" text-anchor="middle" fill="var(--amber)" font-size="11" font-weight="800">Backup OCS (Gy)</text><text x="${lx.OCS2}" y="63" text-anchor="middle" fill="var(--txt2)" font-size="9">CCSF Failover</text><line x1="${lx.OCS2}" y1="74" x2="${lx.OCS2}" y2="${h-14}" stroke="var(--amber-bd)" stroke-dasharray="5,5"/>`:''}
+          <rect x="${lx.PCRF-64}" y="30" width="128" height="42" rx="8" fill="var(--svg-lane)" stroke="var(--indigo-bd)"/><text x="${lx.PCRF}" y="48" text-anchor="middle" fill="var(--indigo)" font-size="11" font-weight="800">PCRF (Gx)</text><text x="${lx.PCRF}" y="63" text-anchor="middle" fill="var(--txt2)" font-size="9">App-Id 16777238</text>
+
+          <line x1="${lx.SPS}" y1="74" x2="${lx.SPS}" y2="${h-14}" stroke="var(--teal-bd)" stroke-dasharray="5,5"/>
+          <line x1="${lx.SAS}" y1="74" x2="${lx.SAS}" y2="${h-14}" stroke="var(--blue-bd)" stroke-dasharray="5,5"/>
+          <line x1="${lx.OCS1}" y1="74" x2="${lx.OCS1}" y2="${h-14}" stroke="var(--purple-bd)" stroke-dasharray="5,5"/>
+          <line x1="${lx.PCRF}" y1="74" x2="${lx.PCRF}" y2="${h-14}" stroke="var(--indigo-bd)" stroke-dasharray="5,5"/>
+          ${rows}
+        </svg>
+      `;
+    }
+
+    const GRAPH_POS = {
+      SAS: { 'Initial':[116,92], 'Pending-I':[306,92], 'Open':[211,170], 'Pending-U':[116,248], 'Pending-T':[306,248], 'Idle':[116,326], 'Close':[306,326] },
+      SPS: { 'Initial':[554,88], 'Normal':[774,88], 'Wait':[554,150], 'Temp':[774,150], 'Overdraft':[554,212], 'Deny':[774,212], 'Free':[554,274], 'End':[774,274], 'Hold':[554,336], 'Fault':[774,336] }
+    };
+
+    // Clip line from center A to center B onto rect perimeter (half-width=66, half-height=18, pad=4)
+    function clipToRectEdge(ax, ay, bx, by, hw = 68, hh = 20) {
+      const dx = bx - ax, dy = by - ay;
+      if (dx === 0 && dy === 0) return [ax, ay];
+      const tx = dx !== 0 ? hw / Math.abs(dx) : Infinity;
+      const ty = dy !== 0 ? hh / Math.abs(dy) : Infinity;
+      const t = Math.min(tx, ty);
+      return [ax + dx * t, ay + dy * t];
+    }
+
+    function renderCoupledSvg(res, activeStepIdx) {
+      const zh = APP.lang === 'zh';
+      // Build active paths synced to activeStepIdx
+      const visibleSteps = res.steps.slice(0, activeStepIdx + 1);
+      const activeSas = [], activeSps = [];
+      visibleSteps.forEach(st => {
+        if (st.sn && activeSas[activeSas.length - 1] !== st.sn) activeSas.push(st.sn);
+        if (st.pn && activeSps[activeSps.length - 1] !== st.pn) activeSps.push(st.pn);
+      });
+      const curSas = activeSas[activeSas.length - 1];
+      const curSps = activeSps[activeSps.length - 1];
+
+      const drawEdges = (fullPath, activeCount, pos, color, markerId) => {
+        let o = '';
+        // Detect bidirectional or repeated pairs to apply perpendicular curve offset
+        const pairCounts = {};
+        for (let i = 0; i < fullPath.length - 1; i++) {
+          const key = [fullPath[i], fullPath[i + 1]].sort().join('::');
+          pairCounts[key] = (pairCounts[key] || 0) + 1;
+        }
+        const pairSeen = {};
+        for (let i = 0; i < fullPath.length - 1; i++) {
+          const a = pos[fullPath[i]], b = pos[fullPath[i + 1]];
+          if (!a || !b) continue;
+          const key = [fullPath[i], fullPath[i + 1]].sort().join('::');
+          const total = pairCounts[key];
+          const idxInPair = pairSeen[key] || 0;
+          pairSeen[key] = idxInPair + 1;
+
+          const isActive = i < activeCount - 1;
+          const op = isActive ? 1 : 0.22;
+          const dx = b[0] - a[0], dy = b[1] - a[1];
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len, ny = dx / len;
+          const curveMag = total > 1 ? (idxInPair % 2 === 0 ? 22 : -22) : 0;
+
+          const [sx, sy] = clipToRectEdge(a[0], a[1], b[0], b[1], 67, 19);
+          const [ex, ey] = clipToRectEdge(b[0], b[1], a[0], a[1], 69, 21);
+          const mx = (sx + ex) / 2 + nx * curveMag;
+          const my = (sy + ey) / 2 + ny * curveMag;
+          const d = curveMag !== 0
+            ? `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`
+            : `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+          // Label point on quadratic curve at t=0.5
+          const lx = 0.25 * sx + 0.5 * mx + 0.25 * ex;
+          const ly = 0.25 * sy + 0.5 * my + 0.25 * ey;
+          o += `<g opacity="${op}"><path d="${d}" fill="none" stroke="${color}" stroke-width="${isActive ? 2.5 : 1.8}" marker-end="url(#${markerId})"/><circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="9.5" fill="${color}"/><text x="${lx.toFixed(1)}" y="${(ly + 3.3).toFixed(1)}" text-anchor="middle" fill="#070c17" font-size="9.5" font-weight="800">${i + 1}</text></g>`;
+        }
+        return o;
+      };
+
+      const drawNodes = (plane, pos, fullAct, activeNow, curState, color) => Object.entries(pos).map(([nm, [x, y]]) => {
+        const inFull = fullAct.includes(nm);
+        const inActive = activeNow.includes(nm);
+        const isCur = nm === curState;
+        const isSel = APP.selectedState && APP.selectedState.plane === plane && APP.selectedState.name === nm;
+        return `
+          <g class="svg-st-node ${inActive ? '' : (inFull ? '' : 'dim')}" data-fsm-state="${plane}:${nm}" opacity="${inActive ? 1 : (inFull ? 0.5 : 0.24)}">
+            ${isCur ? `<rect x="${x-70}" y="${y-22}" width="140" height="44" rx="11" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="4,3" opacity="0.85"/>` : ''}
+            <rect x="${x-66}" y="${y-18}" width="132" height="36" rx="8" fill="var(--svg-node)" stroke="${isSel ? '#fbbf24' : (inActive ? color : 'var(--bd-s)')}" stroke-width="${isCur || isSel ? 2.8 : (inActive ? 2 : 1.2)}"/>
+            <text x="${x}" y="${y+4}" text-anchor="middle" fill="${inActive ? color : 'var(--txt2)'}" font-size="11.5" font-weight="800">${nm}</text>
+          </g>
+        `;
+      }).join('');
+
+      return `
+        <svg viewBox="0 0 940 388" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="cg-arr-sas" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#38bdf8"/></marker>
+            <marker id="cg-arr-sps" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 z" fill="#2dd4bf"/></marker>
+          </defs>
+          <rect x="8" y="6" width="924" height="376" rx="14" fill="var(--svg-pcef)" stroke="var(--blue)" stroke-width="1.8" stroke-dasharray="6,3"/>
+          <text x="470" y="25" text-anchor="middle" fill="var(--blue)" font-size="12" font-weight="800">PCEF (Huawei VBP) — ${zh?'内部双平面耦合状态机 (点击状态节点查看释义 · 随单步演进联动)':'Internal Dual-Plane Coupled FSM (Click Nodes for Details · Synced w/ Step Playback)'}</text>
+          <rect x="22" y="36" width="380" height="332" rx="10" fill="var(--svg-lane)" stroke="var(--blue-bd)"/><text x="212" y="56" text-anchor="middle" fill="var(--blue)" font-size="11.5" font-weight="800">SAS Gy States (7)</text>
+          <rect x="424" y="36" width="494" height="332" rx="10" fill="var(--svg-lane)" stroke="var(--teal-bd)"/><text x="671" y="56" text-anchor="middle" fill="var(--teal)" font-size="11.5" font-weight="800">SPS RG Quota States (10)</text>
+          ${drawNodes('SAS', GRAPH_POS.SAS, res.sasPath, activeSas, curSas, '#38bdf8')}
+          ${drawNodes('SPS', GRAPH_POS.SPS, res.spsPath, activeSps, curSps, '#2dd4bf')}
+          ${drawEdges(res.sasPath, activeSas.length, GRAPH_POS.SAS, '#38bdf8', 'cg-arr-sas')}
+          ${drawEdges(res.spsPath, activeSps.length, GRAPH_POS.SPS, '#2dd4bf', 'cg-arr-sps')}
+        </svg>
+      `;
+    }
+
+    function flowActionColor(act) {
+      const a = String(act || '');
+      if (/^Offline$/i.test(a)) return 'var(--txt2)';
+      if (a.startsWith('Block') || a.includes('→ Block') && !a.startsWith('Permit')) return 'var(--red)';
+      if (a.includes('Redirect') || a.includes('→ Block')) return 'var(--amber)';
+      return 'var(--green)';
+    }
+
+    function buildMarkdownReport(res, s) {
+      const zh = APP.lang === 'zh';
+      const lines = [
+        `### VBP Online Charging Simulation Report`,
+        `- **${zh ? '命中流程' : 'Matched Flow'}**: ${res.page}`,
+        `- **${zh ? '最终 SAS 状态' : 'Final SAS'}**: ${res.finalSas}`,
+        `- **${zh ? 'SPS 状态迁移' : 'SPS Transition'}**: ${res.spsTrans}`,
+        `- **${zh ? '用户流量动作' : 'Traffic Action'}**: ${res.flowAct}`,
+        `- **${zh ? '关键 Gy 信令' : 'Key Gy Signaling'}**: ${res.gySig}`,
+        `- **${zh ? 'Gx PCRF 事件' : 'Gx PCRF Event'}**: ${res.gxEvt}`,
+        `- **${zh ? '命中决策链' : 'Decision Chain'}**: ${res.bc.join(' → ')}`,
+        ``,
+        `#### ${zh ? '信令与状态演进步骤' : 'Signaling & State Steps'}`,
+        ...res.steps.map((st, i) => `${i + 1}. **${st.from} → ${st.to}**: \`${st.msg}\` (SAS: \`${st.sas}\` | SPS: \`${st.sps}\`) — ${st.detail}`)
+      ];
+      if (res.alerts.length) {
+        lines.push('', `#### ${zh ? '存疑 / 注意事项' : 'Cautions / Doubts'}`, ...res.alerts.map(a => `- ${a}`));
+      }
+      return lines.join('\n');
+    }
+
+    /* ==========================================================================
+       5. TAB 2 RENDERER: INTERACTIVE SIMULATOR & LIVE FSM
+       ========================================================================== */
+    function renderTabSim() {
+      const zh = APP.lang === 'zh';
+      const s = APP.sim;
+      const isCmd = s.scenario === 'cmd', isMscc = s.scenario === 'mscc', isNr = s.scenario === 'noreply', isFlt = s.scenario === 'ocs_fault';
+
+      // Strict input state guards (Bug #1 fixed!)
+      if ((isCmd || isMscc) && s.phase === 'ccrt') s.phase = 'ccai';
+      if (s.phase === 'ccai' && s.initSps === 'Wait') s.initSps = 'Temp';
+      if (s.applyTpl === 'no' && s.codeType === 'spec') s.codeType = '4010';
+      if (isMscc && s.codeType === '3004') s.codeType = 'other';
+      if (isMscc && s.tplAct === 'RetryT') s.tplAct = 'Terminate';
+      if (!(isMscc && s.phase === 'ccau') && s.codeType === '5005') s.codeType = 'other';
+      if ((isNr || isFlt) && s.faultTpl === 'yes' && s.phase !== 'ccai') s.tplAct = 'Continue';
+
+      const res = runSim(s);
+      if (APP.playStep >= res.steps.length) APP.playStep = res.steps.length - 1;
+      const ci = APP.playStep === -1 ? res.steps.length - 1 : APP.playStep;
+      const cs = res.steps[ci] || res.steps[0];
+      const is5005 = isMscc && s.phase === 'ccau' && s.codeType === '5005';
+      const inTpl = (isCmd || isMscc) && !is5005 && s.applyTpl === 'yes' && (s.codeType === 'spec' || (s.codeType === 'other' && s.cfgOthers === 'yes'));
+      const inFaultTpl = (isNr || isFlt) && s.phase !== 'ccrt' && s.faultTpl === 'yes';
+      const inMsccDef = isMscc && !inTpl && !is5005 && !['4010', '4011'].includes(s.codeType);
+      const inCcfh = (isCmd && !inTpl && !['4010','4011'].includes(s.codeType)) || ((isNr || isFlt) && s.phase !== 'ccrt' && !inFaultTpl) || inMsccDef;
+      const showSpsAllow = inCcfh && s.ccfh === 'Continue';
+
+      // Selected state inspector for coupled graph
+      let stateInfoHtml = '';
+      if (APP.selectedState) {
+        if (APP.selectedState.plane === 'SAS') {
+          const st = SAS_7.find(x => x.k === APP.selectedState.name || x.n === APP.selectedState.name);
+          if (st) stateInfoHtml = `<div class="inspector" style="border-color:var(--blue-bd);"><strong>PCEF · SAS State: ${st.n}</strong> — ${T(st.m)} <span style="color:var(--txt2)">(${T(st.t)})</span></div>`;
+        } else {
+          const st = SPS_10.find(x => x.n === APP.selectedState.name);
+          if (st) stateInfoHtml = `<div class="inspector" style="border-color:var(--teal-bd);"><strong>PCEF · SPS State: ${st.n}</strong> (<code>${st.act}</code>) — ${T(st.d)}</div>`;
+        }
+      }
+
+      document.getElementById('panel-sim').innerHTML = `
+        <div class="card" style="padding:10px 14px;margin-bottom:12px;">
+          <div class="preset-bar">
+            <strong style="font-size:0.8rem;color:var(--blue)">⚡ ${zh?'8 大一键场景预设：':'8 One-Click Presets:'}</strong>
+            ${PRESETS.map(p => `<button class="preset-btn" data-preset="${p.id}">${T(p)}</button>`).join('')}
+          </div>
+        </div>
+
+        <div class="workspace">
+          <!-- LEFT CONTROLS -->
+          <div class="card" style="margin-bottom:0;">
+            <div class="card-hdr">
+              <span class="card-title">🎛 ${zh?'场景条件配置器':'Scenario Controls'}</span>
+              <div style="display:flex;gap:5px;align-items:center;">
+                <span class="badge b-blue">${res.page.split(':')[0]}</span>
+                <button class="btn btn-sm" id="btnResetSim" title="${zh?'恢复默认条件':'Reset Inputs'}">↺</button>
+              </div>
+            </div>
+
+            <div class="cfg-group">
+              <div class="cfg-title">1. ${zh?'场景类别与消息阶段':'Scenario &amp; Message Phase'}</div>
+              <div class="f-row">
+                <select class="f-ctrl" data-sel="scenario">
+                  <option value="normal" ${s.scenario==='normal'?'selected':''}>${zh?'正常生命周期 (上线/更新/下线)':'Normal Lifecycle'}</option>
+                  <option value="cmd" ${s.scenario==='cmd'?'selected':''}>CMD Error Code (Visio P1/P2/P6/P7)</option>
+                  <option value="mscc" ${s.scenario==='mscc'?'selected':''}>MSCC Error Code (Visio P3/P4)</option>
+                  <option value="noreply" ${s.scenario==='noreply'?'selected':''}>${zh?'OCS 无响应 TX/TR 超时 (P5/P8)':'No Reply TX/TR Timeout (P5/P8)'}</option>
+                  <option value="ocs_fault" ${s.scenario==='ocs_fault'?'selected':''}>${zh?'OCS 故障 · 选路前链路 Down':'OCS Fault (Link Down)'}</option>
+                </select>
+              </div>
+              ${s.scenario === 'normal' ? `
+                <div class="seg-3">
+                  <button class="seg-btn ${s.normalFlow==='online'?'active':''}" data-set="normalFlow:online">${zh?'上线 CCR-I':'Online'}</button>
+                  <button class="seg-btn ${s.normalFlow==='update'?'active':''}" data-set="normalFlow:update">${zh?'更新 CCR-U':'Update'}</button>
+                  <button class="seg-btn ${s.normalFlow==='offline'?'active':''}" data-set="normalFlow:offline">${zh?'下线 CCR-T':'Offline'}</button>
+                </div>
+              ` : `
+                <div class="f-row">
+                  <label class="f-lbl">${zh?'消息阶段 (Phase)':'Phase'}</label>
+                  <div class="${isNr||isFlt?'seg-3':'seg-2'}">
+                    <button class="seg-btn ${s.phase==='ccai'?'active':''}" data-set="phase:ccai">CCR-I / CCA-I</button>
+                    <button class="seg-btn ${s.phase==='ccau'?'active':''}" data-set="phase:ccau">CCR-U / CCA-U</button>
+                    ${isNr||isFlt?`<button class="seg-btn ${s.phase==='ccrt'?'active':''}" data-set="phase:ccrt">CCR-T</button>`:''}
+                  </div>
+                </div>
+                ${s.phase !== 'ccrt' ? `
+                  <div class="f-row">
+                    <label class="f-lbl">${zh?'初始 SPS 状态 (CCA-I 无 Wait)':'Initial SPS State (No Wait in CCA-I)'}</label>
+                    <div class="seg-3">
+                      <button class="seg-btn ${s.initSps==='Wait'?'active':''}" data-set="initSps:Wait" ${s.phase==='ccai'?'disabled':''}>Wait</button>
+                      <button class="seg-btn ${s.initSps==='Temp'?'active':''}" data-set="initSps:Temp">Temp</button>
+                      <button class="seg-btn ${s.initSps==='Overdraft'?'active':''}" data-set="initSps:Overdraft">Overdraft</button>
+                    </div>
+                  </div>
+                ` : ''}
+              `}
+            </div>
+
+            ${s.scenario !== 'normal' ? `
+            <div class="cfg-group">
+              <div class="cfg-title">2. ${zh?'CCSF 主备切换与超时类型':'CCSF Failover &amp; Timeout Type'}</div>
+              ${isMscc ? `<span class="badge b-amber">${zh?'MSCC 不涉及 CCSF（仅 CMD 与超时）':'MSCC does NOT use CCSF'}</span>` : `
+                <div class="f-row">
+                  <label class="f-lbl">CCSF</label>
+                  <div class="seg-3">
+                    <button class="seg-btn ${s.ccsf==='disable'?'active':''}" data-set="ccsf:disable">Disable</button>
+                    <button class="seg-btn ${s.ccsf==='enable'?'active':''}" data-set="ccsf:enable">Enable</button>
+                    <button class="seg-btn ${s.ccsf==='avp418'?'active':''}" data-set="ccsf:avp418">AVP 418</button>
+                  </div>
+                </div>
+                <div class="f-row-2">
+                  <div><label class="f-lbl">${zh?'主备组与备机':'Backup OCS'}</label><select class="f-ctrl" data-sel="ocsMode"><option value="active" ${s.ocsMode==='active'?'selected':''}>Active/Standby (Active)</option><option value="inactive" ${s.ocsMode==='inactive'?'selected':''}>LB Only / InActive</option></select></div>
+                  <div><label class="f-lbl">${zh?'备机响应结果':'Backup Outcome'}</label><select class="f-ctrl" data-sel="secResult"><option value="ok" ${s.secResult==='ok'?'selected':''}>2001 OK</option><option value="fail" ${s.secResult==='fail'?'selected':''}>Fail → Fallback</option></select></div>
+                </div>
+                ${isNr ? `
+                  <div class="f-row">
+                    <label class="f-lbl">${zh?'超时类型':'Timeout Type'}</label>
+                    <div class="seg-2">
+                      <button class="seg-btn ${s.timeoutType==='tx'?'active':''}" data-set="timeoutType:tx">TX Timeout (${zh?'已发无回':'No Reply'})</button>
+                      <button class="seg-btn ${s.timeoutType==='tr'?'active':''}" data-set="timeoutType:tr">TR Timeout (${zh?'未发出':'Not Sent'})</button>
+                    </div>
+                  </div>
+                ` : ''}
+              `}
+            </div>
+
+            ${isCmd || isMscc ? `
+            <div class="cfg-group">
+              <div class="cfg-title">3. ${zh?'错误码与在线计费模板':'Error Code &amp; Template'}</div>
+              <div class="f-row-2">
+                <div>
+                  <label class="f-lbl">${zh?'应用模板?':'Apply Template?'}</label>
+                  <div class="seg-2"><button class="seg-btn ${s.applyTpl==='yes'?'active':''}" data-set="applyTpl:yes">Yes</button><button class="seg-btn ${s.applyTpl==='no'?'active':''}" data-set="applyTpl:no">No</button></div>
+                </div>
+                <div>
+                  <label class="f-lbl">${zh?'返回码类别':'Return Code'}</label>
+                  <select class="f-ctrl" data-sel="codeType">
+                    ${s.applyTpl==='yes'?`<option value="spec" ${s.codeType==='spec'?'selected':''}>Specific / Segment</option>`:''}
+                    <option value="4010" ${s.codeType==='4010'?'selected':''}>4010 / 4012 (OOC)</option>
+                    <option value="4011" ${s.codeType==='4011'?'selected':''}>4011 (Free)</option>
+                    ${isCmd?`<option value="3004" ${s.codeType==='3004'?'selected':''}>3004 (Skip Others)</option>`:''}
+                    ${isMscc && s.phase==='ccau'?`<option value="5005" ${s.codeType==='5005'?'selected':''}>5005 (30s Fast Rec)</option>`:''}
+                    <option value="other" ${s.codeType==='other'?'selected':''}>Others (3001-5999)</option>
+                  </select>
+                </div>
+              </div>
+              ${s.applyTpl==='yes' && s.codeType==='other' ? `
+                <div class="f-row"><label class="f-lbl">${zh?'配置了 Others 规则?':'Configured Others?'}</label><div class="seg-2"><button class="seg-btn ${s.cfgOthers==='yes'?'active':''}" data-set="cfgOthers:yes">Yes</button><button class="seg-btn ${s.cfgOthers==='no'?'active':''}" data-set="cfgOthers:no">No</button></div></div>
+              ` : ''}
+              ${inTpl ? `
+                <div class="f-row">
+                  <label class="f-lbl">${zh?'模板动作':'Template Action'}</label>
+                  <select class="f-ctrl" data-sel="tplAct">
+                    <option value="Block" ${s.tplAct==='Block'?'selected':''}>Block</option>
+                    <option value="Redirect" ${s.tplAct==='Redirect'?'selected':''}>Redirect</option>
+                    <option value="Continue" ${s.tplAct==='Continue'?'selected':''}>Continue</option>
+                    <option value="Terminate" ${s.tplAct==='Terminate'?'selected':''}>Terminate</option>
+                    ${isCmd?`<option value="RetryT" ${s.tplAct==='RetryT'?'selected':''}>Retry&amp;T</option>`:''}
+                  </select>
+                </div>
+                ${s.tplAct==='Block'?`<div class="f-row"><label class="f-lbl">Block Duration (min, 0=Perm)</label><input type="number" min="0" class="f-ctrl" data-num="blkTimer" value="${s.blkTimer}"/></div>`:''}
+                ${s.tplAct==='Continue'?`<div class="f-row-2"><div><label class="f-lbl">Permit Duration (min, 0=Perm)</label><input type="number" min="0" class="f-ctrl" data-num="permTimer" value="${s.permTimer}"/></div><div><label class="f-lbl">Permit Traffic (MB, 0=Perm)</label><input type="number" min="0" class="f-ctrl" data-num="permTraffic" value="${s.permTraffic}"/></div></div>`:''}
+                ${s.tplAct==='Redirect'?`<div class="f-row"><label class="f-lbl">Set Redirect URL?</label><div class="seg-2"><button class="seg-btn ${s.redirUrl==='yes'?'active':''}" data-set="redirUrl:yes">Yes</button><button class="seg-btn ${s.redirUrl==='no'?'active':''}" data-set="redirUrl:no">No</button></div></div>`:''}
+                ${s.tplAct==='Terminate'||s.tplAct==='RetryT'?`<div class="f-row"><label class="f-lbl">Terminate with CCR-T?</label><div class="seg-2"><button class="seg-btn ${s.termCcrt==='yes'?'active':''}" data-set="termCcrt:yes">Yes</button><button class="seg-btn ${s.termCcrt==='no'?'active':''}" data-set="termCcrt:no">No</button></div></div>`:''}
+              ` : ''}
+              ${isMscc && !inTpl && ['4010','4011'].includes(s.codeType) ? `
+                <div class="f-row"><label class="f-lbl">Has VT (Validity-Time)?</label><div class="seg-2"><button class="seg-btn ${s.hasVt==='yes'?'active':''}" data-set="hasVt:yes">Yes</button><button class="seg-btn ${s.hasVt==='no'?'active':''}" data-set="hasVt:no">No</button></div></div>
+              ` : ''}
+            </div>
+            ` : `
+            ${s.phase !== 'ccrt' ? `
+            <div class="cfg-group">
+              <div class="cfg-title">3. ${zh?'OCS 故障/超时模板动作 (0267.html)':'OCS Fault/Timeout Template (0267.html)'}</div>
+              <div class="f-row">
+                <label class="f-lbl">${zh?'启用独立故障/超时模板? (默认 No 走 Visio P5/P8 CCFH)':'Use Fault/Timeout Template? (Default No → Visio P5/P8)'}</label>
+                <div class="seg-2"><button class="seg-btn ${s.faultTpl==='no'?'active':''}" data-set="faultTpl:no">No (CCFH)</button><button class="seg-btn ${s.faultTpl==='yes'?'active':''}" data-set="faultTpl:yes">Yes (Template)</button></div>
+              </div>
+              ${inFaultTpl ? `
+                <div class="f-row">
+                  <label class="f-lbl">${zh?'模板动作':'Template Action'} ${s.phase!=='ccai'?`<span class="badge b-amber">${zh?'CCR-U 仅支持 Continue':'CCR-U: Continue Only'}</span>`:''}</label>
+                  <select class="f-ctrl" data-sel="tplAct" ${s.phase!=='ccai'?'disabled':''}>
+                    <option value="Continue" ${s.tplAct==='Continue'?'selected':''}>Continue</option>
+                    <option value="Block" ${s.tplAct==='Block'?'selected':''}>Block</option>
+                    <option value="Redirect" ${s.tplAct==='Redirect'?'selected':''}>Redirect</option>
+                    <option value="Terminate" ${s.tplAct==='Terminate'?'selected':''}>Terminate</option>
+                    <option value="RetryT" ${s.tplAct==='RetryT'?'selected':''}>Retry&amp;T</option>
+                  </select>
+                </div>
+                ${s.tplAct==='Block'?`<div class="f-row"><label class="f-lbl">Block Duration (min, 0=Perm)</label><input type="number" min="0" class="f-ctrl" data-num="blkTimer" value="${s.blkTimer}"/></div>`:''}
+                ${s.tplAct==='Continue'?`<div class="f-row-2"><div><label class="f-lbl">Permit Duration (min, 0=Perm)</label><input type="number" min="0" class="f-ctrl" data-num="permTimer" value="${s.permTimer}"/></div><div><label class="f-lbl">Permit Traffic (MB, 0=Perm)</label><input type="number" min="0" class="f-ctrl" data-num="permTraffic" value="${s.permTraffic}"/></div></div>`:''}
+                ${s.tplAct==='Redirect'?`<div class="f-row"><label class="f-lbl">Set Redirect URL?</label><div class="seg-2"><button class="seg-btn ${s.redirUrl==='yes'?'active':''}" data-set="redirUrl:yes">Yes</button><button class="seg-btn ${s.redirUrl==='no'?'active':''}" data-set="redirUrl:no">No</button></div></div>`:''}
+                ${s.tplAct==='Terminate'||s.tplAct==='RetryT'?`<div class="f-row"><label class="f-lbl">Terminate with CCR-T?</label><div class="seg-2"><button class="seg-btn ${s.termCcrt==='yes'?'active':''}" data-set="termCcrt:yes">Yes</button><button class="seg-btn ${s.termCcrt==='no'?'active':''}" data-set="termCcrt:no">No</button></div></div>`:''}
+              ` : ''}
+            </div>
+            ` : ''}
+            `}
+
+            <div class="cfg-group" style="margin-bottom:0;">
+              <div class="cfg-title">4. ${zh?'CCFH 策略、SPS 默认放行与 Gy 定时器':'CCFH, SPS Allowance &amp; Gy Timer'}</div>
+              ${inCcfh ? `
+                <div class="f-row">
+                  <div class="seg-3">
+                    <button class="seg-btn ${s.ccfh==='Continue'?'active':''}" data-set="ccfh:Continue">Continue</button>
+                    <button class="seg-btn ${s.ccfh==='Terminate'?'active':''}" data-set="ccfh:Terminate">Terminate</button>
+                    <button class="seg-btn ${s.ccfh==='RetryT'?'active':''}" data-set="ccfh:RetryT">Retry&amp;T</button>
+                  </div>
+                  <label class="chk-row"><input type="checkbox" data-chk="avp427" ${s.avp427?'checked':''}/> OCS AVP 427 (CCFH) Override</label>
+                </div>
+              ` : ''}
+              ${showSpsAllow ? `
+                <div class="f-row-2">
+                  <div><label class="f-lbl">SPS Allow Time (m, 0=Perm)</label><input type="number" min="0" max="1440" class="f-ctrl" data-num="spsTime" value="${s.spsTime}"/></div>
+                  <div><label class="f-lbl">SPS Allow Traffic (KB, 0=Perm)</label><input type="number" min="0" max="1048576" class="f-ctrl" data-num="spsTraffic" value="${s.spsTraffic}"/></div>
+                </div>
+              ` : ''}
+              <div class="f-row-2" style="margin-bottom:0;">
+                <div><label class="f-lbl">Gy Faulty Rec (min, 0=Off)</label><input type="number" min="0" max="60" class="f-ctrl" data-num="gyTimer" value="${s.gyTimer}"/></div>
+                <div><label class="f-lbl">Gx Report PCRF</label><div class="seg-2"><button class="seg-btn ${s.gxReport==='yes'?'active':''}" data-set="gxReport:yes">Yes</button><button class="seg-btn ${s.gxReport==='no'?'active':''}" data-set="gxReport:no">No</button></div></div>
+              </div>
+            </div>
+            ` : ''}
+          </div>
+
+          <!-- RIGHT LIVE OUTPUT -->
+          <div>
+            <div class="card" style="margin-bottom:12px;">
+              <div class="verdict-grid">
+                <div class="v-box"><div class="v-lbl">${zh?'命中流程 / Visio 页':'Matched Visio Page'}</div><div class="v-val" style="color:var(--blue)">${esc(res.page)}</div></div>
+                <div class="v-box"><div class="v-lbl">${zh?'最终 SAS 状态':'Final SAS State'}</div><div class="v-val" style="color:var(--blue)">${esc(res.finalSas)}</div></div>
+                <div class="v-box"><div class="v-lbl">${zh?'SPS 状态迁移':'SPS Transition'}</div><div class="v-val" style="color:var(--teal)">${esc(res.spsTrans)}</div></div>
+                <div class="v-box"><div class="v-lbl">${zh?'用户流量动作':'Traffic Action'}</div><div class="v-val" style="color:${flowActionColor(res.flowAct)}">${esc(res.flowAct)}</div></div>
+                <div class="v-box"><div class="v-lbl">${zh?'关键 Gy 信令':'Key Gy Signaling'}</div><div class="v-val">${esc(res.gySig)}</div></div>
+                <div class="v-box"><div class="v-lbl">${zh?'Gx PCRF 事件':'Gx PCRF Event'}</div><div class="v-val" style="color:var(--indigo)">${esc(res.gxEvt)}</div></div>
+              </div>
+
+              <div class="bc-bar">
+                <strong style="color:var(--txt2)">${zh?'命中决策链：':'Decision Chain:'}</strong>
+                ${res.bc.map((x,i) => `${i>0?'<span style="color:var(--txt3)">→</span>':''}<span class="bc-pill ${i===res.bc.length-1?'leaf':''}">${esc(x)}</span>`).join('')}
+              </div>
+
+              ${res.alerts.length ? `<div class="callout callout-amber">${res.alerts.map(a => esc(a)).join('<br>')}</div>` : ''}
+
+              <div class="stage-bar">
+                <strong style="font-size:0.86rem;">A. ${zh?'交互式 PCEF (SPS+SAS) ↔ OCS (Gy) ↔ PCRF (Gx) 时序状态机':'Interactive PCEF (SPS+SAS) ↔ OCS (Gy) ↔ PCRF (Gx) Sequence'}</strong>
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  <button class="btn btn-sm" id="btnPrev">◀ ${zh?'上一步':'Prev'}</button>
+                  <button class="btn btn-sm" id="btnNext">${zh?'下一步':'Next'} ▶</button>
+                  <button class="btn btn-sm" id="btnPlay">${APP.autoTimer?'⏸':'⏯'} ${zh?'自动演进':'Play'}</button>
+                  <button class="btn btn-sm" id="btnReset">↺ ${zh?'重置':'Reset'}</button>
+                  <button class="btn btn-sm btn-blue" id="btnCopyMd">📋 ${zh?'复制报告 (MD)':'Copy MD'}</button>
+                </div>
+              </div>
+
+              <div class="svg-box svg-box-wide">${renderSeqSvg(res)}</div>
+
+              <div class="step-pills">
+                ${res.steps.map((_,i) => `<button class="btn btn-sm ${ci===i?'btn-primary':''}" data-step="${i}">S${i+1}</button>`).join('')}
+              </div>
+
+              ${cs ? `
+                <div class="inspector">
+                  <strong>S${ci+1}: ${esc(cs.msg)}</strong>
+                  <div style="color:var(--txt2);margin-top:3px;">${esc(cs.detail)}</div>
+                  <div class="insp-grid">
+                    <div><span class="v-lbl">From → To</span><div class="mono">${esc(cs.from)} → ${esc(cs.to)}</div></div>
+                    <div><span class="v-lbl">PCEF · SAS</span><div class="mono" style="color:var(--blue)">${esc(cs.sas)}</div></div>
+                    <div><span class="v-lbl">PCEF · SPS</span><div class="mono" style="color:var(--teal)">${esc(cs.sps)}</div></div>
+                    <div><span class="v-lbl">Gx PCRF</span><div class="mono" style="color:var(--indigo)">${esc(res.gxEvt)}</div></div>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="card" style="margin-bottom:0;">
+              <div class="card-hdr">
+                <span class="card-title">B. ${zh?'PCEF 内部双平面耦合状态机图 (SAS 7态 × SPS 10态)':'PCEF Internal Dual-Plane Coupled FSM (SAS 7 × SPS 10)'}</span>
+                <span class="badge b-teal">${res.sasPath.join('→')} | ${res.spsPath.join('→')}</span>
+              </div>
+              <div class="svg-box svg-box-wide">${renderCoupledSvg(res, ci)}</div>
+              ${stateInfoHtml}
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btnResetSim')?.addEventListener('click', () => {
+        stopAuto(); APP.sim = { ...DEFAULT_SIM }; APP.playStep = -1; APP.selectedState = null; renderTabSim();
+      });
+      document.getElementById('btnPrev')?.addEventListener('click', () => { stopAuto(); APP.playStep = APP.playStep === -1 ? Math.max(0, res.steps.length - 2) : Math.max(0, APP.playStep - 1); renderTabSim(); });
+      document.getElementById('btnNext')?.addEventListener('click', () => { stopAuto(); APP.playStep = APP.playStep === -1 ? 0 : Math.min(res.steps.length - 1, APP.playStep + 1); renderTabSim(); });
+      document.getElementById('btnReset')?.addEventListener('click', () => { stopAuto(); APP.playStep = -1; renderTabSim(); });
+      document.getElementById('btnPlay')?.addEventListener('click', () => {
+        if (APP.autoTimer) { stopAuto(); renderTabSim(); return; }
+        APP.playStep = 0; renderTabSim();
+        APP.autoTimer = setInterval(() => {
+          if (APP.playStep < res.steps.length - 1) { APP.playStep++; renderTabSim(); }
+          else { stopAuto(); renderTabSim(); }
+        }, 1200);
+      });
+      document.getElementById('btnCopyMd')?.addEventListener('click', async () => {
+        const md = buildMarkdownReport(res, s);
+        try {
+          await navigator.clipboard.writeText(md);
+          showToast(zh ? '✅ 已复制 Markdown 推演报告到剪贴板' : '✅ Copied Markdown report to clipboard');
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = md; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+          showToast(zh ? '✅ 已复制 Markdown 推演报告到剪贴板' : '✅ Copied Markdown report to clipboard');
+        }
+      });
+    }
+    function stopAuto() { if (APP.autoTimer) { clearInterval(APP.autoTimer); APP.autoTimer = null; } }
+
+    /* ==========================================================================
+       6. TAB 3: 8-PAGE VISIO DECISION MATRIX (FULL BILINGUAL)
+       ========================================================================== */
+    const MATRIX_ROWS = [
+      { p:'P1', ccsf:'off', cond:{ zh:'CMD CCA-I · 4010/4012 系统内置', en:'CMD CCA-I · 4010/4012 Built-in' }, sig:{ zh:'不发 CCR-T | Gx OOC | 等 RAR', en:'No CCR-T | Gx OOC | Wait RAR' }, sas:'Open', sps:'Temp/OD → Deny', act:{ zh:'阻断 (Block)', en:'Block' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'disable',applyTpl:'no',codeType:'4010'} },
+      { p:'P1', ccsf:'off', cond:{ zh:'CMD CCA-I · 4011 系统内置', en:'CMD CCA-I · 4011 Built-in' }, sig:{ zh:'不发 CCR-T | 等 RAR', en:'No CCR-T | Wait RAR' }, sas:'Open', sps:'Temp/OD → Free', act:{ zh:'放行 (Permit)', en:'Permit' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'disable',applyTpl:'no',codeType:'4011'} },
+      { p:'P1', ccsf:'off', cond:{ zh:'CMD CCA-I · 3004 跳过 Others → CCFH', en:'CMD CCA-I · 3004 Bypass → CCFH' }, sig:{ zh:'不发 CCR-T | Gy 定时器 → 新 CCR-I', en:'No CCR-T | Gy Timer → New CCR-I' }, sas:'Idle/Close', sps:'Temp/OD → End', act:{ zh:'放行/阻断', en:'Permit/Block' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'disable',applyTpl:'yes',codeType:'3004',ccfh:'Continue'} },
+      { p:'P1', ccsf:'off', cond:{ zh:'CMD CCA-I · 模板 Block (定时竞态)', en:'CMD CCA-I · Template Block (Race)' }, sig:{ zh:'不发 CCR-T | min(Block,Gy) → 新 CCR-I', en:'No CCR-T | min(Block,Gy) → New CCR-I' }, sas:'Idle', sps:'Temp/OD → Deny', act:{ zh:'阻断 (Block)', en:'Block' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'disable',applyTpl:'yes',codeType:'spec',tplAct:'Block',blkTimer:3,gyTimer:10} },
+      { p:'P1', ccsf:'off', cond:{ zh:'CMD CCA-I · 模板 Redirect', en:'CMD CCA-I · Template Redirect' }, sig:{ zh:'不发 CCR-T | 有 URL 重定向 / 无则阻断 | Gy→CCR-I', en:'No CCR-T | URL? Redir:Block | Gy→CCR-I' }, sas:'Idle', sps:'Temp/OD → Deny', act:{ zh:'重定向/阻断', en:'Redirect/Block' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'disable',applyTpl:'yes',codeType:'spec',tplAct:'Redirect',redirUrl:'yes'} },
+      { p:'P1', ccsf:'off', cond:{ zh:'CMD CCA-I · 模板 Continue', en:'CMD CCA-I · Template Continue' }, sig:{ zh:'不发 CCR-T | Permit(或阈值)→阻断 | Gy→CCR-I', en:'No CCR-T | Permit(OR)→Block | Gy→CCR-I' }, sas:'Idle', sps:'Temp/OD → Deny → End', act:{ zh:'放行 → 阻断', en:'Permit → Block' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'disable',applyTpl:'yes',codeType:'spec',tplAct:'Continue',permTimer:3,gyTimer:5} },
+      { p:'P1', ccsf:'off', cond:{ zh:'CMD CCA-I · 模板 Terminate/Retry&T', en:'CMD CCA-I · Template Terminate/Retry&T' }, sig:{ zh:'可选 CCR-T | Gx 46 | Gy→新 CCR-I', en:'Opt CCR-T | Gx 46 | Gy→New CCR-I' }, sas:'Close', sps:'Temp/OD → Deny → End', act:{ zh:'阻断 (Block)', en:'Block' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'disable',applyTpl:'yes',codeType:'spec',tplAct:'Terminate',termCcrt:'yes'} },
+      { p:'P2', ccsf:'off', cond:{ zh:'CMD CCA-U · 3004 → CCFH (含 Wait)', en:'CMD CCA-U · 3004 → CCFH (with Wait)' }, sig:{ zh:'不发 CCR-T | Gy 定时器 → 新 CCR-I', en:'No CCR-T | Gy Timer → New CCR-I' }, sas:'Idle/Close', sps:'Wait/Temp/OD → End', act:{ zh:'放行/阻断', en:'Permit/Block' }, cfg:{scenario:'cmd',phase:'ccau',initSps:'Wait',ccsf:'disable',applyTpl:'yes',codeType:'3004',ccfh:'Continue'} },
+      { p:'P2', ccsf:'off', cond:{ zh:'CMD CCA-U · 模板 Block', en:'CMD CCA-U · Template Block' }, sig:{ zh:'不发 CCR-T | min(Block,Gy) → 新 CCR-I', en:'No CCR-T | min(Block,Gy) → New CCR-I' }, sas:'Idle', sps:'Wait/Temp/OD → Deny', act:{ zh:'阻断 (Block)', en:'Block' }, cfg:{scenario:'cmd',phase:'ccau',initSps:'Wait',ccsf:'disable',applyTpl:'yes',codeType:'spec',tplAct:'Block',blkTimer:10,gyTimer:5} },
+      { p:'P3', ccsf:'off', cond:{ zh:'MSCC CCA-I · 4010/12 & 4011 (VT)', en:'MSCC CCA-I · 4010/12 & 4011 (VT)' }, sig:{ zh:'不发 CCR-T | 有 VT 到期发 CCR-U(RSU+VT)', en:'No CCR-T | VT? CCR-U(RSU+VT)' }, sas:'Open', sps:'Temp/OD → Deny/Free', act:{ zh:'阻断/放行', en:'Block/Permit' }, cfg:{scenario:'mscc',phase:'ccai',initSps:'Temp',applyTpl:'no',codeType:'4010',hasVt:'yes'} },
+      { p:'P3', ccsf:'off', cond:{ zh:'MSCC CCA-I · 模板 Block', en:'MSCC CCA-I · Template Block' }, sig:{ zh:'立即发 CCR-U(USU+QUOTA_EXHAUSTED) | 到期发 CCR-U(RSU)', en:'Immediate CCR-U(USU+QUOTA_EXHAUSTED) | Block→CCR-U(RSU)' }, sas:'Open', sps:'Temp/OD → Deny (Doc:End)', act:{ zh:'阻断 (Block)', en:'Block' }, cfg:{scenario:'mscc',phase:'ccai',initSps:'Temp',applyTpl:'yes',codeType:'spec',tplAct:'Block',blkTimer:10} },
+      { p:'P3', ccsf:'off', cond:{ zh:'MSCC CCA-I · 模板 Terminate', en:'MSCC CCA-I · Template Terminate' }, sig:{ zh:'Yes: 发 CCR-T(带MSCC) | No: 不发 CCR-T [已对齐]', en:'Yes: CCR-T w/ MSCC | No: No CCR-T [Aligned]' }, sas:'Close', sps:'Temp/OD → End', act:{ zh:'阻断 (Block)', en:'Block' }, cfg:{scenario:'mscc',phase:'ccai',initSps:'Temp',applyTpl:'yes',codeType:'spec',tplAct:'Terminate',termCcrt:'yes'} },
+      { p:'P4', ccsf:'off', cond:{ zh:'MSCC CCA-U · Wait→End (补报 USU+FINAL)', en:'MSCC CCA-U · Wait→End (USU+FINAL)' }, sig:{ zh:'CCR-U(USU+FINAL) [#17] | Permit→阻断', en:'CCR-U(USU+FINAL) [#17] | Permit→Block' }, sas:'Open', sps:'Wait → End', act:{ zh:'放行 → 阻断', en:'Permit → Block' }, cfg:{scenario:'mscc',phase:'ccau',initSps:'Wait',applyTpl:'yes',codeType:'spec',tplAct:'Continue'} },
+      { p:'P4', ccsf:'off', cond:{ zh:'MSCC CCA-U · 模板 Block', en:'MSCC CCA-U · Template Block' }, sig:{ zh:'立即发 CCR-U(USU+QUOTA_EXHAUSTED) | 到期发 CCR-U(RSU)', en:'Immediate CCR-U(USU+QUOTA_EXHAUSTED) | Block→CCR-U(RSU)' }, sas:'Open', sps:'Wait → Deny (Doc:End)', act:{ zh:'阻断 (Block)', en:'Block' }, cfg:{scenario:'mscc',phase:'ccau',initSps:'Wait',applyTpl:'yes',codeType:'spec',tplAct:'Block',blkTimer:10} },
+      { p:'P4', ccsf:'off', cond:{ zh:'MSCC CCA-U · 5005 快速恢复', en:'MSCC CCA-U · 5005 Fast Recovery' }, sig:{ zh:'30s 内: CCR-T → 新 CCR-I', en:'<30s: CCR-T → New CCR-I' }, sas:'Open', sps:'Wait → Normal', act:{ zh:'快速恢复', en:'Fast Recovery' }, cfg:{scenario:'mscc',phase:'ccau',initSps:'Wait',codeType:'5005'} },
+      { p:'P5', ccsf:'off', cond:{ zh:'无响应 · CCR-I/U → CCFH', en:'No Reply · CCR-I/U → CCFH' }, sig:{ zh:'不发 CCR-T | CCFH | Gy→新 CCR-I', en:'No CCR-T | CCFH | Gy→New CCR-I' }, sas:'Idle/Close', sps:'End', act:{ zh:'放行/阻断', en:'Permit/Block' }, cfg:{scenario:'noreply',phase:'ccau',initSps:'Wait',ccsf:'disable',ccfh:'Continue'} },
+      { p:'P5', ccsf:'off', cond:{ zh:'无响应 · CCR-T (跳过 CCFH)', en:'No Reply · CCR-T (Bypass CCFH)' }, sig:{ zh:'不重发 CCR-T | 直接用户下线', en:'No CCR-T | User Offline' }, sas:'Close', sps:'IP Offline', act:{ zh:'下线 (Offline)', en:'Offline' }, cfg:{scenario:'noreply',phase:'ccrt',ccsf:'disable'} },
+      { p:'P6', ccsf:'on',  cond:{ zh:'CMD CCA-I (CCSF) · 5 条切备路径', en:'CMD CCA-I (CCSF) · 5 Failover Paths' }, sig:{ zh:'NEW CCR-I → 备 OCS → 失败回落 P1', en:'NEW CCR-I → Backup OCS → Fail fallback P1' }, sas:'Pending-I', sps:'Temp/OD', act:{ zh:'切备 (Failover)', en:'Failover' }, cfg:{scenario:'cmd',phase:'ccai',initSps:'Temp',ccsf:'enable',ocsMode:'active',secResult:'fail',applyTpl:'yes',codeType:'spec',tplAct:'RetryT'} },
+      { p:'P7', ccsf:'on',  cond:{ zh:'CMD CCA-U (CCSF) · 5 条切备路径', en:'CMD CCA-U (CCSF) · 5 Failover Paths' }, sig:{ zh:'OLD CCR-U → 备 OCS → 失败回落 P2', en:'OLD CCR-U → Backup OCS → Fail fallback P2' }, sas:'Pending-U', sps:'Wait/Temp/OD', act:{ zh:'切备 (Failover)', en:'Failover' }, cfg:{scenario:'cmd',phase:'ccau',initSps:'Wait',ccsf:'enable',ocsMode:'active',secResult:'fail',applyTpl:'yes',codeType:'spec',tplAct:'Continue'} },
+      { p:'P8', ccsf:'on',  cond:{ zh:'无响应 (CCSF) · CCR-I / U / T', en:'No Reply (CCSF) · CCR-I / U / T' }, sig:{ zh:'跳过 CCFH → NEW CCR-I / OLD CCR-U·T (TR/TX 选路)', en:'Bypass CCFH → NEW CCR-I / OLD CCR-U·T (TR/TX link)' }, sas:'Pending-I/U/T', sps:'Temp/Wait', act:{ zh:'切备 (Failover)', en:'Failover' }, cfg:{scenario:'noreply',phase:'ccai',initSps:'Temp',timeoutType:'tr',ccsf:'enable',ocsMode:'active',secResult:'ok'} }
+    ];
+
+    function renderTabMatrix() {
+      const zh = APP.lang === 'zh';
+      const rows = MATRIX_ROWS.filter(r => (APP.matrixPage === 'all' || r.p === APP.matrixPage) && (APP.matrixCcsf === 'all' || r.ccsf === APP.matrixCcsf));
+      document.getElementById('panel-matrix').innerHTML = `
+        <div class="callout callout-blue">
+          <strong>📌 ${zh?'重要说明：':'Important Note:'}</strong> ${zh?'CCSF 仅适用于 CMD Level 与超时场景，<strong>MSCC 层无 CCSF 页面</strong>（故 8 页 Visio = P1~P5 No CCSF + P6~P8 With CCSF）。点击任意行“出状态机 →”直接跳转 Tab 2 渲染实时状态机。':'CCSF applies only to CMD &amp; Timeout — <strong>MSCC has NO CCSF pages</strong> (8 pages = P1–P5 No CCSF + P6–P8 With CCSF). Click "Run FSM →" to load into Tab 2.'}
+        </div>
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">${zh?'8 页 Visio 完整叶子路径决策矩阵':'8-Page Visio Complete Decision Matrix'}</span>
+            <span class="badge b-blue">${rows.length} ${zh?'条路径':'Paths'}</span>
+          </div>
+          <div class="filter-row">
+            ${['all','P1','P2','P3','P4','P5','P6','P7','P8'].map(p => `<button class="btn btn-sm ${APP.matrixPage===p?'btn-primary':''}" data-mp="${p}">${p==='all'?(zh?'全部页':'All'):p}</button>`).join('')}
+            <span style="color:var(--bd-s)">|</span>
+            ${[['all','CCSF: All'],['off','No CCSF'],['on','With CCSF']].map(([v,l]) => `<button class="btn btn-sm ${APP.matrixCcsf===v?'btn-primary':''}" data-mc="${v}">${l}</button>`).join('')}
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Page</th><th>${zh?'触发与分支条件':'Trigger / Condition'}</th><th>${zh?'信令与定时器':'Signaling &amp; Timers'}</th><th>SAS</th><th>SPS</th><th>${zh?'动作':'Action'}</th><th>${zh?'推演':'FSM'}</th></tr></thead>
+              <tbody>
+                ${rows.map(r => `
+                  <tr>
+                    <td><span class="badge b-blue">${r.p}</span></td>
+                    <td><strong>${esc(T(r.cond))}</strong></td>
+                    <td><code>${esc(T(r.sig))}</code></td>
+                    <td>${esc(r.sas)}</td>
+                    <td>${esc(r.sps)}</td>
+                    <td>${esc(T(r.act))}</td>
+                    <td><button class="btn btn-sm btn-primary" data-mrun="${MATRIX_ROWS.indexOf(r)}">${zh?'出状态机 →':'Run FSM →'}</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ==========================================================================
+       7. TAB 4: PARAMETERS & PRIORITY REFERENCE
+       ========================================================================== */
+    function renderTabParams() {
+      const zh = APP.lang === 'zh';
+      document.getElementById('panel-params').innerHTML = `
+        <div class="grid-3">
+          <div class="card"><div class="card-hdr"><span class="card-title">① OCS AVP &gt; Local</span><span class="badge b-purple">AVP 418/427</span></div><div style="font-size:0.81rem;color:var(--txt2)">${zh?'OCS 下发 AVP 418 (CCSF)、AVP 427 (CCFH)、VT、QHT、QCT 优先覆盖本地配置。':'OCS-pushed AVP 418 (CCSF), AVP 427 (CCFH), VT, QHT, QCT override local UI.'}</div></div>
+          <div class="card"><div class="card-hdr"><span class="card-title">② ${zh?'模板优先级 1~32 > 33':'Template Prio 1–32 > 33'}</span><span class="badge b-blue">0267.html</span></div><div style="font-size:0.81rem;color:var(--txt2)">${zh?'非默认模板优先级 1~32，默认模板优先级最低（33）。':'Custom templates have priority 1–32; Default template is lowest (33).'}</div></div>
+          <div class="card"><div class="card-hdr"><span class="card-title">③ ${zh?'故障动作约束':'Fault Constraints'}</span><span class="badge b-amber">CCR-I vs U/T</span></div><div style="font-size:0.81rem;color:var(--txt2)">${zh?'OCS 故障/超时模板：<code>CCR-I</code> 支持 5 种动作；<code>CCR-U/T</code> <strong>仅支持 Continue</strong>。':'OCS Fault/Timeout template: <code>CCR-I</code> allows 5 actions; <code>CCR-U/T</code> allows <strong>Continue ONLY</strong>.'}</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">⚙ ${zh?'4 大网管配置参数速查表':'4 WebUI Configuration Parameter Tables'}</span><span class="badge b-teal">0295 / 0267 / 0438</span></div>
+          <div class="callout callout-amber">⚠ ${zh?'单位存疑：模板 <code>Permit Duration</code> / <code>Block Duration</code> 在核查 #6/#7 写“分钟”，在 10.1 表写“秒”，请以现网 UI 为准。':'Unit Doubt: Template Permit/Block Duration states Minutes in #6/#7 vs Seconds in Ch 10.1 — verify on live UI.'}</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>${zh?'配置路径':'WebUI Path'}</th><th>${zh?'参数名':'Parameter'}</th><th>${zh?'取值范围 / 缺省':'Range / Default'}</th><th>${zh?'说明':'Notes'}</th></tr></thead>
+              <tbody>
+                <tr><td><strong>1. Gy Interface Param</strong></td><td>Faulty Recovery Duration / CCSF / Tx</td><td>0~60 min (Def:0) | Def:Disable | Tx</td><td>${zh?'Gy 独立恢复定时器（非 CCFH #5）；CCSF 缺省不使能。':'Independent Gy timer (not CCFH #5); CCSF default Disable.'}</td></tr>
+                <tr><td><strong>2. Online Charging Template</strong></td><td>Return Code / Action / Send CCR-T / Redirect URL</td><td>3001-5999 &amp; other (max 64) | 5 Actions | On | ≤127ch</td><td>${zh?'Priority 1~32 vs Default 33；MSCC 无 Retry&amp;T。':'Priority 1–32 vs Default 33; MSCC has no Retry&amp;T.'}</td></tr>
+                <tr><td><strong>2. Online Charging Template</strong></td><td>Permit Duration / Traffic / Block Duration</td><td>0~10,000,000 (min/s?) | 0~4,000,000,000 MB</td><td>${zh?'0=永久；Duration 与 Traffic 为独立“或”阈值 (#8)。':'0=Permanent; Duration &amp; Traffic are independent OR-thresholds (#8).'}</td></tr>
+                <tr><td><strong>3. SAS Param Config</strong></td><td>CCFH / Report PCRF / MSCC Fast Rec / Report Reason</td><td>Continue/Term/Retry&amp;T | Disable | 5005</td><td>${zh?'5005 触发 30s 内 CCR-T→new CCR-I；MSCC 阻断触发 CCR-U。':'5005 triggers &lt;30s CCR-T→new CCR-I; MSCC Block triggers CCR-U.'}</td></tr>
+                <tr><td><strong>4. SPS Param Config</strong></td><td>Allow Time / Traffic Upon CC Failure</td><td>0 or 5~1440m (Def:30) | 0 or 10~1,048,576KB (102400)</td><td>${zh?'仅 CCFH=Continue 生效，未匹配模板的最后兜底。':'Effective only when CCFH=Continue; final fallback.'}</td></tr>
+                <tr><td><strong>4. SPS Param Config</strong></td><td>VT / QHT / Temp Quota Time &amp; Traffic / Unlimited</td><td>VT:0 | QHT:300s | 90s / 2,097,151KB | Switch</td><td>${zh?'Temp 耗尽→Overdraft；无限开关使能后永不耗尽。':'Temp exhausted → Overdraft; Unlimited switch prevents exhaustion.'}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr"><span class="card-title">📊 ${zh?'5 种动作 × CMD / MSCC 状态映射总表':'5 Actions × CMD / MSCC State Mapping Master Table'}</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>${zh?'动作':'Action'}</th><th>${zh?'层级':'Level'}</th><th>SAS</th><th>SPS</th><th>Gx PCRF</th><th>${zh?'恢复机制':'Recovery'}</th></tr></thead>
+              <tbody>
+                <tr><td>Terminate</td><td>CMD / MSCC</td><td>Close</td><td>End</td><td>Event 46</td><td>${zh?'Gy 故障恢复时间发 CCR-I 或重上线':'Gy Timer → CCR-I or Re-online'}</td></tr>
+                <tr><td>Continue</td><td>CMD / MSCC</td><td>Idle / Open</td><td>End</td><td>None</td><td>${zh?'Permit 超时阻断；CMD 经 Gy 定时器发 CCR-I':'Permit timeout blocks; CMD Gy Timer → CCR-I'}</td></tr>
+                <tr><td>Retry &amp; Terminate</td><td>CMD Only</td><td>Close (Pending-I w/ CCSF)</td><td>End</td><td>Event 46</td><td>${zh?'重试/切备失败后终止':'Terminates after retry/failover failure'}</td></tr>
+                <tr><td>Block</td><td>CMD / MSCC</td><td>Idle / Open</td><td>Deny / End(Visio:Deny)</td><td>None</td><td>${zh?'CMD 发 CCR-I（与 Gy 竞态）；MSCC 发 CCR-U(RSU)':'CMD → CCR-I (races Gy); MSCC → CCR-U(RSU)'}</td></tr>
+                <tr><td>Redirect</td><td>CMD / MSCC</td><td>Idle / Open</td><td>Deny</td><td>None</td><td>${zh?'用户充值后 OCS 下发 RAR / 配额':'OCS RAR / quota after recharge'}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    /* ==========================================================================
+       8. TAB 5: 23-POINT AUDIT, 6 DOUBTS, 5 ALIGNMENTS & 10 GAP-FILLS (BILINGUAL!)
+       ========================================================================== */
+    const AUDIT_23 = [
+      { id:1, st:'corrected', orig:{zh:'SAS和SPS的状态参考错误码Excel', en:'SAS & SPS states reference Error Code Excel'}, res:{zh:'权威来源为 0023.html（PCEF 内 SAS 7态、SPS 10态）。', en:'Authoritative source is 0023.html (7 SAS states, 10 SPS states inside PCEF).'}, doc:'0023.html' },
+      { id:2, st:'corrected', orig:{zh:'SPS状态：Wait/Overdraft/Temp/Normal/Deny/End', en:'SPS states: 6 listed (Wait/Overdraft/Temp/Normal/Deny/End)'}, res:{zh:'遗漏 4 态：Initial、Fault(阻断)、Free(4011放行)、Hold(QHT挂起)。', en:'Missing 4 states: Initial, Fault (Block), Free (4011 Permit), Hold (QHT Permit).'}, doc:'0023.html' },
+      { id:3, st:'verified',  orig:{zh:'SPS流量动作：Permit/Block/Redirect', en:'SPS traffic actions: Permit/Block/Redirect'}, res:{zh:'SPS 用户面完全正确；模板层另有 Terminate 与 Retry&T。', en:'Correct at SPS user plane; template control plane adds Terminate & Retry&T.'}, doc:'0007.html' },
+      { id:4, st:'verified',  orig:{zh:'6个SPS状态与动作的对应关系', en:'Traffic action mappings for the 6 listed SPS states'}, res:{zh:'已列 6 态全部正确，补全其余 4 态。', en:'All 6 listed mappings verified; added mappings for the other 4 states.'}, doc:'0023.html' },
+      { id:5, st:'corrected', orig:{zh:'CCFH定时器：Faulty Recovery Duration', en:'CCFH Timer = Gy Faulty Recovery Duration'}, res:{zh:'关键纠偏：CCFH 是策略(AVP 427优先)，Faulty Recovery Duration 是 Gy 独立定时器。', en:'Key Fix: CCFH is a Policy (AVP 427 overrides); Faulty Recovery Duration is an independent Gy timer.'}, doc:'0295 / 0438', test:{scenario:'cmd',phase:'ccai',applyTpl:'no',codeType:'other',ccfh:'Continue',gyTimer:5} },
+      { id:6, st:'verified',  orig:{zh:'错误码Block Timer：Block Duration', en:'Error Code Block Timer = Template Block Duration'}, res:{zh:'完全正确（到期 CMD 发 CCR-I，MSCC 发 CCR-U）。', en:'Verified (expiry sends CCR-I for CMD, CCR-U for MSCC).'}, doc:'0267.html' },
+      { id:7, st:'verified',  orig:{zh:'错误码Permit Timer：Permit Duration', en:'Error Code Permit Timer = Template Permit Duration'}, res:{zh:'完全正确（0=永久，非 0 超时阻断）。', en:'Verified (0 = permanent; non-zero blocks on expiry).'}, doc:'0267.html' },
+      { id:8, st:'corrected', orig:{zh:'Permit Traffic = 用户速率 × Permit Timer', en:'Permit Traffic = User Rate × Permit Timer'}, res:{zh:'关键纠偏：独立 MB 阈值，与时长为“或”关系，非乘积。', en:'Key Fix: Independent MB threshold (OR-condition with duration), NOT Rate × Timer.'}, doc:'0267.html', test:{scenario:'cmd',phase:'ccai',applyTpl:'yes',codeType:'spec',tplAct:'Continue',permTimer:3,permTraffic:100} },
+      { id:9, st:'verified',  orig:{zh:'SPS默认Permit Timer：Allow Time Upon CC Failure', en:'SPS Default Permit Timer = Allow Time Upon CC Failure'}, res:{zh:'完全正确（缺省 30m，仅 CCFH=Continue 生效）。', en:'Verified (default 30 min; active only when CCFH=Continue).'}, doc:'0438.html' },
+      { id:10,st:'verified',  orig:{zh:'SPS默认Permit Traffic：Allow Traffic Upon CC Failure', en:'SPS Default Permit Traffic = Allow Traffic Upon CC Failure'}, res:{zh:'完全正确（缺省 102400 KB）。', en:'Verified (default 102400 KB; 0 = permanent).'}, doc:'0438.html' },
+      { id:11,st:'verified',  orig:{zh:'错误码模板Permit优先级高于SPS默认', en:'Template Permit overrides SPS default Permit'}, res:{zh:'完全正确。4 级：具体码 > 4010/11/12 > other > 缺省。', en:'Verified. 4 tiers: Specific > 4010/11/12 > other > System Default.'}, doc:'0020/0021' },
+      { id:12,st:'verified',  orig:{zh:'CCSF判决TRUE才可能给备机发', en:'Sends to backup OCS only when Failover = TRUE'}, res:{zh:'完全正确（需 CCSF 使能 + 主备模式 + 备机 Active）。', en:'Verified (requires CCSF Enable + Active/Standby + Backup Active).'}, doc:'0018.html' },
+      { id:13,st:'corrected', orig:{zh:'4010/4011/4012 SAS认为成功直接透传给SPS', en:'SAS treats 4010/11/12 as success & passes through to SPS'}, res:{zh:'关键纠偏(原错)：SAS 执行系统内部缺省且保持 Open（4010/12→Deny+Gx OOC；4011→Free）。', en:'Critical Fix (Incorrect): SAS executes built-in default keeping Open (4010/12→Deny + Gx OOC; 4011→Free).'}, doc:'0020/0021', test:{scenario:'cmd',phase:'ccau',initSps:'Wait',applyTpl:'no',codeType:'4010'} },
+      { id:14,st:'corrected', orig:{zh:'SAS是IDLE/CLOSE等CCFH Timer', en:'SAS Idle/Close enters recovery waiting CCFH Timer'}, res:{zh:'术语纠偏：等待的是 Gy 故障恢复时间或模板阻断时长。', en:'Term Fix: Waits Gy Faulty Recovery Duration or Template Block Duration (not CCFH).'}, doc:'0295/0267' },
+      { id:15,st:'corrected', orig:{zh:'Wait结束直接变成Overdraft', en:'Wait transitions directly into Overdraft'}, res:{zh:'纠偏：Temp 耗尽转 Overdraft；Wait 收新配额回 Normal。', en:'Fix: Temp exhausts into Overdraft; Wait returns to Normal upon new GSU.'}, doc:'0023.html' },
+      { id:16,st:'corrected', orig:{zh:'Wait切END发CCR-U触发SAS(IDLE)发CCR-U', en:'Wait→End triggers SAS(Idle) to send CCR-U'}, res:{zh:'纠偏：MSCC 阻断时 SAS 保持 Open（非 Idle）发 CCR-U。', en:'Fix: On MSCC Block, SAS stays Open (not Idle) when sending CCR-U.'}, doc:'0021/0438', test:{scenario:'mscc',phase:'ccau',initSps:'Wait',applyTpl:'yes',codeType:'spec',tplAct:'Block'} },
+      { id:17,st:'unverified',orig:{zh:'Wait→END发CCR-U，Overdraft/Temp→END不发', en:'Wait→End sends CCR-U; Overdraft/Temp→End does not'}, res:{zh:'存疑：Visio P4 写 USU+FINAL 且逻辑严密，但文档未明文区分来源状态。', en:'Unverified: Explicit in Visio P4 (USU+FINAL) and logical, but doc 0021.html does not distinguish source states.'}, doc:'0021/0438', test:{scenario:'mscc',phase:'ccau',initSps:'Wait',applyTpl:'yes',codeType:'spec',tplAct:'Continue'} },
+      { id:18,st:'corrected', orig:{zh:'SPS=END不可能恢复', en:'SPS=End is permanently unrecoverable'}, res:{zh:'精确化：配置 Gy 故障恢复时间或用户重上线可恢复。', en:'Refined: Recoverable via Gy Faulty Recovery Duration or user re-login.'}, doc:'0023.html' },
+      { id:19,st:'verified',  orig:{zh:'每次CCR-I发送都是新Session-id', en:'Every CCR-I uses a new Session-Id'}, res:{zh:'完全正确。', en:'Verified (also confirmed by 5005 fast recovery).'}, doc:'0020/0438' },
+      { id:20,st:'corrected', orig:{zh:'CCSF Disable则所有Failover=FAIL', en:'CCSF Disable → all Failover verdicts FALSE'}, res:{zh:'例外：CCR-I OCS 故障且备机 Active 时判决 TRUE（需核实现网配置）。', en:'Exception: CCR-I OCS Fault yields TRUE if backup Active (verify live config).'}, doc:'0018.html' },
+      { id:21,st:'unverified',orig:{zh:'SAS IDLE收恢复标记位触发CCR-I，先到触发', en:'Recovery flag bit in SAS Idle triggers CCR-I; earlier timer wins'}, res:{zh:'存疑：定时器先到触发 CCR-I 正确，但“恢复标记位”术语未见于文档。', en:'Unverified: Earlier-timer CCR-I is confirmed, but internal term "recovery flag bit" is absent from docs.'}, doc:'0267.html', test:{scenario:'cmd',phase:'ccai',initSps:'Temp',applyTpl:'yes',codeType:'spec',tplAct:'Block',blkTimer:3,gyTimer:10} },
+      { id:22,st:'verified',  orig:{zh:'MSCC错误码存在SPS默认放行时长/流量', en:'MSCC unmatched codes fall back to SPS default Allow Time/Traffic'}, res:{zh:'完全正确（30m / 102400 KB，需 CCFH=Continue）。', en:'Verified (default 30m / 102400 KB when CCFH=Continue).'}, doc:'0021/0438' },
+      { id:23,st:'verified',  orig:{zh:'OCS故障=链路down；TX超时=链路up无回', en:'OCS Fault = link down before send; TX Timeout = link up, no reply'}, res:{zh:'完全正确（补充 TR 超时=本地未发出）。', en:'Verified (added TR Timeout = not sent out by VBP).'}, doc:'0019/0022', test:{scenario:'noreply',phase:'ccai',initSps:'Temp',timeoutType:'tr',ccsf:'enable',ocsMode:'active',secResult:'ok'} }
+    ];
+
+    const DOUBTS_6 = [
+      { zh:'1. #17 Wait→End 补报 CCR-U(USU+FINAL) vs Overdraft/Temp→End 不发（与 Visio P4 一致，但官方文档未明文区分来源前态）。', en:'1. #17 Wait→End sends CCR-U(USU+FINAL) vs Overdraft/Temp→End does not (in Visio P4, not explicitly differentiated in official docs).' },
+      { zh:'2. #21 内部“恢复标记位”术语（阻断时长到期触发 CCR-I 已核实，但该术语未出现在文档中）。', en:'2. #21 Internal "Recovery Flag Bit" terminology (Block Timer expiry triggering CCR-I is verified, term absent from docs).' },
+      { zh:'3. 模板 Permit Duration / Block Duration 单位冲突（0267 核查引文写“分钟”，10.1 汇总表写“秒”）。', en:'3. Template Permit/Block Duration unit conflict (Minutes in 0267 audit vs Seconds in Ch 10.1 table).' },
+      { zh:'4. Visio P7 备注新增 3 条细则（CCSF 仅限 CMD & 超时、New/Old CCR 界定、TR vs TX 选路差异）未在首轮 23 条中逐条检索原文。', en:'4. 3 field rules from Visio P7 notes (CCSF scope, New/Old CCR definition, TR vs TX link selection) not yet doc-verified line by line.' },
+      { zh:'5. #20 现网 CCSF Disable / 无备 OCS 实际配置前提需以现网核实。', en:'5. #20 Live-network assumption (CCSF Disable / no backup OCS) must be verified per deployment.' },
+      { zh:'6. MSCC Block 的 SPS 目标状态冲突（Visio P3/P4 写 Deny，官方文档 0021.html 写 End）。', en:'6. MSCC Block target SPS state conflict (Visio P3/P4 states Deny; official doc 0021.html states End).' }
+    ];
+
+    const ALIGN_5 = [
+      { id:'A1', t:{zh:'优先级 1~3 顺序', en:'Priority Tier 1–3 Order'}, d:{zh:'具体码(1) > 4010/11/12(2) > other(3, CMD 3004 跳过) > 缺省(4)', en:'Specific (1) > 4010/11/12 (2) > other (3, CMD 3004 skips) > System Default (4)'} },
+      { id:'A2', t:{zh:'Overdraft 定义', en:'Overdraft Definition'}, d:{zh:'临时配额耗尽（从 Temp 转入）→ Block（以 0023.html 为准，非“允许透支”）', en:'Temp quota exhausted (from Temp) → Block (per 0023.html, NOT "allow overdraft")'} },
+      { id:'A3', t:{zh:'Normal → Wait 触发', en:'Normal → Wait Trigger'}, d:{zh:'配额消耗超过阈值（仍放行），非配额完全耗尽', en:'Quota crossed threshold (still permitting), not fully exhausted'} },
+      { id:'A4', t:{zh:'Visio P2/P7 & P3/P4 细节', en:'Visio P2/P7 & P3/P4 Details'}, d:{zh:'P2/P7 右侧补齐 Wait/；P3/P4 MSCC Terminate=No 对齐为 Not Send CCR-T', en:'Added Wait/ to P2/P7 right side; aligned P3/P4 MSCC Terminate=No to Not Send CCR-T'} },
+      { id:'A5', t:{zh:'Fault 与 Continue 配额', en:'Fault & Continue Allowance'}, d:{zh:'Fault 为系统/内存故障阻断；Continue 放行配额独立于 Temp 本地临时配额', en:'Fault = internal/OOM block; Continue permit params are separate from Temp quota'} }
+    ];
+
+    const GAPS_10 = [
+      { zh:'G1: PCEF(SAS) 7 态全集 (0023.html)', en:'G1: Complete 7 PCEF(SAS) Gy states (0023.html)' },
+      { zh:'G2: PCEF(SPS) 补全 Initial/Fault/Free/Hold (0023.html)', en:'G2: 4 missing PCEF(SPS) states: Initial/Fault/Free/Hold (0023.html)' },
+      { zh:'G3: OCS AVP 418/427 优先覆盖 UI (0016/0438)', en:'G3: OCS AVP 418/427 override local UI (0016/0438)' },
+      { zh:'G4: CMD Block→Idle→CCR-I vs MSCC Block→Open→CCR-U', en:'G4: CMD Block→Idle→CCR-I vs MSCC Block→Open→CCR-U' },
+      { zh:'G5: Gx PCRF 上报差异 (CMD 4010/12→OOC, 其余→46)', en:'G5: Gx PCRF events (CMD 4010/12→OOC, others/MSCC→Event 46)' },
+      { zh:'G6: MSCC 5005 30s 快速恢复 (CCR-T→CCR-I)', en:'G6: MSCC 5005 30s fast recovery (CCR-T → new CCR-I)' },
+      { zh:'G7: 临时配额双参数 (90s/2097151KB) + 无限开关', en:'G7: Temp quota dual params (90s / 2097151 KB) + Unlimited switch' },
+      { zh:'G8: VT 用于 MSCC 4010/11/12 定时恢复', en:'G8: Validity-Time (VT) timed recovery for MSCC 4010/11/12' },
+      { zh:'G9: 模板“终止会话发送CCR-T”开关', en:'G9: Template "Send CCR-T on Terminate" switch' },
+      { zh:'G10: 非默认模板优先级 1~32，默认模板 33', en:'G10: Custom template priority 1–32 vs Default template 33' }
+    ];
+
+    function getAuditCounts() {
+      return {
+        total: AUDIT_23.length,
+        verified: AUDIT_23.filter(a => a.st === 'verified').length,
+        corrected: AUDIT_23.filter(a => a.st === 'corrected').length,
+        unverified: AUDIT_23.filter(a => a.st === 'unverified').length,
+        doubts: DOUBTS_6.length,
+        gaps: GAPS_10.length
+      };
+    }
+
+    function renderAuditTableRows() {
+      const zh = APP.lang === 'zh';
+      const q = APP.auditSearch.trim().toLowerCase();
+      const rows = AUDIT_23.filter(a => {
+        if (APP.auditFilter !== 'all' && a.st !== APP.auditFilter) return false;
+        if (!q) return true;
+        return T(a.orig).toLowerCase().includes(q)
+          || T(a.res).toLowerCase().includes(q)
+          || a.orig.zh.toLowerCase().includes(q)
+          || a.orig.en.toLowerCase().includes(q)
+          || a.doc.toLowerCase().includes(q)
+          || ('#' + a.id).includes(q);
+      });
+      const tbody = document.getElementById('auditTbody');
+      const cntEl = document.getElementById('auditMatchCnt');
+      if (cntEl) cntEl.textContent = zh ? `显示 ${rows.length} / ${AUDIT_23.length}` : `Showing ${rows.length} / ${AUDIT_23.length}`;
+      if (!tbody) return;
+      tbody.innerHTML = rows.length ? rows.map(a => `
+        <tr>
+          <td><strong>#${a.id}</strong></td>
+          <td><span class="badge ${a.st==='verified'?'b-green':(a.st==='unverified'?'b-amber':'b-blue')}">${a.st}</span></td>
+          <td>${esc(T(a.orig))}</td>
+          <td>${esc(T(a.res))}</td>
+          <td><code>${esc(a.doc)}</code></td>
+          <td>${a.test?`<button class="btn btn-sm btn-primary" data-atest="${a.id}">${zh?'在推演器中验证 →':'Test →'}</button>`:'—'}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="6" style="text-align:center;color:var(--txt3);padding:18px;">${zh?'无匹配条目':'No matching items'}</td></tr>`;
+    }
+
+    function renderTabAudit() {
+      const zh = APP.lang === 'zh';
+      const c = getAuditCounts();
+
+      document.getElementById('panel-audit').innerHTML = `
+        <div class="callout callout-amber" id="sec-doubts">
+          <strong>🟡 ${zh?`全部存疑 / 待现网核实汇总 (${c.doubts} 项：台账存疑 ${c.unverified} 项 + 跨文档/Visio 4 项)：`:`Consolidated Unverified / Doubt Items (${c.doubts} Total: ${c.unverified} Ledger + 4 Cross-Doc/Visio):`}</strong><br>
+          ${DOUBTS_6.map(d => esc(T(d))).join('<br>')}
+        </div>
+
+        <div class="card" id="sec-align">
+          <div class="card-hdr"><span class="card-title">🔀 ${zh?'5 处跨文档口径对齐表':'5 Cross-Document Alignments'}</span><span class="badge b-teal">Harmonized</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>${zh?'冲突点':'Topic'}</th><th>${zh?'最终采信口径':'Harmonized Decision'}</th></tr></thead>
+              <tbody>${ALIGN_5.map(x => `<tr><td><strong>${x.id}</strong></td><td>${esc(T(x.t))}</td><td>${esc(T(x.d))}</td></tr>`).join('')}</tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-hdr">
+            <span class="card-title">📋 ${zh?'23 条原始总结逐条核查台账':'23-Item Verification Ledger'}</span>
+            <span class="badge b-blue" id="auditMatchCnt"></span>
+          </div>
+          <div class="filter-row">
+            <button class="btn btn-sm ${APP.auditFilter==='all'?'btn-primary':''}" data-af="all">${zh?`全部 (${c.total})`:`All (${c.total})`}</button>
+            <button class="btn btn-sm ${APP.auditFilter==='verified'?'btn-primary':''}" data-af="verified">✅ ${zh?`已核实 (${c.verified})`:`Verified (${c.verified})`}</button>
+            <button class="btn btn-sm ${APP.auditFilter==='corrected'?'btn-primary':''}" data-af="corrected">⚠️ ${zh?`已修正 (${c.corrected})`:`Corrected (${c.corrected})`}</button>
+            <button class="btn btn-sm ${APP.auditFilter==='unverified'?'btn-primary':''}" data-af="unverified">🟡 ${zh?`台账存疑 (${c.unverified})`:`Ledger Doubt (${c.unverified})`}</button>
+            <input type="text" class="search-in" id="auditSearch" placeholder="${zh?'搜索条目 / 关键词...':'Search items / keywords...'}" value="${esc(APP.auditSearch)}"/>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>#</th><th>${zh?'判定':'Verdict'}</th><th>${zh?'原始说法':'Original Claim'}</th><th>${zh?'核查结论与纠偏':'Verified / Corrected Conclusion'}</th><th>Doc</th><th>${zh?'验证':'Test'}</th></tr></thead>
+              <tbody id="auditTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="sec-gaps">
+          <div class="card-hdr"><span class="card-title">➕ ${zh?'10 项官方文档查缺补漏':'10 Official Doc Gap-Fill Items'}</span><span class="badge b-purple">${c.gaps} ${zh?'项':'Items'}</span></div>
+          <div class="grid-2">${GAPS_10.map(g => `<div class="callout" style="margin-bottom:0;">${esc(T(g))}</div>`).join('')}</div>
+        </div>
+      `;
+
+      renderAuditTableRows();
+      // Only update tbody on input — input element stays mounted and NEVER loses focus!
+      document.getElementById('auditSearch')?.addEventListener('input', (e) => {
+        APP.auditSearch = e.target.value;
+        renderAuditTableRows();
+      });
+    }
+
+    /* ==========================================================================
+       9. CHROME & EVENT WIRING
+       ========================================================================== */
+    function renderChrome() {
+      const zh = APP.lang === 'zh';
+      const c = getAuditCounts();
+      document.title = T(L.title);
+      document.documentElement.setAttribute('lang', zh ? 'zh-CN' : 'en');
+      document.documentElement.setAttribute('data-kb-theme', APP.theme);
+      document.documentElement.setAttribute('data-theme', APP.theme);
+      document.getElementById('hdrTitle').textContent = T(L.title);
+      document.getElementById('hdrSub').textContent = T(L.sub);
+      document.getElementById('footerTxt').textContent = T(L.footer);
+      document.getElementById('pillVer').textContent = zh ? `✅ 已核实 ${c.verified}` : `✅ Verified ${c.verified}`;
+      document.getElementById('pillCor').textContent = zh ? `⚠️ 已修正 ${c.corrected}` : `⚠️ Corrected ${c.corrected}`;
+      document.getElementById('pillUnv').textContent = zh ? `🟡 总存疑 ${c.doubts}` : `🟡 Doubts ${c.doubts}`;
+      document.getElementById('pillGap').textContent = zh ? `➕ 查缺补漏 ${c.gaps}` : `➕ Gap-Fills ${c.gaps}`;
+      document.getElementById('btnLang').textContent = zh ? 'EN 英文' : '中文 CN';
+      document.getElementById('btnTheme').textContent = APP.theme === 'dark' ? (zh ? '☀ 浅色' : '☀ Light') : (zh ? '☾ 深色' : '☾ Dark');
+
+      document.getElementById('tabsBar').innerHTML = L.tabs.map(t => `<button class="tab-btn ${APP.tab===t.id?'active':''}" data-tab="${t.id}">${T(t)}</button>`).join('');
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + APP.tab));
+    }
+
+    function renderAll() { renderChrome(); renderTabArch(); renderTabSim(); renderTabMatrix(); renderTabParams(); renderTabAudit(); }
+
+    function launchSim(cfg) {
+      stopAuto();
+      // Always start from clean DEFAULT_SIM so no stale fields leak across scenarios!
+      APP.sim = { ...DEFAULT_SIM, ...cfg };
+      APP.playStep = -1;
+      APP.selectedState = null;
+      APP.tab = 'sim';
+      renderChrome();
+      renderTabSim();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('btnLang').addEventListener('click', () => {
+        APP.lang = APP.lang === 'zh' ? 'en' : 'zh';
+        STORE.set('lang', APP.lang);
+        renderAll();
+      });
+      document.getElementById('btnTheme').addEventListener('click', () => {
+        APP.theme = APP.theme === 'dark' ? 'light' : 'dark';
+        STORE.set('theme', APP.theme);
+        renderChrome();
+      });
+      document.getElementById('pillVer').addEventListener('click', () => { APP.tab = 'audit'; APP.auditFilter = 'verified'; renderChrome(); renderTabAudit(); });
+      document.getElementById('pillCor').addEventListener('click', () => { APP.tab = 'audit'; APP.auditFilter = 'corrected'; renderChrome(); renderTabAudit(); });
+      document.getElementById('pillUnv').addEventListener('click', () => { APP.tab = 'audit'; APP.auditFilter = 'unverified'; renderChrome(); renderTabAudit(); document.getElementById('sec-doubts')?.scrollIntoView({ behavior: 'smooth' }); });
+      document.getElementById('pillGap').addEventListener('click', () => { APP.tab = 'audit'; APP.auditFilter = 'all'; renderChrome(); renderTabAudit(); document.getElementById('sec-gaps')?.scrollIntoView({ behavior: 'smooth' }); });
+
+      document.addEventListener('click', (e) => {
+        const tab = e.target.closest('[data-tab]');
+        if (tab) { stopAuto(); APP.tab = tab.getAttribute('data-tab'); renderChrome(); return; }
+
+        const topo = e.target.closest('[data-topo]');
+        if (topo) { APP.topoFocus = topo.getAttribute('data-topo'); renderTabArch(); return; }
+
+        const fsmSt = e.target.closest('[data-fsm-state]');
+        if (fsmSt) {
+          const [plane, name] = fsmSt.getAttribute('data-fsm-state').split(':');
+          APP.selectedState = (APP.selectedState && APP.selectedState.plane === plane && APP.selectedState.name === name) ? null : { plane, name };
+          renderTabSim();
+          return;
+        }
+
+        const ln = e.target.closest('[data-launch-normal]');
+        if (ln) { launchSim({ scenario: 'normal', normalFlow: ln.getAttribute('data-launch-normal') }); return; }
+
+        const pr = e.target.closest('[data-preset]');
+        if (pr) { const f = PRESETS.find(x => x.id === pr.getAttribute('data-preset')); if (f) launchSim(f.cfg); return; }
+
+        const sb = e.target.closest('[data-set]');
+        if (sb && !sb.disabled) { stopAuto(); const [k, v] = sb.getAttribute('data-set').split(':'); APP.sim[k] = v; APP.playStep = -1; renderTabSim(); return; }
+
+        const st = e.target.closest('[data-step]');
+        if (st) { stopAuto(); APP.playStep = Number(st.getAttribute('data-step')); renderTabSim(); return; }
+
+        const mp = e.target.closest('[data-mp]');
+        if (mp) { APP.matrixPage = mp.getAttribute('data-mp'); renderTabMatrix(); return; }
+
+        const mc = e.target.closest('[data-mc]');
+        if (mc) { APP.matrixCcsf = mc.getAttribute('data-mc'); renderTabMatrix(); return; }
+
+        const mr = e.target.closest('[data-mrun]');
+        if (mr) { launchSim(MATRIX_ROWS[Number(mr.getAttribute('data-mrun'))].cfg); return; }
+
+        const af = e.target.closest('[data-af]');
+        if (af) { APP.auditFilter = af.getAttribute('data-af'); renderTabAudit(); return; }
+
+        const at = e.target.closest('[data-atest]');
+        if (at) { const item = AUDIT_23.find(x => x.id === Number(at.getAttribute('data-atest'))); if (item && item.test) launchSim(item.test); }
+      });
+
+      document.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-sel]');
+        if (sel) { stopAuto(); APP.sim[sel.getAttribute('data-sel')] = sel.value; APP.playStep = -1; renderTabSim(); return; }
+        const num = e.target.closest('[data-num]');
+        if (num) { stopAuto(); APP.sim[num.getAttribute('data-num')] = Math.max(0, Number(num.value) || 0); APP.playStep = -1; renderTabSim(); return; }
+        const chk = e.target.closest('[data-chk]');
+        if (chk) { stopAuto(); APP.sim[chk.getAttribute('data-chk')] = chk.checked; APP.playStep = -1; renderTabSim(); }
+      });
+
+      renderAll();
+    });
+  </script>
+</body>
+</html>

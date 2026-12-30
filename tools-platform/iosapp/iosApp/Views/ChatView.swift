@@ -27,6 +27,9 @@ struct ChatView: View {
     @State private var loadedCommentsSession: String?
     @State private var expandedCommentId: String?
     @State private var commentDraft: SharedCommentDraft?
+    @State private var clipAudio = SettingsAudioPlayer()
+    @State private var speakerTagTarget: ChatSpeakerTagTarget? = nil
+    @State private var confirmClearDesktopDraft = false
 
     private var palette: DragonClawPalette { store.palette }
     private var lang: String { store.language }
@@ -127,6 +130,9 @@ struct ChatView: View {
                                     store.activeDesktopBusy &&
                                     isLastMessage &&
                                     !message.isUser
+                                let recordingId: String? = (store.activeDesktopSession == nil && !message.isUser && index > 0 && store.messages[index - 1].isUser)
+                                    ? DragonClawHelpers.shared.extractRecordingIdFromMessage(message: store.messages[index - 1])
+                                    : nil
                                 // 共享对话：每条消息标注发送账号（别人的提问 / 别人的 AI 回答 / 我）
                                 VStack(alignment: message.isUser ? .trailing : .leading, spacing: 4) {
                                 if store.activeDesktopSession == nil && store.sharing.isShared(store.currentSessionId) {
@@ -137,6 +143,8 @@ struct ChatView: View {
                                     renderToken: message.renderKey,
                                     token: store.token,
                                     baseUrl: store.baseUrl,
+                                    recordingId: recordingId,
+                                    clipAudio: clipAudio,
                                     senderLabel: !message.isUser ? store.activeDesktopSession?.providerDisplayName() : nil,
                                     suppressActionFooter: isDesktopActiveTurn,
                                     showTurnWorkingIndicator: isDesktopActiveTurn,
@@ -172,6 +180,13 @@ struct ChatView: View {
                                     onVote: { rating in store.toggleMessageVote(messageId: message.id, rating: rating) },
                                     onToggleSpeak: message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : {
                                         store.toggleSpeakMessage(message)
+                                    },
+                                    onTapRecordingSpeaker: { recId, line in
+                                        clipAudio.stop()
+                                        speakerTagTarget = ChatSpeakerTagTarget(recordingId: recId, line: line)
+                                    },
+                                    onRecordingClipError: { err in
+                                        store.chatErrorBanner = err
                                     },
                                     onResolveApproval: { approval, decision, scope in
                                         store.submitApproval(
@@ -386,6 +401,44 @@ struct ChatView: View {
                 await refreshSharedComments(draft.sessionId)
             }
             .preferredColorScheme(store.colorScheme)
+        }
+        .sheet(item: $speakerTagTarget, onDismiss: { clipAudio.stop() }) { target in
+            ChatRecordingSpeakerSheet(
+                store: store,
+                audio: clipAudio,
+                recordingId: target.recordingId,
+                line: target.line
+            ) { message in
+                clipAudio.stop()
+                store.showTransientStatusBanner(message)
+                store.refreshActiveSessionMessagesQuietly()
+            }
+            .preferredColorScheme(store.colorScheme)
+            .environment(\.colorScheme, store.colorScheme)
+        }
+        .onChange(of: store.currentSessionId) { _, _ in
+            clipAudio.stop()
+        }
+        .onDisappear {
+            clipAudio.stop()
+        }
+        .alert(
+            L10n.tr(lang, zh: "清空桌面草稿并发送？", en: "Clear desktop draft and send?"),
+            isPresented: $confirmClearDesktopDraft
+        ) {
+            Button(L10n.tr(lang, zh: "取消", en: "Cancel"), role: .cancel) {}
+            Button(L10n.tr(lang, zh: "清空并发送", en: "Clear & Send"), role: .destructive) {
+                store.resolveDesktopDraftConflict(action: "clear")
+            }
+        } message: {
+            let preview = store.desktopDraftConflict?.draft.text ?? ""
+            Text(
+                L10n.tr(
+                    lang,
+                    zh: "这段内容会从桌面输入框删除，不能恢复：\n\n\(preview)",
+                    en: "This text will be deleted from the desktop input and cannot be restored:\n\n\(preview)"
+                )
+            )
         }
         .task(id: sharedCommentSession) {
             sharedComments = nil
@@ -820,6 +873,175 @@ struct ChatView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
+                if let lost = store.lostDesktopDraftText, !lost.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Image(systemName: "doc.text.fill")
+                                .foregroundStyle(palette.warning)
+                            Text(L10n.tr(lang, zh: "桌面原草稿没能自动放回，已为你保留原文：", en: "Could not restore the desktop draft; original text preserved:"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.inkPrimary)
+                                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.lostDesktopDraftText = nil
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .frame(width: 28, height: 28)
+                                    .background(palette.warning.opacity(0.14), in: Circle())
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        Text(lost)
+                            .font(.caption)
+                            .foregroundStyle(palette.inkSecondary)
+                            .lineLimit(4)
+                            .textSelection(.enabled)
+                        Button {
+                            UIPasteboard.general.string = lost
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            store.showTransientStatusBanner(L10n.tr(lang, zh: "已复制原草稿内容", en: "Copied original draft"))
+                        } label: {
+                            Label(L10n.tr(lang, zh: "复制原草稿", en: "Copy draft"), systemImage: "doc.on.doc")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(palette.accentStrong)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(palette.accent.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(12)
+                    .background(palette.cardSurface.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.warning.opacity(0.45), lineWidth: 0.8))
+                }
+
+                if let conflict = store.desktopDraftConflict {
+                    let draft = conflict.draft
+                    let place = conflict.isSameSession
+                        ? L10n.tr(lang, zh: "当前对话", en: "this conversation")
+                        : (!draft.title.isEmpty
+                            ? L10n.tr(lang, zh: "「\(draft.title)」对话", en: "\"\(draft.title)\"")
+                            : L10n.tr(lang, zh: "输入框", en: "the composer"))
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "text.bubble.fill")
+                                .font(.caption)
+                                .foregroundStyle(palette.warning)
+                                .padding(.top, 2)
+                            Text(
+                                L10n.tr(
+                                    lang,
+                                    zh: "你这条还没发送。\(conflict.appDisplayName) 的\(place)里有未发出的内容：",
+                                    en: "Not sent yet. \(conflict.appDisplayName) still holds unsent text in \(place):"
+                                )
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.inkPrimary)
+                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                store.dismissDesktopDraftConflict()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .frame(width: 28, height: 28)
+                                    .background(palette.warning.opacity(0.14), in: Circle())
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        if !draft.text.isEmpty {
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(draft.text)
+                                    .font(.caption)
+                                    .foregroundStyle(palette.inkSecondary)
+                                    .lineLimit(3)
+                                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                                Button {
+                                    UIPasteboard.general.string = draft.text
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    store.showTransientStatusBanner(L10n.tr(lang, zh: "已复制桌面草稿", en: "Copied desktop draft"))
+                                } label: {
+                                    Image(systemName: "doc.on.doc")
+                                        .font(.caption2)
+                                        .foregroundStyle(palette.inkMuted)
+                                        .frame(width: 26, height: 26)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background(palette.chipSurface.opacity(0.7), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+
+                        if !draft.readonly || draft.movable {
+                            VStack(spacing: 6) {
+                                if !draft.readonly {
+                                    Button {
+                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                        store.resolveDesktopDraftConflict(action: "send")
+                                    } label: {
+                                        Text(
+                                            conflict.isSameSession
+                                                ? L10n.tr(lang, zh: "先发送它，我这条排队", en: "Send it first, queue mine")
+                                                : L10n.tr(lang, zh: "先发送它，再发我这条", en: "Send it first, then mine")
+                                        )
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 8)
+                                        .background(palette.accentStrong, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                if draft.movable {
+                                    HStack(spacing: 6) {
+                                        Button {
+                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                            store.resolveDesktopDraftConflict(action: "aside")
+                                        } label: {
+                                            Text(L10n.tr(lang, zh: "先发我这条，它放回去", en: "Send mine, keep it"))
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(palette.inkPrimary)
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 8)
+                                                .background(palette.chipSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
+
+                                        Button {
+                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                            confirmClearDesktopDraft = true
+                                        } label: {
+                                            Text(L10n.tr(lang, zh: "清空它，发我这条", en: "Clear & send mine"))
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(palette.danger)
+                                                .frame(maxWidth: .infinity)
+                                                .padding(.vertical, 8)
+                                                .background(palette.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        } else {
+                            Text(L10n.tr(lang, zh: "请先在桌面上处理这段内容。", en: "Please handle it on the desktop first."))
+                                .font(.caption2)
+                                .foregroundStyle(palette.inkMuted)
+                        }
+                    }
+                    .padding(12)
+                    .background(palette.cardSurface.opacity(0.94), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.warning.opacity(0.45), lineWidth: 0.8))
+                }
+
                 if let error = store.chatErrorBanner ?? speechManager.errorMessage {
                     HStack(alignment: .center, spacing: 8) {
                         Image(systemName: "exclamationmark.circle.fill")
@@ -890,12 +1112,19 @@ struct ChatView: View {
                 }
 
                 if let status = store.chatStatusBanner {
+                    let isPendingStatus = status.hasSuffix("...") || status.hasSuffix("…")
                     HStack(spacing: 8) {
-                        ProgressView().controlSize(.mini)
+                        if isPendingStatus {
+                            ProgressView().controlSize(.mini)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(palette.accentStrong)
+                        }
                         Text(status)
                             .font(.caption.weight(.medium))
                             .foregroundStyle(palette.accentStrong)
-                            .lineLimit(1)
+                            .lineLimit(2)
                             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -1636,11 +1865,19 @@ private struct AssistantThinkingBubbleRow: View {
     }
 }
 
+private struct ChatSpeakerTagTarget: Identifiable {
+    let recordingId: String
+    let line: RecordingTranscriptLine
+    var id: String { "\(recordingId):\(line.index):\(line.speaker)" }
+}
+
 private struct ChatBubbleRow: View {
     let message: ChatMessage
     let renderToken: String
     let token: String
     let baseUrl: String
+    var recordingId: String? = nil
+    var clipAudio: SettingsAudioPlayer? = nil
     var senderLabel: String? = nil
     var suppressActionFooter: Bool = false
     var showTurnWorkingIndicator: Bool = false
@@ -1657,6 +1894,8 @@ private struct ChatBubbleRow: View {
     var onFork: (() -> Void)? = nil
     var onVote: ((String) -> Void)? = nil
     var onToggleSpeak: (() -> Void)? = nil
+    var onTapRecordingSpeaker: ((String, RecordingTranscriptLine) -> Void)? = nil
+    var onRecordingClipError: ((String) -> Void)? = nil
     let onResolveApproval: (PendingApproval, String, String?) -> Void
     let onOpenLightbox: ([LightboxImageItem], Int) -> Void
 
@@ -1867,21 +2106,61 @@ private struct ChatBubbleRow: View {
                 }
 
                 if !media.text.isEmpty {
-                    MarkdownMessageView(
-                        text: media.text,
-                        palette: palette,
-                        token: token,
-                        baseUrl: baseUrl,
-                        onTapImage: { src, alt in
-                            let items = lightboxItems(attachments: media.previews + media.attachments, inlineImages: inlineImages)
-                            if let idx = items.firstIndex(where: { $0.urlString.caseInsensitiveCompare(src) == .orderedSame }) {
-                                onOpenLightbox(items, idx)
-                            } else {
-                                let title = alt.isEmpty ? DragonClawHelpers.shared.basename(pathOrUrl: src) : alt
-                                onOpenLightbox([LightboxImageItem(urlString: src, title: title)], 0)
+                    let parsedTranscript: ParsedRecordingReply? = {
+                        guard let recordingId, !recordingId.isEmpty, !message.isStreaming else { return nil }
+                        return DragonClawHelpers.shared.parseRecordingTranscript(markdown: media.text)
+                    }()
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let parsed = parsedTranscript, let recId = recordingId {
+                            if !parsed.headerMarkdown.isEmpty {
+                                MarkdownMessageView(
+                                    text: parsed.headerMarkdown,
+                                    palette: palette,
+                                    token: token,
+                                    baseUrl: baseUrl,
+                                    onTapImage: { src, alt in
+                                        let items = lightboxItems(attachments: media.previews + media.attachments, inlineImages: inlineImages)
+                                        if let idx = items.firstIndex(where: { $0.urlString.caseInsensitiveCompare(src) == .orderedSame }) {
+                                            onOpenLightbox(items, idx)
+                                        } else {
+                                            let title = alt.isEmpty ? DragonClawHelpers.shared.basename(pathOrUrl: src) : alt
+                                            onOpenLightbox([LightboxImageItem(urlString: src, title: title)], 0)
+                                        }
+                                    }
+                                )
                             }
+                            if !parsed.headerMarkdown.isEmpty {
+                                Divider().overlay(palette.hairLine)
+                            }
+                            RecordingTranscriptSectionView(
+                                recordingId: recId,
+                                lines: parsed.lines,
+                                token: token,
+                                baseUrl: baseUrl,
+                                clipAudio: clipAudio,
+                                palette: palette,
+                                language: language,
+                                onTapSpeaker: { line in onTapRecordingSpeaker?(recId, line) },
+                                onClipError: { err in onRecordingClipError?(err) }
+                            )
+                        } else {
+                            MarkdownMessageView(
+                                text: media.text,
+                                palette: palette,
+                                token: token,
+                                baseUrl: baseUrl,
+                                onTapImage: { src, alt in
+                                    let items = lightboxItems(attachments: media.previews + media.attachments, inlineImages: inlineImages)
+                                    if let idx = items.firstIndex(where: { $0.urlString.caseInsensitiveCompare(src) == .orderedSame }) {
+                                        onOpenLightbox(items, idx)
+                                    } else {
+                                        let title = alt.isEmpty ? DragonClawHelpers.shared.basename(pathOrUrl: src) : alt
+                                        onOpenLightbox([LightboxImageItem(urlString: src, title: title)], 0)
+                                    }
+                                }
+                            )
                         }
-                    )
+                    }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
                     .background(
@@ -3321,6 +3600,121 @@ private struct VoiceInputHalo: View {
                                          y: center.y + CGFloat(sin(angle)) * (radius + length)))
                 context.stroke(path, with: .color(color.opacity(0.22 + amplitude * 0.55)),
                                style: StrokeStyle(lineWidth: 3, lineCap: .round))
+            }
+        }
+    }
+}
+
+/// 录音对话回复中的交互式“完整文字”区块：每段带时间戳一键试听 + 点击说话人打开标记/强化声纹面板。
+private struct RecordingTranscriptSectionView: View {
+    let recordingId: String
+    let lines: [RecordingTranscriptLine]
+    let token: String
+    let baseUrl: String
+    let clipAudio: SettingsAudioPlayer?
+    let palette: DragonClawPalette
+    let language: String
+    let onTapSpeaker: (RecordingTranscriptLine) -> Void
+    let onClipError: (String) -> Void
+
+    private var recordingUrl: String {
+        "\(DragonClawHelpers.shared.normalizeBaseUrl(rawUrl: baseUrl))/api/device-recordings/\(recordingId)"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(L10n.tr(language, zh: "完整文字", en: "Transcript"))
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(palette.inkPrimary)
+                Spacer(minLength: 4)
+                Text(L10n.tr(language, zh: "点时间试听 · 点人名标记", en: "Tap time to listen · speaker to tag"))
+                    .font(.caption2)
+                    .foregroundStyle(palette.inkMuted)
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(lines, id: \.index) { line in
+                    let clipKey = "chat-line:\(recordingId):\(line.index)"
+                    let isPlaying = clipAudio?.key == clipKey
+                    let isLoading = isPlaying && (clipAudio?.loading == true)
+                    let until = min(line.endSeconds, line.startSeconds + 15.0)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                clipAudio?.toggle(
+                                    clipKey,
+                                    address: recordingUrl,
+                                    token: token,
+                                    from: line.startSeconds,
+                                    until: until
+                                ) {
+                                    onClipError(L10n.tr(language, zh: "这段声音放不出来", en: "This audio cannot be played"))
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    if isLoading {
+                                        ProgressView()
+                                            .controlSize(.mini)
+                                            .scaleEffect(0.75)
+                                    } else {
+                                        Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                    }
+                                    Text(line.timeLabel)
+                                        .font(.caption2.monospacedDigit().weight(.semibold))
+                                }
+                                .foregroundStyle(isPlaying ? .white : palette.accentStrong)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(
+                                    isPlaying ? palette.accentStrong : palette.accent.opacity(0.12),
+                                    in: Capsule()
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            if !line.speaker.isEmpty {
+                                let isUnknown = line.isUnknownSpeaker
+                                let chipTint = isUnknown ? palette.warning : palette.accentStrong
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    onTapSpeaker(line)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(line.speaker)
+                                            .font(.caption.weight(.semibold))
+                                            .lineLimit(1)
+                                        Image(systemName: "pencil")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                            .opacity(0.8)
+                                    }
+                                    .foregroundStyle(chipTint)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(chipTint.opacity(isUnknown ? 0.16 : 0.11), in: Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(chipTint.opacity(isUnknown ? 0.42 : 0.25), lineWidth: 0.7)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Spacer(minLength: 0)
+                        }
+
+                        if !line.text.isEmpty {
+                            Text(line.text)
+                                .font(.subheadline)
+                                .foregroundStyle(palette.inkPrimary)
+                                .lineSpacing(3)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
             }
         }
     }

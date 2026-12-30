@@ -422,7 +422,8 @@ html.platform-home[data-theme="dark"] .v2-role-badge.is-superadmin::after {
 }
 
 .v2-pop-item:hover,
-.v2-pop-item:focus-visible { background: var(--v2-hover); outline: none; }
+.v2-pop-item:focus-visible,
+.v2-pop-item.is-context-open { background: var(--v2-hover); outline: none; }
 
 .v2-pop-item .v2-ico { color: var(--v2-ink2); }
 
@@ -505,7 +506,8 @@ html.platform-home .v2-discover-search input:focus-visible {
 }
 
 .v2-app:hover,
-.v2-app:focus-visible { background: var(--v2-hover); outline: none; }
+.v2-app:focus-visible,
+.v2-app.is-context-open { background: var(--v2-hover); outline: none; }
 
 .v2-app-icon { width: 32px; height: 32px; flex: none; border-radius: 9px; background: var(--v2-chip); display: flex; align-items: center; justify-content: center; font-size: 16px; overflow: hidden; }
 
@@ -587,7 +589,8 @@ html[data-theme="dark"] .v2-badge-unshared {
 .v2-app-go { flex: none; height: 24px; padding: 0 10px; border: 1px solid var(--v2-line-strong); border-radius: 999px; font-size: 12px; line-height: 22px; color: var(--v2-ink); background: var(--v2-bg); opacity: 0; transition: opacity var(--v2-ease); }
 
 .v2-app:hover .v2-app-go,
-.v2-app:focus-visible .v2-app-go { opacity: 1; }
+.v2-app:focus-visible .v2-app-go,
+.v2-app.is-context-open .v2-app-go { opacity: 1; }
 
 .v2-discover-empty { padding: 28px 8px; text-align: center; font-size: 12.5px; color: var(--v2-ink3); }
 

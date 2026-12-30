@@ -27,6 +27,7 @@
             updateTool: '更新工具',
             addFavorite: '收藏工具',
             removeFavorite: '取消收藏',
+            openApp: '在当前页打开',
             openNewTab: '在新标签页打开',
             copyLink: '复制链接',
             copySkillAt: '复制 @ 技能指令',
@@ -60,6 +61,7 @@
             updateTool: 'Update tool',
             addFavorite: 'Add to favorites',
             removeFavorite: 'Remove from favorites',
+            openApp: 'Open',
             openNewTab: 'Open in new tab',
             copyLink: 'Copy link',
             copySkillAt: 'Copy @ Skill command',
@@ -87,11 +89,13 @@
         copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
         cube: '<path d="m12 2 8 4.5v11l-8 4.5-8-4.5v-11L12 2Zm0 9v11M4 6.5l8 4.5 8-4.5"/>',
         refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/>',
+        arrowUpRight: '<path d="M7.5 16.5 16.5 7.5M9 7.5h7.5V15"/>',
         external: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10"/>'
     };
 
     let activeMenu = null;
     let activeAnchor = null;
+    let activeOnClose = null;
 
     const lang = () => (window.ToolsI18n?.getLanguage?.() === 'en-US' ? 'en-US' : 'zh-CN');
     function t(key, params = {}) {
@@ -113,6 +117,22 @@
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
+    async function copyText(text) {
+        if (navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(text);
+                return;
+            } catch { /* Fall back to textarea selection on non-secure origins. */ }
+        }
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+        document.body.appendChild(ta);
+        ta.select?.();
+        try { document.execCommand?.('copy'); } finally { ta.remove(); }
+    }
+
     function close() {
         if (!activeMenu) return;
         activeMenu.remove();
@@ -121,6 +141,11 @@
             activeAnchor.setAttribute('aria-expanded', 'false');
             activeAnchor.classList.remove('is-active');
             activeAnchor = null;
+        }
+        const onClose = activeOnClose;
+        activeOnClose = null;
+        if (typeof onClose === 'function') {
+            try { onClose(); } catch { /* noop */ }
         }
     }
 
@@ -697,11 +722,22 @@
                 }
             }
 
-            actions.push({ divider: true });
+            const navActions = [];
+            if (options.onOpen) {
+                navActions.push({
+                    id: 'open',
+                    label: t('openApp'),
+                    icon: 'arrowUpRight',
+                    run: () => {
+                        CatalogUpdateAudit.markUsed('tool', target.slug || target.id);
+                        options.onOpen(target);
+                    }
+                });
+            }
 
             // 4. 刷新（在内嵌页面时可用）
             if (options.onReload) {
-                actions.push({
+                navActions.push({
                     id: 'reload',
                     label: t('reload'),
                     icon: 'refresh',
@@ -712,29 +748,41 @@
                 });
             }
 
-            // 5. 独立/新窗口打开
+            // 5. 独立/新窗口打开与复制链接
             if (target.href) {
-                actions.push({
+                navActions.push({
                     id: 'external',
                     label: t('openNewTab'),
                     icon: 'external',
                     run: () => {
                         CatalogUpdateAudit.markUsed('tool', target.slug || target.id);
+                        if (window.ToolsStaticNav?.openStandalone) {
+                            window.ToolsStaticNav.openStandalone(target.href);
+                            return;
+                        }
                         const directUrl = window.ToolsNavigation?.toolUrl?.(target.href) || target.href;
                         window.open(directUrl, '_blank', 'noopener');
                     }
                 });
-                actions.push({
+                navActions.push({
                     id: 'copyLink',
                     label: t('copyLink'),
                     icon: 'copy',
                     run: async () => {
                         const directUrl = window.ToolsNavigation?.toolUrl?.(target.href) || target.href;
                         const full = new URL(directUrl, location.origin).href;
-                        await navigator.clipboard.writeText(full);
+                        await copyText(full);
                         toast(t('copied'));
                     }
                 });
+            }
+
+            if (navActions.length) {
+                if (options.prioritizeNavigation) {
+                    actions.unshift(...navActions, { divider: true });
+                } else {
+                    actions.push({ divider: true }, ...navActions);
+                }
             }
 
             return actions;
@@ -815,7 +863,16 @@
         const target = resolveTarget(options);
         if (!target) return;
 
-        const actions = buildActions(target, options);
+        const rawActions = buildActions(target, options);
+        const actions = [];
+        for (const act of rawActions) {
+            if (act.divider) {
+                if (actions.length && !actions[actions.length - 1].divider) actions.push(act);
+            } else {
+                actions.push(act);
+            }
+        }
+        while (actions.length && actions[actions.length - 1].divider) actions.pop();
         if (!actions.length) return;
 
         const menu = document.createElement('div');
@@ -839,6 +896,9 @@
             const actId = btn.dataset.toolAction;
             const action = actions.find(a => a.id === actId);
             close();
+            if (typeof options.onAction === 'function') {
+                try { options.onAction(actId, target); } catch { /* noop */ }
+            }
             if (action?.run) {
                 try {
                     await action.run();
@@ -853,7 +913,8 @@
             const buttons = [...menu.querySelectorAll('button:not(:disabled)')];
             const index = buttons.indexOf(document.activeElement);
             if (event.key === 'Escape') {
-                event.preventDefault();
+                event.preventDefault?.();
+                event.stopPropagation?.();
                 close();
             } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
                 event.preventDefault();
@@ -869,6 +930,7 @@
         document.body.appendChild(menu);
         window.HomeShell?.fillIcons?.(menu);
         activeMenu = menu;
+        activeOnClose = typeof options.onClose === 'function' ? options.onClose : null;
 
         // 定位计算
         const menuRect = menu.getBoundingClientRect();

@@ -1637,18 +1637,18 @@ function renderFullSnapshot(latest, categories, globalConfig, metricGroups, manu
     const escapeHTML = str => typeof str === 'string' ? str.replace(/[&<>'"]/g, tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)) : str;
 
     let matrixHtml = `
-        <div style="background:#fff; overflow-x:auto;">
-        <table class="matrix-table" style="font-size:clamp(10px, 0.85vw, 11px); line-height:1.4;">
+        <div class="monthly-full-table-wrap">
+        <table class="matrix-table monthly-full-table">
             <thead>
                 <tr>
-                    <th style="width:40px; max-width:60px; background:#e8eaf6; color:#283593; white-space:normal; word-wrap:break-word; text-align:center;">${t('full_th_grouping')}</th>
-                    <th style="width:40px; max-width:50px; background:#e8eaf6; color:#283593; white-space:normal; word-wrap:break-word; text-align:center;">${t('full_th_total_weight')}</th>
-                    <th style="width:100px; max-width:140px; text-align:left; white-space:normal; word-wrap:break-word;">${t('full_th_metric')}</th>
-                    <th style="width:40px; text-align:center;">${t('full_th_weight')}</th>
-                    <th style="width:75px; text-align:center; white-space:normal; word-wrap:break-word;">${t('full_th_month_target', { month: targetMonth })}</th>
-                    <th style="width:75px; background:#fff8e1; border-right:2px solid #ffe082; color:#ef6c00; text-align:center; white-space:normal; word-wrap:break-word;">${t('full_th_global')}</th>
-                    ${categories.map(cat => `<th style="text-align:center; width:40px; white-space:normal; word-wrap:break-word;">${escapeHTML(tVal(cat))}</th>`).join('')}
-                    ${categories.map(cat => `<th style="background:#e8f5e9; text-align:center; width:40px; white-space:normal; word-wrap:break-word;">${escapeHTML(tVal(cat))}<br>${t('full_th_score')}</th>`).join('')}
+                    <th class="col-group" style="background:#e8eaf6; color:#283593;">${t('full_th_grouping')}</th>
+                    <th class="col-total-weight" style="background:#e8eaf6; color:#283593;">${t('full_th_total_weight')}</th>
+                    <th class="col-metric">${t('full_th_metric')}</th>
+                    <th class="col-weight">${t('full_th_weight')}</th>
+                    <th class="col-target">${t('full_th_month_target', { month: targetMonth })}</th>
+                    <th class="col-global" style="background:#fff8e1; border-right:2px solid #ffe082; color:#ef6c00;">${t('full_th_global')}</th>
+                    ${categories.map(cat => `<th class="col-cat-val">${escapeHTML(tVal(cat))}</th>`).join('')}
+                    ${categories.map(cat => `<th class="col-cat-score" style="background:#e8f5e9;">${escapeHTML(tVal(cat))}<br>${t('full_th_score')}</th>`).join('')}
                 </tr>
             </thead>
             <tbody>
@@ -1693,60 +1693,60 @@ function renderFullSnapshot(latest, categories, globalConfig, metricGroups, manu
         matrixHtml += `<tr id="full-row-${encodeURIComponent(m.label)}"${rowStyle}>`;
         if (metricGroups.length > 0) {
             const groupCellStyle = isOthersMetric
-                ? 'max-width:60px; white-space:normal; word-wrap:break-word; text-align:center; background:#eceff1; color:#607d8b;'
-                : 'max-width:60px; white-space:normal; word-wrap:break-word; text-align:center;';
+                ? 'background:#eceff1; color:#607d8b; font-weight:500;'
+                : 'font-weight:500; color:#334155;';
             const groupWeightStyle = isOthersMetric
-                ? 'font-weight:bold; color:#78909c; text-align:center; max-width:50px; background:#eceff1;'
-                : 'font-weight:bold; color:#1565c0; text-align:center; max-width:50px;';
-            matrixHtml += `<td ${row.isGroupStart ? `rowspan="${row.groupSize}"` : `style="display:none;"`} style="${groupCellStyle}">${escapeHTML(tVal(row.groupName) || t('full_ungrouped_short'))}</td>`;
-            matrixHtml += `<td ${row.isGroupStart ? `rowspan="${row.groupSize}"` : `style="display:none;"`} style="${groupWeightStyle}">${row.groupWeight || '-'}</td>`;
+                ? 'font-weight:bold; color:#78909c; background:#eceff1;'
+                : 'font-weight:bold; color:#1565c0;';
+            matrixHtml += `<td class="col-group" ${row.isGroupStart ? `rowspan="${row.groupSize}" style="${groupCellStyle}"` : 'style="display:none;"'}>${escapeHTML(tVal(row.groupName) || t('full_ungrouped_short'))}</td>`;
+            matrixHtml += `<td class="col-total-weight" ${row.isGroupStart ? `rowspan="${row.groupSize}" style="${groupWeightStyle}"` : 'style="display:none;"'}>${row.groupWeight || '-'}</td>`;
         }
 
         const metricNameStyle = isOthersMetric
-            ? 'text-align:left; font-weight:600; color:#607d8b; max-width:140px; white-space:normal; word-wrap:break-word;'
-            : 'text-align:left; font-weight:600; color:#2c3e50; max-width:140px; white-space:normal; word-wrap:break-word;';
+            ? 'font-weight:600; color:#607d8b;'
+            : 'font-weight:600; color:#1e293b;';
         const metricBadge = isOthersMetric
             ? `<span style="display:inline-block; margin-left:4px; padding:1px 5px; border-radius:999px; background:#eceff1; color:#607d8b; font-size:9px; font-weight:700;">${t('full_others_badge')}</span>`
             : '';
         const weightStyle = isOthersMetric
-            ? 'color:#78909c; font-weight:bold; background:#f5f7f8; text-align:center;'
-            : 'color:#666; font-weight:bold; background:#fafafa; text-align:center;';
+            ? 'color:#78909c; font-weight:bold; background:#f5f7f8;'
+            : 'color:#475569; font-weight:bold; background:#fafafa;';
         matrixHtml += `
-            <td style="${metricNameStyle}">${escapeHTML(tVal(m.label))}${metricBadge}</td>
-            <td style="${weightStyle}">${weight}</td>
-            <td style="color:#0277bd; font-weight:bold; background:#f5f8fa; text-align:center; max-width:75px; white-space:normal; word-wrap:break-word;">${targetStr}</td>
-            <td style="background:#fff8e1; border-right:2px solid #ffe082; text-align:center; max-width:75px; white-space:normal; word-wrap:break-word;"><span class="${globalDisplayClass}">${escapeHTML(String(m.value || '--').trim())}</span></td>`;
+            <td class="col-metric" style="${metricNameStyle}">${escapeHTML(tVal(m.label))}${metricBadge}</td>
+            <td class="col-weight" style="${weightStyle}">${weight}</td>
+            <td class="col-target" style="color:#0277bd; font-weight:bold; background:#f5f8fa;">${targetStr}</td>
+            <td class="col-global" style="background:#fff8e1; border-right:2px solid #ffe082;"><span class="${globalDisplayClass}">${escapeHTML(String(m.value || '--').trim())}</span></td>`;
 
         categories.forEach(cat => {
             const cell = catData[cat].values[m.label];
             if (!cell || cell.raw === '--') {
-                matrixHtml += `<td class="val-none" style="text-align:center;">--</td>`;
+                matrixHtml += `<td class="col-cat-val val-none">--</td>`;
             } else {
                 let displayClass = 'val-none';
                 if (cell.targetValue !== undefined) displayClass = cell.isFailing ? 'val-warn' : 'val-good';
-                matrixHtml += `<td style="text-align:center;"><span class="${displayClass}">${escapeHTML(String(cell.raw).trim())}</span></td>`;
+                matrixHtml += `<td class="col-cat-val"><span class="${displayClass}">${escapeHTML(String(cell.raw).trim())}</span></td>`;
             }
         });
 
         categories.forEach(cat => {
             const cell = catData[cat].values[m.label];
             if (!cell || cell.raw === '--') {
-                matrixHtml += `<td class="val-none" style="background:#f1f8e9;">--</td>`;
+                matrixHtml += `<td class="col-cat-score val-none" style="background:#f1f8e9;">--</td>`;
             } else if (cell.targetValue === undefined) {
-                matrixHtml += `<td class="val-none" style="background:#f1f8e9;">--</td>`;
+                matrixHtml += `<td class="col-cat-score val-none" style="background:#f1f8e9;">--</td>`;
             } else {
                 const earned = cell.earnedScore !== undefined ? cell.earnedScore : (cell.isFailing ? 0 : (weight + (cell.bonusScore || 0)));
                 const scoreColor = isOthersMetric ? '#78909c' : (cell.isFailing ? '#d32f2f' : '#2e7d32');
                 const scoreBg = isOthersMetric ? '#f5f7f8' : '#f1f8e9';
-                const bonusDisplay = cell.bonusScore ? ` <span style="font-size:9px; color:#e65100;">(+${cell.bonusScore.toFixed(2)})</span>` : '';
+                const bonusDisplay = cell.bonusScore ? ` <span style="font-size:10px; color:#e65100;">(+${cell.bonusScore.toFixed(2)})</span>` : '';
                 const proportionalHint = cell.proportionalScoring && cell.isFailing ? t('full_proportional_hint', { ratio: (cell.completionRatio * 100).toFixed(1) }) : '';
                 const titleText = isOthersMetric
                     ? `${t('full_others_score_hint')}${proportionalHint ? `; ${proportionalHint}` : ''}`
                     : proportionalHint;
                 const ratioTitle = titleText ? ` title="${escapeHTML(titleText)}"` : '';
                 const ratioBadgeColor = isOthersMetric ? '#9ca3af' : '#ef6c00';
-                const ratioBadge = cell.proportionalScoring && cell.isFailing ? `<div style="font-size:9px; color:${ratioBadgeColor}; font-weight:600; line-height:1.2;">${(cell.completionRatio * 100).toFixed(0)}%</div>` : '';
-                matrixHtml += `<td style="font-weight:bold; color:${scoreColor}; background:${scoreBg}; text-align:center;${isOthersMetric ? ' border:1px dashed #cfd8dc;' : ''}"${ratioTitle}>${formatScoreValue(earned)}${bonusDisplay}${ratioBadge}</td>`;
+                const ratioBadge = cell.proportionalScoring && cell.isFailing ? `<div style="font-size:10px; color:${ratioBadgeColor}; font-weight:600; line-height:1.2;">${(cell.completionRatio * 100).toFixed(0)}%</div>` : '';
+                matrixHtml += `<td class="col-cat-score" style="font-weight:bold; color:${scoreColor}; background:${scoreBg};${isOthersMetric ? ' border:1px dashed #cfd8dc;' : ''}"${ratioTitle}>${formatScoreValue(earned)}${bonusDisplay}${ratioBadge}</td>`;
             }
         });
         matrixHtml += `</tr>`;
@@ -1757,16 +1757,17 @@ function renderFullSnapshot(latest, categories, globalConfig, metricGroups, manu
     // Adjustments
     const snapAdjustData = snap.manualAdjustData || {};
     let adjustHtml = `
-        <div style="background:#fff; overflow-x:auto; margin-top:20px;">
+        <div style="margin-top:22px;">
         <h4 style="margin: 0 0 10px 0; color: #555;">${t('full_title')}</h4>
-        <table class="matrix-table" style="font-size:clamp(10px, 0.85vw, 11px); line-height:1.4;">
+        <div class="monthly-full-table-wrap">
+        <table class="matrix-table monthly-full-table monthly-adjust-table">
             <thead>
                 <tr>
-                    <th style="width:40px; text-align:center;">${t('full_th_type')}</th>
-                    <th style="text-align:left; max-width:200px; white-space:normal; word-wrap:break-word;">${t('full_th_desc')}</th>
-                    <th style="min-width:80px; max-width:120px; white-space:normal; word-wrap:break-word;">${t('full_th_rule')}</th>
-                    ${categories.map(cat => `<th style="width:60px; background:#fff3e0; text-align:center;">${escapeHTML(tVal(cat))}<br>${t('full_occurrences')}</th>`).join('')}
-                    ${categories.map(cat => `<th style="width:50px; background:#e8f5e9; text-align:center;">${escapeHTML(tVal(cat))}<br>${t('full_adjustments')}</th>`).join('')}
+                    <th class="col-adj-type">${t('full_th_type')}</th>
+                    <th class="col-adj-desc">${t('full_th_desc')}</th>
+                    <th class="col-adj-rule">${t('full_th_rule')}</th>
+                    ${categories.map(cat => `<th class="col-adj-cat" style="background:#fff3e0;">${escapeHTML(tVal(cat))}<br>${t('full_occurrences')}</th>`).join('')}
+                    ${categories.map(cat => `<th class="col-adj-cat" style="background:#e8f5e9;">${escapeHTML(tVal(cat))}<br>${t('full_adjustments')}</th>`).join('')}
                 </tr>
             </thead>
             <tbody>
@@ -1782,14 +1783,14 @@ function renderFullSnapshot(latest, categories, globalConfig, metricGroups, manu
         }
 
         adjustHtml += `<tr>
-            <td style="color:${typeColor}; background:${typeBg}; font-weight:bold; text-align:center;">${escapeHTML(tVal(item.type))}</td>
-            <td style="text-align:left; max-width:200px; white-space:normal; word-wrap:break-word;">${escapeHTML(tVal(item.name))}</td>
-            <td style="color:#666; max-width:120px; white-space:normal; word-wrap:break-word;">${escapeHTML(displayDesc)}</td>
+            <td class="col-adj-type" style="color:${typeColor}; background:${typeBg}; font-weight:bold;">${escapeHTML(tVal(item.type))}</td>
+            <td class="col-adj-desc">${escapeHTML(tVal(item.name))}</td>
+            <td class="col-adj-rule" style="color:#666;">${escapeHTML(displayDesc)}</td>
         `;
 
         categories.forEach(cat => {
             const val = (snapAdjustData[cat] && snapAdjustData[cat][idx]) || '--';
-            adjustHtml += `<td style="text-align:center;">${val}</td>`;
+            adjustHtml += `<td class="col-adj-cat">${val}</td>`;
         });
 
         categories.forEach(cat => {
@@ -1801,12 +1802,12 @@ function renderFullSnapshot(latest, categories, globalConfig, metricGroups, manu
                 if (item.type === '扣分') score = -score;
             }
             const sColor = score > 0 ? '#2e7d32' : (score < 0 ? '#c62828' : '#333');
-            adjustHtml += `<td style="font-weight:bold; text-align:center; color:${sColor};">${score}</td>`;
+            adjustHtml += `<td class="col-adj-cat" style="font-weight:bold; color:${sColor};">${score}</td>`;
         });
 
         adjustHtml += `</tr>`;
     });
-    adjustHtml += `</tbody></table></div>`;
+    adjustHtml += `</tbody></table></div></div>`;
 
     document.getElementById('full-report-content').innerHTML = matrixHtml + adjustHtml;
 }

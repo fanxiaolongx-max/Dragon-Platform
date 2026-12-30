@@ -59,6 +59,26 @@ enum class AppWorkMode {
     TOOLS
 }
 
+data class DesktopDraftConflictState(
+    val sessionKey: String,
+    val provider: String,
+    val sessionId: String,
+    val pendingText: String,
+    val draft: DesktopDraftInfo,
+    val message: String
+) {
+    val isSameSession: Boolean
+        get() = draft.sessionId.isNotBlank() && (draft.sessionId == sessionId || sessionId.endsWith(draft.sessionId))
+
+    val appDisplayName: String
+        get() = when ((draft.provider.ifBlank { provider }).lowercase()) {
+            "claudecode" -> "Claude"
+            "codex" -> "Codex"
+            "workbuddy" -> "WorkBuddy"
+            else -> "Antigravity"
+        }
+}
+
 enum class VoiceChatPhase {
     IDLE,
     LISTENING,
@@ -223,6 +243,8 @@ class DragonClawViewModel : ViewModel() {
         private set
     var chatErrorBanner by mutableStateOf<String?>(null)
     var chatStatusBanner by mutableStateOf<String?>(null)
+    var desktopDraftConflict by mutableStateOf<DesktopDraftConflictState?>(null)
+    var lostDesktopDraftText by mutableStateOf<String?>(null)
     var expandedUserMessageIds by mutableStateOf<Set<String>>(emptySet())
         private set
 
@@ -1092,6 +1114,7 @@ class DragonClawViewModel : ViewModel() {
         activeWebTool = null
         workMode = AppWorkMode.CHAT
         chatErrorBanner = null
+        desktopDraftConflict = null
 
         sdk.syncConversationCacheScope(username)
         val cacheEval = sdk.conversationCache.evaluateAiSession(
@@ -1158,6 +1181,47 @@ class DragonClawViewModel : ViewModel() {
         }
     }
 
+    /** 静默刷新当前普通会话消息并同步缓存，不重置当前滚动位置（录音内改名/声纹标记后原地刷新）。 */
+    fun refreshActiveSessionMessagesQuietly() {
+        val targetId = currentSessionId?.takeIf { it.isNotBlank() } ?: return
+        if (activeDesktopSession != null || isStreaming) return
+        viewModelScope.launch {
+            runCatching { sdk.api.getSessionMessages(token, targetId, limit = historyPageSize) }
+                .onSuccess { res ->
+                    if (currentSessionId == targetId && activeDesktopSession == null) {
+                        val firstRawId = res.items.firstOrNull()?.id
+                        val mapped = sdk.mapHistoryMessages(res.items)
+                        regularBeforeCursor = firstRawId
+                        hasMoreOlderMessages = res.hasMore && !firstRawId.isNullOrBlank()
+                        messages = mapped
+                        val latestSummary = sessions.firstOrNull { it.id == targetId }
+                        sdk.conversationCache.saveAiSession(
+                            sessionId = targetId,
+                            messages = mapped,
+                            sessionUpdatedAt = latestSummary?.updatedAt,
+                            sessionMessageCount = if ((latestSummary?.messageCount ?: 0) > 0) (latestSummary?.messageCount ?: res.total) else res.total,
+                            beforeCursor = firstRawId,
+                            hasMore = res.hasMore,
+                            isLocalWrite = false
+                        )
+                    }
+                }
+        }
+    }
+
+    /** 展示短时操作反馈横幅，4.5 秒后自动收起（仍支持手动点 X 关闭）。 */
+    fun showTransientStatusBanner(message: String) {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return
+        chatStatusBanner = trimmed
+        viewModelScope.launch {
+            delay(4500L)
+            if (chatStatusBanner == trimmed) {
+                chatStatusBanner = null
+            }
+        }
+    }
+
     fun openDesktopSession(session: DesktopAgentSessionSummary, forceRefresh: Boolean = false) {
         stopStreaming()
         stopSpeakingMessage()
@@ -1186,6 +1250,7 @@ class DragonClawViewModel : ViewModel() {
         activeWebTool = null
         workMode = AppWorkMode.CHAT
         chatErrorBanner = null
+        desktopDraftConflict = null
 
         val cleanProvider = session.provider.trim().lowercase()
         if (forceRefresh || desktopModelsByProvider[cleanProvider].isNullOrEmpty()) {
@@ -1561,7 +1626,24 @@ class DragonClawViewModel : ViewModel() {
         }
     }
 
-    fun sendPrompt(overridePrompt: String? = null, voiceMode: Boolean = false) {
+    fun dismissDesktopDraftConflict() {
+        desktopDraftConflict = null
+    }
+
+    fun resolveDesktopDraftConflict(action: String) {
+        val conflict = desktopDraftConflict ?: return
+        if (activeDesktopSession?.stableKey != conflict.sessionKey) {
+            desktopDraftConflict = null
+            return
+        }
+        desktopDraftConflict = null
+        if (composerText.trim() == conflict.pendingText) {
+            composerText = ""
+        }
+        sendPrompt(overridePrompt = conflict.pendingText, voiceMode = false, draftAction = action)
+    }
+
+    fun sendPrompt(overridePrompt: String? = null, voiceMode: Boolean = false, draftAction: String? = null) {
         val desktop = activeDesktopSession
         if (desktop != null) {
             if (!activeDesktopCanSend) {
@@ -1581,11 +1663,12 @@ class DragonClawViewModel : ViewModel() {
                 existingAttachments = attachedInfos
             )
             chatErrorBanner = null
+            desktopDraftConflict = null
             if (overridePrompt == null) {
                 composerText = ""
                 pendingAttachments = emptyList()
             }
-            val shouldQueue = activeDesktopBusy || desktopQueue.isNotEmpty()
+            val shouldQueue = draftAction == null && (activeDesktopBusy || desktopQueue.isNotEmpty())
             val useSteer = activeDesktopBusy &&
                 activeDesktopCanSteer &&
                 desktopBusyMode == "steer" &&
@@ -1657,13 +1740,42 @@ class DragonClawViewModel : ViewModel() {
                             text = rawSendText,
                             requestId = reqId,
                             mode = desiredMode,
-                            model = modelToSend
+                            model = modelToSend,
+                            draftAction = draftAction
                         )
                     )
                 }
                     .onSuccess { res ->
                         if (activeDesktopSession?.stableKey != targetKey) return@onSuccess
-                        if (res.queue.isNotEmpty()) desktopQueue = res.queue
+                        res.draftLost?.takeIf { it.isNotBlank() }?.let { lostDesktopDraftText = it }
+                        if (res.isDraftConflict) {
+                            messages = messages.filterNot { it.id == optimisticId }
+                            activeDesktopBusy = false
+                            if (composerText.isBlank()) composerText = text
+                            val draft = res.draft
+                            if (draft != null) {
+                                desktopDraftConflict = DesktopDraftConflictState(
+                                    sessionKey = targetKey,
+                                    provider = desktop.provider,
+                                    sessionId = desktop.id,
+                                    pendingText = rawSendText,
+                                    draft = draft,
+                                    message = res.error ?: tr(language, "桌面输入框有未发送内容", "Desktop composer has unsent text")
+                                )
+                            } else if (!res.error.isNullOrBlank()) {
+                                chatErrorBanner = res.error
+                            }
+                            return@onSuccess
+                        }
+                        if (res.queue.isNotEmpty()) {
+                            desktopQueue = res.queue
+                            if (draftAction == "send") {
+                                messages = messages.filterNot { it.id == optimisticId }
+                                showTransientStatusBanner(
+                                    tr(language, "已先发送桌面草稿，你的消息已自动排队", "Sent desktop draft first; your message is queued")
+                                )
+                            }
+                        }
                         fetchDesktopMessages(desktop, passive = true)
                         scheduleDesktopPoll(desktop)
                         loadSessions()
@@ -1706,6 +1818,8 @@ class DragonClawViewModel : ViewModel() {
                                     }
                                 }
                         } else {
+                            messages = messages.filterNot { it.id == optimisticId }
+                            if (composerText.isBlank()) composerText = text
                             activeDesktopBusy = false
                             chatErrorBanner = err.message
                         }

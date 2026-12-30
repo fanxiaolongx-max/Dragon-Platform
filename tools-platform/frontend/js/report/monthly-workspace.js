@@ -392,7 +392,7 @@
     async function exportPng(languages, suffix) {
         const sheet = await buildExportSheet(languages);
         try {
-            const canvas = await html2canvas(sheet, { scale:1.7, backgroundColor:'#fff', useCORS:true, windowWidth:1200 });
+            const canvas = await html2canvas(sheet, { scale:1.7, backgroundColor:'#fff', useCORS:true, windowWidth:1480 });
             await new Promise(resolve => canvas.toBlob(blob => { if (blob) download(blob, `${filenameBase()}_${suffix}.png`); resolve(); }, 'image/png'));
         } finally { sheet.remove(); }
     }
@@ -572,7 +572,7 @@
         const sheet = await buildExportSheet(['zh','en']);
         try {
             if (format === 'pdf') {
-                const canvas = await html2canvas(sheet, { scale:1.4, backgroundColor:'#fff', useCORS:true, windowWidth:1200 });
+                const canvas = await html2canvas(sheet, { scale:1.4, backgroundColor:'#fff', useCORS:true, windowWidth:1480 });
                 const pdf = new window.jspdf.jsPDF({ orientation:'p', unit:'pt', format:'a4' });
                 const pageWidth = 595.28;
                 const pageHeight = 841.89;
@@ -587,7 +587,7 @@
                 const css = [...document.querySelectorAll('head style')].map(el => el.textContent).join('\n');
                 const cleanSheet = sheet.cloneNode(true);
                 cleanSheet.removeAttribute('style');
-                const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeText(filenameBase())}</title><style>body{margin:0;background:#f0f2f5}.monthly-export-sheet{max-width:1100px;margin:20px auto;background:#fff;padding:28px;box-sizing:border-box}.monthly-export-part{margin-bottom:36px}.chart-container img{width:100%;height:auto}${css}</style></head><body>${cleanSheet.outerHTML}</body></html>`;
+                const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${escapeText(filenameBase())}</title><style>body{margin:0;background:#f0f2f5}.monthly-export-sheet{max-width:1440px;margin:20px auto;background:#fff;padding:28px;box-sizing:border-box}.monthly-export-part{margin-bottom:36px}.chart-container img{width:100%;height:auto}${css}</style></head><body>${cleanSheet.outerHTML}</body></html>`;
                 download(new Blob([html],{ type:'text/html;charset=utf-8' }),`${filenameBase()}.html`);
             }
         } finally { sheet.remove(); }

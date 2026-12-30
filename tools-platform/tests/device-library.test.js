@@ -247,3 +247,36 @@ test('playing tames heavy bass and never clips, but leaves the rest alone', { sk
     for (let i = music.RATE * 0.3; i < music.RATE * 0.9; i++) sum += untouched.readInt16LE(i * 2) ** 2;
     assert.ok(Math.sqrt(sum / (music.RATE * 0.6)) > 18000, 'light songs keep their bass');
 });
+
+test('previewing a book on the web pages through all of it without moving the saved place', async () => {
+    const { web } = await serve();
+    const { id } = await web('POST', `/books?name=${encodeURIComponent('试看.txt')}`, Buffer.from(novel()));
+    const whole = await text({ id }), parts = [];
+    for (let at = 0; at !== null;) { const page = await web('GET', `/books/${id}/text?at=${at}`); assert.equal(page.at, at); parts.push(page.text); at = page.next; }
+    assert.ok(parts.length > 2);
+    assert.equal(parts.join(''), whole);
+    let page = await web('GET', `/books/${id}/text?at=${whole.length - 1}`), turns = 0;
+    while (!page.first && turns++ < 50) { const before = page.at; page = await web('GET', `/books/${id}/text?at=${before}&back=1`); assert.ok(page.at < before && page.at + page.text.length === before); }
+    assert.equal(page.at, 0);
+    assert.equal((await web('GET', `/books/${id}`)).at, 0);
+    assert.equal((await web('GET', `/books/${id}/text`, undefined, 'bob')).status, 404);
+});
+
+test('previewing a song on the web: seekable original, conversion for other formats, only one\'s own', { skip: noFfmpeg }, async () => {
+    const app = express();
+    app.use((req, _res, next) => { req.user = { username: req.headers['x-user'] }; next(); }, createLibraryRouter());
+    const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+    servers.push(server);
+    const get = (url, headers = {}) => fetch(`http://127.0.0.1:${server.address().port}${url}`, { headers: { 'x-user': 'ann', ...headers } });
+    const add = async (name, args) => { const temp = await music.tempFile(); require('node:child_process').execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=d=1', ...args, '-y', temp]); return (await music.add({ username: 'ann', name, temp })).id; };
+    const wav = await add('a.wav', ['-f', 'wav']), aiff = await add('b.aiff', ['-f', 'aiff']);
+    const part = await get(`/songs/${wav}/audio`, { Range: 'bytes=0-3' });
+    assert.deepEqual([part.status, part.headers.get('content-type'), await part.text()], [206, 'audio/wav', 'RIFF']);
+    for (const url of [`/songs/${aiff}/audio`, `/songs/${wav}/audio?convert=1`]) {
+        const res = await get(url);
+        assert.equal(res.headers.get('content-type'), 'audio/mpeg');
+        assert.ok((await res.arrayBuffer()).byteLength > 5000);
+    }
+    assert.equal((await get(`/songs/${wav}/audio`, { 'x-user': 'bob' })).status, 404);
+    assert.equal((await get(`/songs/${wav}`, { 'x-user': 'bob' })).status, 404);
+});

@@ -1,7 +1,7 @@
 // 全局设置 › 硬件设备：本人的语音设备（设备钥匙），丢了可以停用，找回来再恢复。
 // 有设备后还有声纹管理：名单里的人（/api/voice-people）和最近录音里的说话人（/api/device-recordings），可以试听、改名。
 // 朗读音色：收藏 Fish Audio 上公开的声音（/api/device-keys/voices）。
-// 有 AI Passport 时还有书架和音乐（shared/device-library.js）。
+// 有 AI Passport 时还有书架和音乐（shared/device-library.js）、电视频道（shared/device-tv.js）、主界面（shared/device-desk.js）、固件版本（shared/device-firmware.js）。
 // 切换到该页签时按需加载；数据来自 /api/device-keys（backend/routes/device.js），只返回当前账号自己的设备，不含钥匙明文。
 (function () {
     'use strict';
@@ -184,7 +184,7 @@
                 <p class="nds-meta">${L('最近使用', 'Last used')}：${esc(when(item.lastUsedAt))}</p></div>
                 <div class="nds-actions">${view.deleting === item.id ? `<span class="nds-meta">${L('删除后不能恢复，要再用得重新配对', 'This cannot be undone; pair again to reuse')}</span>
                 <button type="button" class="nds-btn" data-device="keep" ${off}>${L('取消', 'Cancel')}</button><button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('确定删除', 'Delete')}</button>`
-                : `${recordButton(item, off)}${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
+                : `${item.kind === 'glasses' || item.disabled ? '' : `<a class="nds-btn" style="text-decoration:none" href="/card/?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener">${L('网页版', 'Open on web')}</a>`}${recordButton(item, off)}${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
                 ${item.reports ? `<button type="button" class="nds-btn" data-device="reports" aria-expanded="${view.reports?.id === item.id}" ${off}>${L('出错记录', 'Crash reports')} ${item.reports}</button>` : ''}
                 <button type="button" class="nds-btn" data-device="toggle" ${off}>${item.disabled ? L('恢复使用', 'Enable') : L('停用', 'Disable')}</button>
                 <button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('删除', 'Delete')}</button>`}</div>${view.reports?.id === item.id ? reportList() : ''}</div>`).join('');
@@ -192,7 +192,7 @@
             ${view.notice ? `<div class="nds-notice ${view.notice.ok ? '' : 'is-error'}" role="status">${esc(view.notice.text)}</div>` : ''}
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
             ${pairingCard()}
-            ${active.some(item => item.kind !== 'glasses') ? '<div class="nds" data-device-library></div>' : ''}
+            ${active.some(item => item.kind !== 'glasses') ? '<div class="nds" data-device-library></div><div class="nds" data-device-tv></div><div class="nds" data-device-desk></div><div class="nds" data-device-firmware></div>' : ''}
             ${toneCard()}
             ${voiceCard()}
             <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。不再用的可以删除。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed. Delete the ones you no longer use.')}</p>
@@ -200,16 +200,24 @@
         mountLibrary();
     }
 
-    // 书架和音乐自成一块，这一页重画时把它放回去（shared/device-library.js）
+    // 书架和音乐、电视频道各自成一块，这一页重画时把它们放回去
     async function mountLibrary() {
-        const slot = view.content.querySelector('[data-device-library]');
-        if (!slot) return;
-        try {
-            if (!window.ToolsDeviceLibrary) await loadNavLazyScript('/js/shared/device-library.js', L('书架加载失败', 'Could not load books and music'));
-            const refresh = view.libraryStale;
-            view.libraryStale = false;
-            if (slot.isConnected) await window.ToolsDeviceLibrary.render(slot, { refresh });
-        } catch (error) { slot.innerHTML = `<p class="nds-desc nds-off">${esc(error.message)}</p>`; }
+        const refresh = view.libraryStale;
+        view.libraryStale = false;
+        const mount = async (selector, global, script, problem) => {
+            const slot = view.content.querySelector(selector);
+            if (!slot) return;
+            try {
+                if (!window[global]) await loadNavLazyScript(script, problem);
+                if (slot.isConnected) await window[global].render(slot, { refresh });
+            } catch (error) { slot.innerHTML = `<p class="nds-desc nds-off">${esc(error.message)}</p>`; }
+        };
+        await Promise.all([
+            mount('[data-device-library]', 'ToolsDeviceLibrary', '/js/shared/device-library.js', L('书架加载失败', 'Could not load books and music')),
+            mount('[data-device-tv]', 'ToolsDeviceTv', '/js/shared/device-tv.js', L('电视频道加载失败', 'Could not load TV channels')),
+            mount('[data-device-desk]', 'ToolsDeviceDesk', '/js/shared/device-desk.js', L('卡片主界面加载失败', 'Could not load the home screen')),
+            mount('[data-device-firmware]', 'ToolsDeviceFirmware', '/js/shared/device-firmware.js', L('固件版本加载失败', 'Could not load firmware versions')),
+        ]);
     }
 
     // —— 朗读音色：网页与手机默认 Fish Audio 音色 + 收藏 Fish Audio 公开声音 ——

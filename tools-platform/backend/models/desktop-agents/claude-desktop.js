@@ -49,10 +49,11 @@ async function run(command, argument) {
         throw failure(result.code || 'DESKTOP_REJECTED', result.error || 'Claude 桌面操作失败');
     return result;
 }
-const driver = { models: () => run('models'), setModel: args => run('set-model', args), status: () => run('status'), prepare: () => run('prepare'), snapshot: () => run('snapshot'), press: title => run('press', { title }), paste: text => run('paste', { text }), clear: args => run('clear', args), submit: previous => run('submit', { previous }), restore: previous => run('restore', { previous }), interaction: title => run('interaction', { title }), choose: args => run('choose', args) };
+const driver = { models: () => run('models'), setModel: args => run('set-model', args), status: () => run('status'), prepare: () => run('prepare'), snapshot: () => run('snapshot'), press: title => run('press', { title }), paste: text => run('paste', { text }), clear: args => run('clear', args), submit: previous => run('submit', { previous }), submitDraft: args => run('submit-draft', args), restore: previous => run('restore', { previous }), interaction: title => run('interaction', { title }), choose: args => run('choose', args) };
 driver.openSession = id => exec('/usr/bin/open', ['-b', 'com.anthropic.claudefordesktop', `claude://code/continue?session=${encodeURIComponent(id)}`], 5000);
 const unsubmittedPastes = new WeakMap();
 const draftHash = value => crypto.createHash('sha256').update(value).digest('hex');
+const DRAFT_ACTIONS = ['send', 'aside', 'clear'];
 
 function interactionId(row, pending) {
     return crypto.createHash('sha256').update(JSON.stringify([row.id, row.title, pending.prompt, pending.options])).digest('hex');
@@ -153,7 +154,7 @@ async function send(row, text, options = {}) {
         // has been activated. Prepare before looking up a title, not after it.
         if (d.prepare)
             focus.previous = (await d.prepare()).previous || '';
-        await attempt(row, text, d, options.wait || (ms => new Promise(r => setTimeout(r, ms))), focus, options.model || '');
+        return await attempt(row, text, d, options.wait || (ms => new Promise(r => setTimeout(r, ms))), focus, options.model || '', options.draftAction || '');
     }
     catch (error) {
         if (focus.previous)
@@ -161,7 +162,28 @@ async function send(row, text, options = {}) {
         throw error;
     }
 }
-async function attempt(row, text, d, wait, focus, model) {
+async function restoreAsideDraft(row, draftRaw, d, wait) {
+    try {
+        for (let n = 0; n < 20; n++) {
+            const state = parse(await d.snapshot());
+            if (state.current !== row.title || state.composers.length !== 1) return false;
+            if (!normalize(state.composers[0])) break;
+            if (n === 19) return false;
+            await wait(100);
+        }
+        await d.paste(draftRaw);
+        for (let n = 0; n < 8; n++) {
+            const state = parse(await d.snapshot());
+            if (state.current !== row.title || state.composers.length !== 1) return false;
+            if (normalize(state.composers[0]) === normalize(draftRaw)) return true;
+            await wait(100);
+        }
+        return false;
+    } catch {
+        return false;
+    }
+}
+async function attempt(row, text, d, wait, focus, model, draftAction = '') {
     let view = parse(await d.snapshot());
     for (let n = 0; n < 20 && !view.current && !view.rows.length && !view.composers.length; n++) {
         await wait(100);
@@ -188,44 +210,87 @@ async function attempt(row, text, d, wait, focus, model) {
         throw failure('DESKTOP_TARGET_UNCONFIRMED', `Claude 窗口中有 ${view.composers.length} 个输入框，无法确定发送位置`);
     if (view.busy)
         throw failure('DESKTOP_BUSY', '原会话正在运行，请等待当前回复结束或使用排队');
+    let keepAside = '';
     if (normalize(view.composers[0])) {
+        const rawDraft = view.composers[0];
         const previous = unsubmittedPastes.get(d);
-        const hash = draftHash(view.composers[0]);
-        if (!previous || previous.id !== row.id || previous.title !== row.title || previous.hash !== hash)
-            throw failure('DESKTOP_DRAFT', 'Claude 输入框有未发送内容，请先在桌面处理');
-        unsubmittedPastes.delete(d);
+        const hash = draftHash(rawDraft);
+        const isOwnRetry = Boolean(previous && previous.id === row.id && previous.title === row.title && previous.hash === hash);
+        if (!isOwnRetry && !DRAFT_ACTIONS.includes(draftAction)) {
+            throw Object.assign(
+                failure('DESKTOP_DRAFT', 'Claude 输入框有未发送内容，请先在桌面处理'),
+                { draft: { text: rawDraft.trim(), movable: true, readonly: false, sessionId: row.id, title: row.title, provider: 'claudecode' } }
+            );
+        }
+        if (!isOwnRetry && draftAction === 'send') {
+            if (typeof d.submitDraft === 'function') {
+                await d.submitDraft({ title: row.title, hash, previous: focus.previous });
+            } else {
+                await d.submit(focus.previous);
+            }
+            focus.previous = '';
+            for (let n = 0; n < 15; n++) {
+                const after = parse(await d.snapshot());
+                if (after.current !== row.title || !normalize(after.composers[0] || '') || after.busy) break;
+                await wait(100);
+            }
+            return normalize(rawDraft) === normalize(text) ? {} : { queue: true };
+        }
+        if (isOwnRetry) unsubmittedPastes.delete(d);
+        else if (draftAction === 'aside') keepAside = rawDraft;
         await d.clear({ title: row.title, hash });
         view = parse(await d.snapshot());
-        if (view.current !== row.title || view.busy || view.composers.length !== 1 || normalize(view.composers[0]))
-            throw failure('DESKTOP_TARGET_UNCONFIRMED', 'Claude 输入框清理后状态已变化，请检查桌面后重试');
+        if (view.current !== row.title || view.busy || view.composers.length !== 1 || normalize(view.composers[0])) {
+            const err = failure('DESKTOP_TARGET_UNCONFIRMED', 'Claude 输入框清理后状态已变化，请检查桌面后重试');
+            if (keepAside && normalize(view.composers[0] || '') !== normalize(keepAside)) err.draftLost = keepAside.trim();
+            throw err;
+        }
     }
-    // 当前显示的已经是所选模型就不再打开模型菜单（避免每次发送都在桌面上重新选一遍）
-    if (model && !sameModel(view.model, model)) { await d.setModel({ model, windowTitle: row.title }); view = parse(await d.snapshot()); if (view.current !== row.title || view.busy || view.composers.length !== 1 || normalize(view.composers[0])) throw failure('DESKTOP_TARGET_UNCONFIRMED', '模型选择后会话状态已变化，未发送'); }
-    const pasted = await d.paste(text);
-    focus.previous ||= pasted.previous || '';
-    view = parse(await d.snapshot());
-    for (let n = 0; n < 10 && view.current === row.title && view.composers.length === 1 && normalize(view.composers[0]) !== normalize(text); n++) {
-        await wait(100);
-        view = parse(await d.snapshot());
-    }
-    if (view.current !== row.title)
-        throw failure('DESKTOP_TARGET_UNCONFIRMED', '输入后 Claude 已切换会话，未发送；请检查 Claude 输入框');
-    if (view.composers.length !== 1 || normalize(view.composers[0]) !== normalize(text)) {
-        const partial = view.composers.length === 1 ? normalize(view.composers[0]) : '';
-        if (partial && normalize(text).startsWith(partial) && d.clear)
-            await d.clear({ title: row.title, hash: draftHash(view.composers[0]) }).catch(() => { });
-        throw failure('DESKTOP_REJECTED', 'Claude 输入框内容与待发送文字不一致，未发送；请检查 Claude 输入框');
-    }
-    unsubmittedPastes.delete(d);
     try {
-        await d.submit(focus.previous);
-        focus.previous = ''; // submit 自己切回
-    }
-    catch (error) {
-        // Native submit checks focus before pressing Return. Any other error
-        // leaves delivery uncertain and cannot authorize draft cleanup.
-        if (error.code === 'DESKTOP_FOCUS')
-            unsubmittedPastes.set(d, { id: row.id, title: row.title, hash: draftHash(view.composers[0]) });
+        // 当前显示的已经是所选模型就不再打开模型菜单（避免每次发送都在桌面上重新选一遍）
+        if (model && !sameModel(view.model, model)) { await d.setModel({ model, windowTitle: row.title }); view = parse(await d.snapshot()); if (view.current !== row.title || view.busy || view.composers.length !== 1 || normalize(view.composers[0])) throw failure('DESKTOP_TARGET_UNCONFIRMED', '模型选择后会话状态已变化，未发送'); }
+        const pasted = await d.paste(text);
+        focus.previous ||= pasted.previous || '';
+        view = parse(await d.snapshot());
+        for (let n = 0; n < 10 && view.current === row.title && view.composers.length === 1 && normalize(view.composers[0]) !== normalize(text); n++) {
+            await wait(100);
+            view = parse(await d.snapshot());
+        }
+        if (view.current !== row.title)
+            throw failure('DESKTOP_TARGET_UNCONFIRMED', '输入后 Claude 已切换会话，未发送；请检查 Claude 输入框');
+        if (view.composers.length !== 1 || normalize(view.composers[0]) !== normalize(text)) {
+            const partial = view.composers.length === 1 ? normalize(view.composers[0]) : '';
+            if (partial && normalize(text).startsWith(partial) && d.clear)
+                await d.clear({ title: row.title, hash: draftHash(view.composers[0]) }).catch(() => { });
+            throw failure('DESKTOP_REJECTED', 'Claude 输入框内容与待发送文字不一致，未发送；请检查 Claude 输入框');
+        }
+        unsubmittedPastes.delete(d);
+        try {
+            if (keepAside) {
+                await d.submit('');
+                const restored = await restoreAsideDraft(row, keepAside, d, wait);
+                if (focus.previous) {
+                    await d.restore(focus.previous).catch(() => { });
+                    focus.previous = '';
+                }
+                return restored ? {} : { draftLost: keepAside.trim() };
+            }
+            await d.submit(focus.previous);
+            focus.previous = ''; // submit 自己切回
+            return {};
+        }
+        catch (error) {
+            // Native submit checks focus before pressing Return. Any other error
+            // leaves delivery uncertain and cannot authorize draft cleanup.
+            if (error.code === 'DESKTOP_FOCUS')
+                unsubmittedPastes.set(d, { id: row.id, title: row.title, hash: draftHash(view.composers[0]) });
+            throw error;
+        }
+    } catch (error) {
+        if (keepAside) {
+            const restored = await restoreAsideDraft(row, keepAside, d, wait);
+            if (!restored) error.draftLost = keepAside.trim();
+        }
         throw error;
     }
 }

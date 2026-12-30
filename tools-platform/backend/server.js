@@ -328,6 +328,9 @@ function shouldProtectHtmlEntry(req) {
 app.get('/tools/motion-journal', (_req, res) =>
     res.set('Cache-Control', 'no-store').redirect('/custom-tools/motion-journal/index.html?standalone=1'));
 if (desktopLicenseAdminRoutes) app.use(desktopLicenseAdminRoutes.pageRouter);
+// 网页版卡片：页面里没有私人内容，内容都用通行证去取（routes/device-sim.js）
+const deviceSimRoutes = require('./routes/device-sim');
+app.use('/card', deviceSimRoutes.createPageRouter());
 app.use((req, res, next) => {
     if (!shouldProtectHtmlEntry(req)) return next();
     return checkHtmlAuth(req, res, async err => {
@@ -448,6 +451,7 @@ app.use('/api/device/recording', deviceRecordingRoutes.createDeviceRouter());
 const deviceLibraryRoutes = require('./routes/device-library');
 app.use('/api/device/library', deviceLibraryRoutes.createDeviceRouter());
 app.use('/api/device/apps', require('./routes/device-apps').createDeviceRouter());
+app.use('/api/device', deviceSimRoutes.createDeviceRouter());
 app.use('/api/device', deviceRoutes.createVoiceRouter());
 
 app.use('/api', checkAuth); // Protect all /api/* (except login, which is handled inside checkAuth)
@@ -582,6 +586,7 @@ app.use('/api/requirements', requirementsRoutes); // 需求管理 API
 app.use('/api/ai/schedules', require('./routes/dragon-claw-schedules')); // Dragon Claw /schedule 定时指令
 app.use('/api/ai', aiRoutes); // AI 服务 API
 app.use('/api/device-keys', deviceRoutes.createKeysRouter()); // 登录用户管理本人的设备钥匙
+app.use('/api/device-web', deviceSimRoutes.createOwnerRouter()); // 登录用户打开本人的网页版卡片
 app.use('/api/device-recordings', deviceRecordingRoutes.createPlayRouter()); // 登录用户播放本人设备的录音、给说话人改名
 app.use('/api/voice-people', deviceRecordingRoutes.createPeopleRouter()); // 登录用户管理本人的声纹名单
 app.use('/api/device-library', deviceLibraryRoutes.createLibraryRouter()); // 登录用户管理设备上看的书和听的歌，只有本人能看

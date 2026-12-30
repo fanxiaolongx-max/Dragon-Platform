@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "tool": {
+    "slug": "vbp-online-charging-kb",
+    "name": "VBP在线计费状态机",
+    "nameEn": "VBP Online Charging FSM",
+    "icon": "⚡",
+    "description": "3GPP PCC 架构（PCEF [SPS+SAS] ↔ Gy: OCS & Gx: PCRF）下的华为 VBP 在线计费知识体系与交互式状态机推演器：覆盖 7 大核心概念、SAS 7 态 × SPS 10 态耦合状态机、8 页 Visio 错误码/超时/CCSF 决策引擎、参数速查与 23 条核查台账。",
+    "descriptionEn": "Huawei VBP online charging (Gy/Gx) knowledge base and interactive state-machine simulator under 3GPP PCC (PCEF [SPS+SAS] ↔ OCS & PCRF): covers 7 core concepts, coupled SAS-7 × SPS-10 FSM, 8-page Visio decision engine, parameter reference, and 23-item audit ledger.",
+    "tags": [
+      "DPI信令",
+      "VBP在线计费",
+      "Gy/Gx状态机",
+      "PCEF/OCS/PCRF",
+      "故障推演"
+    ],
+    "href": "/tools/vbp-online-charging-kb",
+    "filePath": "/custom-tools/vbp-online-charging-kb/index.html",
+    "publicAccess": true,
+    "createdAt": "2026-12-30T19:52:00.000Z",
+    "updatedAt": "2026-12-30T18:05:17.353Z"
+  },
+  "history": null
+}

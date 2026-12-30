@@ -16,6 +16,7 @@
         const esc = value => String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
         const icons = {
             file: '<path d="M14 8 8 14a3 3 0 0 1-4-4l7-7a2 2 0 0 1 3 3l-7 7"/>',
+            trajectory: '<path d="M3 15c2.2-5 5.4-7.5 8.5-5.5s2.8 6.2 5.5 2.5"/><circle cx="3.5" cy="15" r="1.4" fill="currentColor" stroke="none"/><path d="M12.2 4.2 17.8 6l-2.6 1.1 1.4 2.4-1.3.7-1.4-2.4-1.4 2.1-.3-5.7Z" fill="currentColor" stroke="none"/>',
             references: '<path d="M7 7h9v10H7zM4 13H3V3h9v1"/>',
             skills: '<path d="m10 2 2 5 5 2-5 2-2 5-2-5-5-2 5-2 2-5Z"/>',
             connectors: '<circle cx="10" cy="5" r="2"/><circle cx="5" cy="15" r="2"/><circle cx="15" cy="15" r="2"/><path d="m9 7-3 6m5-6 3 6M7 15h6"/>',
@@ -27,7 +28,10 @@
         let current = '', revision = 0, hoverTimer;
         const hasSub = key => ['file', 'references', 'skills'].includes(key);
         function row(key, label) {
-            return `<button type="button" role="menuitem" data-composer-action="${esc(key)}"${hasSub(key) ? ' aria-haspopup="dialog" aria-expanded="false" aria-controls="dcAttachSubmenu"' : ''}>${glyph(key.split(':')[0])}<span>${esc(label)}</span>${hasSub(key) ? '<span class="dc-composer-chevron" aria-hidden="true">›</span>' : ''}</button>`;
+            const trajDot = key === 'file' && window.DragonTrajectoryUpload?.isEnabled?.()
+                ? '<span class="dc-traj-dot" aria-hidden="true"></span>'
+                : '';
+            return `<button type="button" role="menuitem" data-composer-action="${esc(key)}"${hasSub(key) ? ' aria-haspopup="dialog" aria-expanded="false" aria-controls="dcAttachSubmenu"' : ''}>${glyph(key.split(':')[0])}<span>${esc(label)}</span>${trajDot}${hasSub(key) ? '<span class="dc-composer-chevron" aria-hidden="true">›</span>' : ''}</button>`;
         }
         // 每台 AI Passport 一行：用它收音，录完自动转文字、写总结
         function recorders() {
@@ -51,6 +55,7 @@
             menu.querySelectorAll('[aria-expanded]').forEach(item => item.setAttribute('aria-expanded', 'false'));
         }
         function close(focus = false) {
+            window.DragonTrajectoryUpload?.closeContextMenu?.();
             closeSub(); menu.hidden = true; button.setAttribute('aria-expanded', 'false');
             if (focus) button.focus({ preventScroll: true });
         }
@@ -101,6 +106,18 @@
             sub.hidden = false;
             if (key === 'file') {
                 sub.insertAdjacentHTML('beforeend', subButton('upload', text('从本地添加文件', 'Upload from computer'), text('文档、表格、图片等 · 最多 5 个，每个 20 MB', 'Documents, spreadsheets, images · 5 files, 20 MB each')));
+                if (window.DragonTrajectoryUpload?.isEnabled?.()) {
+                    const cfg = window.DragonTrajectoryUpload.getConfig();
+                    const pill = window.DragonTrajectoryUpload.getModePill(cfg.mode);
+                    const tags = [
+                        cfg.driver === 'hand' ? text('手滑寄生', 'Hand') : text('拟人曲线', 'Fitts'),
+                        cfg.encrypt ? 'ECDH+AES' : text('明文', 'Plain'),
+                        cfg.fec ? 'FEC' : '',
+                        cfg.whiten ? text('白化', 'Whiten') : '',
+                        cfg.skipStego ? text('跳点', 'Skip') : ''
+                    ].filter(Boolean).join(' · ');
+                    sub.insertAdjacentHTML('beforeend', `<button type="button" class="dc-composer-trajectory-option" data-sub-action="trajectory-upload"><span class="dc-traj-opt-ico" aria-hidden="true">${glyph('trajectory')}</span><span><b class="dc-traj-opt-title">${esc(text('轨迹隐写添加文件', 'Trajectory Stego Upload'))}<span class="dc-traj-opt-pill">${esc(pill)}</span></b><small>${esc(tags)} · ${esc(text('Shift+拖拽直传', 'Shift+drop'))}</small></span></button>`);
+                }
             } else if (key === 'references') {
                 const files = filesFromChat();
                 const list = document.createElement('div'); list.className = 'dc-composer-options';
@@ -179,17 +196,40 @@
             if (action === 'tools') window.HomeMode?.set?.('tools', { focus: true });
         });
         menu.addEventListener('pointerover', event => {
+            if (window.DragonTrajectoryUpload?.isContextMenuOpen?.()) return;
             const item = event.target.closest('[data-composer-action]'); if (!item || event.pointerType === 'touch') return;
             clearTimeout(hoverTimer);
             if (hasSub(item.dataset.composerAction)) hoverTimer = setTimeout(() => openSub(item.dataset.composerAction), 100);
             else closeSub();
         });
         menu.addEventListener('pointerleave', () => clearTimeout(hoverTimer));
+        const openTrajectoryToggle = event => {
+            if (!event.shiftKey || !window.DragonTrajectoryUpload?.openContextMenu) return;
+            event.preventDefault();
+            event.stopPropagation();
+            clearTimeout(hoverTimer);
+            window.DragonTrajectoryUpload.openContextMenu({
+                x: event.clientX,
+                y: event.clientY,
+                onChange: () => {
+                    render();
+                    current = '';
+                    openSub('file', false);
+                }
+            });
+        };
+        menu.addEventListener('contextmenu', event => {
+            if (event.target.closest('[data-composer-action="file"]')) openTrajectoryToggle(event);
+        });
+        sub.addEventListener('contextmenu', event => {
+            if (event.target.closest('[data-sub-action="upload"], [data-sub-action="trajectory-upload"]')) openTrajectoryToggle(event);
+        });
         sub.addEventListener('click', event => {
             const action = event.target.closest('[data-sub-action]')?.dataset.subAction;
             if (action === 'back') { const key = current; closeSub(); menu.querySelector(`[data-composer-action="${key}"]`)?.focus(); }
             if (action === 'retry') { closeSub(); openSub('skills', true); }
             if (action === 'upload') { close(); button.focus(); document.getElementById('dcAttachInput')?.click(); }
+            if (action === 'trajectory-upload') { close(); button.focus(); document.getElementById('dcTrajectoryAttachInput')?.click(); }
             if (action === 'manage') { close(); window.HomeSkillHub?.open?.('skills'); }
         });
         for (const surface of [menu, sub]) surface.addEventListener('keydown', event => {
@@ -208,11 +248,18 @@
             if (event.key === 'Tab') close();
         });
         document.addEventListener('click', event => {
+            if (event.target?.closest?.('#dcTrajectoryContextMenu')) return;
             // render() replaces the clicked SVG. Its original event path still includes the button.
             const path = event.composedPath();
             if (![menu, sub, button].some(node => path.includes(node))) close();
         });
-        document.addEventListener('keydown', event => { if (event.key === 'Escape' && !menu.hidden) { event.preventDefault(); close(true); } });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !menu.hidden) {
+                if (window.DragonTrajectoryUpload?.isContextMenuOpen?.()) return;
+                event.preventDefault();
+                close(true);
+            }
+        });
         window.addEventListener('resize', position);
         document.addEventListener('scroll', event => { if (!menu.contains(event.target) && !sub.contains(event.target)) position(); }, true);
         form.addEventListener('submit', () => close());

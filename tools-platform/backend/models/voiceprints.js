@@ -26,6 +26,13 @@ const MAX_STRANGERS = 50;            // 没起名的人最多留这么多，太�
 const MIN_LEARN_MS = 700;            // 从录音里记人时，每小段至少有这么久的说话声
 const LEARNED_LIKENESS = 0.7;
 const LEARN_MS = 10 * 1000;          // 从录音里记一个人，清楚的说话声至少要有这么久
+const PASSIVE_LEARN_MS = 15 * 1000;  // 长录音自动强化熟人声纹：要求更长、更纯净的说话声
+const PASSIVE_NEED_CLIPS = 4;
+const PASSIVE_ANCHOR_MIN = 0.72;     // 自动强化必须和原始锚点非常像，绝不学歪
+const PASSIVE_MARGIN = 0.15;         // 自动强化必须明显领先名单里的其他人
+const REFINE_ANCHOR_MIN = 0.45;      // 手动标记强化已有声纹时的最低相似度防线
+const MAX_PROTOTYPES = 5;            // 每人每设备保留最多 5 组不同场景/语气的声纹子原型（samples[0] 永远是原始锚点）
+const PROTOTYPE_NOVELTY = 0.94;      // 与已有原型相似度低于此值才新增子原型，最大化覆盖不同环境/语气
 const SAME_PERSON = 0.4;             // 录入时几句话之间至少这么像
 // 松紧：1 宽松、2 适中、3 严格。允许比录入时几句话之间的相似度低这么多。
 // 不用固定的分数线：同一个麦克风、同样的环境会让所有人的分数一起变高或变低。
@@ -67,6 +74,72 @@ const unit = vector => {
 };
 const similarity = (a, b) => a.length === b.length ? a.reduce((sum, value, i) => sum + value * b[i], 0) : 0;
 const average = vectors => unit(vectors[0].map((_, i) => vectors.reduce((sum, vector) => sum + vector[i], 0)));
+const blend = (a, b, alpha) => unit(a.map((value, i) => value * (1 - alpha) + b[i] * alpha));
+
+function parseSamples(raw, fallback) {
+    try {
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(parsed) && parsed.length && Array.isArray(parsed[0]) && parsed[0].length === fallback.length) {
+            return parsed;
+        }
+    } catch (_) { /* fallback to single centroid */ }
+    return [fallback];
+}
+
+/**
+ * 融合新声纹到已有记录：
+ * - samples[0] 始终保留为初始锚点，防止多轮更新后发生缓慢漂移；
+ * - 中心向量采用有界加权融合（单次最大权重 28%），且融合后必须仍贴近锚点；
+ * - 声学条件明显不同（如远近、房间、语种、语气变化）时追加子原型（最多 5 组），满额时替换最冗余的非锚点原型。
+ */
+function mergePrint(existing, { print, db, like, goodMs = LEARN_MS, nowAt }) {
+    const oldCount = Math.max(1, Number(existing.sampleCount) || 1);
+    const samples = existing.samples?.length ? existing.samples.map(v => [...v]) : [[...existing.print]];
+    const anchor = samples[0];
+    const newWeight = Math.min(2.0, Math.max(0.5, goodMs / 15000));
+    const cappedOld = Math.min(oldCount, 8);
+    const alpha = Math.min(0.28, newWeight / (cappedOld + newWeight));
+    const candidateCentroid = blend(existing.print, print, alpha);
+    const nextCentroid = similarity(candidateCentroid, anchor) >= Math.max(LOWEST, 0.55)
+        ? candidateCentroid
+        : existing.print;
+
+    const maxSim = Math.max(...samples.map(vec => similarity(vec, print)));
+    if (maxSim < PROTOTYPE_NOVELTY) {
+        if (samples.length < MAX_PROTOTYPES) {
+            samples.push(print);
+        } else {
+            // 保留 samples[0] 锚点，找最冗余（与其他原型最像）的非锚点槽位替换
+            let replaceIdx = 1;
+            let highestRedundancy = -1;
+            for (let i = 1; i < samples.length; i++) {
+                const maxOther = Math.max(...samples.filter((_, j) => j !== i).map(vec => similarity(samples[i], vec)));
+                if (maxOther > highestRedundancy) {
+                    highestRedundancy = maxOther;
+                    replaceIdx = i;
+                }
+            }
+            samples[replaceIdx] = print;
+        }
+    }
+
+    const nextDb = Number.isFinite(db) && db > 0
+        ? existing.db * (1 - alpha) + db * alpha
+        : existing.db;
+    const nextLike = Number.isFinite(like) && like > 0
+        ? Math.max(LEARNED_LIKENESS, existing.likeness * 0.85 + like * 0.15)
+        : existing.likeness;
+    const nextCount = oldCount + 1;
+    return {
+        model: MODEL,
+        print: JSON.stringify(nextCentroid),
+        samples: JSON.stringify(samples),
+        sample_count: nextCount,
+        db: nextDb,
+        likeness: nextLike,
+        created_at: nowAt
+    };
+}
 
 /** 几句话两两之间平均有多像。 */
 function likeness(vectors) {
@@ -149,6 +222,9 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
             created_at INTEGER NOT NULL,
             PRIMARY KEY (person_id, source, model)
         )`);
+        const printCols = await all('PRAGMA table_info(voice_prints)');
+        if (!printCols.some(column => column.name === 'samples')) await run('ALTER TABLE voice_prints ADD COLUMN samples TEXT');
+        if (!printCols.some(column => column.name === 'sample_count')) await run('ALTER TABLE voice_prints ADD COLUMN sample_count INTEGER NOT NULL DEFAULT 1');
         await migrateSingle();
     })().catch(error => { ready = null; throw error; }));
 
@@ -164,9 +240,9 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
         await run('DROP TABLE device_voiceprints');
     }
 
-    const savePrint = (personId, source, { model, print, db, likeness: like, created_at: at }) => run(
-        'INSERT OR REPLACE INTO voice_prints (person_id, source, model, print, db, likeness, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [personId, source, model, print, db, like, at]);
+    const savePrint = (personId, source, { model, print, samples = null, sample_count: sampleCount = 1, db, likeness: like, created_at: at }) => run(
+        'INSERT OR REPLACE INTO voice_prints (person_id, source, model, print, samples, sample_count, db, likeness, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [personId, source, model, print, samples, Math.max(1, Number(sampleCount) || 1), db, like, at]);
 
     /** 名单，按添加的先后；prints 是能用于当前模型的声纹。strangers：连没起名的人一起。 */
     async function people(username, strangers = false) {
@@ -175,7 +251,17 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
         const prints = await all('SELECT p.* FROM voice_prints p JOIN voice_people w ON w.id = p.person_id WHERE w.username = ? AND p.model = ?', [username, MODEL]);
         return rows.map(row => ({
             id: row.id, name: row.name, canAsk: Boolean(row.can_ask), named: Boolean(row.named),
-            prints: prints.filter(item => item.person_id === row.id).map(item => ({ source: item.source, print: JSON.parse(item.print), db: item.db, likeness: item.likeness }))
+            prints: prints.filter(item => item.person_id === row.id).map(item => {
+                const vec = JSON.parse(item.print);
+                return {
+                    source: item.source,
+                    print: vec,
+                    samples: parseSamples(item.samples, vec),
+                    sampleCount: Math.max(1, Number(item.sample_count) || 1),
+                    db: item.db,
+                    likeness: item.likeness
+                };
+            })
         }));
     }
 
@@ -186,7 +272,13 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
         return row;
     }
 
-    const closest = (person, print) => Math.max(...person.prints.map(item => similarity(item.print, print)), -1);
+    const printScore = (item, vector) => {
+        const center = similarity(item.print, vector);
+        if (!item.samples || item.samples.length <= 1) return center;
+        const bestProto = Math.max(...item.samples.map(vec => similarity(vec, vector)));
+        return Math.max(center, bestProto * 0.985);
+    };
+    const closest = (person, print) => Math.max(...person.prints.map(item => printScore(item, print)), -1);
     async function forget(id) {
         await run('DELETE FROM voice_prints WHERE person_id = ?', [id]);
         await run('DELETE FROM voice_people WHERE id = ?', [id]);
@@ -216,7 +308,7 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
             const base = Math.max(LOWEST, item.likeness - (MARGINS[level] || MARGINS[2]) - (same.length ? 0 : OTHER_DEVICE_EASE));
             // 不同设备的音量没有可比性
             const limit = base - (speech.ms < SHORT_MS ? SHORT_EASE : 0) + (!anyVolume && same.length && db <= -QUIET_DB ? QUIET_EXTRA : 0);
-            return { id: person.id, name: person.name, canAsk: person.canAsk, sameDevice: same.length > 0, score: similarity(item.print, vector), limit, db };
+            return { id: person.id, name: person.name, canAsk: person.canAsk, sameDevice: same.length > 0, score: printScore(item, vector), limit, db };
         });
         return results.sort((a, b) => b.score - b.limit - (a.score - a.limit))[0];
     }
@@ -232,13 +324,13 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
                 }))
             };
         },
-        /** 网页管理用：{ available, people: [{ id, name, canAsk, named, prints: [{ source, sample }] }] }，sample 表示有样音可听。 */
+        /** 网页管理用：{ available, people: [{ id, name, canAsk, named, prints: [{ source, sample, sampleCount }] }] }，sample 表示有样音可听。 */
         async overview(username) {
             return {
                 available: available(),
                 people: (await people(username, true)).map(person => ({
                     id: person.id, name: person.name, canAsk: person.canAsk, named: person.named,
-                    prints: person.prints.map(({ source }) => ({ source, sample: fs.existsSync(samplePath(person.id, source)) }))
+                    prints: person.prints.map(({ source, sampleCount }) => ({ source, sample: fs.existsSync(samplePath(person.id, source)), sampleCount }))
                 }))
             };
         },
@@ -250,27 +342,59 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
             return target && fs.existsSync(target) ? target : null;
         },
         /**
-         * 从录音里记住一个人。clips 是这个人的几小段声音。返回 { learned, name, message }，不能记时 message 是原因。
-         * 名单里没有就新加一个；声音太短、混了别人、像名单里另一个人时都不记，免得以后认错。
-         * dry：只看能不能记；auto：没起名的人，自动叫“陌生人 N”，以后的录音里能对上同一个人，永远不能提问。
+         * 从录音里记住或强化一个人。clips 是这个人的几小段声音。返回 { learned, refined, sampleCount, name, message }。
+         * - 名单里没有就新加一个；已有声纹且通过锚点一致性与防混淆校验时，融合增强中心向量并积累多场景子原型，让后续识别更准。
+         * - dry：只看能不能记；auto：没起名的人自动记成“陌生人 N”；passive：长录音高置信度自动强化熟人声纹（要求更严）。
          */
-        async learn({ username, name = '', source, clips, canAsk = false, dry = false, auto = false }) {
-            const no = message => ({ learned: false, name, message });
+        async learn({ username, name = '', source, clips, canAsk = false, dry = false, auto = false, passive = false }) {
+            const no = message => ({ learned: false, refined: false, name, message });
             if (!available()) return no('电脑上还没装好声纹组件');
             const heard = clips.map(pcm => ({ pcm, speech: speechOnly(pcm) })).filter(item => item.speech.ms >= MIN_LEARN_MS)
                 .map(item => ({ ...item, vector: embed(item.speech.samples) })).filter(item => item.vector?.length);
             const middle = heard.length ? average(heard.map(item => item.vector)) : [];
             const good = heard.filter(item => similarity(middle, item.vector) >= SAME_PERSON);
-            if (good.length < NEED_CLIPS || good.reduce((sum, item) => sum + item.speech.ms, 0) < LEARN_MS) return no(`这个人说得太短，清楚的话不到 ${LEARN_MS / 1000} 秒`);
+            const goodMs = good.reduce((sum, item) => sum + item.speech.ms, 0);
+            const minClips = passive ? PASSIVE_NEED_CLIPS : NEED_CLIPS;
+            const minMs = passive ? PASSIVE_LEARN_MS : LEARN_MS;
+            if (good.length < minClips || goodMs < minMs) return no(`这个人说得太短，清楚的话不到 ${minMs / 1000} 秒`);
             if (good.length < heard.length * 0.7) return no('这些话里像是混了别人的声音');
             const print = average(good.map(item => item.vector));
             const everyone = await people(username, true);
             const person = auto ? undefined : everyone.find(item => item.named && item.name === name);
-            const alike = everyone.find(other => other !== person && (auto || other.named) && closest(other, print) >= (auto ? RECORDING_LOWEST : ALIKE));
+            const otherScores = everyone
+                .filter(other => other !== person && (auto || other.named) && other.prints.length)
+                .map(other => ({ other, score: closest(other, print) }))
+                .sort((a, b) => b.score - a.score);
+            const topOther = otherScores[0] || null;
+            const alike = topOther && topOther.score >= (auto ? RECORDING_LOWEST : ALIKE) ? topOther.other : null;
             // 只看能不能记时还不知道要叫什么：像名单里的人，也可能就是要改成那个人
-            if (dry) return { learned: false, name, message: '', can: true };
+            if (dry) return { learned: false, refined: false, name, message: '', can: true };
             if (alike) return no(`这个声音和“${alike.name}”很像`);
-            if (person?.prints.some(item => item.source === source)) return no(`“${name}”已经录过声纹，保持不变`);
+
+            const existingSameSource = person?.prints.find(item => item.source === source);
+            if (existingSameSource) {
+                const anchor = existingSameSource.samples?.[0] || existingSameSource.print;
+                const anchorSim = similarity(anchor, print);
+                const minAnchor = passive ? PASSIVE_ANCHOR_MIN : Math.max(LOWEST, REFINE_ANCHOR_MIN);
+                if (anchorSim < minAnchor) return no(`这个声音和已录的“${name}”不太像`);
+                if (passive && topOther && anchorSim - topOther.score < PASSIVE_MARGIN) {
+                    return no(`这段录音区分度不够，未自动强化`);
+                }
+                const dbAvg = good.reduce((sum, item) => sum + item.speech.db, 0) / good.length;
+                const likeAvg = likeness(good.map(item => item.vector));
+                const merged = mergePrint(existingSameSource, { print, db: dbAvg, like: likeAvg, goodMs, nowAt: now() });
+                if (canAsk && !passive) await run('UPDATE voice_people SET can_ask = 1 WHERE id = ?', [person.id]);
+                await savePrint(person.id, source, merged);
+                return {
+                    learned: true,
+                    refined: true,
+                    sampleCount: merged.sample_count,
+                    name,
+                    message: passive ? '' : `已用这段录音强化了“${name}”的声纹（共 ${merged.sample_count} 组样本），以后识别会更准`
+                };
+            }
+
+            if (passive) return no('未找到同设备已有声纹');
             if (person?.prints.length && closest(person, print) < LOWEST) return no(`这个声音和已录的“${name}”不太像`);
             if (!auto && !person && everyone.filter(item => item.named).length >= MAX_PEOPLE) return no(`声纹名单最多 ${MAX_PEOPLE} 个人`);
             const id = person?.id || crypto.randomUUID();
@@ -282,21 +406,22 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
             if (!person) await run('INSERT INTO voice_people (id, username, name, can_ask, created_at, named) VALUES (?, ?, ?, ?, ?, ?)', [id, username, name, canAsk && !auto ? 1 : 0, now(), auto ? 0 : 1]);
             else if (canAsk) await run('UPDATE voice_people SET can_ask = 1 WHERE id = ?', [id]);
             await savePrint(id, source, {
-                model: MODEL, print: JSON.stringify(print), db: good.reduce((sum, item) => sum + item.speech.db, 0) / good.length,
+                model: MODEL, print: JSON.stringify(print), samples: JSON.stringify([print]), sample_count: 1,
+                db: good.reduce((sum, item) => sum + item.speech.db, 0) / good.length,
                 // 聊天时每句都短，互相比出来的相似度偏低，会让以后认人变得太松
                 likeness: Math.max(LEARNED_LIKENESS, likeness(good.map(item => item.vector))), created_at: now()
             });
             const best = good.reduce((a, b) => b.speech.ms > a.speech.ms ? b : a);
             await saveSample(id, source, best.pcm).catch(error => console.warn('[device] voice sample not saved:', error.message));
-            return { learned: true, name, message: auto ? '' : `记住了“${name}”的声音，以后会自动认出` };
+            return { learned: true, refined: false, sampleCount: 1, name, message: auto ? '' : `记住了“${name}”的声音，以后会自动认出` };
         },
         /** 自动记下的“陌生人 N”还在不在。 */
         async stranger(username, name) {
             return (await people(username, true)).find(item => !item.named && item.name === name) || null;
         },
         /**
-         * 给“陌生人 N”起名：变成名单里的人；名单里已有这个名字就把声纹并过去。keep = false 时不要这份声纹。
-         * 返回 { learned, message }。
+         * 给“陌生人 N”起名：变成名单里的人；名单里已有这个名字就把声纹并过去或融合强化同设备声纹。keep = false 时不要这份声纹。
+         * 返回 { learned, refined, message }。
          */
         async nameStranger({ username, name, to, canAsk = false, keep = true }) {
             const person = await this.stranger(username, name);
@@ -306,25 +431,51 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
             const target = everyone.find(item => item.name === clean);
             if (keep && !target && everyone.length < MAX_PEOPLE) {
                 await run('UPDATE voice_people SET name = ?, named = 1, can_ask = ?, created_at = ? WHERE id = ?', [clean, canAsk ? 1 : 0, now(), person.id]);
-                return { learned: true, message: `记住了“${clean}”的声音，以后会自动认出` };
+                return { learned: true, refined: false, message: `记住了“${clean}”的声音，以后会自动认出` };
             }
             let message = keep && !target ? `声纹名单最多 ${MAX_PEOPLE} 个人，没有记住声音` : '';
             let learned = false;
+            let refined = false;
+            let latestCount = 1;
             if (keep && target) {
                 const fits = !target.prints.length || Math.max(...person.prints.map(item => closest(target, item.print))) >= LOWEST;
                 if (!fits) message = `这个声音和已录的“${clean}”不太像，没有并进声纹`;
                 else {
-                    for (const { source } of person.prints.filter(item => !target.prints.some(other => other.source === item.source))) {
-                        await run('UPDATE voice_prints SET person_id = ? WHERE person_id = ? AND source = ?', [target.id, person.id, source]);
-                        await fsp.rename(samplePath(person.id, source), samplePath(target.id, source)).catch(() => {});
-                        learned = true;
+                    for (const item of person.prints) {
+                        const existing = target.prints.find(other => other.source === item.source);
+                        if (!existing) {
+                            await run('UPDATE voice_prints SET person_id = ? WHERE person_id = ? AND source = ?', [target.id, person.id, item.source]);
+                            await fsp.rename(samplePath(person.id, item.source), samplePath(target.id, item.source)).catch(() => {});
+                            learned = true;
+                        } else {
+                            const anchor = existing.samples?.[0] || existing.print;
+                            if (similarity(anchor, item.print) >= Math.max(LOWEST, REFINE_ANCHOR_MIN)) {
+                                const merged = mergePrint(existing, {
+                                    print: item.print,
+                                    db: item.db,
+                                    like: item.likeness,
+                                    goodMs: LEARN_MS,
+                                    nowAt: now()
+                                });
+                                await savePrint(target.id, item.source, merged);
+                                learned = true;
+                                refined = true;
+                                latestCount = merged.sample_count;
+                            } else {
+                                message = `这个声音和已录的“${clean}”不太像，没有并进声纹`;
+                            }
+                        }
                     }
                     if (canAsk) await run('UPDATE voice_people SET can_ask = 1 WHERE id = ?', [target.id]);
-                    message = learned ? `“${clean}”的声纹补上了` : '';
+                    if (refined) {
+                        message = `已将这段声音融合强化到“${clean}”的声纹（共 ${latestCount} 组样本），以后识别会更准`;
+                    } else if (learned) {
+                        message = `“${clean}”的声纹补上了`;
+                    }
                 }
             }
             await forget(person.id);
-            return { learned, message };
+            return { learned, refined, message };
         },
         /** 加一个人，返回 ID。名单里的第一个人是账号本人，可以提问；之后加的默认不能。 */
         async addPerson(username, name) {
@@ -368,12 +519,13 @@ function createVoiceprints({ embed = modelEmbed, available = () => Boolean(loadE
             }
             const print = average(next.map(clip => clip.vector));
             await savePrint(person.id, source, {
-                model: MODEL, print: JSON.stringify(print), db: next.reduce((sum, clip) => sum + clip.db, 0) / next.length,
+                model: MODEL, print: JSON.stringify(print), samples: JSON.stringify([print]), sample_count: 1,
+                db: next.reduce((sum, clip) => sum + clip.db, 0) / next.length,
                 likeness: likeness(next.map(clip => clip.vector)), created_at: now()
             });
             await saveSample(person.id, source, pcm).catch(error => console.warn('[device] voice sample not saved:', error.message));
             pending.delete(slot(person.id, source));
-            const alike = (await people(username)).find(other => other.id !== person.id && other.prints.some(item => similarity(item.print, print) >= ALIKE));
+            const alike = (await people(username)).find(other => other.id !== person.id && closest(other, print) >= ALIKE);
             return alike ? `录好了，但和“${alike.name}”的声音很像，可能会认错。` : '';
         },
         /**

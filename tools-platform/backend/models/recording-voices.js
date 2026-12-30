@@ -9,7 +9,7 @@ const voiceprints = require('./voiceprints');
 
 const RATE = 16000;
 const PIECE_SECONDS = 5;             // 记声音时切成这么长的小段，互相比较，剔除混进来的别人
-const MAX_PIECES = 16;
+const MAX_PIECES = 24;               // 长录音跨时段最多采样 24 段（约 2 分钟），覆盖开头/中间/结尾的不同语气与距离
 const STRANGER = /^陌生人 \d+$/;
 const LIST_MAX = 20;
 const { UNKNOWN } = recordings;
@@ -57,11 +57,24 @@ async function readClip(rec, from, seconds, ffmpeg = require('./local-speech').c
     });
 }
 
-/** 最长的几段先取，每段切成小块。 */
+/** 跨时段轮询采样最长的多段发言，避免长录音只采到同一分钟的单一语气。 */
 function pieces(segments) {
+    const turns = [...segments]
+        .filter(item => item.end - item.at >= 0.7)
+        .sort((a, b) => (b.end - b.at) - (a.end - a.at))
+        .map(item => ({ cursor: item.at, end: item.end }));
     const list = [];
-    for (const item of [...segments].sort((a, b) => (b.end - b.at) - (a.end - a.at))) {
-        for (let at = item.at; item.end - at >= 0.7 && list.length < MAX_PIECES; at += PIECE_SECONDS) list.push([at, Math.min(PIECE_SECONDS, item.end - at)]);
+    while (list.length < MAX_PIECES && turns.length) {
+        let progressed = false;
+        for (const turn of turns) {
+            if (list.length >= MAX_PIECES) break;
+            if (turn.end - turn.cursor < 0.7) continue;
+            const len = Math.min(PIECE_SECONDS, turn.end - turn.cursor);
+            list.push([turn.cursor, len]);
+            turn.cursor += len;
+            progressed = true;
+        }
+        if (!progressed) break;
     }
     return list;
 }
@@ -145,6 +158,16 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
         }
     }
 
+    /** 长录音自动强化熟人声纹：对本段录音中清晰且高置信度匹配到的已命名说话人，保守融合新场景样本（防漂移、防混音）。 */
+    async function refineKnown(rec, cuts) {
+        for (const name of new Set(cuts.map(item => item.name).filter(item => item && !UNKNOWN.test(item)))) {
+            const mine = cuts.filter(item => item.name === name);
+            const totalSec = mine.reduce((sum, item) => sum + Math.max(0, item.end - item.start), 0);
+            if (totalSec < 15) continue;
+            await remember(rec, mine.map(item => ({ at: item.start, end: item.end })), { name, passive: true });
+        }
+    }
+
     const swapNotes = (notes, from, to) => {
         const swap = text => text.replace(new RegExp(`${from}(?!\\d)`, 'g'), () => to);
         return notes && {
@@ -219,7 +242,7 @@ function createRecordingVoices({ chats = require('./ai-chat-repository'), people
         return { ...result, learned: Boolean(kept?.learned), message: [kept?.message, result.message].filter(Boolean).join('；') };
     }
 
-    return { list, parts: partsOf, rename, check, nameStranger, keepStrangers };
+    return { list, parts: partsOf, rename, check, nameStranger, keepStrangers, refineKnown };
 }
 
 module.exports = { createRecordingVoices, parseReply, readClip, pieces, safeName };

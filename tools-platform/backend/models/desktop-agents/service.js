@@ -250,7 +250,15 @@ async function send(owner, provider, id, { text, requestId, mode = 'send', model
             // 模拟操作只能按标题认会话：同名会话无法区分时不发送
             if (state.rows.filter(r => r.provider === 'claudecode' && r.title === row.title).length > 1)
                 throw Object.assign(new Error('Claude 有同名会话，无法确认发送目标；请先在桌面重命名'), { code: 'DESKTOP_TARGET_UNCONFIRMED' });
-            await claude.send(row, text, {model});
+            const result = await claude.send(row, text, { model, draftAction });
+            draftLost = result?.draftLost || '';
+            if (result?.queue) {
+                await repo.settle(owner, requestId, 'rejected', '已改为排队发送');
+                const queued = await enqueue(owner, provider, id, { text, requestId: require('node:crypto').randomUUID(), model });
+                const entry = queues.get(queueKey(owner, provider, id));
+                if (entry) Object.assign(entry, { sent: Date.now(), sawBusy: false });
+                return queued;
+            }
         }
         if (provider === 'workbuddy')
             await wb.send(row, text, model);

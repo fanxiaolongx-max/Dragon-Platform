@@ -79,7 +79,8 @@ data class DeviceRevokeResponse(
 @Serializable
 data class VoicePrintItem(
     val source: String = "",
-    val sample: Boolean = false
+    val sample: Boolean = false,
+    val sampleCount: Int = 1
 )
 
 @Serializable
@@ -143,7 +144,31 @@ data class RenameRecordingSpeakerRequest(
 @Serializable
 data class RenameRecordingSpeakerResponse(
     val message: String? = null,
-    val renamed: Int? = null
+    val renamed: Int? = null,
+    val content: String? = null,
+    val learned: Boolean = false
+)
+
+data class RecordingTranscriptLine(
+    val index: Int,
+    val timeLabel: String,
+    val speaker: String,
+    val text: String,
+    val startSeconds: Double,
+    val endSeconds: Double,
+    val speakerLineCount: Int
+) {
+    val isUnknownSpeaker: Boolean
+        get() = speaker.isNotBlank() && UNKNOWN_SPEAKER_REGEX.matches(speaker)
+
+    companion object {
+        private val UNKNOWN_SPEAKER_REGEX = Regex("^(?:说话人|陌生人) \\d+$")
+    }
+}
+
+data class ParsedRecordingReply(
+    val headerMarkdown: String,
+    val lines: List<RecordingTranscriptLine>
 )
 
 // --- Desktop Agent Quotas & Settings (/api/desktop-agents/quota & /settings) ---

@@ -1,6 +1,6 @@
 /* 旧月报：只统一顶部入口与操作区。报告正文会导出成 PDF、图片和邮件，版式保持原样。 */
 body.monthly-page { background: var(--canvas); }
-.monthly-top-links { display: flex; flex-wrap: wrap; gap: 10px; margin: calc(var(--navbar-h, 60px) + 14px) 20px 0; }
+.monthly-top-links { display: flex; flex-wrap: wrap; gap: 10px; max-width: 1760px; box-sizing: border-box; margin: calc(var(--navbar-h, 60px) + 14px) auto 0; padding: 0 24px; }
 .monthly-page .monthly-top-link { display: inline-flex; align-items: center; height: 36px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--btn-line); border-radius: 7px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; }
 .monthly-page .monthly-top-link:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .monthly-page .report-header > .source-info-wrapper .data-source-badge { padding: 0; border: 0; background: none; color: var(--ink-2); font-size: 12px; font-weight: 400; letter-spacing: 0; }

@@ -151,11 +151,58 @@ app.whenReady().then(async () => {
     await evaluate(`document.querySelector('.tools-dialog-close').click();document.getElementById('v2UserBtn').click();document.querySelector('.v2-account [data-v2-do="checkUpdate"]').click();true`);
     assert.ok(await evaluate(`document.querySelector('.tools-dialog').textContent.includes('desktop app')`));
     await evaluate(`document.querySelector('.tools-dialog-close')?.click();HomeShell.closePop();true`);
-    // 发现应用菜单：点击菜单内的工具后，浮层必须自动关闭
-    await evaluate(`window.HomeWorkspace = window.HomeWorkspace || {}; window.HomeWorkspace.getTools = () => [{ id: 'f12', title: 'F12扩展打包', href: '/tools/f12-to-extension', group: '推荐' }]; true`);
+    // 发现应用菜单：右键应用条目弹出统一右键菜单（置顶“在当前页打开 / 在新标签页打开 / 复制链接”），左键点击自动关闭浮层
+    await evaluate(`window.HomeWorkspace = window.HomeWorkspace || {}; window.HomeWorkspace.getTools = () => [{ id: 'custom:f12-to-extension', title: 'F12扩展打包', href: '/tools/f12-to-extension', group: '推荐' }]; true`);
     await evaluate(`document.getElementById('v2DiscoverBtn').click(); true`);
     await until(`document.querySelector('.v2-discover').classList.contains('is-open')`);
     assert.equal(await evaluate(`document.querySelector('.v2-discover').classList.contains('is-open')`), true);
+    const ctxState = await evaluate(`(() => {
+        const row = document.querySelector('.v2-discover a.v2-app');
+        const rect = row.getBoundingClientRect();
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + 40, clientY: rect.top + 12 }));
+        const menu = document.querySelector('.tool-context-menu');
+        const actions = menu ? [...menu.querySelectorAll('[data-tool-action]')].map(b => b.dataset.toolAction) : [];
+        return {
+            menuOpen: Boolean(menu && HomeToolMenu.isOpen()),
+            discoverOpen: document.querySelector('.v2-discover').classList.contains('is-open'),
+            highlighted: row.classList.contains('is-context-open'),
+            topActions: actions.slice(0, 3)
+        };
+    })()`);
+    assert.deepEqual(ctxState, {
+        menuOpen: true,
+        discoverOpen: true,
+        highlighted: true,
+        topActions: ['open', 'external', 'copyLink']
+    }, 'right-clicking an app in Discover opens context menu with navigation actions on top');
+    // 第一次按 Esc 仅关闭右键菜单，发现应用浮层保持打开
+    await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true`);
+    assert.deepEqual(await evaluate(`({ menu: HomeToolMenu.isOpen(), discover: document.querySelector('.v2-discover').classList.contains('is-open'), hl: document.querySelector('.v2-discover a.v2-app').classList.contains('is-context-open') })`), { menu: false, discover: true, hl: false });
+    // 右键选择“在新标签页打开”会使用 standalone 链接打开新标签并收起发现应用浮层
+    const newTabResult = await evaluate(`(() => {
+        const prevOpen = window.open;
+        let opened = null;
+        window.open = (url) => { opened = url; return null; };
+        try {
+            const row = document.querySelector('.v2-discover a.v2-app');
+            const rect = row.getBoundingClientRect();
+            row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + 40, clientY: rect.top + 12 }));
+            document.querySelector('.tool-context-menu [data-tool-action="external"]').click();
+            return {
+                opened,
+                menuOpen: HomeToolMenu.isOpen(),
+                discoverOpen: document.querySelector('.v2-discover').classList.contains('is-open')
+            };
+        } finally {
+            window.open = prevOpen;
+        }
+    })()`);
+    assert.equal(newTabResult.menuOpen, false, 'clicking external closes context menu');
+    assert.equal(newTabResult.discoverOpen, false, 'clicking external closes discover popover');
+    assert.ok(String(newTabResult.opened || '').includes('standalone=1'), 'external action opens standalone tab URL');
+    // 重新打开后左键点击条目仍正常关闭浮层
+    await evaluate(`document.getElementById('v2DiscoverBtn').click(); true`);
+    await until(`document.querySelector('.v2-discover').classList.contains('is-open')`);
     await evaluate(`document.querySelector('.v2-discover a.v2-app').click(); true`);
     await until(`!document.querySelector('.v2-discover').classList.contains('is-open')`);
     assert.equal(await evaluate(`document.querySelector('.v2-discover').classList.contains('is-open')`), false, 'clicking a tool in discover menu closes the popover');

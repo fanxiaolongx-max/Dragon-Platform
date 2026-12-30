@@ -1,0 +1,107 @@
+// 真浏览器里跑网页版卡片（electron tests/device-web-browser.cjs <web-sim/build.py 的输出目录> [截图目录]）。
+// 服务器是假的，麦克风是网页里造的一段声音（不碰真的，系统不会来问）：核对打开、触摸、说话、出声、看门的登录和换新版。
+const { app, BrowserWindow } = require('electron');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict'), crypto = require('node:crypto');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'device-web-browser-'));
+process.env.TOOLS_DATA_DIR = path.join(temp, 'tools');
+app.setPath('userData', path.join(temp, 'electron'));
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+const express = require('../backend/node_modules/express');
+const web = require('../backend/models/device-web'), sim = require('../backend/models/device-sim'), voice = require('../backend/models/device-voice'), adpcm = require('../backend/models/device-adpcm');
+const routes = require('../backend/routes/device-sim');
+const [built, shots] = process.argv.slice(-2).every(arg => fs.existsSync(arg)) && fs.existsSync(path.join(process.argv.at(-2), 'manifest.json')) ? process.argv.slice(-2) : [process.argv.at(-1), ''];
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function main() {
+    await sim.publish(built);
+    const hash = crypto.createHash('sha256').update('test').digest('hex'), id = crypto.randomUUID(), user = { username: 'u', tenantId: 'default' }, turns = [];
+    const keys = {
+        activeKeyHashes: async () => [hash], listKeys: async () => [{ id, name: 'c', kind: '' }], openWeb: async () => ({ ...web.issue({ id, keyHash: hash }), name: 'c' }),
+        authenticate: async token => { const pass = web.read(token); return pass?.genuine(hash) ? { device: web.asWeb({ id, name: 'c' }), user } : null; }
+    };
+    const server = express();
+    server.use('/card', routes.createPageRouter());
+    server.use('/api/device-web', express.json(), (req, _res, next) => { req.user = user; next(); }, routes.createOwnerRouter({ keys }));
+    server.use('/api/device/web', express.json());
+    server.use('/api/device', routes.createDeviceRouter({ keys, publicUrl: async () => '' }));
+    server.post('/api/device/voice-turn', express.raw({ type: () => true, limit: '5mb' }), (req, res) => {
+        turns.push({ type: req.headers['content-type'], body: req.body, auth: req.headers.authorization });
+        res.type('application/x-device-voice-frames');
+        const send = (type, data) => res.write(voice.frame(type, Buffer.from(data)));
+        send('S', 'recognizing'); send('T', '你好'); send('R', '你好，我在网页里。');
+        const pcm = Buffer.alloc(16000 * 2 * 2), state = adpcm.createState();
+        for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(6000 * Math.sin(i / 16000 * 2 * Math.PI * 440)), i * 2);
+        for (let at = 0; at < pcm.length; at += 8192) send('A', adpcm.encode(state, pcm.subarray(at, at + 8192)));
+        send('D', '{"ok":true}');
+        res.end();
+    });
+    server.use('/api/device', (_req, res) => res.status(404).json({}));
+    const listening = await new Promise(resolve => { const s = server.listen(0, '127.0.0.1', () => resolve(s)); });
+    const page = new BrowserWindow({ show: false, width: 390, height: 760, webPreferences: { offscreen: true, backgroundThrottling: false } }), errors = [];
+    page.webContents.on('console-message', (_event, level, message) => { if (level >= 3) errors.push(message); });
+    await page.loadURL(`http://127.0.0.1:${listening.address().port}/card/blank`).catch(() => {});
+    const url = `http://127.0.0.1:${listening.address().port}/card/`;
+    await page.loadURL(url);
+    const run = code => page.webContents.executeJavaScript(`(async()=>{${code}})()`, true);
+    const shot = async name => { if (shots) fs.writeFileSync(path.join(shots, `${name}.png`), (await page.webContents.capturePage()).toPNG()); };
+    await run(`navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), out = c.createMediaStreamDestination(); o.frequency.value = 300; o.connect(out); o.start(); return out.stream; };`);
+    // 换成拿得到引擎的入口
+    await run(`document.querySelector('.cw')?.remove(); const m = await import('./app.js'); window.card = await m.start({ base: '' }); window.frames_ = 0; const p = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (...a) { window.frames_++; return p.apply(this, a); };`);
+    assert.equal(await run('return card.ok'), true);
+    await pause(700);
+    assert.equal(await run('return card.debug().view.home'), true);
+    await shot('home');
+
+    // 手指：点图标打开，主页键回来
+    const box = await run('const b = document.querySelector(".cw-canvas").getBoundingClientRect(); return [b.left, b.top, b.width, b.height]');
+    assert.ok(box[2] > 330 && box[0] >= 0 && box[0] + box[2] <= 390.5, `手机上屏幕要占满宽度：${box}`);
+    const spot = (x, y) => ({ x: Math.round(box[0] + x / 240 * box[2]), y: Math.round(box[1] + y / 320 * box[3]) });
+    const mouse = (type, at) => page.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
+    const tap = async at => { mouse('mouseDown', at); await pause(40); mouse('mouseUp', at); await pause(350); };
+    await tap(spot(33, 119));                                    // 设置
+    assert.equal(await run('return card.debug().view.id'), 1);
+    await shot('settings');
+    await run('document.querySelector(".cw-dock button").click()');
+    await pause(200);
+    assert.equal(await run('return card.debug().view.home'), true);
+
+    // 按住说话：麦克风的声音编好送出去，回答念出来
+    const talk = await run('const b = document.querySelector(".cw-talk").getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + 20) }');
+    mouse('mouseDown', talk);
+    await pause(2600);
+    mouse('mouseUp', talk);
+    await pause(1500);
+    if (!turns.length) await shot('talk-failed');
+    assert.equal(turns.length, 1, '说完要发出去一轮');
+    assert.equal(turns[0].type, 'audio/x-ima-adpcm');
+    assert.ok(turns[0].body.length > 8000 && turns[0].body.length < 26000, `录到的长度不对：${turns[0].body.length}`);
+    assert.match(turns[0].auth, /^Bearer dcw_/);
+    assert.equal(await run('return card.debug().view.busy'), true);
+    await shot('reply');
+    await pause(1900);
+    assert.equal(await run('return card.debug().view.busy'), false);
+
+    // 打字问
+    await run('card.debug().home(); document.querySelectorAll(".cw-dock button")[1].click(); const i = document.querySelector(".cw-ask input"); i.value = "几点了"; document.querySelector(".cw-ask").requestSubmit();');
+    await pause(600);
+    assert.equal(turns.length, 2);
+    assert.equal(turns[1].body.toString(), '几点了');
+    await run('card.debug().home()');
+
+    // 一步要花多久：手机比这台电脑慢五倍也要跑得动
+    const cost = await run('const e = card.debug(); e.home(); const from = performance.now(); for (let i = 0; i < 300; i++) e.step(); return (performance.now() - from) / 300');
+    assert.ok(cost < 3, `每一步 ${cost.toFixed(2)} 毫秒`);
+    // 发布了新的：看得出来
+    assert.equal(await run('return card.debug().outdated()'), false);
+    const next = path.join(temp, 'next');
+    fs.cpSync(built, next, { recursive: true });
+    const manifest = JSON.parse(fs.readFileSync(path.join(next, 'manifest.json')));
+    manifest.core = manifest.apps.snake;
+    fs.writeFileSync(path.join(next, 'manifest.json'), JSON.stringify(manifest));
+    await sim.publish(next);
+    assert.equal(await run('return card.debug().outdated()'), true);
+    assert.deepEqual(errors.filter(text => !/404/.test(text)), []);
+    listening.closeAllConnections(); listening.close();
+    console.log(`网页版卡片：通过（每一步 ${cost.toFixed(2)} 毫秒，录音 ${turns[0].body.length} 字节）`);
+}
+app.whenReady().then(main).then(() => app.exit(0), error => { console.error(error); app.exit(1); }).finally(() => fs.rmSync(temp, { recursive: true, force: true }));

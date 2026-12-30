@@ -267,11 +267,35 @@ function world(now = Date.now(), zone = localZone()) {
 
 // ---------- 单词和古诗 ----------
 
+/** 念出来的是 16 kHz，小应用一律按 24 kHz 放：每两个采样变三个（三次插值）。块可以任意切。 */
+function createUpsampler() {
+    let odd = Buffer.alloc(0), kept = [0, 0, 0], phase = 0;   // kept：前面的三个采样；phase：下一个输出点在它们后面多少个三分之一采样
+    return data => {
+        const all = odd.length ? Buffer.concat([odd, data]) : data, count = all.length >> 1;
+        odd = Buffer.from(all.subarray(count * 2));
+        const out = Buffer.alloc((Math.ceil(count * 3 / 2) + 1) * 2);
+        let n = 0;
+        for (let i = 0; i < count; i++) {
+            const [a, b, c] = kept, d = all.readInt16LE(i * 2);
+            for (; phase < 3; phase += 2) {   // b 和 c 之间
+                const t = phase / 3;
+                const y = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+                out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(y))), n++ * 2);
+            }
+            phase -= 3;
+            kept = [b, c, d];
+        }
+        return out.subarray(0, n * 2);
+    };
+}
+
 const GROUP = 10;
 const words = ({ from }) => {
     const at = wrap(from, WORDS.length);
     return Array.from({ length: GROUP }, (_, i) => WORDS[(at + i) % WORDS.length].join('\t') + '\n').join('');
 };
+/** 念单词再念例句。 */
+const wordSpeech = at => { const [word, , example] = WORDS[wrap(at, WORDS.length)]; return `${word}.\n${example}`; };
 const poemAt = at => { const index = wrap(at, POEMS.length); return { index, ...POEMS[index] }; };
 const poem = ({ at }) => { const { index, title, author, lines } = poemAt(at); return `${title}\t${author}\t${index}\n${lines.join('\n')}\n`; };
 const poemSpeech = at => { const { title, author, lines } = poemAt(at); return `${title}。${author.replace('·', '，')}。\n${lines.join('\n')}`; };
@@ -280,4 +304,4 @@ const DATA = { weather, radio: radioList, tv: () => require('./device-tv').list(
 /** 某个应用要的文字；不认识的返回 null。 */
 const read = async (id, query) => Object.hasOwn(DATA, id) ? DATA[id](query) : null;
 
-module.exports = { read, weather, cities, sky, radio, radioList, station, noise, createNoise, NOISES, calendar, lunar, dayLabel, world, words, poem, poemSpeech, today, WORDS, POEMS, RATE };
+module.exports = { read, weather, cities, sky, radio, radioList, station, noise, createNoise, NOISES, calendar, lunar, dayLabel, world, words, wordSpeech, poem, poemSpeech, today, createUpsampler, WORDS, POEMS, RATE };

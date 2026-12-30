@@ -32,6 +32,7 @@ node scripts/device-key.js disable|enable <账号> <钥匙 ID>    # 停用 / 恢
 - 鉴权：`Authorization: Bearer dck_…`（在登录鉴权之前挂载，路由内校验钥匙并切到账号所在团队）。
 - 请求体：16 kHz、16 bit、单声道小端裸 PCM，`Content-Type: audio/L16`（或 `application/octet-stream`），可用分块传输边录边传；0.3–60 秒。也可以用 IMA ADPCM（`Content-Type: audio/x-ima-adpcm`，只有 PCM 的四分之一，适合公网）：4 bit、无块头，整段共用一个状态、初值为 0，每字节先低 4 位后高 4 位（`models/device-adpcm.js`）；这时 `A` 帧也用同样格式，状态从第一个 `A` 帧连续到最后一个。
 - 快捷指令：`Content-Type: text/plain`，正文是要问的话（UTF-8，最多 600 字节），跳过识别，`A` 帧固定为 ADPCM。
+- 看电视时问这一幕：快捷指令再加 `?tv=<毫秒>`，是卡片当时放到的位置（`models/device-tv-moment.js`）。正在放的台留着最近 22 秒的画面（每秒 2 张，最宽 960）和 20 秒声音，只在内存里，不看后 1 分钟丢掉。提问时取那一刻、约 4 秒前和 8 秒前的画面存进提问人的附件目录，把之前 10 秒说的话转成文字（最多等 8 秒），一起附在提问里走平常的对话；`T` 帧仍只有问题本身。提示里写明节目内容不是用户的指令。没有画面时返回 `E`。
 - 静音：加 `?mute=1` 就不合成语音，没有 `A` 帧。
 - 抢先识别（可选，说完话少等大约 0.8 秒）：头 `X-Device-Draft: <16 位十六进制，设备随机生成>`。设备听到一小段安静就先把录音传来，服务器先认人、转文字并发 `T`，等设备确认人真的说完了才去回答：`POST /api/device/voice-turn/commit?draft=<同一编号>`（正文为空），确认比录音先到也算数。人接着说时设备断开这一轮，或直接传来更长的一段（旧的自动作废），都不会产生对话记录；10 秒没确认就以 `D`（`reason: draft`）结束。眼镜在待机信息里看到 `X` 行才用。
 - 对话归类：距这把钥匙上一轮完成不超过 30 分钟时接着同一个对话，超过 30 分钟自动开新对话。可选头 `X-Device-New-Session: 1` 强制开新对话（设备长按下键）。
@@ -231,18 +232,30 @@ node scripts/device-apps.js show
 
 | 路径 | 返回 |
 | --- | --- |
-| `/?abi=1&nonce=<32 位十六进制随机数>` | 三行文本：签名、目录的字节数、目录的 SHA-256。签名 = `HMAC-SHA256(H, "dragon-apps-v1\|<nonce>\|<abi>\|<字节数>\|<SHA-256>")`，`H = SHA256(钥匙)`。没有给这个 ABI 发布过返回 404 |
+| `/?abi=1&desk=1&nonce=<32 位十六进制随机数>` | 三行文本：签名、目录的字节数、目录的 SHA-256。签名 = `HMAC-SHA256(H, "dragon-apps-v1\|<nonce>\|<abi>\|<字节数>\|<SHA-256>")`，`H = SHA256(钥匙)`。没有给这个 ABI 发布过返回 404 |
 | `/image?sha256=<SHA-256>` | 目录或应用包。目录里有每个应用的 SHA-256，卡片每次打开都核对 |
-| `/data/<应用>?…` | 应用要的文字，最多 6 KB，每行用制表符分开：`weather?city`、`radio`、`calendar?month`、`world`、`words?from`、`poem?at`、`water` |
-| `/play/<应用>?…` | 声音的帧流（24 kHz ADPCM 的 `A` 和最后的 `D`），卡片走开就停：`radio?id`、`noise?kind`、`poem?at`；`tv?id&level&v` 是 16 kHz，另有 `V` 帧（画面） |
+| `/data/<应用>?…` | 应用要的文字，最多 6 KB，每行用制表符分开：`weather?city`、`radio`、`calendar?month`、`world`、`words?from`、`poem?at`、`water`、`tv?often`（`often=1` 时这张卡片常看的台在前） |
+| `/play/<应用>?…` | 声音的帧流（24 kHz ADPCM 的 `A` 和最后的 `D`），卡片走开就停：`radio?id`、`noise?kind`、`poem?at`、`words?at`（单词和例句）；`tv?id&level&v` 是 16 kHz，另有 `V` 帧（画面） |
 
-数据在 `models/device-app-data.js`。天气来自 open-meteo.com（15 分钟内不重复问，只发城市坐标），默认城市按电脑的时区；电台是各台公开的直播地址，由 ffmpeg 转码；电视见下面；白噪音现算；单词和古诗在 `device-app-words.json`、`device-app-poems.json`，用字要在卡片字库里。
+主界面的顺序（`models/device-desk.js`，网页在全局设置 › 硬件设备）：每个账号可以给应用排序、隐藏，存在数据目录的 `device-desk.json`。卡片照目录里的顺序显示，所以改过的账号拿到的是现拼的目录；没改过的就是发布的那份。`desk=1`（固件 1.17 起）时，固件自带的电视、秒表等也各占一条，卡片只看编号；不带的旧固件只有下载的应用跟着变。「设置」不能隐藏。接口是 `/api/device-library/desk`（GET、POST `{ order, hidden }`、DELETE 恢复默认，POST `/often` `{ on }`），改动要管理员。
 
-电视（`models/device-tv.js`，频道表也在里面）：ffmpeg 收各台公开的直播，转成 320×176 的画面和 16 kHz 声音，按正常速度推，最多提前 2.5 秒；声音比画面早 1.1 秒到，卡片按 `V` 帧里的时间等声音放到那里再画。`level` 0–3 是画质：`v=2`（固件 1.14 起）每秒 8.3/12.5/12.5/12.5 幅，画面每秒约 18/34/52/76 KB，都是电视台 25 幅的整数分之一，间隔均匀；不带 `v` 的旧固件是 6/8/10/12 幅，约 16/32/55/80 KB，卡片断流两次就降一档重新要。经公网时看不出卡片收得多快（中间会先存下来），所以由卡片决定。
+常用的自动靠前（`models/device-desk-habits.js`，记在数据目录的 `device-desk-habits.json`）：卡片取 `status` 时用 `used=<编号>.<编号>` 报从主界面打开过的应用，一天只算一次，14 天减半。两周里至少 3 天用过的排在最前，最多 4 个；一天最多变一次，已经靠前的位置不动，很久不用才让出来，满了以后新的要常用 1.5 倍才换。网页上可以关掉。
+
+卡片取 `/api/device/status` 时带 `apps=<ABI>`，回复里多一行 `D\t<目录 SHA-256 的前 16 位>`，变了就马上来取新目录。
+
+数据在 `models/device-app-data.js`。天气来自 open-meteo.com（15 分钟内不重复问，只发城市坐标），默认城市按电脑的时区；电台是各台公开的直播地址，由 ffmpeg 转码；电视见下面；白噪音现算；单词（最后一列是美式音标）和古诗在 `device-app-words.json`、`device-app-poems.json`，用字要在卡片字库里。
+
+电视（`models/device-tv.js`，自带的频道表也在里面）：ffmpeg 收各台公开的直播，转成 320×176 的画面和 16 kHz 声音，按正常速度推，最多提前 2.5 秒；声音比画面早 1.1 秒到，卡片按 `V` 帧里的时间等声音放到那里再画。`level` 0–3 是画质：`v=2`（固件 1.14 起）每秒 8.3/12.5/12.5/12.5 幅，画面每秒约 18/34/52/76 KB，都是电视台 25 幅的整数分之一，间隔均匀；不带 `v` 的旧固件是 6/8/10/12 幅，约 16/32/55/80 KB，卡片断流两次就降一档重新要。经公网时看不出卡片收得多快（中间会先存下来），所以由卡片决定。
+
+频道管理（`models/device-tv-channels.js`，网页在全局设置 › 硬件设备）：每个账号可以加台、改名、排序、删除，存在数据目录的 `device-tv-channels.json`，卡片下次取频道表就生效；没改过的用自带的。自带的台只存编号，地址跟着程序更新。接口在 `/api/device-library/tv`，改动要管理员。加台前服务器会真的收 8 秒（`/tv/try`，返回 MP4 给网页看），收不到、没有声音、是录像或地址在内网的都不收。最多 60 个，台名最多 12 个字，要在卡片字库里。
+
+常看的台（`models/device-tv-habits.js`）：每张卡片每个台看了多久记在数据目录的 `device-tv-habits.json`，看不到 30 秒的不算，每 14 天减半。加起来满 3 分钟的排在前面，最多 6 个；在网页上可以关掉，全按自己排的。顺序只在卡片取频道表时变；提前缓冲的前后台按卡片拿到的顺序算。
 
 提前缓冲（`models/device-live.js`，电视和电台都用）：正在放的台放稳后，电脑把频道表里前后的台也收着，按正常速度丢掉旧的，换过去直接从现在的位置放；刚离开的台也留着。电脑空闲超过一半收前后各 2 个，内存偏紧或没那么空时各 1 个，很忙或内存告急时不收；所有卡片加起来最多 6 路。一个台看了 10 分钟不换就不再多收，不看以后 20 秒全部关掉，收不到的台 1 分钟内不再试。每路电视约占 0.1 个 CPU 核、30–80 MB 内存，外加这个台本身的下载流量。
 
 `v=3`（固件 1.15 起，`models/device-video3.js`，卡片端是固件的 `main/tv_codec.c`）每秒 8.3/12.5/12.5/12.5 幅，画面每秒约 20/36/52/72 KB。卡片记得上一幅，多数格子只发从哪里挪来（四分之一点）和补多少差别，同样的流量比 `v=2` 清楚得多。整幅画面卡片放不下，所以压着存（46 KB），编码时照同样的办法压一遍再当参考，两边一点不差；每一包都依赖前面的，不能漏发。格式写在文件开头，改了要两边一起改。
+
+`v=4`（固件 1.18 起）画面编码和 `v=3` 一样，两点不同：4:3 的画面也横向装满 320×176，由卡片按原来的比例摆放或铺满屏幕（固件的 `main/tv_fit.h`），切换时不用再请求；另外会夹着只有 7 字节包头、量化系数为 0 的 `V` 包，第 6 字节是说明：`1` = 原来是 4:3，`2` = 电视台送得比播放慢（卡片手里的声音不到 0.3 秒而电视台还没送来时发，攒回 0.8 秒后撤销；打开 5 秒还没有内容时也发），时间为 0 表示马上生效。
 
 旧固件的 `V` 帧（`models/device-video.js`）：毫秒（4 字节小端）、量化系数、第一格、格数，然后是比特流。画面切成 20×11 个 16×16 的格子，每格 1 比特表示变没变，变了的按 JPEG 的办法编码（4:2:0，标准的量化表和霍夫曼表，直流预测每包从 0 开始），不参考前面的画面。`v=2` 时量化系数最高位是 1，变了的格子再多 1 比特：1 表示粗略的，亮度只发一块缩小一半的 8×8，卡片放大一倍画。在动的地方用粗略的，停下来再补清楚，同样的流量帧率能高一半，卡片的运算也少一半。旧固件不认识 `V` 帧，但也不会请求 `tv`。
 
@@ -251,20 +264,46 @@ node scripts/device-apps.js show
 在服务器上发布，设备菜单里选「在线更新」安装，不用插 USB：
 
 ```sh
-node scripts/device-firmware.js publish <FoloToy-AI-Passport.bin>   # 应用固件，不是 -full.bin
+node scripts/device-firmware.js publish <FoloToy-AI-Passport.bin> [更新说明]   # 应用固件，不是 -full.bin
+node scripts/device-firmware.js add <FoloToy-AI-Passport.bin> <发布时间> [更新说明]   # 补记以前的一版，设备不会去装
 node scripts/device-firmware.js show
 ```
 
-固件放在数据目录的 `device-firmware/`，只留最近两份；发布时检查芯片、项目名、大小（最多 `0x360000`：固件槽是 `0x3E0000`，最后 512 KB 留给小应用）和文件完整性。两个接口都用设备钥匙鉴权：
+固件放在数据目录的 `device-firmware/`，留最近 10 版（另外总会留着正在用的和上一次用的），清单在 `history.json`，设备装的那一份在 `current.json`；发布时检查芯片、项目名、大小（最多 `0x360000`：固件槽是 `0x3E0000`，最后 512 KB 留给小应用）和文件完整性。两个接口都用设备钥匙鉴权：
 
 - `GET /api/device/firmware?nonce=<32 位十六进制随机数>`：五行文本，依次为签名、版本、字节数、固件文件的 SHA-256、构建标识（ELF 的 SHA-256）。签名 = `HMAC-SHA256(H, "dragon-firmware-v1|<nonce>|<版本>|<字节数>|<SHA-256>|<构建标识>")`，`H = SHA256(钥匙)`。没有发布过返回 404。
-- `GET /api/device/firmware/image?sha256=<SHA-256>`：固件内容。
+- `GET /api/device/firmware/image?sha256=<SHA-256>`：固件内容。设备完整下载后记在 `downloads.json`，网页上显示它最近下载的版本（按 User-Agent 分出发布后的核对脚本）。
+
+网页「全局设置 › 硬件设备 › 固件版本」能看历史、换回旧版（`GET /api/device-library/firmware`、`POST /api/device-library/firmware/restore`）。固件是所有设备共用的，所以只有主空间的管理员能换。设备只看构建标识和自己的是否不同，换回旧版和装新版是同一条路；版本号带 `-test` 的（检验自动退回用）不列进历史。
 
 局域网是明文 HTTP，所以设备先验签名（随机数防止拿旧清单冒充），下载后核对 SHA-256，都通过才切换。新固件启动后连上服务器或稳定运行 3 分钟才算确认，否则下次重启自动退回旧固件。
+
+## 网页版卡片（/card/）
+
+同一套固件源码编译成 WebAssembly，在浏览器里跑：主界面、应用、电视、听歌、看书、对话都直接连 Dragon Claw，不经过卡片。页面在 `frontend/card/`，不用登录就能打开，里面没有私人内容；程序和数据要凭通行证取。
+
+```sh
+python3 <固件仓库>/web-sim/build.py <目录>
+node scripts/device-sim.js publish <目录>   # 固件仓库的 tools/release.sh 发布时会一起做
+node scripts/device-sim.js show
+```
+
+程序放在数据目录的 `device-sim/`，留这一版和上一版。打开着的网页停在主页、20 秒没碰过时，最多每 5 分钟核对一次，有新的就自己换上。
+
+通行证 24 小时有效，快到期时自动换；钥匙停用或删除后立刻失效。它的身份是「设备 id:web」：对话和已看过的提醒与卡片分开，音色和看电视的习惯共用。拿到它有两种办法：
+
+- 从卡片扫码进来：`POST /api/device/web/challenge` 取 `nonce`，卡片签 `HMAC-SHA256(SHA256(钥匙), "dragon-web-v1|<nonce>")`，`POST /api/device/web/open {nonce, signature}` 换通行证。钥匙不离开卡片；nonce 只能用一次，2 分钟内有效。
+- 已登录的网页：`POST /api/device-web {id?}`。「全局设置 › 硬件设备」里的「网页版」就是这样打开的。
+
+`POST /api/device/web/renew` 续期，`GET /api/device/sim` 是程序清单，`GET /api/device/sim/<sha256>` 是内容；都用 `Authorization: Bearer <通行证>`。
+
+浏览器只准 HTTPS 或本机网页用麦克风，所以在局域网扫码打开时，说话要点「打开能说话的网址」换到公网地址，打字不受影响。
 
 ## 验证
 
 ```sh
+node --test tests/device-web.test.js
+node_modules/.bin/electron tests/device-web-browser.cjs <web-sim 输出目录> [截图目录]
 node --test tests/device-apps.test.js tests/device-voice.test.js tests/device-companion.test.js tests/device-recordings.test.js tests/voiceprints.test.js tests/speaker-segments.test.js
 ```
 

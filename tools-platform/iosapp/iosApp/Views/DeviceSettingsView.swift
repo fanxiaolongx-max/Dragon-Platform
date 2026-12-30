@@ -374,6 +374,7 @@ struct DevicesAndVoicesDestinationView: View {
             .map { $0.source == "glasses" ? L10n.tr(lang, zh: "眼镜", en: "glasses") : "AI Passport" }
             .filter { seen.insert($0).inserted }
             .joined(separator: L10n.tr(lang, zh: "、", en: ", "))
+        let totalSamples = person.prints.reduce(0) { $0 + max(1, Int($1.sampleCount)) }
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 11) {
                 Image(systemName: person.named ? "person.wave.2.fill" : "questionmark.circle")
@@ -383,6 +384,7 @@ struct DevicesAndVoicesDestinationView: View {
                     Text(person.name).font(.subheadline.weight(.semibold)).foregroundStyle(palette.inkPrimary)
                     Text([
                         sources.isEmpty ? L10n.tr(lang, zh: "还没录声纹", en: "No voiceprint yet") : L10n.tr(lang, zh: "声纹来自\(sources)", en: "Voiceprint from \(sources)"),
+                        totalSamples > 1 ? L10n.tr(lang, zh: "已融合 \(totalSamples) 组样本", en: "\(totalSamples) samples") : "",
                         person.named ? "" : L10n.tr(lang, zh: "起名后所有录音一起改", en: "naming updates every recording")
                     ].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
@@ -997,7 +999,7 @@ private struct SpeakerNameForm: View {
                 } else {
                     Toggle(isOn: $learn) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(L10n.tr(lang, zh: "记住这个声音，以后自动认出", en: "Remember this voice for later recordings")).font(.subheadline)
+                            Text(L10n.tr(lang, zh: "记住或强化这个声音，以后认得更准", en: "Remember or refine this voice for better accuracy")).font(.subheadline)
                             if check == nil { SettingsHint(L10n.tr(lang, zh: "正在检查够不够清楚…", en: "Checking whether it is clear enough…"), palette) }
                         }
                     }
@@ -1023,6 +1025,153 @@ private struct SpeakerNameForm: View {
                 learn = answer.can
             } catch let failure {
                 check = SpeakerCheckResponse(can: false, message: failure.localizedDescription)
+            }
+        }
+    }
+}
+
+/// 对话内点击录音逐段说话人后弹出的试听、改名与声纹学习面板（与 Web 端 `ToolsVoiceNames.rename` 一致）。
+struct ChatRecordingSpeakerSheet: View {
+    let store: DragonClawStore
+    let audio: SettingsAudioPlayer
+    let recordingId: String
+    let line: RecordingTranscriptLine
+    let onSaved: (String) -> Void
+
+    @State private var voices: VoicePeopleOverviewResponse?
+    @State private var check: SpeakerCheckResponse?
+    @State private var onlyThisLine = false
+    @State private var learn = false
+    @State private var canAsk = false
+    @State private var playError = ""
+
+    private var knownNames: [String] {
+        (voices?.people ?? []).filter { $0.named && $0.name != line.speaker }.map { $0.name }
+    }
+
+    var body: some View {
+        let lang = store.language
+        let palette = store.palette
+        let clipKey = "chat-edit:\(recordingId):\(line.index)"
+        let canChooseScope = line.speakerLineCount >= 2
+        let canLearn = (voices?.available == true) && !onlyThisLine
+
+        VoiceNameForm(
+            store: store,
+            title: line.isUnknownSpeaker
+                ? L10n.tr(lang, zh: "“\(line.speaker)”是谁？", en: "Who is \"\(line.speaker)\"?")
+                : L10n.tr(lang, zh: "把“\(line.speaker)”改成谁？", en: "Who should \"\(line.speaker)\" be?"),
+            initial: "",
+            known: knownNames
+        ) { name in
+            let indexArg: KotlinInt? = (canChooseScope && onlyThisLine) ? KotlinInt(int: Int32(line.index)) : nil
+            let shouldLearn = canLearn && learn
+            let result: RenameRecordingSpeakerResponse = try await sdkCall {
+                store.sdk.renameRecordingSpeaker(
+                    token: store.token,
+                    recordingId: recordingId,
+                    from: line.speaker,
+                    to: name,
+                    index: indexArg,
+                    learn: shouldLearn,
+                    canAsk: shouldLearn && canAsk,
+                    onSuccess: $0,
+                    onError: $1
+                )
+            }
+            let msg = (result.message ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            onSaved(msg.isEmpty ? L10n.tr(lang, zh: "已改成“\(name)”", en: "Renamed to \"\(name)\"") : msg)
+        } extra: {
+            HStack(spacing: 10) {
+                SettingsPlayButton(
+                    audio: audio,
+                    key: clipKey,
+                    title: L10n.tr(lang, zh: "听这一段（\(line.timeLabel)）", en: "Listen (\(line.timeLabel))"),
+                    store: store
+                ) {
+                    playError = ""
+                    let until = min(line.endSeconds, line.startSeconds + 15.0)
+                    audio.toggle(
+                        clipKey,
+                        address: store.sdk.buildDeviceRecordingUrl(recordingId: recordingId),
+                        token: store.token,
+                        from: line.startSeconds,
+                        until: until
+                    ) {
+                        playError = L10n.tr(lang, zh: "这段声音放不出来", en: "This audio cannot be played")
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if !playError.isEmpty {
+                SettingsNotice(text: playError, isError: true, palette: palette)
+            }
+            if !line.text.isEmpty {
+                Text(line.text)
+                    .font(.caption)
+                    .foregroundStyle(palette.inkSecondary)
+                    .lineLimit(3)
+                    .padding(.vertical, 2)
+            }
+            if canChooseScope {
+                Picker("", selection: $onlyThisLine) {
+                    Text(L10n.tr(lang, zh: "全部 \(line.speakerLineCount) 段", en: "All \(line.speakerLineCount) lines")).tag(false)
+                    Text(L10n.tr(lang, zh: "只改这一段", en: "Only this line")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.vertical, 2)
+            }
+            if canLearn {
+                if let check, !check.can {
+                    SettingsHint(
+                        L10n.tr(lang, zh: "不能记住这个声音：\(check.message)", en: "This voice cannot be remembered: \(check.message)"),
+                        palette
+                    )
+                } else {
+                    Toggle(isOn: $learn) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.tr(lang, zh: "记住或强化这个声音，以后认得更准", en: "Remember or refine this voice for better accuracy")).font(.subheadline)
+                            if check == nil {
+                                SettingsHint(L10n.tr(lang, zh: "正在检查够不够清楚…", en: "Checking whether it is clear enough…"), palette)
+                            }
+                        }
+                    }
+                    .tint(palette.accentStrong)
+                    .disabled(check == nil)
+                    if learn {
+                        Toggle(isOn: $canAsk) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(L10n.tr(lang, zh: "允许这个人提问", en: "Let this person ask questions")).font(.subheadline)
+                                SettingsHint(L10n.tr(lang, zh: "能用说话操作你的电脑，声纹也可能认错", en: "They can control your computer by voice, and voices can be mistaken"), palette)
+                            }
+                        }
+                        .tint(palette.accentStrong)
+                    }
+                }
+            }
+        }
+        .task {
+            if let loaded: VoicePeopleOverviewResponse = try? await sdkCall({
+                store.sdk.fetchVoicePeople(token: store.token, onSuccess: $0, onError: $1)
+            }) {
+                voices = loaded
+                if loaded.available {
+                    do {
+                        let answer: SpeakerCheckResponse = try await sdkCall {
+                            store.sdk.checkRecordingSpeaker(
+                                token: store.token,
+                                recordingId: recordingId,
+                                name: line.speaker,
+                                onSuccess: $0,
+                                onError: $1
+                            )
+                        }
+                        check = answer
+                        learn = answer.can
+                    } catch let failure {
+                        check = SpeakerCheckResponse(can: false, message: failure.localizedDescription)
+                    }
+                }
             }
         }
     }

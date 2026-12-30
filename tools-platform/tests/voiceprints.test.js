@@ -137,13 +137,16 @@ test('a voice from a recording is remembered only when it is clear, long enough 
     const clips = (step, count = 4) => Array.from({ length: count }, () => tone(4, step));
     assert.match((await learn('小李', clips(OTHER, 2))).message, /太短/);
     assert.match((await learn('小李', clips(ME))).message, /和“我”很像/);
-    assert.match((await learn('我', clips(ME))).message, /已经录过/);
+    const refinedMe = await learn('我', clips(ME));
+    assert.equal(refinedMe.learned, true);
+    assert.equal(refinedMe.refined, true);
+    assert.match(refinedMe.message, /强化/);
     assert.match((await learn('我', clips(OTHER), 'device')).message, /不太像/, 'a wrong name cannot get the rights of a person on the list');
     assert.equal((await vp.list('learner', 'glasses')).people.length, 1, 'nobody is added without a voice');
     const done = await learn('小李', clips(OTHER));
     assert.equal(done.learned, true);
     const li = (await vp.overview('learner')).people[1];
-    assert.deepEqual([li.name, li.canAsk, li.named, li.prints], ['小李', false, true, [{ source: 'glasses', sample: true }]]);
+    assert.deepEqual([li.name, li.canAsk, li.named, li.prints], ['小李', false, true, [{ source: 'glasses', sample: true, sampleCount: 1 }]]);
     const heard = await vp.identify({ username: 'learner', source: 'glasses', pcm: tone(2, OTHER) });
     assert.deepEqual([heard.person.name, heard.person.canAsk], ['小李', false]);
     const file = await vp.sample('learner', li.id, 'glasses');
@@ -276,4 +279,92 @@ test('only people allowed to ask reach recognition; clicks are named but never b
 test('a name is passed to the assistant as data', () => {
     assert.equal(voice.voiceContext(''), voice.VOICE_CONTEXT);
     assert.ok(voice.voiceContext('a"b').endsWith('："a\\"b"'));
+});
+
+test('multi-prototype refinement improves matching under acoustic shifts while resisting drift and wrong voices', async () => {
+    const at = degrees => [Math.cos(degrees * Math.PI / 180), Math.sin(degrees * Math.PI / 180)];
+    // 用不同音量模拟同一人的不同声学场景（0° 初始录入、24° 会议室、40° 远处回声；85° 是另一人）
+    const sceneEmbed = samples => {
+        let peak = 0;
+        for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+        if (peak < 0.16) return at(85);
+        if (peak < 0.24) return at(40);
+        if (peak < 0.35) return at(24);
+        return at(0);
+    };
+    const vp = createVoiceprints({ embed: sceneEmbed, available: () => true });
+    const meId = await vp.addPerson('shift', '我');
+    for (let i = 0; i < 3; i++) {
+        await vp.addClip({ username: 'shift', personId: meId, source: 'device', pcm: tone(2, ME, 16000), restart: i === 0 });
+    }
+    // 强化前：40° 场景（cos(40°) ≈ 0.766，加 2dB 音量波动可能边界失败，测试 44° 明确在 0.75 下方）
+    const before = await vp.matchSpeakers({ username: 'shift', source: 'device', speakers: [[at(44)]] });
+    assert.deepEqual(before, [''], 'before refinement, shifted acoustic condition misses');
+
+    // 用 24° 的标记录音手动强化“我”：保留 0° 锚点并新增 24° 子原型
+    const refined = await vp.learn({
+        username: 'shift',
+        name: '我',
+        source: 'device',
+        clips: Array.from({ length: 4 }, () => tone(4, ME, 10000))
+    });
+    assert.equal(refined.learned, true);
+    assert.equal(refined.refined, true);
+    assert.equal(refined.sampleCount, 2);
+
+    // 强化后：44° 场景离 24° 子原型仅 20°（cos 20° * 0.985 ≈ 0.925），顺利认出“我”
+    const after = await vp.matchSpeakers({ username: 'shift', source: 'device', speakers: [[at(44)]] });
+    assert.deepEqual(after, ['我'], 'after refinement, multi-prototype matches shifted condition');
+
+    // 原始 0° 锚点仍然有效，且 85° 的陌生人（cos 85° ≈ 0.087 < 0.45）绝不会被错误融合进“我”
+    const wrong = await vp.learn({
+        username: 'shift',
+        name: '我',
+        source: 'device',
+        clips: Array.from({ length: 4 }, () => tone(4, ME, 4000))
+    });
+    assert.equal(wrong.learned, false);
+    assert.match(wrong.message, /不太像/);
+
+    // 被动自动强化：需要 >= 15s、>= 4 段、与锚点相似度 >= 0.72 且明显领先其他人
+    const passiveShort = await vp.learn({
+        username: 'shift',
+        name: '我',
+        source: 'device',
+        clips: Array.from({ length: 3 }, () => tone(4, ME, 10000)),
+        passive: true
+    });
+    assert.equal(passiveShort.learned, false, 'passive refinement skips short speech');
+    const passiveOk = await vp.learn({
+        username: 'shift',
+        name: '我',
+        source: 'device',
+        clips: Array.from({ length: 4 }, () => tone(4.5, ME, 10000)),
+        passive: true
+    });
+    assert.equal(passiveOk.learned, true);
+    assert.equal(passiveOk.refined, true);
+    assert.equal(passiveOk.sampleCount, 3);
+    assert.equal(passiveOk.message, '');
+
+    // 把“陌生人 N”合并进已录入同设备的人时，融合强化而不是丢弃
+    const stranger = await vp.learn({
+        username: 'shift',
+        source: 'device',
+        clips: Array.from({ length: 4 }, () => tone(4, ME, 4000)),
+        auto: true
+    });
+    assert.equal(stranger.learned, true);
+    const bobId = await vp.addPerson('shift', '小博');
+    for (let i = 0; i < 3; i++) {
+        await vp.addClip({ username: 'shift', personId: bobId, source: 'device', pcm: tone(2, ME, 4000), restart: i === 0 });
+    }
+    const merged = await vp.nameStranger({ username: 'shift', name: stranger.name, to: '小博' });
+    assert.equal(merged.learned, true);
+    assert.equal(merged.refined, true);
+    assert.match(merged.message, /融合强化/);
+    const overview = await vp.overview('shift');
+    const bob = overview.people.find(item => item.name === '小博');
+    assert.equal(bob.prints[0].sampleCount, 2);
+    await vp.removeForUser('shift');
 });

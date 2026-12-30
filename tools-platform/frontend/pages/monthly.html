@@ -16,11 +16,12 @@
 
         .page-container {
             padding-top: calc(var(--navbar-h) + 20px);
-            max-width: 1440px;
+            max-width: 1760px;
             margin: 0 auto;
-            padding-left: 20px;
-            padding-right: 20px;
+            padding-left: 24px;
+            padding-right: 24px;
             padding-bottom: 40px;
+            box-sizing: border-box;
         }
 
         .report-header {
@@ -249,7 +250,7 @@
         [data-theme="dark"] .monthly-selection-toolbar { background:#1e293b; border-color:#475569; }
         [data-theme="dark"] .monthly-selection-toolbar button { color:#e2e8f0; }
         [data-theme="dark"] .monthly-selection-toolbar button:hover, [data-theme="dark"] .monthly-selection-toolbar button:focus-visible { background:#334155; }
-        .monthly-workspace-actions { display:grid; gap:10px; width:min(100%,1160px); margin:18px auto 8px; text-align:left; }
+        .monthly-workspace-actions { display:grid; gap:10px; width:min(100%,1440px); margin:18px auto 8px; text-align:left; }
         .monthly-workspace-actions[hidden] { display:none; }
         #monthlySourcePanel[hidden] { display:none !important; }
         .monthly-actions-row { display:grid; grid-template-columns:88px minmax(0,1fr); gap:12px; align-items:center; }
@@ -291,7 +292,7 @@
         #monthlyConfigSave { border-color:#123c72; background:#123c72; color:#fff; }
         #monthlyConfigSave:hover { background:#0d305d; }
         #monthlyConfigClose:focus-visible, .monthly-config-footer button:focus-visible { outline:2px solid #4f83cc; outline-offset:2px; }
-        .monthly-export-sheet { width:1100px; background:#fff; color:#333; padding:28px; box-sizing:border-box; }
+        .monthly-export-sheet { width:1440px; background:#fff; color:#333; padding:28px; box-sizing:border-box; }
         .monthly-export-sheet .monthly-export-part { margin-bottom:34px; }
         .monthly-export-sheet .chart-container { height:auto; overflow:hidden; }
         .monthly-export-sheet .chart-container img { display:block; width:100%; height:auto; }
@@ -377,24 +378,205 @@
         .matrix-table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 14px;
+            white-space: normal;
+            font-size: 13.5px;
+            font-variant-numeric: tabular-nums;
         }
 
         .ranking-table th,
         .matrix-table th {
             background: #f6f8fa;
-            padding: 8px 10px;
+            padding: 9px 12px;
             text-align: left;
             border: 1px solid #dbe4ec;
+            font-size: 13.5px;
             font-weight: 600;
             color: #4a6072;
+            white-space: nowrap;
+            vertical-align: middle;
+            position: static;
+            box-shadow: none;
         }
 
         .ranking-table td,
         .matrix-table td {
-            padding: 8px 10px;
+            padding: 8px 12px;
             border: 1px solid #dbe4ec;
+            font-size: 13.5px;
             text-align: left;
+            vertical-align: middle;
+        }
+
+        .ranking-table tr:last-child td {
+            border-bottom: 1px solid #dbe4ec;
+        }
+
+        .matrix-table th:first-child,
+        .matrix-table td:first-child {
+            border-left: 1px solid #dbe4ec;
+        }
+
+        #ranking-table td:not(:nth-child(2)) {
+            white-space: nowrap;
+        }
+
+        #matrix-table td {
+            white-space: normal;
+            line-height: 1.5;
+        }
+
+        #matrix-table th:first-child,
+        #matrix-table td:first-child {
+            min-width: 210px;
+        }
+
+        #matrix-table th:nth-child(2),
+        #matrix-table td:nth-child(2) {
+            min-width: 185px;
+        }
+
+        #manual-score-table th:first-child,
+        #manual-score-table td:first-child {
+            min-width: 160px;
+            white-space: nowrap;
+        }
+
+        #manual-score-table th:nth-child(2),
+        #manual-score-table td:nth-child(2) {
+            min-width: 120px;
+            white-space: nowrap;
+        }
+
+        .monthly-full-table-wrap {
+            background: #fff;
+            overflow-x: auto;
+        }
+
+        .monthly-full-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+            line-height: 1.45;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .monthly-full-table th,
+        .monthly-full-table td {
+            padding: 7px 10px;
+            border: 1px solid #dbe4ec;
+            font-size: 12.5px;
+            vertical-align: middle;
+            word-break: normal;
+            overflow-wrap: break-word;
+        }
+
+        .monthly-full-table th {
+            padding: 8px 10px;
+            white-space: nowrap;
+            line-height: 1.35;
+        }
+
+        .monthly-full-table .val-warn {
+            padding: 2px 6px;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+
+        .monthly-full-table .col-group {
+            min-width: 112px;
+            max-width: 160px;
+            text-align: center;
+            white-space: normal;
+            word-break: keep-all;
+            overflow-wrap: break-word;
+        }
+
+        .monthly-full-table th.col-group {
+            white-space: nowrap;
+        }
+
+        .monthly-full-table .col-total-weight {
+            min-width: 62px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-full-table .col-metric {
+            min-width: 205px;
+            max-width: 310px;
+            text-align: left;
+            white-space: normal;
+            word-break: normal;
+            overflow-wrap: break-word;
+        }
+
+        .monthly-full-table th.col-metric {
+            white-space: nowrap;
+        }
+
+        .monthly-full-table .col-weight {
+            min-width: 52px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-full-table .col-target {
+            min-width: 96px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-full-table .col-global {
+            min-width: 100px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-full-table .col-cat-val {
+            min-width: 68px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-full-table .col-cat-score {
+            min-width: 68px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-adjust-table .col-adj-type {
+            min-width: 60px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-adjust-table .col-adj-desc {
+            min-width: 260px;
+            max-width: 440px;
+            text-align: left;
+            white-space: normal;
+        }
+
+        .monthly-adjust-table .col-adj-rule {
+            min-width: 160px;
+            max-width: 260px;
+            text-align: left;
+            white-space: normal;
+        }
+
+        .monthly-adjust-table th.col-adj-desc,
+        .monthly-adjust-table th.col-adj-rule {
+            white-space: nowrap;
+        }
+
+        .monthly-adjust-table .col-adj-cat {
+            min-width: 74px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .monthly-full-table tr:hover {
+            background: #f8fafc;
         }
 
         .ranking-table tr:hover,
@@ -421,6 +603,9 @@
 
         .matrix-container {
             overflow-x: auto;
+            margin-top: 0;
+            border: none;
+            border-radius: 0;
         }
 
         .filter-btn {

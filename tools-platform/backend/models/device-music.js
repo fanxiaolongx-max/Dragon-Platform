@@ -203,5 +203,27 @@ async function stream({ song, ms = 0, signal, onPcm }, ffmpeg = ffmpegPath()) {
     return bytes;
 }
 
+/** 浏览器能直接放的格式；其他的（WMA、APE、AIFF 等）返回空，要先转换。 */
+async function webType(id) {
+    const handle = await fsp.open(file(id, 'audio'));
+    try {
+        const head = Buffer.alloc(12);
+        await handle.read(head, 0, 12, 0);
+        const tag = head.toString('latin1');
+        if (tag.startsWith('RIFF')) return 'audio/wav';
+        if (tag.startsWith('OggS')) return 'audio/ogg';
+        if (tag.startsWith('fLaC')) return 'audio/flac';
+        if (tag.startsWith('ftyp', 4)) return 'audio/mp4';
+        if (head[0] === 0xff && (head[1] & 0xf6) === 0xf0) return 'audio/aac';
+        return tag.startsWith('ID3') || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) ? 'audio/mpeg' : '';
+    } finally { await handle.close(); }
+}
+/** 转成 MP3 边转边给，用在浏览器放不了的格式上。调用方负责结束进程。 */
+function asMp3(id, ffmpeg = ffmpegPath()) {
+    if (!ffmpeg) throw failure(503, 'MUSIC_NO_FFMPEG', '电脑上没有装 ffmpeg，放不了音乐');
+    return spawn(ffmpeg, [...INPUT, '-loglevel', 'error', '-i', file(id, 'audio'), '-map', '0:a:0', '-map_metadata', '-1', '-b:a', '192k', '-f', 'mp3', 'pipe:1'], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+}
+const audioFile = id => file(id, 'audio');
+
 const exists = id => fs.existsSync(file(id, 'audio'));
-module.exports = { MAX_BYTES, FORMATS, RATE, HEAVY_BASS, add, bassOf, exists, ffmpegPath, list, load, lyricLines, nameOf, parseInfo, parseLyrics, remove, setLyrics, step, stream, tempFile };
+module.exports = { MAX_BYTES, FORMATS, RATE, HEAVY_BASS, add, asMp3, audioFile, bassOf, exists, ffmpegPath, list, load, lyricLines, nameOf, parseInfo, parseLyrics, remove, setLyrics, step, stream, tempFile, webType };

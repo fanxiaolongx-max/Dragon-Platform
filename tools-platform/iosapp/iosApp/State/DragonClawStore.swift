@@ -83,6 +83,35 @@ enum AppWorkMode: String, CaseIterable, Hashable {
     case tools
 }
 
+struct DesktopDraftConflictState: Equatable {
+    let sessionKey: String
+    let provider: String
+    let sessionId: String
+    let pendingText: String
+    let draft: DesktopDraftInfo
+    let message: String
+
+    var isSameSession: Bool {
+        !draft.sessionId.isEmpty && (draft.sessionId == sessionId || sessionId.hasSuffix(draft.sessionId))
+    }
+
+    var appDisplayName: String {
+        switch (draft.provider.isEmpty ? provider : draft.provider).lowercased() {
+        case "claudecode": return "Claude"
+        case "codex": return "Codex"
+        case "workbuddy": return "WorkBuddy"
+        default: return "Antigravity"
+        }
+    }
+
+    static func == (lhs: DesktopDraftConflictState, rhs: DesktopDraftConflictState) -> Bool {
+        lhs.sessionKey == rhs.sessionKey &&
+            lhs.pendingText == rhs.pendingText &&
+            lhs.draft.text == rhs.draft.text &&
+            lhs.draft.sessionId == rhs.draft.sessionId
+    }
+}
+
 enum MetricsRoute: Hashable {
     case dashboard
     case snapshotDetail(snapshotId: String, month: Int)
@@ -196,6 +225,8 @@ final class DragonClawStore {
     var chatErrorBanner: String? = nil
 
     var chatStatusBanner: String? = nil
+    var desktopDraftConflict: DesktopDraftConflictState? = nil
+    var lostDesktopDraftText: String? = nil
     var expandedThinkingIds: Set<String> = []
     var expandedUserMessageIds: Set<String> = []
     var messageVotes: [String: String] = [:]
@@ -777,6 +808,7 @@ final class DragonClawStore {
         desktopModelsLoading = false
         desktopModelsError = nil
         desktopQueue.removeAll()
+        desktopDraftConflict = nil
         regularQueue.removeAll()
         regularBeforeCursor = nil
         desktopBeforeCursor = nil
@@ -1067,6 +1099,7 @@ final class DragonClawStore {
         activeDesktopSelectedModel = ""
         desktopModelsError = nil
         desktopQueue.removeAll()
+        desktopDraftConflict = nil
         regularQueue.removeAll()
         regularBeforeCursor = nil
         desktopBeforeCursor = nil
@@ -1112,6 +1145,7 @@ final class DragonClawStore {
         activeDesktopSelectedModel = ""
         desktopModelsError = nil
         desktopQueue.removeAll()
+        desktopDraftConflict = nil
         regularQueue.removeAll()
         regularBeforeCursor = nil
         desktopBeforeCursor = nil
@@ -1125,6 +1159,7 @@ final class DragonClawStore {
         workMode = .chat
         isDrawerOpen = false
         chatErrorBanner = nil
+        desktopDraftConflict = nil
 
         sdk.syncConversationCacheScope(username: username)
         let cacheEval = sdk.conversationCache.evaluateAiSession(
@@ -1212,6 +1247,46 @@ final class DragonClawStore {
         loadSessions()
     }
 
+    /// 静默刷新当前普通会话消息并同步本地缓存，不重置当前滚动位置（用于录音内改名/声纹标记后原地更新文字稿与总结）。
+    func refreshActiveSessionMessagesQuietly() {
+        guard let targetId = currentSessionId,
+              !targetId.isEmpty,
+              activeDesktopSession == nil,
+              !isStreaming else { return }
+        let handle = sdk.fetchSessionMessages(token: token, sessionId: targetId, limit: historyPageSize, before: nil) { [weak self] res in
+            dispatchToMain { [weak self] in
+                guard let self, self.currentSessionId == targetId, self.activeDesktopSession == nil else { return }
+                let firstRawId = res.items.first?.id
+                let mapped = self.sdk.mapHistoryMessages(items: res.items)
+                self.regularBeforeCursor = firstRawId
+                self.hasMoreOlderMessages = res.hasMore && !(firstRawId?.isEmpty ?? true)
+                self.messages = mapped
+                let latestSummary = self.sessions.first(where: { $0.id == targetId })
+                self.sdk.conversationCache.saveAiSession(
+                    sessionId: targetId,
+                    messages: mapped,
+                    sessionUpdatedAt: latestSummary?.updatedAt,
+                    sessionMessageCount: (latestSummary?.messageCount ?? 0) > 0 ? (latestSummary?.messageCount ?? res.total) : res.total,
+                    beforeCursor: firstRawId,
+                    hasMore: res.hasMore,
+                    isLocalWrite: false
+                )
+            }
+        } onError: { _ in }
+        activeTaskHandles.append(handle)
+    }
+
+    /// 展示短时操作反馈横幅，4.5 秒后自动收起（仍支持手动点 X 关闭）。
+    func showTransientStatusBanner(_ message: String) {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        chatStatusBanner = trimmed
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { [weak self] in
+            guard let self, self.chatStatusBanner == trimmed else { return }
+            self.chatStatusBanner = nil
+        }
+    }
+
     /// 共享对话里其他成员的新消息：取最新一页，把还没显示的接在后面（正在回复时先不接，下次同步再试）
     func appendSharedMessages(sessionId: String, completion: @escaping (Bool) -> Void) {
         guard currentSessionId == sessionId, activeDesktopSession == nil, !isStreaming, !isLoadingSessionMessages else { completion(false); return }
@@ -1250,6 +1325,7 @@ final class DragonClawStore {
         activeDesktopSelectedModel = ""
         desktopModelsError = nil
         desktopQueue.removeAll()
+        desktopDraftConflict = nil
         regularQueue.removeAll()
         regularBeforeCursor = nil
         desktopBeforeCursor = nil
@@ -1263,6 +1339,7 @@ final class DragonClawStore {
         workMode = .chat
         isDrawerOpen = false
         chatErrorBanner = nil
+        desktopDraftConflict = nil
 
         let cleanProvider = session.provider.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if forceRefresh || (desktopModelsByProvider[cleanProvider]?.isEmpty ?? true) {
@@ -1613,7 +1690,24 @@ final class DragonClawStore {
         activeTaskHandles.append(handle)
     }
 
-    func sendPrompt(_ overridePrompt: String? = nil, voiceMode: Bool = false) {
+    func dismissDesktopDraftConflict() {
+        desktopDraftConflict = nil
+    }
+
+    func resolveDesktopDraftConflict(action: String) {
+        guard let conflict = desktopDraftConflict,
+              activeDesktopSession?.stableKey == conflict.sessionKey else {
+            desktopDraftConflict = nil
+            return
+        }
+        desktopDraftConflict = nil
+        if composerText.trimmingCharacters(in: .whitespacesAndNewlines) == conflict.pendingText {
+            composerText = ""
+        }
+        sendPrompt(conflict.pendingText, voiceMode: false, draftAction: action)
+    }
+
+    func sendPrompt(_ overridePrompt: String? = nil, voiceMode: Bool = false, draftAction: String? = nil) {
         if let desktop = activeDesktopSession {
             guard activeDesktopCanSend else {
                 chatErrorBanner = activeDesktopReason ?? L10n.tr(language, zh: "当前桌面连接只读，请在电脑端开启发送权限", en: "Desktop agent session is currently read-only")
@@ -1627,6 +1721,7 @@ final class DragonClawStore {
                     .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !finalPrompt.isEmpty || !usedFiles.isEmpty else { return }
             chatErrorBanner = nil
+            desktopDraftConflict = nil
             if overridePrompt == nil {
                 composerText = ""
                 pendingAttachments.removeAll()
@@ -1636,7 +1731,7 @@ final class DragonClawStore {
             let cleanDisplay = (extractedPair.first as String? ?? finalPrompt)
             let displayAttachments = (extractedPair.second as? [ChatAttachment]) ?? uploadedAttachments
 
-            let shouldQueue = activeDesktopBusy || !desktopQueue.isEmpty
+            let shouldQueue = draftAction == nil && (activeDesktopBusy || !desktopQueue.isEmpty)
             let useSteer = activeDesktopBusy &&
                 activeDesktopCanSteer &&
                 desktopBusyMode == "steer" &&
@@ -1662,7 +1757,8 @@ final class DragonClawStore {
                     text: finalPrompt,
                     requestId: reqId,
                     mode: "queue",
-                    model: modelToSend
+                    model: modelToSend,
+                    draftAction: nil
                 ) { [weak self] res in
                     dispatchToMain { [weak self] in
                         guard let self, self.activeDesktopSession?.stableKey == targetKey else { return }
@@ -1712,12 +1808,42 @@ final class DragonClawStore {
                 text: finalPrompt,
                 requestId: reqId,
                 mode: desiredMode,
-                model: modelToSend
+                model: modelToSend,
+                draftAction: draftAction
             ) { [weak self] res in
                 dispatchToMain { [weak self] in
                     guard let self, self.activeDesktopSession?.stableKey == targetKey else { return }
+                    if let lost = res.draftLost, !lost.isEmpty {
+                        self.lostDesktopDraftText = lost
+                    }
+                    if res.isDraftConflict {
+                        self.messages.removeAll { $0.id == optimisticMsgId }
+                        self.activeDesktopBusy = false
+                        if self.composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            self.composerText = basePrompt
+                        }
+                        if let draft = res.draft {
+                            self.desktopDraftConflict = DesktopDraftConflictState(
+                                sessionKey: targetKey,
+                                provider: desktop.provider,
+                                sessionId: desktop.id,
+                                pendingText: finalPrompt,
+                                draft: draft,
+                                message: res.error ?? L10n.tr(self.language, zh: "桌面输入框有未发送内容", en: "Desktop composer has unsent text")
+                            )
+                        } else if let errText = res.error, !errText.isEmpty {
+                            self.chatErrorBanner = errText
+                        }
+                        return
+                    }
                     if !res.queue.isEmpty {
                         self.desktopQueue = res.queue
+                        if draftAction == "send" {
+                            self.messages.removeAll { $0.id == optimisticMsgId }
+                            self.showTransientStatusBanner(
+                                L10n.tr(self.language, zh: "已先发送桌面草稿，你的消息已自动排队", en: "Sent desktop draft first; your message is queued")
+                            )
+                        }
                     }
                     self.fetchDesktopMessages(for: desktop, passive: true)
                     self.scheduleDesktopAgentPoll(for: desktop)
@@ -1745,7 +1871,8 @@ final class DragonClawStore {
                             text: finalPrompt,
                             requestId: fallbackReqId,
                             mode: "queue",
-                            model: modelToSend
+                            model: modelToSend,
+                            draftAction: nil
                         ) { [weak self] res in
                             dispatchToMain { [weak self] in
                                 guard let self, self.activeDesktopSession?.stableKey == targetKey else { return }
@@ -1764,6 +1891,10 @@ final class DragonClawStore {
                         }
                         self.activeTaskHandles.append(retryHandle)
                     } else {
+                        self.messages.removeAll { $0.id == optimisticMsgId }
+                        if self.composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            self.composerText = basePrompt
+                        }
                         self.activeDesktopBusy = false
                         self.chatErrorBanner = err
                     }

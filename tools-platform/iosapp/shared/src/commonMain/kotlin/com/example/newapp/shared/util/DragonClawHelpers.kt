@@ -615,6 +615,82 @@ object DragonClawHelpers {
         return result
     }
 
+    private val RECORDING_URL_ID_REGEX = Regex("""/api/device-recordings/([0-9a-f]{16})(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
+    private val TRANSCRIPT_LINE_REGEX = Regex("""^\*\*((?:(\d+):)?(\d\d):(\d\d))(?: (.+?))?\*\* ([\s\S]*)$""")
+
+    /** 从用户录音消息附件中提取 16 位十六进制录音 ID（用于关联下方助手回复的逐段试听与声纹标记）。 */
+    fun extractRecordingIdFromMessage(message: ChatMessage): String? {
+        for (att in message.attachments) {
+            val candidate = att.path.ifBlank { att.url }
+            val match = RECORDING_URL_ID_REGEX.find(candidate) ?: continue
+            return match.groupValues[1].lowercase()
+        }
+        return null
+    }
+
+    /**
+     * 解析硬件录音助手回复里的 `### 完整文字` 逐段内容，保留 0-based 行号以精准对齐后端 `POST /api/device-recordings/:id/speaker` 的 `index`。
+     * 普通对话或没有带时间戳段落的回复返回 null。
+     */
+    fun parseRecordingTranscript(markdown: String): ParsedRecordingReply? {
+        val normalized = markdown.replace("\r\n", "\n")
+        val marker = "### 完整文字\n"
+        val markerIdx = normalized.indexOf(marker)
+        if (markerIdx < 0) return null
+        val header = normalized.substring(0, markerIdx).trimEnd()
+        val body = normalized.substring(markerIdx + marker.length).trim()
+        if (body.isEmpty()) return null
+
+        data class RawSegment(
+            val index: Int,
+            val timeLabel: String,
+            val speaker: String,
+            val text: String,
+            val startSeconds: Double
+        )
+
+        val rawSegments = mutableListOf<RawSegment>()
+        for (paragraph in body.split(Regex("""\n{2,}"""))) {
+            val trimmed = paragraph.trim()
+            val m = TRANSCRIPT_LINE_REGEX.matchEntire(trimmed) ?: continue
+            val hours = m.groupValues[2].toIntOrNull() ?: 0
+            val minutes = m.groupValues[3].toIntOrNull() ?: 0
+            val seconds = m.groupValues[4].toIntOrNull() ?: 0
+            val at = (hours * 3600 + minutes * 60 + seconds).toDouble()
+            rawSegments.add(
+                RawSegment(
+                    index = rawSegments.size,
+                    timeLabel = m.groupValues[1],
+                    speaker = m.groupValues[5].trim(),
+                    text = m.groupValues[6],
+                    startSeconds = at
+                )
+            )
+        }
+        if (rawSegments.isEmpty()) return null
+
+        val counts = mutableMapOf<String, Int>()
+        rawSegments.forEach { seg ->
+            if (seg.speaker.isNotEmpty()) {
+                counts[seg.speaker] = (counts[seg.speaker] ?: 0) + 1
+            }
+        }
+        val lines = rawSegments.mapIndexed { idx, seg ->
+            val nextAt = rawSegments.getOrNull(idx + 1)?.startSeconds
+            val endSeconds = if (nextAt != null) maxOf(seg.startSeconds + 0.5, nextAt) else seg.startSeconds + 15.0
+            RecordingTranscriptLine(
+                index = seg.index,
+                timeLabel = seg.timeLabel,
+                speaker = seg.speaker,
+                text = seg.text,
+                startSeconds = seg.startSeconds,
+                endSeconds = endSeconds,
+                speakerLineCount = if (seg.speaker.isNotEmpty()) (counts[seg.speaker] ?: 1) else 0
+            )
+        }
+        return ParsedRecordingReply(headerMarkdown = header, lines = lines)
+    }
+
     /** 对话标题里的附件链接 [名称](<路径>) 只保留名称，末尾被截断的 "[..." 去掉 */
     fun cleanShareTitle(raw: String): String =
         raw.replace(Regex("\\[([^\\]]*)\\]\\(<[^>]*>\\)"), "$1")

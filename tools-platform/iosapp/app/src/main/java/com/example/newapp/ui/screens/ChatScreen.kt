@@ -107,7 +107,9 @@ import com.example.newapp.R
 import com.example.newapp.shared.model.AgentSkillItem
 import com.example.newapp.shared.model.ChatAttachment
 import com.example.newapp.shared.model.ChatMessage
+import com.example.newapp.shared.model.ParsedRecordingReply
 import com.example.newapp.shared.model.PendingApproval
+import com.example.newapp.shared.model.RecordingTranscriptLine
 import com.example.newapp.shared.model.SharedMessageComment
 import com.example.newapp.shared.model.SharedMessageComments
 import com.example.newapp.shared.model.ToolCallTrace
@@ -256,6 +258,59 @@ fun ChatScreen(vm: DragonClawViewModel) {
     }
 
     val jumpScope = rememberCoroutineScope()
+    val clipAudio = remember(context, jumpScope) { SettingsAudioPlayer(context.applicationContext, jumpScope) }
+    var speakerTagTarget by remember { mutableStateOf<Pair<String, RecordingTranscriptLine>?>(null) }
+    var confirmClearDesktopDraft by remember { mutableStateOf(false) }
+    val clipboardManager = LocalClipboardManager.current
+    if (confirmClearDesktopDraft) {
+        val preview = vm.desktopDraftConflict?.draft?.text.orEmpty()
+        AlertDialog(
+            onDismissRequest = { confirmClearDesktopDraft = false },
+            containerColor = palette.cardSurface,
+            title = { Text(tr(lang, "清空桌面草稿并发送？", "Clear desktop draft and send?"), color = palette.inkPrimary, fontSize = 16.sp) },
+            text = {
+                Text(
+                    tr(
+                        lang,
+                        "这段内容会从桌面输入框删除，不能恢复：\n\n$preview",
+                        "This text will be deleted from the desktop input and cannot be restored:\n\n$preview"
+                    ),
+                    color = palette.inkSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearDesktopDraft = false
+                    vm.resolveDesktopDraftConflict("clear")
+                }) {
+                    Text(tr(lang, "清空并发送", "Clear & Send"), color = palette.danger, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearDesktopDraft = false }) {
+                    Text(tr(lang, "取消", "Cancel"), color = palette.inkMuted)
+                }
+            }
+        )
+    }
+    LaunchedEffect(vm.currentSessionId) { clipAudio.stop() }
+    DisposableEffect(Unit) { onDispose { clipAudio.stop() } }
+    speakerTagTarget?.let { (recId, line) ->
+        ChatRecordingSpeakerDialog(
+            vm = vm,
+            audio = clipAudio,
+            recordingId = recId,
+            line = line,
+            onDismiss = { speakerTagTarget = null },
+            onSaved = { message ->
+                speakerTagTarget = null
+                clipAudio.stop()
+                vm.showTransientStatusBanner(message)
+                vm.refreshActiveSessionMessagesQuietly()
+            }
+        )
+    }
     var lastAnchoredSessionGen by remember { mutableIntStateOf(-1) }
     var initialOpenSettled by remember(vm.chatOpenScrollGeneration) { mutableStateOf(false) }
     var lastMessageCount by remember { mutableIntStateOf(0) }
@@ -548,6 +603,9 @@ fun ChatScreen(vm: DragonClawViewModel) {
                             vm.activeDesktopBusy &&
                             idx == vm.messages.lastIndex &&
                             !msg.isUser
+                        val recordingId = if (vm.activeDesktopSession == null && !msg.isUser && idx > 0 && vm.messages[idx - 1].isUser) {
+                            DragonClawHelpers.extractRecordingIdFromMessage(vm.messages[idx - 1])
+                        } else null
                         // 共享对话：每条消息标注发送账号（别人的提问 / 别人的 AI 回答 / 我）
                         Column(Modifier.fillMaxWidth()) {
                         if (sharedThread) SharedAuthorLabel(msg, isSharedThread = true, me = vm.username, language = lang)
@@ -556,6 +614,8 @@ fun ChatScreen(vm: DragonClawViewModel) {
                             token = vm.token,
                             baseUrl = vm.baseUrl,
                             language = lang,
+                            recordingId = recordingId,
+                            clipAudio = clipAudio,
                             senderLabel = if (!msg.isUser) vm.activeDesktopSession?.providerDisplayName() else null,
                             suppressActionFooter = isActiveDesktopLastTurn,
                             showTurnWorkingIndicator = isActiveDesktopLastTurn,
@@ -564,6 +624,13 @@ fun ChatScreen(vm: DragonClawViewModel) {
                             isSpeaking = vm.speakingMessageId == msg.id,
                             isLoadingSpeech = vm.loadingSpeechMessageId == msg.id,
                             onToggleSpeak = if (msg.content.isNotBlank()) ({ vm.toggleSpeakMessage(context, msg) }) else null,
+                            onTapRecordingSpeaker = { recId, line ->
+                                clipAudio.stop()
+                                speakerTagTarget = recId to line
+                            },
+                            onRecordingClipError = { err ->
+                                vm.chatErrorBanner = err
+                            },
                             onRetry = { vm.retryLastPrompt() },
                             onResolveApproval = { ap, decision, scope ->
                                 vm.submitApproval(
@@ -880,6 +947,162 @@ fun ChatScreen(vm: DragonClawViewModel) {
                     }
                 }
 
+                vm.lostDesktopDraftText?.takeIf { it.isNotBlank() }?.let { lost ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.cardSurface.copy(alpha = 0.95f),
+                        border = BorderStroke(0.8.dp, palette.warning.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Description, contentDescription = null, tint = palette.warning, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    tr(lang, "桌面原草稿没能自动放回，已为你保留原文：", "Could not restore the desktop draft; original text preserved:"),
+                                    color = palette.inkPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { vm.lostDesktopDraftText = null }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.inkSecondary, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                            SelectionContainer {
+                                Text(lost, color = palette.inkSecondary, fontSize = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.accent.copy(alpha = 0.14f),
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(lost))
+                                    vm.showTransientStatusBanner(tr(lang, "已复制原草稿内容", "Copied original draft"))
+                                }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = palette.accentStrong, modifier = Modifier.size(13.dp))
+                                    Text(tr(lang, "复制原草稿", "Copy draft"), color = palette.accentStrong, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                vm.desktopDraftConflict?.let { conflict ->
+                    val draft = conflict.draft
+                    val place = when {
+                        conflict.isSameSession -> tr(lang, "当前对话", "this conversation")
+                        draft.title.isNotBlank() -> tr(lang, "「${draft.title}」对话", "\"${draft.title}\"")
+                        else -> tr(lang, "输入框", "the composer")
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.cardSurface.copy(alpha = 0.95f),
+                        border = BorderStroke(0.8.dp, palette.warning.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Icon(Icons.Rounded.EditNote, contentDescription = null, tint = palette.warning, modifier = Modifier.size(17.dp).padding(top = 1.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    tr(
+                                        lang,
+                                        "你这条还没发送。${conflict.appDisplayName} 的${place}里有未发出的内容：",
+                                        "Not sent yet. ${conflict.appDisplayName} still holds unsent text in $place:"
+                                    ),
+                                    color = palette.inkPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { vm.dismissDesktopDraftConflict() }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = palette.inkSecondary, modifier = Modifier.size(15.dp))
+                                }
+                            }
+
+                            if (draft.text.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = palette.chipSurface.copy(alpha = 0.7f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.Top,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        SelectionContainer(modifier = Modifier.weight(1f)) {
+                                            Text(draft.text, color = palette.inkSecondary, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                clipboardManager.setText(AnnotatedString(draft.text))
+                                                vm.showTransientStatusBanner(tr(lang, "已复制桌面草稿", "Copied desktop draft"))
+                                            },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = palette.inkMuted, modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (!draft.readonly || draft.movable) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    if (!draft.readonly) {
+                                        Button(
+                                            onClick = { vm.resolveDesktopDraftConflict("send") },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = palette.accentStrong),
+                                            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                if (conflict.isSameSession) tr(lang, "先发送它，我这条排队", "Send it first, queue mine")
+                                                else tr(lang, "先发送它，再发我这条", "Send it first, then mine"),
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                    if (draft.movable) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = palette.chipSurface,
+                                                onClick = { vm.resolveDesktopDraftConflict("aside") },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp)) {
+                                                    Text(tr(lang, "先发我这条，它放回去", "Send mine, keep it"), color = palette.inkPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = palette.danger.copy(alpha = 0.12f),
+                                                onClick = { confirmClearDesktopDraft = true },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp)) {
+                                                    Text(tr(lang, "清空它，发我这条", "Clear & send mine"), color = palette.danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(tr(lang, "请先在桌面上处理这段内容。", "Please handle it on the desktop first."), color = palette.inkMuted, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+
                 vm.chatErrorBanner?.let { err ->
                     LiquidGlassSurface(
                         shape = RoundedCornerShape(16.dp),
@@ -913,13 +1136,18 @@ fun ChatScreen(vm: DragonClawViewModel) {
                         consumeTouches = true,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val isPendingStatus = status.endsWith("...") || status.endsWith("…")
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                         ) {
-                            CircularProgressIndicator(strokeWidth = 1.8.dp, color = palette.accentStrong, modifier = Modifier.size(13.dp))
+                            if (isPendingStatus) {
+                                CircularProgressIndicator(strokeWidth = 1.8.dp, color = palette.accentStrong, modifier = Modifier.size(13.dp))
+                            } else {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = palette.accentStrong, modifier = Modifier.size(15.dp))
+                            }
                             Spacer(Modifier.width(8.dp))
-                            Text(status, color = palette.accentStrong, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                            Text(status, color = palette.accentStrong, fontSize = 12.sp, maxLines = 2, modifier = Modifier.weight(1f))
                             IconButton(onClick = { vm.chatStatusBanner = null }, modifier = Modifier.size(36.dp)) {
                                 Icon(Icons.Rounded.Close, contentDescription = tr(lang, "关闭状态提示", "Dismiss status"), tint = palette.inkSecondary, modifier = Modifier.size(16.dp))
                             }
@@ -1731,6 +1959,8 @@ private fun ChatBubbleItem(
     token: String,
     baseUrl: String,
     language: String,
+    recordingId: String? = null,
+    clipAudio: SettingsAudioPlayer? = null,
     senderLabel: String? = null,
     suppressActionFooter: Boolean = false,
     showTurnWorkingIndicator: Boolean = false,
@@ -1739,6 +1969,8 @@ private fun ChatBubbleItem(
     isSpeaking: Boolean = false,
     isLoadingSpeech: Boolean = false,
     onToggleSpeak: (() -> Unit)? = null,
+    onTapRecordingSpeaker: ((String, RecordingTranscriptLine) -> Unit)? = null,
+    onRecordingClipError: ((String) -> Unit)? = null,
     onRetry: () -> Unit,
     onResolveApproval: (PendingApproval, String, String?) -> Unit,
     onOpenLightbox: (List<LightboxImageItem>, Int) -> Unit
@@ -1984,28 +2216,74 @@ private fun ChatBubbleItem(
             }
 
             if (media.text.isNotEmpty()) {
+                val parsedTranscript = remember(recordingId, message.isStreaming, media.text) {
+                    if (!recordingId.isNullOrBlank() && !message.isStreaming) {
+                        DragonClawHelpers.parseRecordingTranscript(media.text)
+                    } else null
+                }
+                val headerBlocks = remember(parsedTranscript?.headerMarkdown) {
+                    parsedTranscript?.headerMarkdown?.takeIf { it.isNotBlank() }?.let { MarkdownParser.parse(it) }
+                }
                 LiquidGlassSurface(
                     shape = RoundedCornerShape(18.dp),
                     elevation = 4.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    FormattedResponseContent(
-                        blocks = blocks,
-                        rawText = media.text,
-                        token = token,
-                        baseUrl = baseUrl,
-                        onTapImage = { src, alt ->
-                            val items = allLightboxItems
-                            val idx = items.indexOfFirst { it.urlString.equals(src, ignoreCase = true) }
-                            if (idx >= 0) {
-                                onOpenLightbox(items, idx)
-                            } else {
-                                val title = alt.ifBlank { DragonClawHelpers.basename(src) }
-                                onOpenLightbox(listOf(LightboxImageItem(urlString = src, title = title)), 0)
+                    if (parsedTranscript != null && !recordingId.isNullOrBlank()) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            if (headerBlocks != null) {
+                                FormattedResponseContent(
+                                    blocks = headerBlocks,
+                                    rawText = parsedTranscript.headerMarkdown,
+                                    token = token,
+                                    baseUrl = baseUrl,
+                                    onTapImage = { src, alt ->
+                                        val items = allLightboxItems
+                                        val idx = items.indexOfFirst { it.urlString.equals(src, ignoreCase = true) }
+                                        if (idx >= 0) {
+                                            onOpenLightbox(items, idx)
+                                        } else {
+                                            val title = alt.ifBlank { DragonClawHelpers.basename(src) }
+                                            onOpenLightbox(listOf(LightboxImageItem(urlString = src, title = title)), 0)
+                                        }
+                                    }
+                                )
+                                HorizontalDivider(color = palette.hairLine)
                             }
-                        },
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                    )
+                            RecordingTranscriptSection(
+                                recordingId = recordingId,
+                                lines = parsedTranscript.lines,
+                                token = token,
+                                baseUrl = baseUrl,
+                                clipAudio = clipAudio,
+                                palette = palette,
+                                language = language,
+                                onTapSpeaker = { line -> onTapRecordingSpeaker?.invoke(recordingId, line) },
+                                onClipError = { err -> onRecordingClipError?.invoke(err) }
+                            )
+                        }
+                    } else {
+                        FormattedResponseContent(
+                            blocks = blocks,
+                            rawText = media.text,
+                            token = token,
+                            baseUrl = baseUrl,
+                            onTapImage = { src, alt ->
+                                val items = allLightboxItems
+                                val idx = items.indexOfFirst { it.urlString.equals(src, ignoreCase = true) }
+                                if (idx >= 0) {
+                                    onOpenLightbox(items, idx)
+                                } else {
+                                    val title = alt.ifBlank { DragonClawHelpers.basename(src) }
+                                    onOpenLightbox(listOf(LightboxImageItem(urlString = src, title = title)), 0)
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        )
+                    }
                 }
             }
 
@@ -3969,6 +4247,147 @@ fun VoiceConversationOverlay(vm: DragonClawViewModel) {
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             Icon(Icons.Rounded.Close, contentDescription = "End voice call", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 录音对话回复中的交互式“完整文字”区块：每段带时间戳一键试听 + 点击说话人打开标记/强化声纹弹窗。 */
+@Composable
+private fun RecordingTranscriptSection(
+    recordingId: String,
+    lines: List<RecordingTranscriptLine>,
+    token: String,
+    baseUrl: String,
+    clipAudio: SettingsAudioPlayer?,
+    palette: DragonClawPalette,
+    language: String,
+    onTapSpeaker: (RecordingTranscriptLine) -> Unit,
+    onClipError: (String) -> Unit
+) {
+    val recordingUrl = remember(baseUrl, recordingId) {
+        "${DragonClawHelpers.normalizeBaseUrl(baseUrl)}/api/device-recordings/$recordingId"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = tr(language, "完整文字", "Transcript"),
+                color = palette.inkPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = tr(language, "点时间试听 · 点人名标记", "Tap time to listen · speaker to tag"),
+                color = palette.inkMuted,
+                fontSize = 11.sp
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+            lines.forEach { line ->
+                val clipKey = "chat-line:$recordingId:${line.index}"
+                val isPlaying = clipAudio?.key == clipKey
+                val isLoading = isPlaying && (clipAudio?.loading == true)
+                val until = minOf(line.endSeconds, line.startSeconds + 15.0)
+
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isPlaying) palette.accentStrong else palette.accent.copy(alpha = 0.12f),
+                            onClick = {
+                                clipAudio?.toggle(
+                                    clipKey,
+                                    recordingUrl,
+                                    token,
+                                    from = line.startSeconds,
+                                    until = until
+                                ) {
+                                    onClipError(tr(language, "这段声音放不出来", "This audio cannot be played"))
+                                }
+                            }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                if (isLoading) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 1.6.dp,
+                                        color = Color.White,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                        contentDescription = tr(language, "试听片段", "Play clip"),
+                                        tint = if (isPlaying) Color.White else palette.accentStrong,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                Text(
+                                    text = line.timeLabel,
+                                    color = if (isPlaying) Color.White else palette.accentStrong,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (line.speaker.isNotBlank()) {
+                            val isUnknown = line.isUnknownSpeaker
+                            val chipTint = if (isUnknown) palette.warning else palette.accentStrong
+                            Surface(
+                                shape = CircleShape,
+                                color = chipTint.copy(alpha = if (isUnknown) 0.16f else 0.11f),
+                                border = BorderStroke(0.7.dp, chipTint.copy(alpha = if (isUnknown) 0.45f else 0.25f)),
+                                onClick = { onTapSpeaker(line) }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = line.speaker,
+                                        color = chipTint,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = tr(language, "标记说话人", "Tag speaker"),
+                                        tint = chipTint.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (line.text.isNotBlank()) {
+                        SelectionContainer {
+                            Text(
+                                text = line.text,
+                                color = palette.inkPrimary,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            )
                         }
                     }
                 }

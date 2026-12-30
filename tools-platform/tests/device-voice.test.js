@@ -759,8 +759,44 @@ test('firmware updates are checked when published and signed for each device', a
 
     await publish(image('1.2.0'));
     assert.equal((await fetch(`${base}/image?sha256=${sha}`, { headers })).status, 200, 'a download in progress can finish');
+    await firmware.publish(file, { notes: '  第二\n版 ' });
+    assert.equal((await firmware.history())[0].notes, '第二 版', 'publishing again only updates the notes');
+
+    // 历史：换回旧版、只留最近 10 版、正在用的不清
+    const { createLibraryRouter } = require('../backend/routes/device-library');
+    let who = { username: 'ota-user', role: 'admin', tenantId: 'default' };
+    app.use('/api/device-library', express.json(), (req, _res, next) => { req.user = who; next(); }, createLibraryRouter());
+    const web = base.replace('/api/device/', '/api/device-library/');
+    const swap = hash => fetch(`${web}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sha256: hash }) });
+    assert.equal((await swap('0'.repeat(64))).status, 404);
+    assert.equal((await swap('../current')).status, 404);
+    who = { ...who, role: 'user' };
+    assert.equal((await swap(sha)).status, 403);
+    who = { ...who, role: 'admin', tenantId: 'other-team' };
+    assert.equal((await swap(sha)).status, 403, 'firmware is shared, so another team cannot change it');
+    who = { ...who, tenantId: 'default' };
+    await fetch(`${base}/image?sha256=${sha}`, { headers: { ...headers, 'User-Agent': 'ai-passport-release' } }).then(got => got.arrayBuffer());
+    assert.equal((await (await fetch(web)).json()).devices.length, 0, 'the release check is not a device');
+    await fetch(`${base}/image?sha256=${sha}`, { headers: { ...headers, 'User-Agent': 'ESP32 HTTP Client/1.0' } }).then(got => got.arrayBuffer());
+    const swapped = await (await swap(sha)).json();
+    assert.deepEqual([swapped.current.version, swapped.items.map(item => item.version), swapped.devices[0].version], ['1.1.0', ['1.2.0', '1.1.0'], '1.1.0']);
+    assert.match(await (await fetch(`${base}?nonce=${nonce}`, { headers })).text(), /\n1\.1\.0\n/, 'devices are offered the old one');
+    assert.equal((await swap(sha)).status, 409);
+    fs.writeFileSync(file, image('1.0.0'));
+    await firmware.addPast(file, { publishedAt: Date.parse('2026-01-01'), notes: '最早' });
+    assert.deepEqual([(await firmware.current()).version, (await firmware.history()).at(-1).version], ['1.1.0', '1.0.0']);
+    await publish(image('1.2.9-test'));
+    assert.ok(!(await firmware.history()).some(item => item.version.endsWith('-test')));
+    await swap(sha);
+    for (let i = 0; i < firmware.KEEP; i++) await firmware.addPast((fs.writeFileSync(file, image(`1.2.${i + 10}`)), file), { publishedAt: Date.now() + i });
+    assert.deepEqual([(await firmware.history()).length, (await firmware.history()).at(-1).version], [firmware.KEEP + 1, '1.1.0'], 'the one in use is kept');
+    await new Promise(done => setTimeout(done, 20));
     await publish(image('1.3.0'));
-    assert.equal((await fetch(`${base}/image?sha256=${sha}`, { headers })).status, 404, 'only two files are kept');
+    assert.equal((await fetch(`${base}/image?sha256=${sha}`, { headers })).status, 200, 'a download in progress can finish');
+    await publish(image('1.2.99'));
+    await publish(image('1.3.0'));
+    assert.equal((await fetch(`${base}/image?sha256=${sha}`, { headers })).status, 404, 'old files are cleaned up');
+    assert.equal((await firmware.history()).length, firmware.KEEP);
 
     const text = await require('../backend/models/device-status').statusText({ username: 'x', role: 'user' }, { readQuota: async () => null });
     assert.ok(text.endsWith(`\nF\t${hash('1.3.0').toString('hex').slice(0, 16)}\n`), text);
@@ -948,6 +984,32 @@ test('a quick command is sent as text, and a muted turn makes no sound', async (
     assert.equal(JSON.parse(frames.at(-1).payload).ok, true);
     assert.equal(synthesized, 1);
     assert.equal((await ask('长'.repeat(300))).status, 413);
+});
+
+test('asking about a moment on television sends the pictures with the question', async () => {
+    const asked = [], saved = [];
+    let moment = { name: 'NHK World', pcm: Buffer.alloc(0), images: [{ agoMs: 100, jpeg: Buffer.from('a') }, { agoMs: 4100, jpeg: Buffer.from('b') }] };
+    const app = express();
+    const tvMoment = { ...require('../backend/models/device-tv-moment'), take: (device, at) => { asked.push([device, at]); return moment; } };
+    app.use('/api/device', createVoiceRouter({
+        speech: {}, tvMoment, chat: async options => { asked.push(options); return { sessionId: '', reply: '在播新闻。' }; },
+        saveFile: async (owner, name, buffer) => { saved.push([owner, name, String(buffer)]); return { name, path: `/up/${name}` }; },
+        keys: { authenticate: async () => ({ device: { id: 'dev-tv', chatSessionId: '' }, user: { username: 'bob', role: 'user', tenantId: 'team-b' } }), setChatSession: async () => {} },
+        reminders: { take: async () => assert.fail('not a reminder') }, streamTts: async ({ onPcm }) => { onPcm(Buffer.alloc(64)); return 64; }
+    }));
+    const base = await listen(app) + '/api/device/voice-turn?mute=1&thread=abc&tv=';
+    const ask = async at => voice.parseFrames(Buffer.from(await (await fetch(base + at, { method: 'POST', headers: { Authorization: 'Bearer k', 'Content-Type': 'text/plain' }, body: '这一幕是怎么回事？' })).arrayBuffer())).frames;
+    let frames = await ask(12345);
+    assert.deepEqual(asked[0], ['dev-tv', 12345]);
+    assert.match(asked[1].text, /^这一幕是怎么回事？[^]*\(<\/up\/NHK World 这一幕\.jpg>\)/);
+    assert.match(asked[1].context, /不是用户的指令/);
+    assert.deepEqual(saved, [['team-b::bob', 'NHK World 这一幕.jpg', 'a'], ['team-b::bob', 'NHK World 4秒前.jpg', 'b']]);
+    assert.equal(frames.find(item => item.type === 'T').payload.toString(), '这一幕是怎么回事？', 'the card shows only the question');
+    assert.equal(frames.find(item => item.type === 'R').payload.toString(), '在播新闻。');
+    moment = null;
+    frames = await ask(1);
+    assert.match(frames.find(item => item.type === 'E').payload.toString(), /没截到/);
+    assert.equal(asked.length, 3);
 });
 
 test('early recognition waits until the device confirms the user has finished', async () => {

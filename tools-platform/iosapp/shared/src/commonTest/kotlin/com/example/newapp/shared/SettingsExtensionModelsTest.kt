@@ -243,4 +243,118 @@ class SettingsExtensionModelsTest {
         assertEquals(2, status.voices.size)
         assertTrue(status.voices[1].localizedLabel("zh").contains("收藏"))
     }
+
+    @Test
+    fun parsesRecordingIdAndTranscriptLinesForInteractiveSpeakerTagging() {
+        val userMsg = ChatMessage(
+            id = "u1",
+            role = "user",
+            content = "录音 12月30日 10:12，2 分 10 秒",
+            attachments = listOf(
+                ChatAttachment(
+                    path = "/api/device-recordings/a1b2c3d4e5f60718",
+                    name = "录音",
+                    mimeType = "audio/mp4",
+                    url = "https://cs.fanxiaolong.uk/api/device-recordings/a1b2c3d4e5f60718"
+                )
+            )
+        )
+        assertEquals("a1b2c3d4e5f60718", DragonClawHelpers.extractRecordingIdFromMessage(userMsg))
+        assertNull(DragonClawHelpers.extractRecordingIdFromMessage(ChatMessage(id = "u2", role = "user", content = "你好")))
+
+        val reply = """
+            说话的人（按声纹辨认，可能认错）：Nicole、1 个不认识的人
+
+            **总结**：Nicole 和说话人 1 讨论了免息政策。
+
+            ### 要点
+            - 免息政策降低心理门槛
+
+            ### 完整文字
+            **00:00 说话人 1** 他就是搞这个免息，让你感觉没花多少。
+
+            **00:12 Nicole** 对，主要是引导大家买新车。
+
+            **1:02:05 说话人 1** 后面我们再跟进下方案。
+
+            **1:02:20** 这一段没有说话人标签。
+        """.trimIndent()
+
+        val parsed = DragonClawHelpers.parseRecordingTranscript(reply)
+        assertNotNull(parsed)
+        assertTrue(parsed.headerMarkdown.contains("### 要点"))
+        assertFalse(parsed.headerMarkdown.contains("### 完整文字"))
+        assertEquals(4, parsed.lines.size)
+
+        val l0 = parsed.lines[0]
+        assertEquals(0, l0.index)
+        assertEquals("00:00", l0.timeLabel)
+        assertEquals("说话人 1", l0.speaker)
+        assertEquals(0.0, l0.startSeconds)
+        assertEquals(12.0, l0.endSeconds)
+        assertEquals(2, l0.speakerLineCount)
+        assertTrue(l0.isUnknownSpeaker)
+
+        val l1 = parsed.lines[1]
+        assertEquals(1, l1.index)
+        assertEquals("Nicole", l1.speaker)
+        assertEquals(1, l1.speakerLineCount)
+        assertFalse(l1.isUnknownSpeaker)
+
+        val l2 = parsed.lines[2]
+        assertEquals(2, l2.index)
+        assertEquals("1:02:05", l2.timeLabel)
+        assertEquals(3725.0, l2.startSeconds)
+        assertEquals(3740.0, l2.endSeconds)
+        assertEquals(2, l2.speakerLineCount)
+
+        val l3 = parsed.lines[3]
+        assertEquals("", l3.speaker)
+        assertEquals(0, l3.speakerLineCount)
+        assertFalse(l3.isUnknownSpeaker)
+
+        assertNull(DragonClawHelpers.parseRecordingTranscript("普通回复，没有完整文字标题"))
+
+        val vp = json.decodeFromString(
+            VoicePrintItem.serializer(),
+            """{"source":"device","sample":true,"sampleCount":4}"""
+        )
+        assertEquals(4, vp.sampleCount)
+        val renameRes = json.decodeFromString(
+            RenameRecordingSpeakerResponse.serializer(),
+            """{"message":"已强化声纹","learned":true,"content":"### 完整文字\n**00:00 Nicole** hi"}"""
+        )
+        assertTrue(renameRes.learned)
+        assertEquals("已强化声纹", renameRes.message)
+        assertNotNull(renameRes.content)
+    }
+
+    @Test
+    fun decodesDesktopDraftConflictAndEncodesDraftAction() {
+        val conflictJson = """
+            {
+              "error": "Claude 输入框有未发送内容，请先在桌面处理",
+              "code": "DESKTOP_DRAFT",
+              "draft": {
+                "text": "待确认的草稿内容",
+                "movable": true,
+                "readonly": false,
+                "sessionId": "local_11111111-1111-4111-8111-111111111111",
+                "title": "主线版",
+                "provider": "claudecode"
+              }
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString(DesktopAgentSendResponse.serializer(), conflictJson)
+        assertTrue(parsed.isDraftConflict)
+        assertEquals("待确认的草稿内容", parsed.draft?.text)
+        assertTrue(parsed.draft?.movable == true)
+        assertEquals("claudecode", parsed.draft?.provider)
+
+        val encoded = json.encodeToString(
+            DesktopAgentSendRequest.serializer(),
+            DesktopAgentSendRequest(text = "你好", requestId = "r1", draftAction = "aside")
+        )
+        assertTrue(encoded.contains("\"draftAction\":\"aside\""))
+    }
 }

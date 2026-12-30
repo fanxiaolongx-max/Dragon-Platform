@@ -768,6 +768,19 @@ class DragonClawApiClient(
             contentType(ContentType.Application.Json)
             setBody(request)
         }
+        if (response.status.value == 409) {
+            val raw = response.bodyAsText()
+            val parsed = runCatching {
+                DragonClawHelpers.lenientJson.decodeFromString(DesktopAgentSendResponse.serializer(), raw)
+            }.getOrNull()
+            if (parsed != null && (parsed.draft != null || !parsed.draftLost.isNullOrBlank())) {
+                return parsed.copy(status = "draft_conflict")
+            }
+            throw ApiHttpException(
+                statusCode = 409,
+                message = DragonClawHelpers.parseErrorMessage(409, raw, "Failed to send message to desktop agent")
+            )
+        }
         return decodeOrThrow(response, "Failed to send message to desktop agent")
     }
 

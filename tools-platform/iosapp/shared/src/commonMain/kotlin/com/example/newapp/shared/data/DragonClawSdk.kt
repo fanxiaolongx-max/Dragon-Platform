@@ -1343,6 +1343,7 @@ class DragonClawSdk(
         requestId: String,
         mode: String? = null,
         model: String? = null,
+        draftAction: String? = null,
         onSuccess: (DesktopAgentSendResponse) -> Unit,
         onError: (String) -> Unit
     ): TaskHandle = runAsync(
@@ -1352,7 +1353,13 @@ class DragonClawSdk(
                     token = activeToken,
                     provider = provider,
                     sessionId = sessionId,
-                    request = DesktopAgentSendRequest(text = text, requestId = requestId, mode = mode, model = model)
+                    request = DesktopAgentSendRequest(
+                        text = text,
+                        requestId = requestId,
+                        mode = mode,
+                        model = model,
+                        draftAction = draftAction
+                    )
                 )
             }
         },

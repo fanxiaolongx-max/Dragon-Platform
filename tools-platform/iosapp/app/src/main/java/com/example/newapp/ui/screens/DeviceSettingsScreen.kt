@@ -49,7 +49,7 @@ private fun deviceTime(ms: Long?): String =
  * so a stretch of it is fetched with range requests instead of downloading the whole file.
  */
 @Stable
-private class SettingsAudioPlayer(private val context: Context, private val scope: CoroutineScope) {
+internal class SettingsAudioPlayer(private val context: Context, private val scope: CoroutineScope) {
     var key by mutableStateOf("")
         private set
     var loading by mutableStateOf(false)
@@ -489,7 +489,7 @@ fun DevicesAndVoicesModalSheet(vm: DragonClawViewModel, onOpenConversation: (id:
                 val result = check
                 if (result != null && !result.can) SettingsHint(settingsText(lang, "不能记住这个声音：${result.message}", "This voice cannot be remembered: ${result.message}"))
                 else SettingsToggle(
-                    title = settingsText(lang, "记住这个声音，以后自动认出", "Remember this voice for later recordings"),
+                    title = settingsText(lang, "记住或强化这个声音，以后认得更准", "Remember or refine this voice for better accuracy"),
                     hint = if (result == null) settingsText(lang, "正在检查够不够清楚…", "Checking whether it is clear enough…") else null,
                     checked = learn,
                     enabled = result != null,
@@ -709,6 +709,7 @@ private fun VoiceCard(
 ) {
     val palette = LocalDragonClawPalette.current
     val sources = person.prints.map { if (it.source == "glasses") settingsText(lang, "眼镜", "glasses") else "AI Passport" }.distinct().joinToString(settingsText(lang, "、", ", "))
+    val totalSamples = person.prints.sumOf { maxOf(1, it.sampleCount) }
     SettingsCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(if (person.named) Icons.Rounded.RecordVoiceOver else Icons.Rounded.QuestionMark, contentDescription = null, tint = if (person.named) palette.accentStrong else palette.warning, modifier = Modifier.size(20.dp))
@@ -718,6 +719,7 @@ private fun VoiceCard(
                 Text(
                     listOf(
                         if (sources.isEmpty()) settingsText(lang, "还没录声纹", "No voiceprint yet") else settingsText(lang, "声纹来自$sources", "Voiceprint from $sources"),
+                        if (totalSamples > 1) settingsText(lang, "已融合 $totalSamples 组样本", "$totalSamples samples") else "",
                         if (person.named) "" else settingsText(lang, "起名后所有录音一起改", "naming updates every recording")
                     ).filter { it.isNotBlank() }.joinToString(" · "),
                     fontSize = 11.5.sp,
@@ -785,4 +787,153 @@ private fun VoiceNameDialog(
             SettingsDialogButton(settingsText(lang, "取消", "Cancel"), enabled = !busy, quiet = true, onClick = onDismiss)
         }
     )
+}
+
+/** 对话内点击录音逐段说话人后弹出的试听、改名与声纹学习弹窗（与 Web 端 `ToolsVoiceNames.rename` 一致）。 */
+@Composable
+internal fun ChatRecordingSpeakerDialog(
+    vm: DragonClawViewModel,
+    audio: SettingsAudioPlayer,
+    recordingId: String,
+    line: RecordingTranscriptLine,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit
+) {
+    val lang = vm.language
+    val palette = LocalDragonClawPalette.current
+    val clipKey = "chat-edit:$recordingId:${line.index}"
+    val canChooseScope = line.speakerLineCount >= 2
+
+    var voices by remember(recordingId, line.index) { mutableStateOf<VoicePeopleOverviewResponse?>(null) }
+    var check by remember(recordingId, line.index) { mutableStateOf<SpeakerCheckResponse?>(null) }
+    var scopeTab by remember(recordingId, line.index) { mutableIntStateOf(0) }
+    var learn by remember(recordingId, line.index) { mutableStateOf(false) }
+    var canAsk by remember(recordingId, line.index) { mutableStateOf(false) }
+    var playError by remember(recordingId, line.index) { mutableStateOf<String?>(null) }
+
+    val onlyThisLine = canChooseScope && scopeTab == 1
+    val canLearn = (voices?.available == true) && !onlyThisLine
+
+    LaunchedEffect(recordingId, line.index) {
+        vm.sdk.fetchVoicePeople(
+            vm.token,
+            onSuccess = { loaded ->
+                voices = loaded
+                if (loaded.available) {
+                    vm.sdk.checkRecordingSpeaker(
+                        vm.token,
+                        recordingId,
+                        line.speaker,
+                        onSuccess = { res ->
+                            check = res
+                            learn = res.can
+                        },
+                        onError = { err ->
+                            check = SpeakerCheckResponse(can = false, message = err)
+                        }
+                    )
+                }
+            },
+            onError = {}
+        )
+    }
+
+    VoiceNameDialog(
+        title = if (line.isUnknownSpeaker) {
+            settingsText(lang, "“${line.speaker}”是谁？", "Who is \"${line.speaker}\"?")
+        } else {
+            settingsText(lang, "把“${line.speaker}”改成谁？", "Who should \"${line.speaker}\" be?")
+        },
+        initial = "",
+        known = voices?.people.orEmpty().filter { it.named && it.name != line.speaker }.map { it.name },
+        lang = lang,
+        onDismiss = {
+            audio.stop()
+            onDismiss()
+        },
+        onSave = { name, done, failed ->
+            val shouldLearn = canLearn && learn
+            vm.sdk.renameRecordingSpeaker(
+                token = vm.token,
+                recordingId = recordingId,
+                from = line.speaker,
+                to = name,
+                index = if (onlyThisLine) line.index else null,
+                learn = shouldLearn,
+                canAsk = shouldLearn && canAsk,
+                onSuccess = { res ->
+                    done()
+                    val msg = res.message?.takeIf(String::isNotBlank)
+                        ?: settingsText(lang, "已改成“$name”", "Renamed to \"$name\"")
+                    onSaved(msg)
+                },
+                onError = failed
+            )
+        }
+    ) {
+        val until = minOf(line.endSeconds, line.startSeconds + 15.0)
+        SettingsAction(
+            if (audio.key == clipKey && !audio.loading) {
+                settingsText(lang, "停止", "Stop")
+            } else {
+                settingsText(lang, "听这一段（${line.timeLabel}）", "Listen (${line.timeLabel})")
+            },
+            onClick = {
+                playError = null
+                audio.toggle(
+                    clipKey,
+                    vm.sdk.buildDeviceRecordingUrl(recordingId),
+                    vm.token,
+                    from = line.startSeconds,
+                    until = until
+                ) {
+                    playError = settingsText(lang, "这段声音放不出来", "This audio cannot be played")
+                }
+            },
+            icon = if (audio.key == clipKey) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+            busy = audio.key == clipKey && audio.loading
+        )
+        SettingsNotice(playError, isError = true)
+        if (line.text.isNotBlank()) {
+            Text(
+                text = line.text,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = palette.inkSecondary,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (canChooseScope) {
+            SettingsTabs(
+                listOf(
+                    settingsText(lang, "全部 ${line.speakerLineCount} 段", "All ${line.speakerLineCount} lines"),
+                    settingsText(lang, "只改这一段", "Only this line")
+                ),
+                scopeTab
+            ) { scopeTab = it }
+        }
+        if (canLearn) {
+            val result = check
+            if (result != null && !result.can) {
+                SettingsHint(settingsText(lang, "不能记住这个声音：${result.message}", "This voice cannot be remembered: ${result.message}"))
+            } else {
+                SettingsToggle(
+                    title = settingsText(lang, "记住或强化这个声音，以后认得更准", "Remember or refine this voice for better accuracy"),
+                    hint = if (result == null) settingsText(lang, "正在检查够不够清楚…", "Checking whether it is clear enough…") else null,
+                    checked = learn,
+                    enabled = result != null,
+                    onChange = { learn = it }
+                )
+                if (learn) {
+                    SettingsToggle(
+                        title = settingsText(lang, "允许这个人提问", "Let this person ask questions"),
+                        hint = settingsText(lang, "能用说话操作你的电脑，声纹也可能认错", "They can control your computer by voice, and voices can be mistaken"),
+                        checked = canAsk,
+                        onChange = { canAsk = it }
+                    )
+                }
+            }
+        }
+    }
 }

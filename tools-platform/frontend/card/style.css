@@ -1,0 +1,111 @@
+/* 网页版卡片（app.js）。手机优先；900px 以上放宽成两栏。 */
+:root { --cw-bg: #070b14; --cw-panel: #111827; --cw-line: #223047; --cw-text: #f1f5f9; --cw-dim: #94a3b8; --cw-accent: #2ec4b6; --cw-dock: 78px; }
+html, body { margin: 0; height: 100%; background: var(--cw-bg); overscroll-behavior: none; }
+body { max-width: none; padding: 0; color: var(--cw-text); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; -webkit-text-size-adjust: 100%; }
+.cw, .cw * { box-sizing: border-box; }
+.cw [hidden] { display: none !important; }
+.cw { position: fixed; inset: 0; background: radial-gradient(120% 60% at 50% 0, #14243f, var(--cw-bg) 70%); overflow: hidden; }
+.cw button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cw svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cw :focus-visible { outline: 2px solid var(--cw-accent); outline-offset: 2px; }
+
+.cw-stage { --keys: 0px; position: absolute; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    display: flex; flex-direction: column; align-items: center; justify-content: space-between; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cw.keys .cw-stage { --keys: 64px; }
+.cw-screen { position: relative; margin: auto; aspect-ratio: 3/4; width: min(100%, (100dvh - var(--cw-dock) - var(--keys) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .75); border-radius: 13% / 9.75%; overflow: hidden; background: #000; }
+.cw.turned .cw-screen { aspect-ratio: 4/3; width: min(100%, (100dvh - var(--cw-dock) - var(--keys)) * 1.3333); border-radius: 12px; }
+.cw-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: pointer; transition: filter .4s; }
+.cw-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px; text-align: center; background: #070b14e8; }
+.cw-cover p { margin: 0; }
+.cw-bar { width: 160px; height: 5px; border-radius: 3px; background: var(--cw-line); overflow: hidden; }
+.cw-bar i { display: block; height: 100%; background: var(--cw-accent); border-radius: 3px; transition: width .2s; }
+.cw .cw-button { background: var(--cw-accent); color: #06231f; font-weight: 600; border-radius: 999px; padding: 9px 20px; }
+.cw .cw-leave { display: none; }
+
+.cw-cue { position: absolute; left: 50%; bottom: calc(var(--cw-dock) + var(--keys) + env(safe-area-inset-bottom) + 10px); transform: translate(-50%, 8px); max-width: calc(100% - 32px); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px;
+    padding: 9px 16px; border-radius: 20px; background: #0f1a2eee; border: 1px solid var(--cw-line); font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 4; text-align: center; }
+.cw-cue.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.cw-cue .cw-button { padding: 5px 14px; }
+
+.cw-dock { flex: none; width: 100%; max-width: 460px; height: var(--cw-dock); display: grid; grid-template-columns: 1fr 1fr 1.25fr 1fr 1fr; align-items: center; padding: 0 6px; }
+.cw-dock button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; font-size: 12px; line-height: 1.3; color: var(--cw-dim); border-radius: 14px; touch-action: manipulation; }
+.cw-dock button:active { color: var(--cw-text); }
+.cw-dock .cw-talk { color: var(--cw-text); touch-action: none; }
+.cw-dock .cw-talk svg { width: 46px; height: 46px; padding: 10px; border-radius: 50%; background: var(--cw-accent); color: #06231f; transition: transform .15s, box-shadow .15s; }
+.cw-dock .cw-talk.on svg { transform: scale(1.14); box-shadow: 0 0 0 8px #2ec4b640; }
+.cw-ask { position: absolute; z-index: 5; left: 12px; right: 12px; bottom: calc(var(--cw-dock) + env(safe-area-inset-bottom) + 4px); display: flex; gap: 8px; padding: 8px; border-radius: 18px; background: var(--cw-panel); border: 1px solid var(--cw-line); box-shadow: 0 8px 30px #0008; }
+.cw-ask input { flex: 1; min-width: 0; font: 16px/1.4 inherit; font-size: 16px; padding: 10px 12px; border: 0; border-radius: 12px; background: #0b1220; color: var(--cw-text); }
+.cw-ask button { width: 46px; border-radius: 12px; background: var(--cw-accent); color: #06231f; display: grid; place-items: center; }
+.cw-ask button span, .cw-keys button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cw-keys { flex: none; display: none; gap: 12px; height: 58px; margin-bottom: 6px; }
+.cw.keys .cw-keys { display: flex; }
+.cw-keys button { width: 92px; border-radius: 18px; background: #16223a; border: 1px solid var(--cw-line); display: grid; place-items: center; touch-action: none; }
+.cw-keys button:active { background: #24375c; }
+
+/* 手机：从下面滑出来的一整页 */
+.cw-side { position: absolute; inset: 0; z-index: 10; background: var(--cw-bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); display: flex; flex-direction: column; transform: translateY(100%); visibility: hidden; transition: transform .25s ease, visibility .25s; }
+.cw.open .cw-side { transform: none; visibility: visible; }
+.cw-tabs { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--cw-line); }
+.cw-tabs [role=tab] { padding: 8px 16px; border-radius: 999px; color: var(--cw-dim); }
+.cw-tabs [aria-selected=true] { background: #1c2a44; color: var(--cw-text); }
+.cw-tabs .cw-done { margin-left: auto; display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px; color: var(--cw-dim); font-size: 14px; }
+.cw-side > :not(.cw-tabs) { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.cw-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 16px 6px; padding: 18px 14px 28px; align-content: start; }
+.cw-apps button { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; line-height: 1.3; border-radius: 14px; padding: 6px 2px; }
+.cw-app-icon { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; transition: transform .12s; }
+.cw-app-icon canvas { width: 30px; height: 30px; }
+.cw-apps button:active .cw-app-icon { transform: scale(.93); }
+.cw-options { padding: 6px 18px 28px; }
+.cw-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 18px; padding: 14px 0; border-bottom: 1px solid var(--cw-line); }
+.cw-row small, .cw-about { color: var(--cw-dim); font-size: 13px; }
+.cw-row small { grid-column: 1/-1; }
+.cw-row input[type=range] { width: 170px; accent-color: var(--cw-accent); }
+.cw-row input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--cw-accent); }
+.cw-options .cw-button { margin-top: 16px; }
+.cw-manage { padding: 0 16px 40px; }
+.cw .cw-manage header { position: sticky; top: 0; z-index: 1; background: var(--cw-bg); padding: 0; }
+.cw .cw-manage h1 { display: none; }
+.cw .cw-manage nav button { border-bottom: 2px solid transparent; padding: 11px 0; }
+.cw .cw-manage nav button[aria-selected=true] { border-color: var(--cw-accent); }
+.cw .cw-manage .btn { background: #16223a; border: 1px solid var(--cw-line); padding: 9px 16px; }
+.cw .cw-manage .main { background: var(--cw-accent); border: 0; color: #06231f; }
+
+/* 全屏 */
+.cw.theater .cw-stage { padding: 0; background: #000; z-index: 20; }
+.cw.theater .cw-screen { width: min(100vw, 75dvh); border-radius: 0; }
+.cw.theater.turned .cw-screen { width: min(100vw, 133.33dvh); }
+.cw.theater :is(.cw-dock, .cw-keys, .cw-ask, .cw-side) { display: none; }
+.cw.theater .cw-cue { bottom: 24px; }
+.cw.theater .cw-leave { display: grid; place-items: center; position: fixed; z-index: 21; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; background: #0008; color: #fff; opacity: .55; }
+.cw .cw-leave span { display: none; }
+
+/* 手机横过来：按钮放到右边 */
+@media (orientation: landscape) and (max-height: 520px) {
+    .cw:not(.theater) .cw-stage { flex-direction: row; justify-content: center; gap: 10px; }
+    .cw:not(.theater) .cw-screen { margin: 0 auto; width: calc(100dvh * .75); border-radius: 18px; }
+    .cw.turned:not(.theater) .cw-screen { width: min(100dvh * 1.3333, 100vw - 100px); border-radius: 0; }
+    .cw-dock { width: 84px; height: 100%; grid-template: repeat(5, 1fr) / 1fr; padding: 4px 0; }
+    .cw-dock button { min-height: 0; }
+    .cw-dock .cw-talk svg { width: 38px; height: 38px; padding: 8px; }
+    .cw-keys { flex-direction: column; height: auto; margin: 0; }
+    .cw-keys button { height: 58px; width: 70px; }
+    .cw-cue, .cw-ask { bottom: 12px; }
+}
+
+/* 电脑 */
+@media (min-width: 900px) and (min-height: 521px) {
+    .cw:not(.theater) .cw-stage { --keys: 64px; right: auto; width: calc(100% - clamp(360px, 34vw, 520px)); padding: 20px 20px 10px; }
+    .cw:not(.theater) .cw-screen { width: min(100%, 560px, (100dvh - var(--cw-dock) - var(--keys) - 60px) * .75); box-shadow: 0 0 0 10px #10182a, 0 0 0 11px #2b3b58, 0 30px 80px #000a; }
+    .cw.turned:not(.theater) .cw-screen { width: min(100%, (100dvh - var(--cw-dock) - var(--keys) - 60px) * 1.3333); border-radius: 18px; }
+    .cw:not(.theater) .cw-keys { display: flex; }
+    .cw-side { left: auto; width: clamp(360px, 34vw, 520px); border-left: 1px solid var(--cw-line); background: #0a101c; transform: none; visibility: visible; transition: none; }
+    .cw .cw-manage header { background: #0a101c; }
+    .cw-tabs { padding: 14px 16px; }
+    .cw .cw-done, .cw .cw-more { display: none; }
+    .cw-dock { grid-template-columns: 1fr 1fr 1.25fr 1fr; }
+    .cw-dock button:hover { color: var(--cw-text); }
+    .cw-apps { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); padding: 20px; }
+    .cw-apps button:hover { background: #16223a; }
+    .cw-ask { left: 50%; right: auto; transform: translateX(-50%); width: min(480px, 90%); bottom: calc(var(--cw-dock) + var(--keys) + 16px); }
+}
+@media (prefers-reduced-motion: reduce) { .cw * { transition: none !important; } }

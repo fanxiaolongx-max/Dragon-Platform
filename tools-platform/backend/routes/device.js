@@ -116,7 +116,7 @@ async function lastTurn({ user, device }, { chats = require('../models/ai-chat-r
 }
 
 /** 以钥匙所属账号的身份走首页同一条对话链路；sound 是这句话的原声（16 kHz PCM），留在对话里。返回 { sessionId, reply }。 */
-async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device', inThread = false, speakerName = '', sound = null }) {
+async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'device', inThread = false, speakerName = '', sound = null, context = '' }) {
     const aiRouter = require('./ai');
     const chatLiveRuns = require('../models/chat-live-runs');
     let streamed = '';
@@ -147,7 +147,7 @@ async function chatTurn({ user, text, sessionId, signal, onDelta, origin = 'devi
         get: () => '',
         body: {
             messages: [{ role: 'user', content: text }],
-            context: voice.voiceContext(speakerName, wantsDetail(text)) + (origin === 'device' && !inThread ? `\n${REMINDER_HINT}` : ''),
+            context: voice.voiceContext(speakerName, wantsDetail(text)) + (origin === 'device' && !inThread ? `\n${REMINDER_HINT}` : '') + (context ? `\n${context}` : ''),
             pageTitle: origin === 'glasses' ? '智能眼镜语音' : 'AI Passport 语音',
             pagePath: '/',
             sessionId: sessionId || undefined,
@@ -254,7 +254,7 @@ async function extraVoices(user, { ownVoices, favorites }) {
     return [...own.slice(0, Math.max(0, MAX_EXTRA - saved.length)), ...saved.map(item => ({ id: item.id, name: item.name, favorite: true }))];
 }
 
-function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, ownVoices = require('../models/device-own-voices').shared, favorites = favoriteVoices, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, brief = briefAgentReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), draftWaitMs = DRAFT_WAIT_MS } = {}) {
+function createVoiceRouter({ speech = require('../models/ai-speech'), chat = chatTurn, keys = keysRepo, streamTts = fishStreamPcm, ownVoices = require('../models/device-own-voices').shared, favorites = favoriteVoices, status = require('../models/device-status').statusText, hello = require('../models/device-hello').answer, firmware = require('../models/device-firmware'), alerts = require('../models/device-alerts'), reports = require('../models/device-reports'), reminders = require('../models/device-reminders'), pairing = require('../models/device-pairing'), shorten = shortenReply, brief = briefAgentReply, voiceprints = require('../models/voiceprints'), threads = require('../models/device-threads'), tvMoment = require('../models/device-tv-moment'), saveFile = (owner, name, buffer) => require('../models/agent-artifacts').saveUpload(owner, { originalname: name, buffer }), draftWaitMs = DRAFT_WAIT_MS } = {}) {
     const router = express.Router();
     // 新设备凭网页上的一次性配对码换钥匙：口令和钥匙都不传输（models/device-pairing.js）。
     router.get('/pair', async (req, res) => {
@@ -291,8 +291,14 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                 ? await alerts.markSeen({ username: identity.user.username, device: identity.device, id: req.query.seen }) : identity.device.alertSeen;
             const popped = /^\d{1,9}$/.test(req.query.popped || '') ? Number(req.query.popped) : 0;
             const text = await runWithTenant(identity.user.tenantId, () => status(identity.user, { seen, popped, deviceId: identity.device.id, full: req.query.v === '2' }));
+            // 小应用的顺序在网页上改了：卡片看到标识变了就来取新目录
+            const apps = req.query.apps ? await runWithTenant(identity.user.tenantId, async () => {
+                const desk = require('../models/device-desk');
+                if (req.query.used) await desk.used(identity.user.username, req.query.used);
+                return desk.hint(identity.user.username, req.query.apps);
+            }).catch(error => { console.warn('[device] app order failed:', error.message); return ''; }) : '';
             // 眼镜应用据此知道服务器支持抢先识别、跟踪对话
-            res.type('text/plain').send(identity.device.kind === 'glasses' ? `${text}X\tdraft threads\n` : text);
+            res.type('text/plain').send(identity.device.kind === 'glasses' ? `${text}X\tdraft threads\n` : text + apps);
         } catch (error) {
             console.error('[device] status failed:', error.message);
             res.status(500).json({ code: 'DEVICE_STATUS_ERROR', error: '读取信息失败' });
@@ -330,8 +336,9 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
     const firmwareRoute = send => async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         try {
-            if (!await keys.authenticate(bearer(req))) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
-            await send(req, res);
+            const identity = await keys.authenticate(bearer(req));
+            if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+            await send(req, res, identity);
         } catch (error) {
             console.error('[device] firmware failed:', error.message);
             if (!res.headersSent) res.status(500).json({ code: 'DEVICE_FIRMWARE_ERROR', error: '读取固件失败' });
@@ -342,13 +349,16 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
         if (!text) return res.status(404).type('text/plain').send('');
         res.type('text/plain').send(text);
     }));
-    router.get('/firmware/image', firmwareRoute(async (req, res) => {
+    router.get('/firmware/image', firmwareRoute(async (req, res, { device }) => {
         const file = await firmware.imageFile(req.query.sha256);
         if (!file) return res.status(404).type('text/plain').send('');
         res.type('application/octet-stream');
         await new Promise((resolve, reject) => res.sendFile(file, { dotfiles: 'allow', cacheControl: false }, error => {
             // 设备中途取消下载不算错误
-            if (error && error.code !== 'ECONNABORTED' && error.code !== 'EPIPE') reject(error); else resolve();
+            if (error && error.code !== 'ECONNABORTED' && error.code !== 'EPIPE') return reject(error);
+            // 发布后的核对脚本用同一把钥匙下载，不算设备装了
+            if (!error && /ESP32/i.test(req.get('user-agent') || '')) firmware.downloaded(device.id, req.query.sha256).catch(problem => console.warn('[device] firmware note failed:', problem.message));
+            resolve();
         }));
     }));
     const voicesOf = async user => [...require('../models/voice-creator-agent').OFFICIAL_VOICES, ...await extraVoices(user, { ownVoices, favorites })];
@@ -572,11 +582,14 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
             return res.status(415).json({ code: 'DEVICE_AUDIO_FORMAT', error: '请上传 16 kHz、单声道的 16 bit PCM（audio/L16）或 IMA ADPCM（audio/x-ima-adpcm），或者 text/plain 文字' });
         }
         const { device, user } = identity;
-        const thread = String(req.headers['x-device-thread'] || req.query.thread || '');
+        // 看电视时长按 OK：问的是放到 tv 毫秒时的那一幕。先停掉还在放的（卡片已经断开，这边可能还不知道）。
+        const tvAt = typed && /^\d{1,9}$/.test(req.query.tv || '') ? Number(req.query.tv) : -1;
+        const thread = tvAt < 0 ? String(req.headers['x-device-thread'] || req.query.thread || '') : '';
         const controller = new AbortController();
         const onClose = () => { if (!res.writableEnded) controller.abort(); };
         res.on('close', onClose);
         if (drafts.has(device.id)) activeDevices.get(device.id)?.controller.abort();   // 又开始了新的一轮：没确认的旧录音作废
+        if (tvAt >= 0) activeDevices.get(device.id)?.controller.abort();
         const release = await claimDevice(device.id, controller);
         if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮对话还没结束' });
         lastSpoken.delete(device.id);
@@ -705,12 +718,27 @@ function createVoiceRouter({ speech = require('../models/ai-speech'), chat = cha
                     send('R', text);
                 };
                 const origin = device.kind === 'glasses' ? 'glasses' : 'device';
+                let prompt = transcript;
+                if (tvAt >= 0) {
+                    const moment = tvMoment.take(device.id, tvAt);
+                    const owner = require('../models/agent-run-manager').ownerKey(user, require('../models/tenant-context').getTenantId());
+                    try {
+                        if (!moment) throw new Error('no picture');
+                        prompt = await tvMoment.ask({ question: transcript, moment, recognize: speech.recognize, save: (name, buffer) => saveFile(owner, name, buffer), signal: controller.signal });
+                    } catch (error) {
+                        console.warn('[device] tv moment failed:', error.message);
+                        send('E', '没截到画面，请回电视再试');
+                        send('D', JSON.stringify({ ok: false }));
+                        return;
+                    }
+                    lap('moment');
+                }
                 // “十分钟后提醒我关火”：直接定好，不经过 AI。眼镜不会响铃，照常对话。
-                const reminded = origin === 'device' ? await reminders.take({ text: transcript, user }).catch(error => { console.error('[device] reminder failed:', error.message); return ''; }) : '';
+                const reminded = origin === 'device' && tvAt < 0 ? await reminders.take({ text: transcript, user }).catch(error => { console.error('[device] reminder failed:', error.message); return ''; }) : '';
                 let answer;
                 try {
                     answer = reminded ? { sessionId: '', reply: reminded } : await chat({
-                        user, text: transcript, sessionId, origin, speakerName, sound: pcm, signal: controller.signal,
+                        user, text: prompt, sessionId, origin, speakerName, sound: pcm, signal: controller.signal, ...(tvAt >= 0 ? { context: tvMoment.CONTEXT } : {}),
                         onDelta: delta => { if (!streaming) return; speaker.push(delta); showStreamed(); }
                     });
                 } catch (error) {

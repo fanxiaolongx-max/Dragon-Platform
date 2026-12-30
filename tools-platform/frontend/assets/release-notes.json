@@ -1,10 +1,14 @@
 {
   "zh": [
-    "F12 插件支持一个浏览器一个 License：插件弹窗会显示本机设备码，可以一键发邮件申请，密钥换到别的浏览器无效。打包时默认开启，需要多人共用可以关闭；已发出去的插件和密钥照常使用。",
-    "授权中枢签发 F12 License 时可填写设备码，台账会显示绑定设备，续期时可以换绑。"
+    "Dragon Claw 新增实验性鼠标轨迹隐蔽文件传输（Shift + 右键点击「添加文件」开启）：支持 ECDH-P256 密钥协商、全帧白化、Hamming FEC 自愈、PRNG 跳点、真实手滑寄生、右下角实时 HUD 与轨迹信道实验室。",
+    "「发现应用」、侧边栏快捷工具与全局搜索支持统一鼠标右键菜单，可一键新标签页打开、复制链接、收藏或管理权限；旧月报页面加宽画布并优化 3.4 完整快照表格列宽与换行排版。",
+    "AI Passport 硬件设备能力升级：新增网页版卡片、卡片主界面自定义排序与常用靠前、看电视“问这一幕”音画结合提问；移动端同步支持录音逐段试听/声纹标记与桌面草稿冲突处理。",
+    "增强 Claude Desktop 桌面代理草稿冲突保护与发送稳定性，并新增内置工具「VBP在线计费状态机」。"
   ],
   "en": [
-    "F12 extensions support one License per browser. The popup shows a device code and can email the request for you, and the key does not work in another browser. This is on by default when packing and can be turned off for shared use. Extensions and keys already issued keep working.",
-    "The license hub accepts a device code when issuing F12 Licenses, shows the bound device in the list, and can move a License to another device on renewal."
+    "Added experimental mouse-trajectory covert file upload in Dragon Claw (Shift + right-click 'Add file'): supports ECDH-P256 handshake, full-frame whitening, Hamming FEC self-healing, PRNG skip-point decoys, real pointermove hijacking, live HUD, and Trajectory Lab.",
+    "Added unified right-click context menus across Discover Apps, sidebar shortcuts, and global search (open in new tab, copy link, favorite, manage); widened the legacy monthly report canvas and improved Section 3.4 snapshot table layout.",
+    "Upgraded AI Passport device features: added web card mode, customizable card launcher order with frequent-app pinning, TV moment audio/video Q&A, plus mobile transcript playback/speaker tagging and desktop draft conflict handling.",
+    "Improved Claude Desktop agent draft-conflict protection and reliability, and added the built-in VBP Online Charging FSM tool."
   ]
 }

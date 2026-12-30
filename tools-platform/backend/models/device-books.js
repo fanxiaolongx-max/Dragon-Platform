@@ -164,6 +164,21 @@ async function remove(username, id) {
     await fsp.rm(file(id, 'txt'), { force: true });
 }
 
+const EXCERPT = 900;
+/** 网页上试看的一屏文字，从段首开始；不改阅读进度。back 为真时取 at 之前的那一屏。 */
+async function excerpt(book, at, back = false) {
+    const text = await textOf(book.id);
+    let end = text.length, start = Number.isSafeInteger(at) ? Math.max(0, Math.min(at, end - 1)) : 0;
+    if (back) { end = start; start = Math.max(0, end - EXCERPT); if (start) start = text.indexOf('\n', start) + 1 || start; if (start >= end) start = Math.max(0, end - EXCERPT); }
+    else if (start) start = text.lastIndexOf('\n', start - 1) + 1 > start - EXCERPT ? text.lastIndexOf('\n', start - 1) + 1 : start;
+    if (end - start > EXCERPT) {
+        const cut = text.lastIndexOf('\n', start + EXCERPT);
+        end = cut > start ? cut + 1 : start + EXCERPT;
+        if (/[\ud800-\udbff]/.test(text[end - 1])) end--;
+    }
+    return { at: start, next: end < text.length ? end : null, first: start === 0, text: text.slice(start, end), chapter: book.chapters[chapterAt(book, start)]?.title || '', percent: Math.floor(start * 100 / text.length) };
+}
+
 async function setPosition(username, id, at) {
     const book = await load(username, id);
     if (!book || !Number.isSafeInteger(at) || at < 0 || at >= book.chars) return;
@@ -359,4 +374,4 @@ async function speech(book, options, at, cont) {
     return out;
 }
 
-module.exports = { MAX_BYTES, SIZES, add, chapterAt, compress, list, load, page, remove, setPosition, speech, style };
+module.exports = { MAX_BYTES, SIZES, add, chapterAt, compress, excerpt, list, load, page, remove, setPosition, speech, style };

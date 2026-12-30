@@ -422,6 +422,7 @@ async function organize(rec, deps) {
         transcribe = transcribeSegment, getClient, toAudio = encode, chats = require('./ai-chat-repository'),
         whoSpoke = require('./speaker-segments').whoSpoke,
         keepStrangers = (...args) => require('./recording-voices').createRecordingVoices().keepStrangers(...args),
+        refineKnown = (...args) => require('./recording-voices').createRecordingVoices().refineKnown(...args),
         live = require('./chat-live-runs'), alerts = require('./device-alerts')
     } = deps;
     await runWithTenant(rec.tenantId, async () => {
@@ -449,7 +450,10 @@ async function organize(rec, deps) {
                 if (!controller.signal.aborted) console.warn('[device] recording speakers not told apart:', error.message);
                 return null;
             });
-            if (voices) await keepStrangers(rec, voices.cuts).catch(error => console.warn('[device] strangers not remembered:', error.message));
+            if (voices) {
+                await keepStrangers(rec, voices.cuts).catch(error => console.warn('[device] strangers not remembered:', error.message));
+                await refineKnown(rec, voices.cuts).catch(error => console.warn('[device] known speakers not refined:', error.message));
+            }
             send({ type: 'thinking', delta: '正在把录音转成文字…\n' });
             const segments = await transcribeAll(rec.id, rec.samples, {
                 signal: controller.signal, transcribe, ...(voices ? { cuts: voices.cuts } : {}),

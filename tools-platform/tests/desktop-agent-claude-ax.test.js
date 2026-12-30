@@ -264,3 +264,56 @@ test('Claude folder permission and paused queue are reported before typing or wa
     w.current = 'Other';
     await claude.checkPending(TARGET, w.driver);
 });
+
+test('Claude desktop draft conflict reports draft metadata and supports send, aside, and clear actions', async () => {
+    // 1. Default without draftAction exposes draft text & movable metadata
+    const w0 = fakeWindow({ current: TARGET.title, composers: ['写到一半的草稿'] });
+    await assert.rejects(
+        claude.send(TARGET, '我的新消息', { driver: w0.driver, wait: async () => {} }),
+        err => err.code === 'DESKTOP_DRAFT' &&
+            err.draft?.text === '写到一半的草稿' &&
+            err.draft?.movable === true &&
+            err.draft?.provider === 'claudecode' &&
+            err.draft?.sessionId === TARGET.id
+    );
+
+    // 2. draftAction='clear' clears draft and sends user's new message
+    const wClear = fakeWindow({ current: TARGET.title, composers: ['旧草稿'] });
+    const clearRes = await claude.send(TARGET, '直接发这条', { driver: wClear.driver, wait: async () => {}, draftAction: 'clear' });
+    assert.deepEqual(clearRes, {});
+    assert.deepEqual(wClear.calls.filter(c => /^(clear|paste|submit)/.test(c)), ['clear', 'paste', 'submit:com.google.Chrome']);
+
+    // 3. draftAction='aside' clears draft, submits user message, then restores draft back into composer
+    const wAside = fakeWindow({ current: TARGET.title, composers: ['稍后再发的草稿'] });
+    wAside.driver.prepare = async () => ({ previous: 'com.google.Chrome' });
+    const asideRes = await claude.send(TARGET, '插队消息', { driver: wAside.driver, wait: async () => {}, draftAction: 'aside' });
+    assert.deepEqual(asideRes, {});
+    assert.equal(wAside.composers[0].trim(), '稍后再发的草稿', 'draft must be put back into Claude composer');
+    assert.equal(wAside.calls.at(-1), 'restore:com.google.Chrome');
+
+    // 4. draftAction='send' submits the desktop draft first and returns { queue: true }
+    const wSend = fakeWindow({ current: TARGET.title, composers: ['先发这段草稿'] });
+    wSend.driver.prepare = async () => ({ previous: 'com.google.Chrome' });
+    wSend.driver.submitDraft = async args => {
+        wSend.calls.push('submit-draft:' + args.title);
+        wSend.composers = ['\n'];
+        wSend.busy = true;
+        return { ok: true };
+    };
+    const sendRes = await claude.send(TARGET, '排在后面的消息', { driver: wSend.driver, wait: async () => {}, draftAction: 'send' });
+    assert.deepEqual(sendRes, { queue: true });
+    assert.equal(wSend.calls.includes('submit-draft:' + TARGET.title), true);
+    assert.equal(wSend.calls.includes('paste'), false);
+
+    // 5. If aside cannot restore the draft, draftLost preserves the original text
+    const wLost = fakeWindow({ current: TARGET.title, composers: ['不能丢的草稿'] });
+    let pasteCount = 0;
+    const origPaste = wLost.driver.paste;
+    wLost.driver.paste = async text => {
+        pasteCount++;
+        if (pasteCount === 2) throw new Error('window closed');
+        return origPaste(text);
+    };
+    const lostRes = await claude.send(TARGET, '紧急消息', { driver: wLost.driver, wait: async () => {}, draftAction: 'aside' });
+    assert.equal(lostRes.draftLost, '不能丢的草稿');
+});

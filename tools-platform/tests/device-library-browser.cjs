@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
     const server = await new Promise(resolve => { const s = web.listen(0, '127.0.0.1', () => resolve(s)); });
     const win = new BrowserWindow({ show: false, width: 760, height: 1100, webPreferences: { offscreen: true } });
     await win.loadURL(`http://127.0.0.1:${server.address().port}/`);
-    const js = code => win.webContents.executeJavaScript(code);
+    const js = (code, gesture) => win.webContents.executeJavaScript(code, gesture);
     const until = async (code, what) => { for (let i = 0; i < 200; i++) { if (await js(`Boolean(${code})`)) return; await new Promise(resolve => setTimeout(resolve, 25)); } throw new Error(`${what}: ${await js('document.body.innerText')}`); };
     const text = () => js('document.querySelector("[data-device-library]").innerText');
     const click = (label, row = '') => js(`[...document.querySelectorAll('[data-device-library] ${row} button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
@@ -42,7 +42,20 @@ app.whenReady().then(async () => {
     await js('(() => { const s = document.querySelector("[data-library-chapter]"); s.selectedIndex = 1; s.dispatchEvent(new Event("change", { bubbles: true })); })()');
     await until('/就从「第二章 以后」开始/.test(document.body.innerText)', 'place saved');
     assert.match(await text(), /看到 9\d%/);
+    // 试看：翻页不改进度，「设备上从这里看」才改
+    await click('试看', '[data-kind=books]');
+    await until('/再见。/.test(document.querySelector("[data-library-reader]")?.innerText)', 'preview starts at the saved place');
+    await click('上一页', '[data-kind=books]');
+    await until('/第一章 开始/.test(document.querySelector("[data-library-reader]").innerText)', 'previous page');
+    assert.match(await text(), /看到 9\d%/);
+    await click('设备上从这里看', '[data-kind=books]');
+    await until('/看到 0%/.test(document.body.innerText)', 'place moved');
+    if (canPlay) {
+        await js('[...document.querySelectorAll("[data-kind=songs] button")].find(b => b.textContent === "试播").click()', true);
+        await until('/^0:01 \\/ 0:03$/.test(document.querySelector("[data-library-time]")?.textContent) && /一句/.test(document.querySelector("[data-library-lyric]")?.innerText)', 'plays with lyrics');
+    }
     if (process.argv[2]) fs.writeFileSync(process.argv[2], (await win.webContents.capturePage()).toPNG());
+    if (canPlay) await until('!document.querySelector("[data-library-player]")', 'closes at the end');
     await click('删除', '[data-kind=books]');
     await until('/删掉后不能恢复/.test(document.body.innerText)', 'asks first');
     await click('确定删除', '[data-kind=books]');

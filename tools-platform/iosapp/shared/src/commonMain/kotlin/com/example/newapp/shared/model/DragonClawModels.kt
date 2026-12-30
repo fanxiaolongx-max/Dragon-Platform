@@ -725,11 +725,22 @@ data class DesktopAgentMessagesResponse(
 )
 
 @Serializable
+data class DesktopDraftInfo(
+    val text: String = "",
+    val movable: Boolean = false,
+    val readonly: Boolean = false,
+    val sessionId: String = "",
+    val title: String = "",
+    val provider: String = ""
+)
+
+@Serializable
 data class DesktopAgentSendRequest(
     val text: String,
     val requestId: String,
     val mode: String? = null,
-    val model: String? = null
+    val model: String? = null,
+    val draftAction: String? = null
 )
 
 @Serializable
@@ -737,8 +748,14 @@ data class DesktopAgentSendResponse(
     val status: String? = null,
     val requestId: String? = null,
     val queue: List<DesktopAgentQueuedItem> = emptyList(),
-    val error: String? = null
-)
+    val error: String? = null,
+    val code: String? = null,
+    val draft: DesktopDraftInfo? = null,
+    val draftLost: String? = null
+) {
+    val isDraftConflict: Boolean
+        get() = draft != null || (status == "draft_conflict" && !draftLost.isNullOrBlank())
+}
 
 @Serializable
 data class PinSessionResponse(

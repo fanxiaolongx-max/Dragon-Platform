@@ -671,6 +671,45 @@ case "submit":
     activate(argument["previous"] as? String ?? "")
     _ = app
     emit(["ok": true])
+case "submit-draft":
+    // Focus and submit only the exact observed draft in the expected conversation.
+    let (app, window) = requireWindow()
+    let expectedTitle = argument["title"] as? String ?? ""
+    let expectedHash = argument["hash"] as? String ?? ""
+    let previous = argument["previous"] as? String ?? ""
+    let items = collect(window)
+    let heading = items.first {
+        $0.1["role"] as? String == "AXHeading" && $0.1["desc"] as? String == expectedTitle && (($0.1["title"] as? String ?? "").isEmpty || ($0.1["title"] as? String ?? "") == expectedTitle)
+    }
+    let matchesWebTitle = webAreaTitle(window) == expectedTitle
+    let composers = items.filter { $0.1["role"] as? String == "AXTextArea" }
+    guard !expectedTitle.isEmpty, !expectedHash.isEmpty,
+          (heading?.1["desc"] as? String == expectedTitle || matchesWebTitle), composers.count == 1 else {
+        fail("DESKTOP_TARGET_UNCONFIRMED", "Claude 会话或输入框已变化，未发送草稿")
+    }
+    guard waitFrontmost(app) else { activate(previous); fail("DESKTOP_FOCUS", "无法把 Claude 切到前台") }
+    let composer = composers[0].0
+    let currentHeading = heading?.0
+    AXUIElementSetAttributeValue(composer, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    pause(0.1)
+    if (attr(composer, kAXFocusedAttribute) as? Bool) != true, let box = frame(composer), box.width > 10, box.height > 8 {
+        let pt = CGPoint(x: box.minX + min(box.width * 0.4, 120), y: box.midY)
+        if owns(composer, pt) { click(pt); pause(0.08) }
+    }
+    let currentVal = text(composer, kAXValueAttribute)
+    let currentHash = SHA256.hash(data: Data(currentVal.utf8)).map { String(format: "%02x", $0) }.joined()
+    let titleOk = currentHeading.map { text($0, kAXDescriptionAttribute) == expectedTitle } ?? (webAreaTitle(window) == expectedTitle)
+    guard frontmostId() == bundleId,
+          mainWindow(app).map({ CFEqual($0, window) }) == true,
+          titleOk,
+          attr(composer, kAXFocusedAttribute) as? Bool == true,
+          currentHash == expectedHash else {
+        fail("DESKTOP_DRAFT", "Claude 草稿已变化，请先在桌面处理")
+    }
+    key(36)
+    pause(0.25)
+    activate(previous)
+    emit(["ok": true])
 case "clear":
     // Clear only the observed draft in the expected conversation.
     let (app, window) = requireWindow()
@@ -700,7 +739,11 @@ case "clear":
             && hash == expectedHash
     }
     AXUIElementSetAttributeValue(composer, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-    pause(0.05)
+    pause(0.08)
+    if (attr(composer, kAXFocusedAttribute) as? Bool) != true, let box = frame(composer), box.width > 10, box.height > 8 {
+        let pt = CGPoint(x: box.minX + min(box.width * 0.4, 120), y: box.midY)
+        if owns(composer, pt) { click(pt); pause(0.08) }
+    }
     guard canClear() else { fail("DESKTOP_DRAFT", "Claude 草稿已变化，请先在桌面处理") }
     key(0, command: true) // ⌘A
     pause(0.05)
