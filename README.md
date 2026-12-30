@@ -28,7 +28,6 @@
 | 重急收编 | `eos_tool-v8` | 重急EOS收编统计工具 | [打开页面](./eos_tool-v8/index.html) |
 | 临时license统计 | `esn-check` | 输入表1在网运行的临时license，表2全量license-2年，输出临时lic申请次数统计 | [打开页面](./esn-check/index.html) |
 | Mayrig菜单 | `mayrig` | Mayrig 亚美尼亚餐厅的电子菜单，提供详尽的热前菜、主菜、法太、配菜、甜品及特色饮料分类。页面包含每道菜品的中文名称、英文名称、价格及详细描述，支持用户快速浏览丝绸之路风味的特色美食。 | [打开页面](./mayrig/index.html) |
-| 胶片设计 | `network_safety_meeting_summary` | 专业华为风格胶片编辑器，模板内所有组件均可增删、修改、拖拽与缩放，并支持导出 PDF/PPT。 | [打开页面](./network_safety_meeting_summary/index.html) |
 | 汇报胶片 | `nis_2026h1_summary` | 由独立 HTML 导入的平台工具，可在统一入口和顶部导航中访问。 | [打开页面](./nis_2026h1_summary/index.html) |
 | ParkSt菜单 | `parkst` | Park Street 餐厅的电子菜单，提供全天早午餐、牛油果系列、松饼、汉堡、披萨及各类主菜与甜品。支持按分类浏览菜品详情、价格及加料定制选项，适用于店内点餐参考。 | [打开页面](./parkst/index.html) |
 | PR透视 | `pr` | 由独立 HTML 导入的平台工具，可在统一入口和顶部导航中访问。 | [打开页面](./pr/index.html) |
@@ -55,13 +54,6 @@
 | 薪资换汇 | `tool-mu2t8i0i` | 用于驻外薪资换汇盈亏测算，支持美元、埃镑和人民币汇率转换，按发薪日期与实际成交价比较收益变化。 | [打开页面](./tool-mu2t8i0i/index.html) |
 | 就餐统计\(微信\) | `tool-mu2t8wi3` | 读取微信账单文件并按金额与开罗时间规则统计早餐、中餐、晚餐人数，支持多文件汇总及分文件明细导出。 | [打开页面](./tool-mu2t8wi3/index.html) |
 | 译维仓储管理 | `tool-mv9strpn` | 译维仓储管理工具，支持货品档案、出入库、库存盘点、条码与资金账单。业务数据按租户保存到独立服务器 SQLite 数据库，支持 JSON 备份、旧浏览器数据迁移和数据库下载。 | [打开页面](./tool-mv9strpn/index.html) |
-| 数据抓取 | `uivf12` | 平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data | [打开页面](./uivf12/index.html) |
-| 数据导入 | `sla` | 平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data | [打开页面](./sla/index.html) |
-| 报表看板 | `report` | 平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data | [打开页面](./report/index.html) |
-| 一键催办 | `expedite` | 平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data | [打开页面](./expedite/index.html) |
-| 月报页面 | `monthly` | 平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data | [打开页面](./monthly/index.html) |
-| 专题分析 | `topic-analysis` | 平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data | [打开页面](./topic-analysis/index.html) |
-| 大屏看板 | `bigscreen` | 当前报表、趋势、负责人和中英文配置的只读大屏。 | [打开页面](./bigscreen/index.html) |
 | 图屿 | `picture-island` | 海报版本与生活图片的一站式图库：快速搜索、历史对比、自动压缩与 AI 分类，菜单收藏随时找。 | [打开页面](./picture-island/index.html) |
 | AI 101 | `ai-101` | 面向通信工程师的 AI 入门实战课程。通过五级台阶（懂、问、喂、验、用）引导学员从基础认知进阶到利用 AI 解决实际工作痛点，重点涵盖提示词编写、上下文管理、幻觉识别及 Agent 任务协作，并强调企业信息安全与合规。 | [打开页面](./ai-101/index.html) |
 | AI 最后一公里 | `ai-en` | 一份关于企业如何通过前沿部署工程师（FDE）模式，将人工智能技术从概念验证（Demo）真正转化为日常业务生产力的深度分享指南。内容涵盖大模型趋势、企业落地瓶颈分析、FDE工作方法论及全球标杆案例，旨在帮助企业领导者与一线员工重构业务流程，走完AI落地的最后一公里。 | [打开页面](./ai-en/index.html) |

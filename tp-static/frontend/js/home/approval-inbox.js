@@ -149,7 +149,7 @@
         return left >= 60 ? L(`剩 ${Math.ceil(left / 60)} 分钟`, `${Math.ceil(left / 60)}m left`) : L(`剩 ${left} 秒`, `${left}s left`);
     }
     function channelLabel(id) {
-        return state.channels.find(item => item.channel === id)?.label || ({ welink: L('WeLink 助理', 'WeLink'), weixin: L('微信', 'WeChat'), 'welink-cli': 'welink-cli' })[id] || id;
+        return state.channels.find(item => item.channel === id)?.label || ({ welink: L('WeLink 助理', 'WeLink'), weixin: L('微信', 'WeChat'), telegram: 'Telegram', 'welink-cli': 'welink-cli' })[id] || id;
     }
 
     /** 消息中心顶部的「需要你」区块（home-shell 打开消息中心时传入容器） */
@@ -288,7 +288,7 @@
         if (role === 'pick') {
             try {
                 await loadChannelsScript();
-                const pickerChannel = draft.channel === 'weixin' ? 'weixin' : 'welink'; // welink-cli 用 WeLink 的人员 / 群组记录
+                const pickerChannel = ['weixin', 'telegram'].includes(draft.channel) ? draft.channel : 'welink'; // welink-cli 用 WeLink 的人员 / 群组记录
                 const picked = await window.ToolsChannels.pickTargets({
                     channel: pickerChannel,
                     title: L('审批通知发给谁', 'Who gets approval notifications'),

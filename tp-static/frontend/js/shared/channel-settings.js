@@ -1,4 +1,4 @@
-// 全局设置 › 频道对接：WeLink / 微信助理的连接配置、扫码授权、连通性测试、黑白名单、推送范围、联系人与日志；
+// 全局设置 › 频道对接：WeLink / 微信 / Telegram 助理的连接配置、扫码授权、连通性测试、黑白名单、推送范围、联系人与日志；
 // WeLink 另有个人身份（welink-cli）卡片，见 welink-cli-settings.js；「数字人」标签是基座对接配置，见 digital-human-settings.js。
 // 两个频道只有「运行状态」「连接配置」不同，助理行为、访问控制、主动推送、联系人、日志共用同一套卡片。
 // 由 platform-core.js 在切换到 channels 标签时按需加载；依赖 channels.js（目标选择器与 API）与 qr-code.js。
@@ -32,6 +32,7 @@
     const CHANNEL_TABS = [
         { id: 'welink', icon: '💼', label: ['WeLink', 'WeLink'] },
         { id: 'weixin', icon: '💬', label: ['微信', 'WeChat'] },
+        { id: 'telegram', icon: '✈️', label: ['Telegram', 'Telegram'] },
         { id: 'ops', icon: '📣', label: ['运营', 'Ops'] }, // 自动化运营群组（channel-ops-settings.js）
         { id: 'digital-human', icon: '🤖', label: ['数字人', 'Digital Human'] } // 数字人基座对接（digital-human-settings.js）
     ];
@@ -43,7 +44,7 @@
     const CHANNEL_STORE_KEY = 'tools_channel_settings_tab';
 
     const view = {
-        channel: (() => { try { const saved = localStorage.getItem(CHANNEL_STORE_KEY); return ['weixin', 'ops', 'digital-human'].includes(saved) ? saved : 'welink'; } catch (_) { return 'welink'; } })(),
+        channel: (() => { try { const saved = localStorage.getItem(CHANNEL_STORE_KEY); return ['weixin', 'telegram', 'ops', 'digital-human'].includes(saved) ? saved : 'welink'; } catch (_) { return 'welink'; } })(),
         content: null,
         config: null,
         draft: null,
@@ -73,8 +74,9 @@
 
     const api = (method, path, body) => window.ToolsChannels.request(method, path, body, view.channel);
     const isWeixin = () => view.channel === 'weixin';
+    const isTelegram = () => view.channel === 'telegram';
     const isPanel = () => Boolean(PANELS[view.channel]);
-    const channelLabel = () => (isWeixin() ? L('微信', 'WeChat') : 'WeLink');
+    const channelLabel = () => (isWeixin() ? L('微信', 'WeChat') : isTelegram() ? 'Telegram' : 'WeLink');
     const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
     const isCurrentTab = () => typeof window.__isCurrentNavSettingsRender !== 'function' || window.__isCurrentNavSettingsRender('channels', view.content);
 
@@ -256,7 +258,7 @@
     }
 
     // 关键路径只等待 config + status，慢速外部探测（/available）与大数据量接口（/targets、/models）并发加载后渐进刷新
-    async function loadAll({ silent = false, beforePaint = null } = {}) {
+    async function loadAll({ silent = false } = {}) {
         const channel = view.channel;
         const seq = ++view.loadSeq;
         if (isPanel()) {
@@ -276,9 +278,7 @@
             .catch(() => null);
         const targetsP = fetchTargetsData();
 
-        const coreTasks = [configP, statusP];
-        if (typeof beforePaint === 'function') coreTasks.push(beforePaint());
-        const [config, status] = await Promise.all(coreTasks);
+        const [config, status] = await Promise.all([configP, statusP]);
         if (seq !== view.loadSeq || view.channel !== channel || !isCurrentTab()) return;
 
         const keepDraft = silent && view.dirty && view.draft;
@@ -494,6 +494,7 @@
 
     function renderStatusCardHtml() {
         if (isWeixin()) return renderWeixinStatusHtml();
+        if (isTelegram()) return renderTelegramStatusHtml();
         const status = view.status || {};
         const sdk = status.sdk || {};
         const summary = status.summary || {};
@@ -575,8 +576,77 @@
             ${qr && !disabled ? renderQr(qr) : ''}`;
     }
 
+    const BOT_STATE = { ready: 'ok', starting: 'warn', reconnecting: 'warn', failed: 'bad' };
+
+    function renderTelegramStatusHtml() {
+        const status = view.status || {};
+        const summary = status.summary || {};
+        const bots = status.bots || [];
+        const busy = view.busy;
+        const running = Boolean(status.runtime && status.runtime.state !== 'idle');
+        const test = view.testResult;
+        return `
+            <div class="nch-status">
+                <span class="nch-pill ${status.configured ? 'ok' : 'bad'}"><i></i>${esc(status.configured ? L(`${bots.length} 个 Bot`, `${bots.length} bots`) : L('还没有 Bot', 'No bots'))}</span>
+                ${statePill(status, L('收消息', 'Polling'))}
+                <span class="nch-pill ${status.enabled ? 'ok' : ''}"><i></i>${esc(status.enabled ? L('已启用', 'Enabled') : L('未启用', 'Disabled'))}</span>
+                <span class="nch-muted">${esc(L(`联系人 ${summary.users || 0} · 群组 ${summary.groups || 0}`, `Contacts ${summary.users || 0} · Groups ${summary.groups || 0}`))}</span>
+                <div class="nch-actions">
+                    <button type="button" class="nch-btn primary" data-action="test" ${busy ? 'disabled' : ''}>${esc(busy === 'test' ? L('测试中…', 'Testing…') : L('测试连通性', 'Test connection'))}</button>
+                    ${running
+                        ? `<button type="button" class="nch-btn" data-action="restart" ${busy ? 'disabled' : ''}>${esc(busy === 'restart' ? L('重启中…', 'Restarting…') : L('重启连接', 'Restart'))}</button>
+                           <button type="button" class="nch-btn danger" data-action="disconnect" ${busy ? 'disabled' : ''}>${esc(L('断开', 'Disconnect'))}</button>`
+                        : `<button type="button" class="nch-btn" data-action="connect" ${busy || !status.configured ? 'disabled' : ''}>${esc(busy === 'connect' ? L('连接中…', 'Connecting…') : L('立即连接', 'Connect'))}</button>`}
+                </div>
+            </div>
+            ${bots.length ? `<div class="nch-table-wrap"><table class="nch-table"><thead><tr><th>Bot</th><th>${esc(L('状态', 'Status'))}</th><th>${esc(L('最近收取', 'Last poll'))}</th><th></th></tr></thead><tbody>${bots.map(bot => {
+                const label = STATE_LABEL[bot.state] || [bot.state, bot.state];
+                return `<tr><td><b>${esc(bot.name)}</b><div class="nch-id">@${esc(bot.username)}</div></td>
+                    <td><span class="nch-badge ${BOT_STATE[bot.state] || ''}">${esc(L(label[0], label[1]))}</span>${bot.failureReason ? `<div class="nch-id">${esc(bot.failureReason)}</div>` : ''}</td>
+                    <td>${esc(bot.lastPollAt ? window.ToolsChannels.relativeTime(bot.lastPollAt) : '—')}</td>
+                    <td style="white-space:nowrap"><button type="button" class="nch-link" data-action="tg-rename" data-id="${esc(bot.id)}" ${busy ? 'disabled' : ''}>${esc(L('改名', 'Rename'))}</button><button type="button" class="nch-link danger" data-action="tg-remove" data-id="${esc(bot.id)}" ${busy ? 'disabled' : ''}>${esc(L('移除', 'Remove'))}</button></td></tr>`;
+            }).join('')}</tbody></table></div>` : ''}
+            ${status.configured && !status.ownerUserId ? `<div class="nch-alert">⚠️ ${esc(L('还没有填写机主 Telegram ID，目前没有人能使用这些 Bot。请在下方「连接配置」里填写。', 'Set the owner Telegram ID below; nobody can use these bots yet.'))}</div>` : ''}
+            ${!running && status.lastError ? `<div class="nch-alert bad">${esc(L('最近错误：', 'Last error: '))}${esc(status.lastError.message)}</div>` : ''}
+            ${view.notice ? `<div class="nch-alert ${esc(view.notice.kind)}">${esc(view.notice.text)}</div>` : ''}
+            ${test ? `<div class="nch-alert ${test.ok ? 'ok' : 'bad'}"><b>${esc(test.ok ? L('连通性测试通过', 'Connection test passed') : L('连通性测试未通过', 'Connection test failed'))}</b>
+                <ul class="nch-steps">${test.steps.map(step => `<li><span>${step.ok ? '✅' : '❌'}</span><b>${esc(step.label)}</b><span>${esc(step.detail)}</span></li>`).join('')}</ul></div>` : ''}`;
+    }
+
+    function renderTelegramConnectionCard() {
+        const d = view.draft;
+        const found = view.status?.openclaw?.available || 0;
+        return `
+            <h4>🔌 ${esc(L('连接配置', 'Connection'))}</h4>
+            <p class="nch-desc">${esc(L('可以接入多个 Bot，每个 Bot 的对话互相独立。单聊直接发消息即可；群里需要 @Bot 或回复它的消息。', 'Connect several bots; each keeps separate conversations. In groups, mention the bot or reply to it.'))}</p>
+            <label class="nch-switch" style="margin-bottom:12px"><input type="checkbox" data-path="enabled" ${d.enabled ? 'checked' : ''}> ${esc(L('启用 Telegram 助理（保存后自动连接，平台重启后自动恢复）', 'Enable Telegram assistant (connects after saving and on platform start)'))}</label>
+            <div class="nch-grid">
+                ${field(L('机主 Telegram ID', 'Owner Telegram ID'), input('ownerUserId', d.ownerUserId, 'inputmode="numeric" maxlength="20" placeholder="123456789"'), L('你本人的数字 ID，可给 @userinfobot 发消息查看。机主始终在白名单内，单聊时拥有这台电脑的完全访问权限', 'Your numeric ID (ask @userinfobot). The owner is always allowed and gets full access to this computer in direct chats'))}
+            </div>
+            <div class="nch-row">
+                <input type="password" data-role="tg-token" maxlength="200" autocomplete="new-password" placeholder="${esc(L('粘贴 @BotFather 给的 Bot 令牌', 'Paste the bot token from @BotFather'))}">
+                <button type="button" class="nch-btn primary" data-action="tg-add">${esc(L('添加 Bot', 'Add bot'))}</button>
+                ${found ? `<button type="button" class="nch-btn" data-action="tg-import">${esc(L(`从 OpenClaw 导入（${found} 个）`, `Import from OpenClaw (${found})`))}</button>` : ''}
+            </div>
+            <div class="nch-muted" style="margin-top:6px">${esc(L('令牌只保存在服务端，界面与日志不显示。', 'Tokens stay on the server and are never shown.'))}</div>`;
+    }
+
+    // Bot 的增删改立即生效，不走「保存配置」；页面上还没保存的其他修改保留
+    function runTelegram(name, method, path, body, done) {
+        return runAction(name, async () => {
+            view.notice = null;
+            const result = await api(method, path, body);
+            view.status = result.status;
+            view.config = result.config;
+            view.draft.bots = clone(result.config.bots);
+            rerenderConnection();
+            setNotice(result.errors?.length ? 'bad' : 'ok', `${done(result)}${result.errors?.length ? `；${result.errors.join('；')}` : ''}`);
+        });
+    }
+
     function renderConnectionCard() {
         if (isWeixin()) return renderWeixinConnectionCard();
+        if (isTelegram()) return renderTelegramConnectionCard();
         const d = view.draft;
         const qr = view.qr;
         const isUnsupported = Boolean(view.status?.sdk?.unsupported);
@@ -640,7 +710,7 @@
         const modelOptions = view.models.map(model => `<option value="${esc(model.id)}" ${d.modelId === model.id ? 'selected' : ''}>${esc(model.name || model.id)}</option>`).join('');
         return `
             <h4>🧠 ${esc(L('助理行为', 'Assistant behavior'))}</h4>
-            <p class="nch-desc">${esc(view.channel === 'welink' ? L('通过人员和群组访问名单校验后，WeLink 对话以完全访问模式使用 Dragon Claw 的工具、Skill 和 Dragon 浏览器。系统自动分配按会话归属隔离的 welink-sdk 工作目录；工具操作无需逐项审批。', 'After user and group access checks, WeLink conversations use Dragon Claw tools, Skills and the Dragon browser in full access mode, without per-action approval. A dedicated welink-sdk workspace is isolated by conversation owner.') : L(`${channelLabel()} 用户的消息默认交给 Dragon Claw 回答（只读平台知识与数据，不开放工作区与写操作），对话记录按「${view.channel}:账号」保存在聊天记录中心。`, `Messages are answered by Dragon Claw by default (read-only platform knowledge and data, no workspace or write tools). Conversations are saved in the chat history center as "${view.channel}:<account>".`))}</p>
+            <p class="nch-desc">${esc(view.channel === 'welink' ? L('通过人员和群组访问名单校验后，WeLink 对话以完全访问模式使用 Dragon Claw 的工具、Skill 和 Dragon 浏览器。系统自动分配按会话归属隔离的 welink-sdk 工作目录；工具操作无需逐项审批。', 'After user and group access checks, WeLink conversations use Dragon Claw tools, Skills and the Dragon browser in full access mode, without per-action approval. A dedicated welink-sdk workspace is isolated by conversation owner.') : isTelegram() ? L('机主和超级管理员单聊时可使用 Dragon Claw 的全部工具，工具操作无需逐项审批；名单里的其他人只能查询平台知识与数据。对话记录保存在聊天记录中心。', 'The owner and super admins can use every Dragon Claw tool in direct chats without per-action approval; other allowed people can only query platform knowledge and data. Conversations are saved in the chat history center.') : L(`${channelLabel()} 用户的消息默认交给 Dragon Claw 回答（只读平台知识与数据，不开放工作区与写操作），对话记录按「${view.channel}:账号」保存在聊天记录中心。`, `Messages are answered by Dragon Claw by default (read-only platform knowledge and data, no workspace or write tools). Conversations are saved in the chat history center as "${view.channel}:<account>".`))}</p>
             <div class="nch-grid">
                 ${field(L('回复引擎', 'Reply engine'), `<select data-path="replyEngine"><option value="dragon-claw" ${d.replyEngine === 'dragon-claw' ? 'selected' : ''}>Dragon Claw ${esc(L('智能回复', 'AI reply'))}</option><option value="rule" ${d.replyEngine === 'rule' ? 'selected' : ''}>${esc(L('规则回复（不调用模型）', 'Rule reply (no model)'))}</option></select>`)}
                 ${field(L('对话模型', 'Model'), `<select data-path="modelId"><option value="">${esc(L('跟随当前激活方案', 'Follow active profile'))}</option>${modelOptions}</select>`, L('来自「AI 助手」中的模型映射', 'From model aliases in AI settings'))}
@@ -670,9 +740,9 @@
             <h5>${scope === 'users' ? '👤 ' + esc(L('人员', 'People')) : '👥 ' + esc(L('群组', 'Groups'))}</h5>
             <div class="nch-seg">${['all', 'whitelist', 'blacklist'].map(mode => `<button type="button" class="${rule.mode === mode ? 'active' : ''}" data-action="access-mode" data-scope="${scope}" data-mode="${mode}">${esc(L(MODE_LABEL[mode][0], MODE_LABEL[mode][1]))}</button>`).join('')}</div>
             ${rule.mode === 'all'
-                ? `<div class="nch-muted">${esc(scope === 'users' ? L('所有人员都可以使用助理。', 'Everyone can use the assistant.') : L('所有群都可以使用助理。', 'All groups can use the assistant.'))}${rule.whitelist.length || rule.blacklist.length ? esc(L(`（已保存白名单 ${rule.whitelist.length} / 黑名单 ${rule.blacklist.length}，切换模式即可启用）`, ` (saved: ${rule.whitelist.length} allowed / ${rule.blacklist.length} blocked)`)) : ''}</div>`
+                ? `<div class="nch-muted">${esc(scope === 'users' ? L('所有人员都可以使用助理。', 'Everyone can use the assistant.') : isTelegram() ? L('不限制群，但群里的人仍要符合左边的人员规则。', 'Any group is fine, but people in it must still pass the People rule.') : L('所有群都可以使用助理。', 'All groups can use the assistant.'))}${rule.whitelist.length || rule.blacklist.length ? esc(L(`（已保存白名单 ${rule.whitelist.length} / 黑名单 ${rule.blacklist.length}，切换模式即可启用）`, ` (saved: ${rule.whitelist.length} allowed / ${rule.blacklist.length} blocked)`)) : ''}</div>`
                 : `<div class="nch-muted" style="margin-bottom:6px">${esc(listLabel)} · ${rule[listKey].length}</div>
-                   <div class="nch-chips">${chipList(rule[listKey], kind, rule.mode === 'blacklist' ? 'black' : (kind === 'group' ? 'group' : ''), `access-remove-${scope}`)}</div>
+                   <div class="nch-chips">${isTelegram() && scope === 'users' && rule.mode === 'whitelist' && view.draft.ownerUserId ? `<span class="nch-chip"><span>${esc(L('机主本人（始终可用）', 'Owner (always allowed)'))}</span></span>${rule.whitelist.length ? '' : `<span class="nch-muted">${esc(L('其他人都不能用', 'Nobody else can use it'))}</span>`}` : ''}${isTelegram() && scope === 'users' && rule.mode === 'whitelist' && view.draft.ownerUserId && !rule.whitelist.length ? '' : chipList(rule[listKey], kind, rule.mode === 'blacklist' ? 'black' : (kind === 'group' ? 'group' : ''), `access-remove-${scope}`)}</div>
                    <div class="nch-row">
                        <button type="button" class="nch-btn" data-action="access-pick" data-scope="${scope}">${esc(L('从历史选择', 'Pick from history'))}</button>
                        <input data-role="access-input-${scope}" maxlength="200" placeholder="${esc(scope === 'users' ? L('输入账号，回车添加', 'Account, Enter to add') : L('输入群 ID，回车添加', 'Group ID, Enter to add'))}">
@@ -685,7 +755,7 @@
         const superAdmins = Array.isArray(view.draft.superAdmins) ? view.draft.superAdmins : [];
         const chips = superAdmins.length
             ? superAdmins.map((id, index) => `<span class="nch-chip" title="${esc(id)}"><span>👑 ${esc(id)}</span><button type="button" aria-label="remove" data-action="super-admin-remove" data-index="${index}">×</button></span>`).join('')
-            : `<span class="nch-muted">${esc(isWeixin() ? L('默认自动识别扫码绑定者本人；可添加其他特权管理员微信 ID', 'Defaults to Bot QR owner; add extra super admins if needed') : L('默认自动识别本机登录的 WeLink 工号；可在此添加同事工号以开放完全控制权限', 'Defaults to local WeLink CLI UID; add colleague IDs here for full access'))}</span>`;
+            : `<span class="nch-muted">${esc(isTelegram() ? L('机主默认就是超级管理员；可另外添加 Telegram ID', 'The owner is a super admin by default; add more Telegram IDs if needed') : isWeixin() ? L('默认自动识别扫码绑定者本人；可添加其他特权管理员微信 ID', 'Defaults to Bot QR owner; add extra super admins if needed') : L('默认自动识别本机登录的 WeLink 工号；可在此添加同事工号以开放完全控制权限', 'Defaults to local WeLink CLI UID; add colleague IDs here for full access'))}</span>`;
         return `
             <h4>🛡️ ${esc(L('访问控制（黑白名单）', 'Access control'))}</h4>
             <p class="nch-desc">${esc(L('消息需同时通过人员规则与群组规则（群聊时）才会被处理；主动推送同样遵守。白名单模式下只有名单内可用，黑名单模式下名单内被禁止。不知道账号或群 ID 时，可让对方给助理发送 /whoami 查看。', 'A message must pass the people rule and, in groups, the group rule. Pushes follow the same rules. Ask someone to send /whoami to the assistant to find their account or group ID.'))}</p>
@@ -696,7 +766,7 @@
                 <div class="nch-chips" style="margin-bottom:8px">${chips}</div>
                 <div class="nch-row">
                     <button type="button" class="nch-btn" data-action="super-admin-pick">${esc(L('从历史选择', 'Pick from history'))}</button>
-                    <input data-role="super-admin-input" maxlength="200" placeholder="${esc(isWeixin() ? L('或直接输入微信 ID，回车添加', 'Or enter WeChat ID, Enter to add') : L('或直接输入工号/账号，回车添加', 'Or enter WeLink ID, Enter to add'))}">
+                    <input data-role="super-admin-input" maxlength="200" placeholder="${esc(isTelegram() ? L('或直接输入 Telegram ID，回车添加', 'Or enter a Telegram ID, Enter to add') : isWeixin() ? L('或直接输入微信 ID，回车添加', 'Or enter WeChat ID, Enter to add') : L('或直接输入工号/账号，回车添加', 'Or enter WeLink ID, Enter to add'))}">
                     ${superAdmins.length ? `<button type="button" class="nch-link danger" data-action="super-admin-clear">${esc(L('清空', 'Clear'))}</button>` : ''}
                 </div>
             </div>`;
@@ -713,7 +783,7 @@
             : `<span class="nch-muted">${esc(L('未设置默认推送范围', 'No default recipients'))}</span>`;
         return `
             <h4>📨 ${esc(L('主动推送', 'Proactive push'))}</h4>
-            <p class="nch-desc">${esc(isWeixin() ? L('平台其他页面、后台任务可调用推送能力（channel: \'weixin\'）。未指定对象时推送到下方默认范围。只有给助理发过消息的微信联系人才能接收推送（⚠️ 表示暂无可用会话）；微信助理暂不支持向群推送。', 'Other pages and jobs can push with channel \'weixin\'. Only contacts who have messaged the assistant can receive pushes (⚠️ = none yet); group push is not supported.') : L('平台其他页面、后台任务与 Dragon Claw 可调用推送能力。未指定对象时推送到下方默认范围。只有与助理单聊过的人员、使用过助理的群才能接收推送（⚠️ 表示暂无可用会话）。', 'Other pages, background jobs and Dragon Claw can push messages. Without explicit recipients, messages go to the default scope below. Only people who have chatted with the assistant and groups that used it can receive pushes (⚠️ = no session yet).'))}</p>
+            <p class="nch-desc">${esc(isTelegram() ? L('平台其他页面、后台任务可调用推送能力（channel: \'telegram\'）。未指定对象时推送到下方默认范围。只有给 Bot 发过消息的人和群才会出现在可选列表里；消息由对方联系过的那个 Bot 发出。', 'Other pages and jobs can push with channel \'telegram\'. Only people and groups that have messaged a bot are listed; the same bot sends the message.') : isWeixin() ? L('平台其他页面、后台任务可调用推送能力（channel: \'weixin\'）。未指定对象时推送到下方默认范围。只有给助理发过消息的微信联系人才能接收推送（⚠️ 表示暂无可用会话）；微信助理暂不支持向群推送。', 'Other pages and jobs can push with channel \'weixin\'. Only contacts who have messaged the assistant can receive pushes (⚠️ = none yet); group push is not supported.') : L('平台其他页面、后台任务与 Dragon Claw 可调用推送能力。未指定对象时推送到下方默认范围。只有与助理单聊过的人员、使用过助理的群才能接收推送（⚠️ 表示暂无可用会话）。', 'Other pages, background jobs and Dragon Claw can push messages. Without explicit recipients, messages go to the default scope below. Only people who have chatted with the assistant and groups that used it can receive pushes (⚠️ = no session yet).'))}</p>
             <div class="nch-muted" style="margin-bottom:6px">${esc(L('默认推送范围', 'Default recipients'))} · ${push.defaultTargets.length}</div>
             <div class="nch-chips">${chips}</div>
             <div class="nch-row">
@@ -828,8 +898,8 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
                 ${tabs}
                 <section class="nch-card" data-role="status-card"></section>
                 <section class="nch-card">${renderConnectionCard()}</section>
-                ${isWeixin() ? '' : '<section class="nch-card" data-role="welink-cli-card"></section>'}
-                ${isWeixin() ? '' : '<section class="nch-card" data-role="welink-slash-commands-card"></section>'}
+                ${view.channel !== 'welink' ? '' : '<section class="nch-card" data-role="welink-cli-card"></section>'}
+                ${view.channel !== 'welink' ? '' : '<section class="nch-card" data-role="welink-slash-commands-card"></section>'}
                 <section class="nch-card">${renderBehaviorCard()}</section>
                 <section class="nch-card" data-role="access-card">${renderAccessCard()}</section>
                 <section class="nch-card" data-role="push-card">${renderPushCard()}</section>
@@ -941,7 +1011,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
             if (view.busy === 'save') view.saveNotice = { kind, text };
             else setNotice(kind, text);
         };
-        if (st.enabled && !st.connected && !isWeixin() && !st.sdk?.available) showResult('ok', L('配置已保存（SDK 就绪后即可连接）', 'Settings saved (connect once the SDK is available)'));
+        if (st.enabled && !st.connected && view.channel === 'welink' && !st.sdk?.available) showResult('ok', L('配置已保存（SDK 就绪后即可连接）', 'Settings saved (connect once the SDK is available)'));
         else if (st.lastError && st.enabled && !st.connected) showResult('bad', L(`已保存，但连接失败：${st.lastError.message}`, `Saved, but connection failed: ${st.lastError.message}`));
         else showResult('ok', L('配置已保存', 'Settings saved'));
     }
@@ -992,7 +1062,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
     }
 
     function rerenderConnection() {
-        const card = view.content?.querySelector('[data-action="qr"]')?.closest('.nch-card');
+        const card = view.content?.querySelector('[data-action="qr"],[data-action="tg-add"]')?.closest('.nch-card');
         if (card) card.innerHTML = renderConnectionCard();
     }
 
@@ -1138,6 +1208,24 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
                     ? L(`已修改 OpenClaw 配置，但网关重启失败，请手动执行 openclaw gateway restart：${result.restartNote}`, `Config changed but gateway restart failed: ${result.restartNote}`)
                     : (pause ? L('已暂停 OpenClaw 微信插件，OpenClaw 网关已重启', 'OpenClaw WeChat plugin paused; gateway restarted') : L('已恢复 OpenClaw 微信插件', 'OpenClaw WeChat plugin resumed')));
             });
+        }
+        if (action === 'tg-add') {
+            const token = view.content.querySelector('[data-role="tg-token"]')?.value.trim();
+            if (!token) return setNotice('bad', L('请先粘贴 Bot 令牌', 'Paste a bot token first'));
+            return runTelegram('tg-add', 'POST', '/bots', { token }, result => L(`已添加 @${result.added[0].username}`, `Added @${result.added[0].username}`));
+        }
+        if (action === 'tg-import') return runTelegram('tg-import', 'POST', '/openclaw/import', undefined, result => L(`已导入 ${result.added.length} 个 Bot`, `Imported ${result.added.length} bots`));
+        if (action === 'tg-rename' || action === 'tg-remove') {
+            const bot = (view.status?.bots || []).find(item => item.id === button.dataset.id);
+            if (!bot) return undefined;
+            const url = `/bots/${encodeURIComponent(bot.id)}`;
+            if (action === 'tg-remove') {
+                if (!await confirmDialog(L(`从平台移除「${bot.name}」（@${bot.username}）？Telegram 里的 Bot 不会被删除，以后可以重新添加。`, `Remove "${bot.name}" (@${bot.username}) from the platform? The Telegram bot itself is not deleted.`), { title: L('移除 Bot', 'Remove bot'), tone: 'danger', confirmText: L('移除', 'Remove') })) return undefined;
+                return runTelegram('tg-remove', 'DELETE', url, undefined, () => L(`已移除 @${bot.username}`, `Removed @${bot.username}`));
+            }
+            const name = await promptDialog(L('Telegram 里所有人看到的名字，@用户名不变', 'The name everyone sees in Telegram; the @username stays'), { title: L('给 Bot 改名', 'Rename bot'), defaultValue: bot.name, maxLength: 64 });
+            if (name === null || !name.trim() || name.trim() === bot.name) return undefined;
+            return runTelegram('tg-rename', 'PUT', url, { name: name.trim() }, () => L(`已改名为「${name.trim()}」`, `Renamed to "${name.trim()}"`));
         }
         if (action === 'access-mode') {
             view.draft.access[scope].mode = button.dataset.mode;
@@ -1357,10 +1445,9 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
             content.innerHTML = `<div class="nav-settings-empty">${esc(L('正在加载频道对接配置…', 'Loading channel settings…'))}</div>`;
         }
         try {
-            await loadAll({
-                silent: hadCache,
-                beforePaint: () => loadScript('./tp-static/frontend/js/shared/channels.js', 'ToolsChannels')
-            });
+            await loadScript('./tp-static/frontend/js/shared/channels.js', 'ToolsChannels'); // 读取配置就要用到，必须先就绪
+            if (view.content !== content || !isCurrentTab()) return;
+            await loadAll({ silent: hadCache });
             loadScript('./tp-static/frontend/js/shared/qr-code.js', 'ToolsQrCode').catch(() => {});
         } catch (error) {
             if (!hadCache && isCurrentTab()) {

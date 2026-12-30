@@ -62,8 +62,8 @@
       "description": "数通协议知识库：OSPF、Juniper 跨厂商策略等知识的分类整理，配合二维拓扑、报文时序、按位图解与分步实验，理解复杂协议机制。",
       "href": "./datacom-protocol-expert/index.html",
       "encrypted": false,
-      "fingerprint": "15e0fb4da2bb11da569aa58f8746e426ebeb5cc38bed01c8165a66a10895f883",
-      "updatedAt": "2026-12-29T13:12:11.724Z"
+      "fingerprint": "3ba1d2c577bc8e2ecd817bc4bc2d248a533f43f84ce9f80425b50245cd7443a6",
+      "updatedAt": "2026-12-30T02:11:29.778Z"
     },
     {
       "slug": "department-reward-penalty",
@@ -71,8 +71,8 @@
       "description": "用于维护部门负向事件与违规记录、扣罚规则、人员名册与操作审计日志，支持草稿发布、规则分类筛选和人员 CSV 导入导出。",
       "href": "./department-reward-penalty/index.html",
       "encrypted": false,
-      "fingerprint": "91e53c78369c5f93184fb0c071e04c9542b6d36b83dad442db83954e9819d7f6",
-      "updatedAt": "2026-12-29T13:12:11.403Z"
+      "fingerprint": "50ae498b4b92ad93a1d23d531ad4f79bdcd9e99647a864ad4ec63af82a1f19a7",
+      "updatedAt": "2026-12-30T02:11:29.423Z"
     },
     {
       "slug": "reward-program",
@@ -107,8 +107,8 @@
       "description": "查询产品是否属于强控业务比对范围，支持产品数据导入导出、服务器保存、模糊检索和静态快照同步。",
       "href": "./tool-mumxi3px/index.html",
       "encrypted": false,
-      "fingerprint": "792a27a855a16d32749b14483678065f5eac17218c054ff6533c47c1fa580a7b",
-      "updatedAt": "2026-12-29T13:12:11.617Z"
+      "fingerprint": "1fb0ca3b567304abbe9c73a735182b99c9e428711d9e17aac60566722803a8ca",
+      "updatedAt": "2026-12-30T02:11:29.667Z"
     },
     {
       "slug": "tool-mqp55fna",
@@ -134,8 +134,8 @@
       "description": "租户共享的企业聊天记录导入、检索、收藏与人员活跃度分析工具。",
       "href": "./chat-history-center/index.html",
       "encrypted": false,
-      "fingerprint": "f47c4e6e08c204c1eb5235d53983b407de6c153d5005cd339bfb37297e26927f",
-      "updatedAt": "2026-12-25T09:12:12.773Z"
+      "fingerprint": "08387486eb4710d98f54dde034fa3ab035bc85740f101116610a1d6e5c6f7c54",
+      "updatedAt": "2026-12-30T02:11:29.821Z"
     },
     {
       "slug": "cnbg-_",
@@ -172,16 +172,6 @@
       "encrypted": false,
       "fingerprint": "4ab65f76941708c118e2a6bcb517a781232642f0419f409732927b5753ea7266",
       "updatedAt": "2026-10-25T15:10:46.161Z"
-    },
-    {
-      "slug": "network_safety_meeting_summary",
-      "name": "胶片设计",
-      "nameEn": "Slide design",
-      "description": "专业华为风格胶片编辑器，模板内所有组件均可增删、修改、拖拽与缩放，并支持导出 PDF/PPT。",
-      "href": "./network_safety_meeting_summary/index.html",
-      "encrypted": false,
-      "fingerprint": "df7ac31c4c28d1c5f284e56cc6746309c13588518e77db6081857a7bb0d9230d",
-      "updatedAt": "2026-11-06T10:56:46.252Z"
     },
     {
       "slug": "nis_2026h1_summary",
@@ -418,75 +408,6 @@
       "encrypted": false,
       "fingerprint": "780c4ed056dda390dea8ad4eda5cfb6f7d656ae370a88fab7ba2c3eb93a2ebfe",
       "updatedAt": "2026-11-03T10:49:04.352Z"
-    },
-    {
-      "slug": "uivf12",
-      "name": "数据抓取",
-      "nameEn": "Data capture",
-      "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
-      "href": "./uivf12/index.html",
-      "encrypted": false,
-      "fingerprint": "864e7694c7baaa5d34742c4931c1cb04e27402a66b482b7d0216560ec5c92011",
-      "updatedAt": "2026-12-29T13:12:02.430Z"
-    },
-    {
-      "slug": "sla",
-      "name": "数据导入",
-      "nameEn": "Data import",
-      "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
-      "href": "./sla/index.html",
-      "encrypted": false,
-      "fingerprint": "dafe10ebfb64ee74d3f322e6af5ee22cb7f525dcf5f331d7b30b5de0703d8b2a",
-      "updatedAt": "2026-12-29T13:12:03.254Z"
-    },
-    {
-      "slug": "report",
-      "name": "报表看板",
-      "nameEn": "Report dashboard",
-      "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
-      "href": "./report/index.html",
-      "encrypted": false,
-      "fingerprint": "6ab46f670a22395348826be8b5931ceb210a228d6abe541ffcd254ca47c5741e",
-      "updatedAt": "2026-12-29T13:12:03.554Z"
-    },
-    {
-      "slug": "expedite",
-      "name": "一键催办",
-      "nameEn": "Follow-up",
-      "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
-      "href": "./expedite/index.html",
-      "encrypted": false,
-      "fingerprint": "742c318420d1f749690055f2ee5f0065ea74edd14bbc0e0a7ff36176d5314b84",
-      "updatedAt": "2026-12-29T13:12:03.713Z"
-    },
-    {
-      "slug": "monthly",
-      "name": "月报页面",
-      "nameEn": "Monthly reports",
-      "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
-      "href": "./monthly/index.html",
-      "encrypted": false,
-      "fingerprint": "1b63ef8371f54c93288e6f66d3f7b95a17f344e396f83deaace55894f0783823",
-      "updatedAt": "2026-12-28T17:12:12.553Z"
-    },
-    {
-      "slug": "topic-analysis",
-      "name": "专题分析",
-      "nameEn": "Topic analysis",
-      "description": "平台页面与最近保存数据的只读演示 / Read-only platform demo with saved data",
-      "href": "./topic-analysis/index.html",
-      "encrypted": false,
-      "fingerprint": "09f597e43a56bdf580bfaa9145bc85f1d8127bbd24bbe05b6eb12181161b8b62",
-      "updatedAt": "2026-12-28T17:12:12.696Z"
-    },
-    {
-      "slug": "bigscreen",
-      "name": "大屏看板",
-      "description": "当前报表、趋势、负责人和中英文配置的只读大屏。",
-      "href": "./bigscreen/index.html",
-      "encrypted": false,
-      "fingerprint": "c31e3f4d776afa85beb11b47cc62f8bd10d9443b0079b4794eb4dc505a0dfb86",
-      "updatedAt": "2026-12-28T17:12:13.168Z"
     },
     {
       "slug": "picture-island",

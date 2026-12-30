@@ -2554,3 +2554,18 @@ html.v2-tour-chat body.dc-chatting #dragonClaw { min-height: 0; }
         animation: none !important;
     }
 }
+
+.v2-search-status { padding: 8px 18px; color: var(--v2-ink2); font-size: 13px; }
+.v2-search-status button { color: var(--v2-ink); background: transparent; border: 0; text-decoration: underline; cursor: pointer; font: inherit; }
+@media (max-height: 560px) { .v2-search-panel .v2-search-list { min-height: 64px; } }
+@media (max-width: 480px) { .v2-search-keys { flex-wrap: wrap; gap: 6px 12px; } }
+
+.platform-home #operationFeedback {
+    position: fixed; right: 16px; bottom: 16px; max-width: calc(100vw - 32px);
+    display: grid; gap: 8px; pointer-events: none; z-index: 2147483000;
+}
+.platform-home #operationFeedback > div {
+    background: var(--v2-pop); color: var(--v2-ink); border: 1px solid var(--v2-line);
+    border-radius: 12px; padding: 10px 16px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.16);
+}
+.platform-home #operationFeedback span { font-variant-numeric: tabular-nums; color: var(--v2-ink2); }

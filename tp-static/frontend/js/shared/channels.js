@@ -5,13 +5,13 @@
 //   if (targets) await ToolsChannels.push({ text: '**月报已发布**', targets, source: '月报' });
 //
 // targets 省略时推送到管理员配置的默认推送范围。普通用户需管理员开启「允许普通用户推送」。
-// 各方法可传 channel: 'welink'（默认）| 'weixin' 指定频道。
+// 各方法可传 channel: 'welink'（默认）| 'weixin' | 'telegram' 指定频道。
 (function () {
     'use strict';
     if (window.ToolsChannels) return;
 
     const BASE = '/api/channels';
-    const CHANNELS = ['welink', 'weixin'];
+    const CHANNELS = ['welink', 'weixin', 'telegram'];
     const L = (zh, en) => (window.ToolsI18n?.getLanguage?.() === 'en-US' ? en : zh);
 
     function escapeHtml(value) {

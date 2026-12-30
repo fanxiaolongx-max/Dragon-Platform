@@ -2693,7 +2693,7 @@
     // 输入 /schedule 时输入框上方出现「推送到」，可直接从频道里出现过、可主动推送的人/群中选择（支持拼音搜索）。
     const schedulePush = { selected: [], channels: null, targets: {}, picker: null, tab: '', query: '' };
     const SCHEDULE_COMMAND_RE = /^\/(schedule|schedules|remind)(\s|$)/i;
-    const PUSH_CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信' };
+    const PUSH_CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram' };
 
     async function loadLazyScript(src) {
         let url = src;
@@ -3028,13 +3028,14 @@
         renderAttachments();
         await Promise.all(items.map(async item => {
             try {
-                const form = new FormData();
-                if (!external.active && state.sessionId) form.append('sessionId', state.sessionId);
-                if (!external.active && window.DragonClawWorkspace?.isSharedLocked?.()) form.append('expectSharedWorkspace', '1');
-                form.append('files', item.file, item.file.name);
-                const res = await fetch('/api/ai/uploads', { method: 'POST', headers: authHeaders(), body: form });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.files?.[0]) throw new Error(data.error || `HTTP ${res.status}`);
+                // 小文件走单次 multipart；大于约 450KB（或单次失败）时，回退到 base64 分块，每包 <500KB，绕开网络对请求体大小的限制
+                const data = item.file.size >= SINGLE_UPLOAD_MAX
+                    ? await uploadChunked(item.file)
+                    : await uploadSingle(item.file).catch(error => {
+                        if (error?.fatal) throw error; // 文件类型/额度等明确错误不必再试分块
+                        return uploadChunked(item.file);
+                    });
+                if (!data.files?.[0]) throw new Error(data.error || '上传失败');
                 Object.assign(item, {
                     status: 'ready',
                     path: data.files[0].path,
@@ -3051,6 +3052,71 @@
                 renderAttachments();
             }
         }));
+    }
+    const SINGLE_UPLOAD_MAX = 450 * 1024;   // 单次请求体安全上限（<500KB）
+    const CHUNK_CHARS = 360 * 1000;         // 每个分块的 base64 字符数，留足请求体余量
+    function uploadFields() {
+        const fields = {};
+        if (!external.active && state.sessionId) fields.sessionId = state.sessionId;
+        if (!external.active && window.DragonClawWorkspace?.isSharedLocked?.()) fields.expectSharedWorkspace = '1';
+        return fields;
+    }
+    async function uploadSingle(file) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(uploadFields())) form.append(key, value);
+        form.append('files', file, file.name);
+        const res = await fetch('/api/ai/uploads', { method: 'POST', headers: authHeaders(), body: form });
+        const data = await res.json().catch(() => ({}));
+        // 只有平台自己明确拒绝（带 code，如类型不支持、共享失效）才不再试；网络设备拦截的 403/413 没有 code，要改走分块
+        if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { fatal: Boolean(data.code) && [400, 403].includes(res.status) });
+        return data;
+    }
+    async function toGzipBase64(file) {
+        const raw = new Uint8Array(await file.arrayBuffer());
+        let bytes = raw, gzip = false;
+        if (typeof CompressionStream === 'function') {
+            try {
+                const stream = new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip')));
+                bytes = new Uint8Array(await stream.arrayBuffer());
+                gzip = true;
+            } catch (_) { bytes = raw; gzip = false; }
+        }
+        let binary = '';
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+        const base64 = btoa(binary);
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+        return { base64, gzip, sha256 };
+    }
+    async function postChunk(payload, attempt = 0) {
+        try {
+            const res = await fetch('/api/ai/uploads/chunk', {
+                method: 'POST',
+                headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { fatal: Boolean(data.code) && [400, 403, 404, 413].includes(res.status) });
+            return data;
+        } catch (error) {
+            if (error.fatal || attempt >= 3) throw error; // 每个小包最多重试 3 次，优雅回退
+            await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+            return postChunk(payload, attempt + 1);
+        }
+    }
+    async function uploadChunked(file) {
+        const { base64, gzip, sha256 } = await toGzipBase64(file);
+        const total = Math.max(1, Math.ceil(base64.length / CHUNK_CHARS));
+        const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        let result = null;
+        for (let index = 0; index < total; index++) {
+            const data = base64.slice(index * CHUNK_CHARS, (index + 1) * CHUNK_CHARS);
+            const payload = index === 0
+                ? { uploadId, index, total, data, name: file.name, gzip, sha256, ...uploadFields() }
+                : { uploadId, index, data, ...uploadFields() };
+            result = await postChunk(payload);
+        }
+        return result || {};
     }
     let attachmentSeq = 0;
 
@@ -4527,6 +4593,7 @@
 
     const WX_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M9.5 4C5.36 4 2 6.91 2 10.5c0 1.93.9 3.68 2.34 4.88-.13.62-.51 2.05-.62 2.45-.16.58.26.47.53.33.45-.24 2.1-1.39 2.53-1.68.73.22 1.48.32 2.22.32h.5c-.13-.42-.2-.86-.2-1.3 0-3.31 3.13-6 7-6 .17 0 .33 0 .5.02C16.14 6.27 13.06 4 9.5 4zm-2.25 4a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm5 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm3.75 3.5c-3.31 0-6 2.24-6 5s2.69 5 6 5c.61 0 1.22-.08 1.8-.25.35.24 1.7 1.17 2.07 1.36.22.11.56.2.43-.27-.09-.33-.4-1.48-.5-1.98 1.18-.97 1.9-2.39 1.9-3.86 0-2.76-2.69-5-6-5zm-1.75 3a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm3.75 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>';
     const WL_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 14.93V19h-2v-2.07c-2.83-.48-5-2.94-5-5.93 0-3.31 2.69-6 6-6s6 2.69 6 6c0 2.99-2.17 5.45-5 5.93zM12 8c-2.21 0-4 1.79-4 4 0 1.86 1.28 3.41 3 3.86V8.14C11.67 8.05 11.83 8 12 8zm1 7.86c1.72-.45 3-2 3-3.86 0-2.21-1.79-4-4-4-.17 0-.33.05-.5.09v7.72c.17.03.33.05.5.05z"/></svg>';
+    const TG_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M21.6 3.3 2.9 10.6c-1.2.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.7c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.3-2.3 4.8 3.6c.9.5 1.5.2 1.7-.8l3.2-14.9c.3-1.3-.5-1.9-1.5-1.5Zm-3 3.4-8.5 7.7-.3 3.5-1.6-5.2 9.8-6.2c.5-.3.9-.1.6.2Z"/></svg>';
     const TAC_ICON_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="3" r="2"/><circle cx="3" cy="12" r="2"/><circle cx="13" cy="12" r="2"/><path d="M7 5 4 10m5-5 3 5M5 12h6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
 
     function isUnifiedMode() {
@@ -4574,7 +4641,7 @@
         // 3. 频道会话 (微信、WeLink)：默认不混进「任务」，点侧栏「频道会话」进入专门视图查看；
         //    只有在筛选里明确选了某个频道时才并进来
         const sourceFilter = window.HomeConversationList?.getFilter?.().source || 'all';
-        const channelThreads = ['weixin', 'welink'].includes(sourceFilter) ? (window.HomeWelinkThreads?.getAllThreads?.() || []) : [];
+        const channelThreads = ['weixin', 'welink', 'telegram'].includes(sourceFilter) ? (window.HomeWelinkThreads?.getAllThreads?.() || []) : [];
         for (const thread of channelThreads) {
             const ch = thread.channel || 'welink';
             const uid = ch + ':' + thread.kind + ':' + thread.id;
@@ -4601,7 +4668,7 @@
             const activeSession = window.HomeDesktopAgents?.activeSession?.();
             return Boolean(activeSession && activeSession.provider === entry.provider && activeSession.id === (entry._raw?.id || entry.id));
         }
-        if (['weixin', 'welink'].includes(entry._sourceType)) {
+        if (['weixin', 'welink', 'telegram'].includes(entry._sourceType)) {
             const activeThread = window.HomeWelinkThreads?.active?.();
             return Boolean(activeThread && activeThread.channel === entry.channel && activeThread.id === (entry._raw?.id || entry.id));
         }
@@ -4616,7 +4683,7 @@
             return Boolean(entry._raw?.busy || entry.busy) || (Boolean(state.controller) && !external.active && Boolean(state.sessionId) && id === state.sessionId);
         }
         if (['codex', 'claudecode', 'antigravity', 'workbuddy'].includes(entry._sourceType)) return Boolean(entry._raw?.busy);
-        if (['weixin', 'welink'].includes(entry._sourceType)) return Boolean(entry._raw?.busy || entry.busy);
+        if (['weixin', 'welink', 'telegram'].includes(entry._sourceType)) return Boolean(entry._raw?.busy || entry.busy);
         return false;
     }
 
@@ -4658,7 +4725,7 @@
             const active = window.HomeDesktopAgents?.activeSession?.();
             return Boolean(active && active.provider === source.slice(8) && active.id === id);
         }
-        if (['weixin', 'welink'].includes(source)) {
+        if (['weixin', 'welink', 'telegram'].includes(source)) {
             const active = window.HomeWelinkThreads?.active?.();
             return Boolean(active && (active.channel || source) === source && `${active.kind}:${active.id}` === id);
         }
@@ -4755,6 +4822,8 @@
                 logoHtml = `<span class="home-chat-agent-ico home-chat-agent-svg" title="微信">${WX_ICON_SVG}</span>`;
             } else if (item._sourceType === 'welink') {
                 logoHtml = `<span class="home-chat-agent-ico home-chat-agent-svg" title="WeLink">${WL_ICON_SVG}</span>`;
+            } else if (item._sourceType === 'telegram') {
+                logoHtml = `<span class="home-chat-agent-ico home-chat-agent-svg" title="Telegram">${TG_ICON_SVG}</span>`;
             } else if ((!item._sourceType || item._sourceType === 'mine') && window.HomeSharedConversations?.isShared?.(item.id || item._id)) {
                 logoHtml = window.HomeSharedConversations.rowIcon();
             } else if (item.discussionMode === 'group') {
@@ -5219,7 +5288,7 @@
                 if (!item) return;
                 if (['codex', 'claudecode', 'antigravity', 'workbuddy'].includes(item._sourceType)) {
                     window.HomeDesktopAgents?.open?.(item._raw);
-                } else if (['weixin', 'welink'].includes(item._sourceType)) {
+                } else if (['weixin', 'welink', 'telegram'].includes(item._sourceType)) {
                     window.HomeWelinkThreads?.open?.(item._raw);
                 } else {
                     openChatFromList(item._raw || item);
