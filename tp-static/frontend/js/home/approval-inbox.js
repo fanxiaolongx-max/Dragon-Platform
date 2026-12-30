@@ -32,8 +32,9 @@
         const style = document.createElement('style');
         style.id = 'approvalInboxStyle';
         style.textContent = `
-#v2AlertCount.is-approval{animation:ainboxPulse 2s ease-in-out infinite}
-@keyframes ainboxPulse{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.5)}50%{box-shadow:0 0 0 5px rgba(239,68,68,0)}}
+#v2AlertCount.is-approval{overflow:visible}
+#v2AlertCount.is-approval::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 2px rgba(239,68,68,.6);pointer-events:none;opacity:0;animation:ainboxPulse 2s ease-out infinite}
+@keyframes ainboxPulse {from{transform:scale(1);opacity:.9}to{transform:scale(1.6);opacity:0}}
 .ainbox-host{width:min(1060px,100% - 80px);margin:8px auto 4px}
 .ainbox-host[hidden]{display:none}
 .ainbox-host-head{display:flex;align-items:center;gap:8px;margin:10px 0 8px;font-size:12.5px;font-weight:500;color:var(--v2-ink3,#8a9099)}
@@ -149,7 +150,7 @@
         return left >= 60 ? L(`剩 ${Math.ceil(left / 60)} 分钟`, `${Math.ceil(left / 60)}m left`) : L(`剩 ${left} 秒`, `${left}s left`);
     }
     function channelLabel(id) {
-        return state.channels.find(item => item.channel === id)?.label || ({ welink: L('WeLink 助理', 'WeLink'), weixin: L('微信', 'WeChat'), telegram: 'Telegram', 'welink-cli': 'welink-cli' })[id] || id;
+        return state.channels.find(item => item.channel === id)?.label || ({ welink: L('WeLink 助理', 'WeLink'), weixin: L('微信', 'WeChat'), telegram: 'Telegram', whatsapp: 'WhatsApp', 'welink-cli': 'welink-cli' })[id] || id;
     }
 
     /** 消息中心顶部的「需要你」区块（home-shell 打开消息中心时传入容器） */
@@ -288,7 +289,7 @@
         if (role === 'pick') {
             try {
                 await loadChannelsScript();
-                const pickerChannel = ['weixin', 'telegram'].includes(draft.channel) ? draft.channel : 'welink'; // welink-cli 用 WeLink 的人员 / 群组记录
+                const pickerChannel = ['weixin', 'telegram', 'whatsapp'].includes(draft.channel) ? draft.channel : 'welink'; // welink-cli 用 WeLink 的人员 / 群组记录
                 const picked = await window.ToolsChannels.pickTargets({
                     channel: pickerChannel,
                     title: L('审批通知发给谁', 'Who gets approval notifications'),

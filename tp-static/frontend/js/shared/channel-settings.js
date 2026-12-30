@@ -33,6 +33,7 @@
         { id: 'welink', icon: '💼', label: ['WeLink', 'WeLink'] },
         { id: 'weixin', icon: '💬', label: ['微信', 'WeChat'] },
         { id: 'telegram', icon: '✈️', label: ['Telegram', 'Telegram'] },
+        { id: 'whatsapp', icon: '🟢', label: ['WhatsApp', 'WhatsApp'] },
         { id: 'ops', icon: '📣', label: ['运营', 'Ops'] }, // 自动化运营群组（channel-ops-settings.js）
         { id: 'digital-human', icon: '🤖', label: ['数字人', 'Digital Human'] } // 数字人基座对接（digital-human-settings.js）
     ];
@@ -44,7 +45,7 @@
     const CHANNEL_STORE_KEY = 'tools_channel_settings_tab';
 
     const view = {
-        channel: (() => { try { const saved = localStorage.getItem(CHANNEL_STORE_KEY); return ['weixin', 'telegram', 'ops', 'digital-human'].includes(saved) ? saved : 'welink'; } catch (_) { return 'welink'; } })(),
+        channel: (() => { try { const saved = localStorage.getItem(CHANNEL_STORE_KEY); return ['weixin', 'telegram', 'whatsapp', 'ops', 'digital-human'].includes(saved) ? saved : 'welink'; } catch (_) { return 'welink'; } })(),
         content: null,
         config: null,
         draft: null,
@@ -56,12 +57,13 @@
         saveNotice: null,
         testResult: null,
         qr: null,
+        waPairingCode: null,
         targetFilter: { kind: 'all', q: '' },
         targets: [],
         messages: [],
         // 消息日志按需分页：滚动到日志卡片才加载第一页，表格滚到底再加载下一页
         messageLog: { loaded: false, loading: false, hasMore: false, total: 0, error: '', expanded: new Set(), observer: null, epoch: 0 },
-        networkPolicy: { weixinDisabled: false },
+        networkPolicy: { weixinDisabled: false, telegramDisabled: false, whatsappDisabled: false, intranet: false },
         loadSeq: 0,
         pollTimer: null
     };
@@ -75,8 +77,18 @@
     const api = (method, path, body) => window.ToolsChannels.request(method, path, body, view.channel);
     const isWeixin = () => view.channel === 'weixin';
     const isTelegram = () => view.channel === 'telegram';
+    const isWhatsapp = () => view.channel === 'whatsapp';
     const isPanel = () => Boolean(PANELS[view.channel]);
-    const channelLabel = () => (isWeixin() ? L('微信', 'WeChat') : isTelegram() ? 'Telegram' : 'WeLink');
+    const channelLabel = () => (isWeixin() ? L('微信', 'WeChat') : isTelegram() ? 'Telegram' : isWhatsapp() ? 'WhatsApp' : 'WeLink');
+    function isChannelDisabledOnIntranet(channelId = view.channel) {
+        if (!['weixin', 'telegram', 'whatsapp'].includes(channelId)) return false;
+        const policy = view.networkPolicy || {};
+        if (channelId === view.channel && view.status?.disabledByIntranet) return true;
+        if (channelId === 'weixin') return Boolean(policy.weixinDisabled || policy.intranet);
+        if (channelId === 'telegram') return Boolean(policy.telegramDisabled || policy.intranet);
+        if (channelId === 'whatsapp') return Boolean(policy.whatsappDisabled || policy.intranet);
+        return false;
+    }
     const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
     const isCurrentTab = () => typeof window.__isCurrentNavSettingsRender !== 'function' || window.__isCurrentNavSettingsRender('channels', view.content);
 
@@ -209,7 +221,7 @@
             config: clone(view.config),
             status: clone(view.status),
             models: view.models.slice(),
-            networkPolicy: view.networkPolicy ? { ...view.networkPolicy } : { weixinDisabled: false },
+            networkPolicy: view.networkPolicy ? { ...view.networkPolicy } : { weixinDisabled: false, telegramDisabled: false, whatsappDisabled: false, intranet: false },
             targets: view.targets.slice()
         });
     }
@@ -226,7 +238,17 @@
         }
         view.status = clone(cached.status);
         view.models = (cached.models.length ? cached.models : (sharedModelsCache || [])).slice();
-        view.networkPolicy = { ...(cached.networkPolicy || sharedNetworkCache || { weixinDisabled: Boolean(cached.status?.disabledByIntranet) }) };
+        view.networkPolicy = {
+            weixinDisabled: false,
+            telegramDisabled: false,
+            whatsappDisabled: false,
+            intranet: false,
+            ...(cached.networkPolicy || {}),
+            ...(sharedNetworkCache || {})
+        };
+        if (cached.status?.disabledByIntranet && channel === 'weixin') view.networkPolicy.weixinDisabled = true;
+        if (cached.status?.disabledByIntranet && channel === 'telegram') view.networkPolicy.telegramDisabled = true;
+        if (cached.status?.disabledByIntranet && channel === 'whatsapp') view.networkPolicy.whatsappDisabled = true;
         view.targets = cached.targets.slice();
         resetMessageLog();
         return true;
@@ -292,9 +314,12 @@
         }
         view.status = status;
         if (!view.models.length && sharedModelsCache) view.models = sharedModelsCache.slice();
+        const statusIntranet = Boolean(status?.disabledByIntranet && status?.disabledReason === 'INTRANET_DISABLED');
         view.networkPolicy = {
-            ...(sharedNetworkCache || view.networkPolicy || {}),
-            weixinDisabled: Boolean(status?.disabledByIntranet || sharedNetworkCache?.weixinDisabled || view.networkPolicy?.weixinDisabled)
+            weixinDisabled: Boolean(sharedNetworkCache?.weixinDisabled || view.networkPolicy?.weixinDisabled || (channel === 'weixin' && status?.disabledByIntranet) || statusIntranet),
+            telegramDisabled: Boolean(sharedNetworkCache?.telegramDisabled || view.networkPolicy?.telegramDisabled || (channel === 'telegram' && status?.disabledByIntranet) || statusIntranet),
+            whatsappDisabled: Boolean(sharedNetworkCache?.whatsappDisabled || view.networkPolicy?.whatsappDisabled || (channel === 'whatsapp' && status?.disabledByIntranet) || statusIntranet),
+            intranet: Boolean(sharedNetworkCache?.intranet || view.networkPolicy?.intranet || statusIntranet)
         };
         saveChannelCache(channel);
         render();
@@ -311,14 +336,21 @@
             }
             if (availRes.status === 'fulfilled' && availRes.value) {
                 const avail = availRes.value;
-                const nextPolicy = avail.network || { weixinDisabled: Boolean(avail?.summary?.weixin?.disabledByIntranet) };
+                const net = avail.network || {};
+                const nextPolicy = {
+                    weixinDisabled: Boolean(net.weixinDisabled ?? avail?.summary?.weixin?.disabledByIntranet),
+                    telegramDisabled: Boolean(net.telegramDisabled ?? avail?.summary?.telegram?.disabledByIntranet),
+                    whatsappDisabled: Boolean(net.whatsappDisabled ?? avail?.summary?.whatsapp?.disabledByIntranet),
+                    intranet: Boolean(net.intranet)
+                };
                 sharedNetworkCache = nextPolicy;
-                const prevDisabled = Boolean(view.networkPolicy?.weixinDisabled);
+                const changed = ['weixinDisabled', 'telegramDisabled', 'whatsappDisabled', 'intranet']
+                    .some(k => Boolean(view.networkPolicy?.[k]) !== Boolean(nextPolicy[k]));
                 view.networkPolicy = nextPolicy;
-                if (prevDisabled !== Boolean(nextPolicy.weixinDisabled)) {
+                if (changed) {
                     rerenderChannelTabs();
                     renderStatusCard();
-                    if (isWeixin()) rerenderConnection();
+                    if (isWeixin() || isTelegram() || isWhatsapp()) rerenderConnection();
                 }
             }
             if (targetsRes.status === 'fulfilled' && Array.isArray(targetsRes.value)) {
@@ -378,7 +410,14 @@
     async function refreshStatus() {
         if (isPanel()) return;
         try {
+            const wasConfigured = Boolean(view.status?.configured);
             view.status = await api('GET', '/status');
+            if (isWhatsapp() && view.waPairingCode && !wasConfigured && view.status?.configured) {
+                view.waPairingCode = null;
+                await loadAll({ silent: true });
+                setNotice('ok', L('WhatsApp 设备配对成功，凭据已保存', 'WhatsApp device linked and credentials saved'));
+                return;
+            }
             renderStatusCard();
         } catch (_) { /* 轮询失败忽略 */ }
     }
@@ -495,6 +534,7 @@
     function renderStatusCardHtml() {
         if (isWeixin()) return renderWeixinStatusHtml();
         if (isTelegram()) return renderTelegramStatusHtml();
+        if (isWhatsapp()) return renderWhatsappStatusHtml();
         const status = view.status || {};
         const sdk = status.sdk || {};
         const summary = status.summary || {};
@@ -580,6 +620,18 @@
 
     function renderTelegramStatusHtml() {
         const status = view.status || {};
+        const isIntranetDisabled = isChannelDisabledOnIntranet('telegram');
+        if (isIntranetDisabled) {
+            return `
+                <div class="nch-status">
+                    <span class="nch-pill bad"><i></i>${esc(L('华为内网已自动禁用', 'Disabled on Huawei intranet'))}</span>
+                    <span class="nch-pill"><i></i>${esc(L('收消息：已停止', 'Polling: stopped'))}</span>
+                    <span class="nch-muted">${esc(status.disabledHint || L('华为内网无法访问 Telegram 外网服务（api.telegram.org）', 'Cannot reach Telegram on Huawei intranet'))}</span>
+                </div>
+                <div class="nch-alert" style="background:#fef3c7;border-color:#fde68a;color:#92400e;margin-top:12px">
+                    🌐 <strong>${esc(L('华为内网环境提示', 'Huawei Intranet Notice'))}</strong>：${esc(status.disabledHint || L('当前系统处于华为内网环境，无法连接 Telegram 外网服务器（api.telegram.org）。Telegram 助理所有功能（长轮询、Bot 管理、主动推送等）已自动禁用。如需在平台中使用频道推送与协同，请使用 WeLink 频道。', 'The system is running on the Huawei intranet and cannot reach Telegram servers (api.telegram.org). All Telegram assistant features are automatically disabled. Please use WeLink instead.'))}
+                </div>`;
+        }
         const summary = status.summary || {};
         const bots = status.bots || [];
         const busy = view.busy;
@@ -616,19 +668,98 @@
     function renderTelegramConnectionCard() {
         const d = view.draft;
         const found = view.status?.openclaw?.available || 0;
+        const disabled = isChannelDisabledOnIntranet('telegram');
         return `
             <h4>🔌 ${esc(L('连接配置', 'Connection'))}</h4>
             <p class="nch-desc">${esc(L('可以接入多个 Bot，每个 Bot 的对话互相独立。单聊直接发消息即可；群里需要 @Bot 或回复它的消息。', 'Connect several bots; each keeps separate conversations. In groups, mention the bot or reply to it.'))}</p>
-            <label class="nch-switch" style="margin-bottom:12px"><input type="checkbox" data-path="enabled" ${d.enabled ? 'checked' : ''}> ${esc(L('启用 Telegram 助理（保存后自动连接，平台重启后自动恢复）', 'Enable Telegram assistant (connects after saving and on platform start)'))}</label>
+            ${disabled ? `<div class="nch-alert" style="background:#fef3c7;border-color:#fde68a;color:#92400e;margin-bottom:12px">🌐 <strong>${esc(L('华为内网环境提示', 'Huawei Intranet Notice'))}</strong>：${esc(view.status?.disabledHint || L('当前检测到华为内网环境，无法访问 Telegram 外网服务（api.telegram.org），Telegram 配置与连接已自动锁定禁用。', 'Huawei intranet environment detected; Telegram servers unreachable, assistant configuration locked.'))}</div>` : ''}
+            <label class="nch-switch" style="margin-bottom:12px;${disabled ? 'opacity:0.6;cursor:not-allowed' : ''}"><input type="checkbox" data-path="enabled" ${d.enabled && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${esc(disabled ? L('启用 Telegram 助理（华为内网已自动禁用）', 'Enable Telegram assistant (disabled on Huawei intranet)') : L('启用 Telegram 助理（保存后自动连接，平台重启后自动恢复）', 'Enable Telegram assistant (connects after saving and on platform start)'))}</label>
             <div class="nch-grid">
-                ${field(L('机主 Telegram ID', 'Owner Telegram ID'), input('ownerUserId', d.ownerUserId, 'inputmode="numeric" maxlength="20" placeholder="123456789"'), L('你本人的数字 ID，可给 @userinfobot 发消息查看。机主始终在白名单内，单聊时拥有这台电脑的完全访问权限', 'Your numeric ID (ask @userinfobot). The owner is always allowed and gets full access to this computer in direct chats'))}
+                ${field(L('机主 Telegram ID', 'Owner Telegram ID'), input('ownerUserId', d.ownerUserId, `${disabled ? 'disabled ' : ''}inputmode="numeric" maxlength="20" placeholder="123456789"`), L('你本人的数字 ID，可给 @userinfobot 发消息查看。机主始终在白名单内，单聊时拥有这台电脑的完全访问权限', 'Your numeric ID (ask @userinfobot). The owner is always allowed and gets full access to this computer in direct chats'))}
             </div>
             <div class="nch-row">
-                <input type="password" data-role="tg-token" maxlength="200" autocomplete="new-password" placeholder="${esc(L('粘贴 @BotFather 给的 Bot 令牌', 'Paste the bot token from @BotFather'))}">
-                <button type="button" class="nch-btn primary" data-action="tg-add">${esc(L('添加 Bot', 'Add bot'))}</button>
-                ${found ? `<button type="button" class="nch-btn" data-action="tg-import">${esc(L(`从 OpenClaw 导入（${found} 个）`, `Import from OpenClaw (${found})`))}</button>` : ''}
+                <input type="password" data-role="tg-token" maxlength="200" autocomplete="new-password" ${disabled ? 'disabled' : ''} placeholder="${esc(L('粘贴 @BotFather 给的 Bot 令牌', 'Paste the bot token from @BotFather'))}">
+                <button type="button" class="nch-btn primary" data-action="tg-add" ${disabled ? 'disabled' : ''}>${esc(L('添加 Bot', 'Add bot'))}</button>
+                ${found ? `<button type="button" class="nch-btn" data-action="tg-import" ${disabled ? 'disabled' : ''}>${esc(L(`从 OpenClaw 导入（${found} 个）`, `Import from OpenClaw (${found})`))}</button>` : ''}
             </div>
-            <div class="nch-muted" style="margin-top:6px">${esc(L('令牌只保存在服务端，界面与日志不显示。', 'Tokens stay on the server and are never shown.'))}</div>`;
+            <div class="nch-muted" style="margin-top:6px">${esc(disabled ? L('内网环境下无法与 Telegram 服务器建立连接，添加与导入已停用。', 'Cannot connect to Telegram servers on intranet; bot linking disabled.') : L('令牌只保存在服务端，界面与日志不显示。', 'Tokens stay on the server and are never shown.'))}</div>`;
+    }
+
+    function renderWhatsappStatusHtml() {
+        const status = view.status || {};
+        const isIntranetDisabled = isChannelDisabledOnIntranet('whatsapp');
+        if (isIntranetDisabled) {
+            return `
+                <div class="nch-status">
+                    <span class="nch-pill bad"><i></i>${esc(L('华为内网已自动禁用', 'Disabled on Huawei intranet'))}</span>
+                    <span class="nch-pill"><i></i>${esc(L('多设备连接：已停止', 'Connection: stopped'))}</span>
+                    <span class="nch-muted">${esc(status.disabledHint || L('华为内网无法访问 WhatsApp 外网服务（web.whatsapp.com）', 'Cannot reach WhatsApp on Huawei intranet'))}</span>
+                </div>
+                <div class="nch-alert" style="background:#fef3c7;border-color:#fde68a;color:#92400e;margin-top:12px">
+                    🌐 <strong>${esc(L('华为内网环境提示', 'Huawei Intranet Notice'))}</strong>：${esc(status.disabledHint || L('当前系统处于华为内网环境，无法连接 WhatsApp 外网服务（web.whatsapp.com）。WhatsApp 助理所有功能（扫码绑定、配对码、收发消息与主动推送）已自动禁用。如需在平台中使用频道推送与协同，请使用 WeLink 频道。', 'The system is running on the Huawei intranet and cannot reach WhatsApp servers (web.whatsapp.com). All WhatsApp assistant features are automatically disabled. Please use WeLink instead.'))}
+                </div>`;
+        }
+        const summary = status.summary || {};
+        const account = status.account || {};
+        const running = Boolean(status.runtime && status.runtime.state !== 'idle');
+        const busy = view.busy;
+        const failure = status.runtime?.failureReason || status.lastError?.message;
+        const test = view.testResult;
+        return `
+            <div class="nch-status">
+                <span class="nch-pill ${status.configured ? 'ok' : 'bad'}"><i></i>${esc(status.configured ? L('已绑定设备', 'Device linked') : L('未绑定', 'Not linked'))}</span>
+                ${statePill(status, L('多设备连接', 'Multi-device'))}
+                <span class="nch-pill ${status.enabled ? 'ok' : ''}"><i></i>${esc(status.enabled ? L('已启用', 'Enabled') : L('未启用', 'Disabled'))}</span>
+                <span class="nch-muted">${esc(L(`联系人 ${summary.users || 0} · 群组 ${summary.groups || 0}`, `Contacts ${summary.users || 0} · Groups ${summary.groups || 0}`))}</span>
+                <div class="nch-actions">
+                    <button type="button" class="nch-btn primary" data-action="test" ${busy ? 'disabled' : ''}>${esc(busy === 'test' ? L('测试中…', 'Testing…') : L('测试连通性', 'Test connection'))}</button>
+                    ${running
+                        ? `<button type="button" class="nch-btn" data-action="restart" ${busy ? 'disabled' : ''}>${esc(busy === 'restart' ? L('重启中…', 'Restarting…') : L('重启连接', 'Restart'))}</button>
+                           <button type="button" class="nch-btn danger" data-action="disconnect" ${busy ? 'disabled' : ''}>${esc(L('断开', 'Disconnect'))}</button>`
+                        : `<button type="button" class="nch-btn" data-action="connect" ${busy || !status.configured ? 'disabled' : ''}>${esc(busy === 'connect' ? L('连接中…', 'Connecting…') : L('立即连接', 'Connect'))}</button>`}
+                </div>
+            </div>
+            <div class="nch-kv">
+                <div><b>${esc(L('绑定手机号', 'Linked phone'))}</b>${esc(account.phone || '—')}</div>
+                <div><b>${esc(L('账号昵称', 'Display name'))}</b>${esc(account.name || '—')}</div>
+                <div><b>${esc(L('绑定方式', 'Link method'))}</b>${esc(({ qrcode: L('扫码登录', 'QR scan'), 'pairing-code': L('配对码', 'Pairing code') })[account.source] || '—')}</div>
+                <div><b>${esc(L('最近活动', 'Last activity'))}</b>${esc(status.lastEventAt ? window.ToolsChannels.relativeTime(status.lastEventAt) : '—')}</div>
+            </div>
+            ${failure && status.runtime?.state !== 'ready' ? `<div class="nch-alert bad">${esc(L('最近错误：', 'Last error: '))}${esc(failure)}</div>` : ''}
+            ${view.notice ? `<div class="nch-alert ${esc(view.notice.kind)}">${esc(view.notice.text)}</div>` : ''}
+            ${test ? `<div class="nch-alert ${test.ok ? 'ok' : 'bad'}"><b>${esc(test.ok ? L('连通性测试通过', 'Connection test passed') : L('连通性测试未通过', 'Connection test failed'))}</b>
+                <ul class="nch-steps">${test.steps.map(step => `<li><span>${step.ok ? '✅' : '❌'}</span><b>${esc(step.label)}</b><span>${esc(step.detail)}</span></li>`).join('')}</ul></div>` : ''}`;
+    }
+
+    function renderWhatsappConnectionCard() {
+        const d = view.draft;
+        const qr = view.qr;
+        const pair = view.waPairingCode;
+        const disabled = isChannelDisabledOnIntranet('whatsapp');
+        const linked = Boolean(view.status?.configured || view.config?.linked);
+        return `
+            <h4>🔌 ${esc(L('连接配置', 'Connection'))}</h4>
+            <p class="nch-desc">${esc(L('通过 WhatsApp Web 多设备协议接入个人或业务 WhatsApp（支持「扫码登录」或「8 位手机号配对码」）。人员和群组默认仅白名单，保护亲友对话不被误回；绑定后可直接在 WhatsApp 里「发给自己」与助理对话，群聊中需 @ 提及或回复助理消息触发。', 'Connect personal or business WhatsApp via Linked Devices (QR scan or 8-character pairing code). People and groups default to allowlist-only; after linking, message yourself in WhatsApp to chat directly, or mention/reply to the assistant in groups.'))}</p>
+            ${disabled ? `<div class="nch-alert" style="background:#fef3c7;border-color:#fde68a;color:#92400e;margin-bottom:12px">🌐 <strong>${esc(L('华为内网环境提示', 'Huawei Intranet Notice'))}</strong>：${esc(view.status?.disabledHint || L('当前检测到华为内网环境，无法访问 WhatsApp 外网服务（web.whatsapp.com），WhatsApp 配置与连接已自动锁定禁用。', 'Huawei intranet environment detected; WhatsApp servers unreachable, assistant configuration locked.'))}</div>` : ''}
+            <label class="nch-switch" style="margin-bottom:8px;${disabled ? 'opacity:0.6;cursor:not-allowed' : ''}"><input type="checkbox" data-path="enabled" ${d.enabled && !disabled ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${esc(disabled ? L('启用 WhatsApp 助理（华为内网已自动禁用）', 'Enable WhatsApp assistant (disabled on Huawei intranet)') : L('启用 WhatsApp 助理（保存后自动连接，平台重启后自动恢复）', 'Enable WhatsApp assistant (connects after saving and on platform start)'))}</label>
+            <div><label class="nch-switch" style="margin-bottom:12px;${disabled ? 'opacity:0.6;cursor:not-allowed' : ''}"><input type="checkbox" data-path="selfChatEnabled" ${d.selfChatEnabled !== false ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${esc(L('允许「发给自己」直接与助理对话（机主本人在自己的聊天窗里提问）', 'Allow "Message Yourself" chat with the assistant'))}</label></div>
+            <div class="nch-grid">
+                ${field(L('机主 WhatsApp 手机号', 'Owner WhatsApp phone'), input('ownerPhone', d.ownerPhone, `${disabled ? 'disabled ' : ''}inputmode="numeric" maxlength="20" placeholder="8613800138000"`), L('含国家码纯数字（扫码或配对成功后自动回填）。机主始终在白名单内，单聊拥有完全访问权限', 'Digits with country code (auto-filled after linking). Owner is always allowed with full DM access'))}
+            </div>
+            <div class="nch-row">
+                <button type="button" class="nch-btn primary" data-action="qr" ${qr && qr.running || disabled ? 'disabled' : ''}>📱 ${esc(qr && qr.running ? L('等待扫码…', 'Waiting for scan…') : L('扫码登录', 'Scan QR to link'))}</button>
+                ${linked ? `<button type="button" class="nch-btn danger" data-action="wa-logout" ${view.busy ? 'disabled' : ''}>${esc(L('退出关联设备', 'Unlink device'))}</button>` : ''}
+                <span class="nch-muted">${esc(disabled ? L('内网环境下无法连接 WhatsApp 服务器，扫码与配对已停用。', 'Cannot connect to WhatsApp servers on intranet; linking disabled.') : L('打开手机 WhatsApp → 设置 → 已关联的设备 → 关联设备 扫码即可。', 'Open WhatsApp → Settings → Linked Devices → Link a Device to scan.'))}</span>
+            </div>
+            <div class="nch-row">
+                <input data-role="wa-pair-phone" inputmode="numeric" maxlength="20" ${disabled ? 'disabled' : ''} value="${esc(d.ownerPhone || '')}" placeholder="${esc(L('或输入含国家码手机号（如 8613800138000）获取配对码', 'Or enter phone with country code (e.g. 8613800138000) for pairing code'))}">
+                <button type="button" class="nch-btn" data-action="wa-pair-code" ${disabled || view.busy ? 'disabled' : ''}>🔢 ${esc(view.busy === 'wa-pair-code' ? L('生成中…', 'Generating…') : L('获取 8 位配对码', 'Get pairing code'))}</button>
+            </div>
+            ${pair && !disabled ? `<div class="nch-alert info" style="margin-top:10px">
+                <div><b>${esc(L('WhatsApp 手机号配对码：', 'WhatsApp Pairing Code: '))}</b><code style="font-size:16px;font-weight:800;letter-spacing:2px;padding:3px 8px">${esc(pair.code)}</code></div>
+                <div style="margin-top:4px">${esc(L(`请在手机 WhatsApp（${pair.phone}）打开「设置 → 已关联的设备 → 关联设备 → 改用手机号关联」，输入上方 8 位配对码完成绑定（约 3 分钟内有效）。`, `Open WhatsApp (${pair.phone}) → Settings → Linked Devices → Link with phone number instead and enter the 8-character code above (valid for ~3 minutes).`))}</div>
+            </div>` : ''}
+            ${qr && !disabled ? renderQr(qr) : ''}`;
     }
 
     // Bot 的增删改立即生效，不走「保存配置」；页面上还没保存的其他修改保留
@@ -647,6 +778,7 @@
     function renderConnectionCard() {
         if (isWeixin()) return renderWeixinConnectionCard();
         if (isTelegram()) return renderTelegramConnectionCard();
+        if (isWhatsapp()) return renderWhatsappConnectionCard();
         const d = view.draft;
         const qr = view.qr;
         const isUnsupported = Boolean(view.status?.sdk?.unsupported);
@@ -682,12 +814,16 @@
         }
         const messages = {
             starting: L('正在生成二维码…', 'Generating QR code…'),
-            qrcode_generated: isWeixin() ? L('请使用手机微信扫描二维码并确认。', 'Scan with WeChat and confirm.') : L('请使用 WeLink 扫描二维码并确认授权。', 'Scan with WeLink and confirm.'),
+            qrcode_generated: isWeixin()
+                ? L('请使用手机微信扫描二维码并确认。', 'Scan with WeChat and confirm.')
+                : isWhatsapp()
+                    ? L('请打开手机 WhatsApp → 设置 → 已关联的设备 → 关联设备，扫描二维码。', 'Open WhatsApp → Settings → Linked Devices → Link a Device and scan this QR code.')
+                    : L('请使用 WeLink 扫描二维码并确认授权。', 'Scan with WeLink and confirm.'),
             need_verifycode: qr.retry ? L('数字不匹配，请重新输入手机微信上显示的数字：', 'Mismatch. Re-enter the number shown in WeChat:') : L('请输入手机微信上显示的数字以继续：', 'Enter the number shown in WeChat to continue:'),
-            scanned: L('已扫码，请在手机上确认授权…', 'Scanned. Confirm on your phone…'),
+            scanned: L('已扫码，正在完成设备绑定…', 'Scanned. Finishing device linking…'),
             expired: L('二维码已过期，正在刷新…', 'QR expired, refreshing…'),
             cancelled: L('已在手机上取消授权。', 'Authorization cancelled.'),
-            confirmed: isWeixin() ? L('登录成功，凭据已保存。', 'Linked. Credentials saved.') : L('授权成功，AK/SK 已保存。', 'Authorized. AK/SK saved.'),
+            confirmed: (isWeixin() || isWhatsapp()) ? L('登录成功，凭据已保存。', 'Linked. Credentials saved.') : L('授权成功，AK/SK 已保存。', 'Authorized. AK/SK saved.'),
             failed: L('授权失败：', 'Authorization failed: '),
             error: L('授权失败：', 'Authorization failed: ')
         };
@@ -710,7 +846,7 @@
         const modelOptions = view.models.map(model => `<option value="${esc(model.id)}" ${d.modelId === model.id ? 'selected' : ''}>${esc(model.name || model.id)}</option>`).join('');
         return `
             <h4>🧠 ${esc(L('助理行为', 'Assistant behavior'))}</h4>
-            <p class="nch-desc">${esc(view.channel === 'welink' ? L('通过人员和群组访问名单校验后，WeLink 对话以完全访问模式使用 Dragon Claw 的工具、Skill 和 Dragon 浏览器。系统自动分配按会话归属隔离的 welink-sdk 工作目录；工具操作无需逐项审批。', 'After user and group access checks, WeLink conversations use Dragon Claw tools, Skills and the Dragon browser in full access mode, without per-action approval. A dedicated welink-sdk workspace is isolated by conversation owner.') : isTelegram() ? L('机主和超级管理员单聊时可使用 Dragon Claw 的全部工具，工具操作无需逐项审批；名单里的其他人只能查询平台知识与数据。对话记录保存在聊天记录中心。', 'The owner and super admins can use every Dragon Claw tool in direct chats without per-action approval; other allowed people can only query platform knowledge and data. Conversations are saved in the chat history center.') : L(`${channelLabel()} 用户的消息默认交给 Dragon Claw 回答（只读平台知识与数据，不开放工作区与写操作），对话记录按「${view.channel}:账号」保存在聊天记录中心。`, `Messages are answered by Dragon Claw by default (read-only platform knowledge and data, no workspace or write tools). Conversations are saved in the chat history center as "${view.channel}:<account>".`))}</p>
+            <p class="nch-desc">${esc(view.channel === 'welink' ? L('通过人员和群组访问名单校验后，WeLink 对话以完全访问模式使用 Dragon Claw 的工具、Skill 和 Dragon 浏览器。系统自动分配按会话归属隔离的 welink-sdk 工作目录；工具操作无需逐项审批。', 'After user and group access checks, WeLink conversations use Dragon Claw tools, Skills and the Dragon browser in full access mode, without per-action approval. A dedicated welink-sdk workspace is isolated by conversation owner.') : (isTelegram() || isWhatsapp()) ? L('机主和超级管理员单聊时可使用 Dragon Claw 的全部工具，工具操作无需逐项审批；名单里的其他人只能查询平台知识与数据。对话记录保存在聊天记录中心。', 'The owner and super admins can use every Dragon Claw tool in direct chats without per-action approval; other allowed people can only query platform knowledge and data. Conversations are saved in the chat history center.') : L(`${channelLabel()} 用户的消息默认交给 Dragon Claw 回答（只读平台知识与数据，不开放工作区与写操作），对话记录按「${view.channel}:账号」保存在聊天记录中心。`, `Messages are answered by Dragon Claw by default (read-only platform knowledge and data, no workspace or write tools). Conversations are saved in the chat history center as "${view.channel}:<account>".`))}</p>
             <div class="nch-grid">
                 ${field(L('回复引擎', 'Reply engine'), `<select data-path="replyEngine"><option value="dragon-claw" ${d.replyEngine === 'dragon-claw' ? 'selected' : ''}>Dragon Claw ${esc(L('智能回复', 'AI reply'))}</option><option value="rule" ${d.replyEngine === 'rule' ? 'selected' : ''}>${esc(L('规则回复（不调用模型）', 'Rule reply (no model)'))}</option></select>`)}
                 ${field(L('对话模型', 'Model'), `<select data-path="modelId"><option value="">${esc(L('跟随当前激活方案', 'Follow active profile'))}</option>${modelOptions}</select>`, L('来自「AI 助手」中的模型映射', 'From model aliases in AI settings'))}
@@ -740,9 +876,9 @@
             <h5>${scope === 'users' ? '👤 ' + esc(L('人员', 'People')) : '👥 ' + esc(L('群组', 'Groups'))}</h5>
             <div class="nch-seg">${['all', 'whitelist', 'blacklist'].map(mode => `<button type="button" class="${rule.mode === mode ? 'active' : ''}" data-action="access-mode" data-scope="${scope}" data-mode="${mode}">${esc(L(MODE_LABEL[mode][0], MODE_LABEL[mode][1]))}</button>`).join('')}</div>
             ${rule.mode === 'all'
-                ? `<div class="nch-muted">${esc(scope === 'users' ? L('所有人员都可以使用助理。', 'Everyone can use the assistant.') : isTelegram() ? L('不限制群，但群里的人仍要符合左边的人员规则。', 'Any group is fine, but people in it must still pass the People rule.') : L('所有群都可以使用助理。', 'All groups can use the assistant.'))}${rule.whitelist.length || rule.blacklist.length ? esc(L(`（已保存白名单 ${rule.whitelist.length} / 黑名单 ${rule.blacklist.length}，切换模式即可启用）`, ` (saved: ${rule.whitelist.length} allowed / ${rule.blacklist.length} blocked)`)) : ''}</div>`
+                ? `<div class="nch-muted">${esc(scope === 'users' ? L('所有人员都可以使用助理。', 'Everyone can use the assistant.') : (isTelegram() || isWhatsapp()) ? L('不限制群，但群里的人仍要符合左边的人员规则。', 'Any group is fine, but people in it must still pass the People rule.') : L('所有群都可以使用助理。', 'All groups can use the assistant.'))}${rule.whitelist.length || rule.blacklist.length ? esc(L(`（已保存白名单 ${rule.whitelist.length} / 黑名单 ${rule.blacklist.length}，切换模式即可启用）`, ` (saved: ${rule.whitelist.length} allowed / ${rule.blacklist.length} blocked)`)) : ''}</div>`
                 : `<div class="nch-muted" style="margin-bottom:6px">${esc(listLabel)} · ${rule[listKey].length}</div>
-                   <div class="nch-chips">${isTelegram() && scope === 'users' && rule.mode === 'whitelist' && view.draft.ownerUserId ? `<span class="nch-chip"><span>${esc(L('机主本人（始终可用）', 'Owner (always allowed)'))}</span></span>${rule.whitelist.length ? '' : `<span class="nch-muted">${esc(L('其他人都不能用', 'Nobody else can use it'))}</span>`}` : ''}${isTelegram() && scope === 'users' && rule.mode === 'whitelist' && view.draft.ownerUserId && !rule.whitelist.length ? '' : chipList(rule[listKey], kind, rule.mode === 'blacklist' ? 'black' : (kind === 'group' ? 'group' : ''), `access-remove-${scope}`)}</div>
+                   <div class="nch-chips">${((isTelegram() && view.draft.ownerUserId) || (isWhatsapp() && view.draft.ownerPhone)) && scope === 'users' && rule.mode === 'whitelist' ? `<span class="nch-chip"><span>${esc(L('机主本人（始终可用）', 'Owner (always allowed)'))}</span></span>${rule.whitelist.length ? '' : `<span class="nch-muted">${esc(L('其他人都不能用', 'Nobody else can use it'))}</span>`}` : ''}${((isTelegram() && view.draft.ownerUserId) || (isWhatsapp() && view.draft.ownerPhone)) && scope === 'users' && rule.mode === 'whitelist' && !rule.whitelist.length ? '' : chipList(rule[listKey], kind, rule.mode === 'blacklist' ? 'black' : (kind === 'group' ? 'group' : ''), `access-remove-${scope}`)}</div>
                    <div class="nch-row">
                        <button type="button" class="nch-btn" data-action="access-pick" data-scope="${scope}">${esc(L('从历史选择', 'Pick from history'))}</button>
                        <input data-role="access-input-${scope}" maxlength="200" placeholder="${esc(scope === 'users' ? L('输入账号，回车添加', 'Account, Enter to add') : L('输入群 ID，回车添加', 'Group ID, Enter to add'))}">
@@ -755,7 +891,7 @@
         const superAdmins = Array.isArray(view.draft.superAdmins) ? view.draft.superAdmins : [];
         const chips = superAdmins.length
             ? superAdmins.map((id, index) => `<span class="nch-chip" title="${esc(id)}"><span>👑 ${esc(id)}</span><button type="button" aria-label="remove" data-action="super-admin-remove" data-index="${index}">×</button></span>`).join('')
-            : `<span class="nch-muted">${esc(isTelegram() ? L('机主默认就是超级管理员；可另外添加 Telegram ID', 'The owner is a super admin by default; add more Telegram IDs if needed') : isWeixin() ? L('默认自动识别扫码绑定者本人；可添加其他特权管理员微信 ID', 'Defaults to Bot QR owner; add extra super admins if needed') : L('默认自动识别本机登录的 WeLink 工号；可在此添加同事工号以开放完全控制权限', 'Defaults to local WeLink CLI UID; add colleague IDs here for full access'))}</span>`;
+            : `<span class="nch-muted">${esc(isTelegram() ? L('机主默认就是超级管理员；可另外添加 Telegram ID', 'The owner is a super admin by default; add more Telegram IDs if needed') : isWhatsapp() ? L('绑定账号的机主默认就是超级管理员；可另外添加 WhatsApp 手机号（含国家码）', 'The linked account owner is a super admin by default; add more WhatsApp phone numbers if needed') : isWeixin() ? L('默认自动识别扫码绑定者本人；可添加其他特权管理员微信 ID', 'Defaults to Bot QR owner; add extra super admins if needed') : L('默认自动识别本机登录的 WeLink 工号；可在此添加同事工号以开放完全控制权限', 'Defaults to local WeLink CLI UID; add colleague IDs here for full access'))}</span>`;
         return `
             <h4>🛡️ ${esc(L('访问控制（黑白名单）', 'Access control'))}</h4>
             <p class="nch-desc">${esc(L('消息需同时通过人员规则与群组规则（群聊时）才会被处理；主动推送同样遵守。白名单模式下只有名单内可用，黑名单模式下名单内被禁止。不知道账号或群 ID 时，可让对方给助理发送 /whoami 查看。', 'A message must pass the people rule and, in groups, the group rule. Pushes follow the same rules. Ask someone to send /whoami to the assistant to find their account or group ID.'))}</p>
@@ -766,7 +902,7 @@
                 <div class="nch-chips" style="margin-bottom:8px">${chips}</div>
                 <div class="nch-row">
                     <button type="button" class="nch-btn" data-action="super-admin-pick">${esc(L('从历史选择', 'Pick from history'))}</button>
-                    <input data-role="super-admin-input" maxlength="200" placeholder="${esc(isTelegram() ? L('或直接输入 Telegram ID，回车添加', 'Or enter a Telegram ID, Enter to add') : isWeixin() ? L('或直接输入微信 ID，回车添加', 'Or enter WeChat ID, Enter to add') : L('或直接输入工号/账号，回车添加', 'Or enter WeLink ID, Enter to add'))}">
+                    <input data-role="super-admin-input" maxlength="200" placeholder="${esc(isTelegram() ? L('或直接输入 Telegram ID，回车添加', 'Or enter a Telegram ID, Enter to add') : isWhatsapp() ? L('或直接输入 WhatsApp 手机号（含国家码），回车添加', 'Or enter WhatsApp phone with country code, Enter to add') : isWeixin() ? L('或直接输入微信 ID，回车添加', 'Or enter WeChat ID, Enter to add') : L('或直接输入工号/账号，回车添加', 'Or enter WeLink ID, Enter to add'))}">
                     ${superAdmins.length ? `<button type="button" class="nch-link danger" data-action="super-admin-clear">${esc(L('清空', 'Clear'))}</button>` : ''}
                 </div>
             </div>`;
@@ -783,7 +919,7 @@
             : `<span class="nch-muted">${esc(L('未设置默认推送范围', 'No default recipients'))}</span>`;
         return `
             <h4>📨 ${esc(L('主动推送', 'Proactive push'))}</h4>
-            <p class="nch-desc">${esc(isTelegram() ? L('平台其他页面、后台任务可调用推送能力（channel: \'telegram\'）。未指定对象时推送到下方默认范围。只有给 Bot 发过消息的人和群才会出现在可选列表里；消息由对方联系过的那个 Bot 发出。', 'Other pages and jobs can push with channel \'telegram\'. Only people and groups that have messaged a bot are listed; the same bot sends the message.') : isWeixin() ? L('平台其他页面、后台任务可调用推送能力（channel: \'weixin\'）。未指定对象时推送到下方默认范围。只有给助理发过消息的微信联系人才能接收推送（⚠️ 表示暂无可用会话）；微信助理暂不支持向群推送。', 'Other pages and jobs can push with channel \'weixin\'. Only contacts who have messaged the assistant can receive pushes (⚠️ = none yet); group push is not supported.') : L('平台其他页面、后台任务与 Dragon Claw 可调用推送能力。未指定对象时推送到下方默认范围。只有与助理单聊过的人员、使用过助理的群才能接收推送（⚠️ 表示暂无可用会话）。', 'Other pages, background jobs and Dragon Claw can push messages. Without explicit recipients, messages go to the default scope below. Only people who have chatted with the assistant and groups that used it can receive pushes (⚠️ = no session yet).'))}</p>
+            <p class="nch-desc">${esc(isTelegram() ? L('平台其他页面、后台任务可调用推送能力（channel: \'telegram\'）。未指定对象时推送到下方默认范围。只有给 Bot 发过消息的人和群才会出现在可选列表里；消息由对方联系过的那个 Bot 发出。', 'Other pages and jobs can push with channel \'telegram\'. Only people and groups that have messaged a bot are listed; the same bot sends the message.') : isWhatsapp() ? L('平台其他页面、后台任务可调用推送能力（channel: \'whatsapp\'）。未指定对象时推送到下方默认范围，支持向白名单内的联系人与 WhatsApp 群推送。', 'Other pages and jobs can push with channel \'whatsapp\'. Supports pushing to allowlisted contacts and WhatsApp groups.') : isWeixin() ? L('平台其他页面、后台任务可调用推送能力（channel: \'weixin\'）。未指定对象时推送到下方默认范围。只有给助理发过消息的微信联系人才能接收推送（⚠️ 表示暂无可用会话）；微信助理暂不支持向群推送。', 'Other pages and jobs can push with channel \'weixin\'. Only contacts who have messaged the assistant can receive pushes (⚠️ = none yet); group push is not supported.') : L('平台其他页面、后台任务与 Dragon Claw 可调用推送能力。未指定对象时推送到下方默认范围。只有与助理单聊过的人员、使用过助理的群才能接收推送（⚠️ 表示暂无可用会话）。', 'Other pages, background jobs and Dragon Claw can push messages. Without explicit recipients, messages go to the default scope below. Only people who have chatted with the assistant and groups that used it can receive pushes (⚠️ = no session yet).'))}</p>
             <div class="nch-muted" style="margin-bottom:6px">${esc(L('默认推送范围', 'Default recipients'))} · ${push.defaultTargets.length}</div>
             <div class="nch-chips">${chips}</div>
             <div class="nch-row">
@@ -878,8 +1014,8 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
 
     function renderChannelTabsHtml() {
         return `<div class="nch-tabs" data-role="channel-tabs">${CHANNEL_TABS.map(tab => {
-            const isWxDisabled = tab.id === 'weixin' && (view.status?.disabledByIntranet || view.networkPolicy?.weixinDisabled);
-            const badge = isWxDisabled ? ` <span class="nch-pill warn" style="padding:1px 6px;font-size:10px;margin-left:4px">${esc(L('内网禁用', 'Disabled'))}</span>` : '';
+            const isIntranetDisabled = isChannelDisabledOnIntranet(tab.id);
+            const badge = isIntranetDisabled ? ` <span class="nch-pill warn" style="padding:1px 6px;font-size:10px;margin-left:4px">${esc(L('内网禁用', 'Disabled'))}</span>` : '';
             return `<button type="button" class="nch-tab ${tab.id === view.channel ? 'active' : ''}" data-action="channel-tab" data-channel="${tab.id}">${tab.icon} ${esc(L(tab.label[0], tab.label[1]))}${badge}${tab.id === view.channel && !PANELS[tab.id] ? `<i class="${view.status?.connected ? 'ok' : ''}"></i>` : ''}</button>`;
         }).join('')}</div>`;
     }
@@ -1018,6 +1154,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
 
     async function runQr() {
         if (view.dirty) await save();
+        view.waPairingCode = null;
         view.qr = { type: 'starting', running: true };
         render();
         await loadScript('./tp-static/frontend/js/shared/qr-code.js', 'ToolsQrCode').catch(() => {});
@@ -1025,7 +1162,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
             const res = await fetch(`/api/channels/${view.channel}/qrcode-auth`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...authHeaders() },
-                body: JSON.stringify(isWeixin() ? {} : { environment: view.draft.environment, channel: view.draft.channel })
+                body: JSON.stringify((isWeixin() || isWhatsapp()) ? {} : { environment: view.draft.environment, channel: view.draft.channel })
             });
             if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
             const reader = res.body.getReader();
@@ -1051,7 +1188,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
             }
             if (view.qr) view.qr.running = false;
             if (final?.saved) {
-                view.qr = { type: 'confirmed', assistantInfo: isWeixin() ? null : view.config.assistantInfo, running: false };
+                view.qr = { type: 'confirmed', assistantInfo: (isWeixin() || isWhatsapp()) ? null : view.config.assistantInfo, running: false };
                 await loadAll({ silent: true });
                 return;
             }
@@ -1062,7 +1199,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
     }
 
     function rerenderConnection() {
-        const card = view.content?.querySelector('[data-action="qr"],[data-action="tg-add"]')?.closest('.nch-card');
+        const card = view.content?.querySelector('[data-action="qr"],[data-action="tg-add"],[data-action="wa-pair-code"]')?.closest('.nch-card');
         if (card) card.innerHTML = renderConnectionCard();
     }
 
@@ -1123,7 +1260,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         if (view.dirty && !await confirmDialog(L('当前频道有未保存的修改，切换后将丢失。继续？', 'Unsaved changes will be lost. Continue?'), { title: L('切换频道', 'Switch channel'), confirmText: L('切换', 'Switch') })) return undefined;
         view.channel = channel;
         try { localStorage.setItem(CHANNEL_STORE_KEY, channel); } catch (_) { /* 仅记住选项卡 */ }
-        Object.assign(view, { notice: null, saveNotice: null, testResult: null, qr: null, busy: '', dirty: false, targetFilter: { kind: 'all', q: '' } });
+        Object.assign(view, { notice: null, saveNotice: null, testResult: null, qr: null, waPairingCode: null, busy: '', dirty: false, targetFilter: { kind: 'all', q: '' } });
         const hadCache = !isPanel() && applyChannelCache(channel);
         if (hadCache) {
             render();
@@ -1207,6 +1344,33 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
                 setNotice(result.restartNote ? 'bad' : 'ok', result.restartNote
                     ? L(`已修改 OpenClaw 配置，但网关重启失败，请手动执行 openclaw gateway restart：${result.restartNote}`, `Config changed but gateway restart failed: ${result.restartNote}`)
                     : (pause ? L('已暂停 OpenClaw 微信插件，OpenClaw 网关已重启', 'OpenClaw WeChat plugin paused; gateway restarted') : L('已恢复 OpenClaw 微信插件', 'OpenClaw WeChat plugin resumed')));
+            });
+        }
+        if (action === 'wa-pair-code') {
+            const phone = view.content.querySelector('[data-role="wa-pair-phone"]')?.value.trim();
+            if (!phone) return setNotice('bad', L('请先输入包含国家码的 WhatsApp 手机号（例如 8613800138000）', 'Enter your WhatsApp phone number with country code first'));
+            return runAction('wa-pair-code', async () => {
+                view.notice = null;
+                view.qr = null;
+                const result = await api('POST', '/pairing-code', { phone });
+                view.waPairingCode = { phone: result.phone, code: result.code };
+                if (view.draft && !view.draft.ownerPhone) view.draft.ownerPhone = result.phone;
+                rerenderConnection();
+                setNotice('ok', L(`配对码已生成：${result.code}，请在手机 WhatsApp 输入完成绑定`, `Pairing code ready: ${result.code}. Enter it in WhatsApp on your phone.`));
+            });
+        }
+        if (action === 'wa-logout') {
+            if (!await confirmDialog(L('退出 WhatsApp 关联设备并清除本地认证凭据？之后需要重新扫码或配对才能继续使用。', 'Unlink this WhatsApp device and clear saved credentials? You will need to link again to reconnect.'), { title: L('退出 WhatsApp', 'Unlink WhatsApp'), tone: 'danger', confirmText: L('退出', 'Unlink') })) return undefined;
+            return runAction('wa-logout', async () => {
+                const result = await api('POST', '/logout');
+                view.waPairingCode = null;
+                view.qr = null;
+                view.status = result.status;
+                view.config = result.config;
+                view.draft = clone(result.config);
+                view.dirty = false;
+                render();
+                setNotice('ok', L('已退出 WhatsApp 关联设备并清除凭据', 'WhatsApp device unlinked and credentials cleared'));
             });
         }
         if (action === 'tg-add') {
@@ -1429,6 +1593,7 @@ await channels.push({ channel: '${view.channel}', text: '告警：xxx', targets:
         view.notice = null;
         view.testResult = null;
         view.qr = null;
+        view.waPairingCode = null;
         if (!content.dataset.channelSettingsBound) {
             content.dataset.channelSettingsBound = '1';
             content.addEventListener('click', event => { if (view.content === content && content.querySelector('.nch')) onClick(event).catch(error => setNotice('bad', error.message)); });

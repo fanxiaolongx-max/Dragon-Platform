@@ -125,7 +125,7 @@
 
     function build() {
         root = el('div', 'dqb'); root.hidden = true; root.setAttribute('role', 'region');
-        root.innerHTML = `<div class="dqb-glow" aria-hidden="true"></div><button type="button" class="dqb-sensor"><span></span></button>
+        root.innerHTML = `<div class="dqb-glow" aria-hidden="true"></div><button type="button" class="dqb-sensor"><span><i></i></span></button>
             <section class="dqb-panel"><header class="dqb-head"><span class="dqb-grip" aria-hidden="true">⠿</span><span class="dqb-heading"><small>DRAGON · AGENTS</small><span class="dqb-title"></span></span><span class="dqb-live" aria-hidden="true"></span><button type="button" data-dqb-menu aria-haspopup="menu">···</button></header>
             <div class="dqb-rows"></div><footer class="dqb-foot"></footer></section>
             <aside class="dqb-peek" hidden></aside><div class="dqb-menu" role="menu" hidden></div>`;

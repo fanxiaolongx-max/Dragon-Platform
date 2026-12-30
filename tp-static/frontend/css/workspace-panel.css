@@ -578,14 +578,9 @@
 :is(.dc-tool-fold.is-running, .dc-msg.is-streaming .dc-tool-fold.is-live) .dc-tool-fold-mark::after { display: none; }
 :is(.dc-tool-fold.is-running, .dc-msg.is-streaming .dc-tool-fold.is-live) .dc-tool-fold-meta::before { content: attr(data-step); margin-right: 6px; color: var(--v2-ink3, #64748b); }
 :is(.dc-tool-fold.is-running, .dc-msg.is-streaming .dc-tool-fold.is-live) .dc-tool-fold-step:not(.is-leaving) .dc-tool-fold-name {
-    background: linear-gradient(90deg, var(--v2-ink, #0f172a) 0%, var(--v2-ink, #0f172a) 35%, #60a5fa 50%, var(--v2-ink, #0f172a) 65%, var(--v2-ink, #0f172a) 100%);
-    background-size: 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    animation: dc-fold-shimmer 1.8s linear infinite;
+    animation: dc-fold-shimmer 1.8s ease-in-out infinite;
 }
-@keyframes dc-fold-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@keyframes dc-fold-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 
 /* 展开 / 收起：高度平滑过渡；只有一步时不折叠 */
 .dc-tool-fold-panel { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.26s ease, margin-top 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -921,8 +916,9 @@ body.dc-file-expanded { overflow: hidden; }
 .dc-sub-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto 12px; align-items: center; gap: 10px; width: 100%; padding: 8px 12px 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .dc-sub-head:focus-visible { outline: 2px solid var(--sub); outline-offset: -2px; border-radius: 10px; }
 .dc-sub-avatar { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid color-mix(in srgb, var(--sub) 35%, transparent); border-radius: 50%; background: color-mix(in srgb, var(--sub) 12%, #ffffff); font-size: 16px; line-height: 1; }
-.dc-sub.is-running .dc-sub-avatar { animation: dc-sub-pulse 1.8s ease-out infinite, dc-sub-bob 2.4s ease-in-out infinite; }
-@keyframes dc-sub-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--sub) 40%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+.dc-sub.is-running .dc-sub-avatar { position: relative; animation: dc-sub-bob 2.4s ease-in-out infinite; }
+.dc-sub.is-running .dc-sub-avatar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px color-mix(in srgb, var(--sub) 45%, transparent); pointer-events: none; opacity: 0; animation: dc-sub-pulse 1.8s ease-out infinite; }
+@keyframes dc-sub-pulse { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(1.55); opacity: 0; } }
 @keyframes dc-sub-bob { 0%, 100% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-1.5px) rotate(-5deg); } 60% { transform: translateY(0.5px) rotate(4deg); } }
 .dc-sub-title { display: grid; min-width: 0; gap: 1px; }
 .dc-sub-name { overflow: hidden; color: color-mix(in srgb, var(--sub) 85%, #0f172a); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
@@ -990,7 +986,7 @@ body.dc-file-expanded { overflow: hidden; }
     .dc-sub-tool-state { grid-column: 2 / -1; max-width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-    .dc-sub, .dc-sub-peek-line, .dc-sub.is-running .dc-sub-avatar, .dc-sub-group.is-running .dc-sub-group-icon { animation: none; }
+    .dc-sub, .dc-sub-peek-line, .dc-sub.is-running .dc-sub-avatar, .dc-sub.is-running .dc-sub-avatar::after, .dc-sub-group.is-running .dc-sub-group-icon { animation: none; }
     .dc-sub.is-running .dc-sub-status { animation: none; color: var(--sub); background: none; }
 }
 

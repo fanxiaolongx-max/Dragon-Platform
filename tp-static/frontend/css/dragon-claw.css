@@ -50,9 +50,9 @@
 .dc-ambient span:nth-child(3) { left: 28%; bottom: -26%; background: #8b5cf6; opacity: 0.22; animation-duration: 30s; animation-delay: -12s; }
 
 @keyframes dc-drift {
-    0% { transform: translate(0, 0) rotate(0deg) scale(1); border-radius: 42% 58% 63% 37% / 41% 44% 56% 59%; }
-    50% { transform: translate(6%, 8%) rotate(40deg) scale(1.08); border-radius: 58% 42% 38% 62% / 55% 61% 39% 45%; }
-    100% { transform: translate(-4%, 4%) rotate(80deg) scale(0.96); border-radius: 46% 54% 52% 48% / 38% 50% 50% 62%; }
+    0% { transform: translate(0, 0) rotate(0deg) scale(1); }
+    50% { transform: translate(6%, 8%) rotate(40deg) scale(1.08); }
+    100% { transform: translate(-4%, 4%) rotate(80deg) scale(0.96); }
 }
 
 /* ── 落地页 ───────────────────────────────── */
@@ -444,9 +444,9 @@ body.dc-chatting .dc-feature-link { display: none; }
 .dc-spot-blob span:first-child { left: -70px; top: -110px; }
 .dc-spot-blob span:last-child { right: -90px; bottom: -150px; opacity: 0.28; animation-duration: 14s; animation-direction: reverse; }
 @keyframes dc-liquid {
-    0%, 100% { border-radius: 63% 37% 54% 46% / 55% 48% 52% 45%; transform: translate(0, 0) rotate(0deg) scale(1); }
-    33% { border-radius: 40% 60% 42% 58% / 43% 60% 40% 57%; transform: translate(30px, 16px) rotate(60deg) scale(1.12); }
-    66% { border-radius: 56% 44% 66% 34% / 38% 42% 58% 62%; transform: translate(-14px, 24px) rotate(120deg) scale(0.94); }
+    0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+    33% { transform: translate(30px, 16px) rotate(60deg) scale(1.12); }
+    66% { transform: translate(-14px, 24px) rotate(120deg) scale(0.94); }
 }
 
 .dc-spot-card {
@@ -1163,11 +1163,7 @@ body.dc-chatting .dc-composer {
     animation: dc-think-dot-pulse 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 .dc-think-label { font-weight: 500; transition: color 0.2s ease; }
-.dc-think.is-active .dc-think-label {
-    background: linear-gradient(90deg, var(--dc-muted) 0%, var(--dc-accent) 50%, var(--dc-muted) 100%);
-    background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-    animation: dc-think-shimmer 2.2s linear infinite;
-}
+.dc-think.is-active .dc-think-label { color: var(--dc-accent); animation: dc-think-shimmer 2.2s ease-in-out infinite; }
 .dc-think-phase { padding: 1px 8px; border-radius: 999px; background: rgba(100, 255, 218, 0.1); color: var(--dc-accent); font-size: 12px; }
 .dc-think-phase[hidden] { display: none; }
 .dc-think-phase.is-changed { animation: dc-think-phase-in 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -1193,10 +1189,10 @@ body.dc-chatting .dc-composer {
     white-space: pre-wrap; word-break: break-word;
 }
 .dc-think-sep { margin: 8px 0; border: 0; border-top: 1px dashed var(--dc-border); }
-@keyframes dc-think-shimmer { to { background-position: -200% 0; } }
+@keyframes dc-think-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 @keyframes dc-think-dot-pulse {
-    0%, 100% { transform: scale(0.82); opacity: 0.55; box-shadow: 0 0 0 0 rgba(100, 255, 218, 0.45); }
-    50% { transform: scale(1.12); opacity: 1; box-shadow: 0 0 0 4px rgba(100, 255, 218, 0); }
+    0%, 100% { transform: scale(0.82); opacity: 0.45; }
+    50% { transform: scale(1.2); opacity: 1; }
 }
 @keyframes dc-think-phase-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {

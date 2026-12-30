@@ -368,7 +368,7 @@ body.air-printing,body.air-printing .air-layout,body.air-printing .air-report-pa
 .air-skeleton{display:flex;flex-direction:column;gap:10px;padding:6px 2px}
 .air-skeleton i{display:block;height:10px;border-radius:5px;background:linear-gradient(90deg,#eef3f8 25%,#f7fafc 50%,#eef3f8 75%);background-size:200% 100%;animation:air-skeleton 1.6s linear infinite}
 .air-skeleton i:nth-child(1){width:70%}.air-skeleton i:nth-child(2){width:92%}.air-skeleton i:nth-child(3){width:46%}
-@keyframes air-skeleton{to{background-position:-200% 0}}
+@keyframes air-skeleton {0%,100%{opacity:1}50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.air-progress-bar,.air-progress-glint,.air-skeleton i{animation:none}.air-progress.is-done{animation-duration:.01s}}
 /* In-cell text editing: double-click generated text; the edit is written into the cell's prompt. */
 .air-report:not(.is-preview) .air-cell-body .air-text-editing{outline:2px solid var(--air-accent);outline-offset:2px;border-radius:3px;background:#fffdf3;cursor:text}

@@ -2693,7 +2693,7 @@
     // 输入 /schedule 时输入框上方出现「推送到」，可直接从频道里出现过、可主动推送的人/群中选择（支持拼音搜索）。
     const schedulePush = { selected: [], channels: null, targets: {}, picker: null, tab: '', query: '' };
     const SCHEDULE_COMMAND_RE = /^\/(schedule|schedules|remind)(\s|$)/i;
-    const PUSH_CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram' };
+    const PUSH_CHANNEL_LABELS = { welink: 'WeLink', weixin: '微信', telegram: 'Telegram', whatsapp: 'WhatsApp' };
 
     async function loadLazyScript(src) {
         let url = src;
@@ -4594,6 +4594,7 @@
     const WX_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M9.5 4C5.36 4 2 6.91 2 10.5c0 1.93.9 3.68 2.34 4.88-.13.62-.51 2.05-.62 2.45-.16.58.26.47.53.33.45-.24 2.1-1.39 2.53-1.68.73.22 1.48.32 2.22.32h.5c-.13-.42-.2-.86-.2-1.3 0-3.31 3.13-6 7-6 .17 0 .33 0 .5.02C16.14 6.27 13.06 4 9.5 4zm-2.25 4a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm5 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm3.75 3.5c-3.31 0-6 2.24-6 5s2.69 5 6 5c.61 0 1.22-.08 1.8-.25.35.24 1.7 1.17 2.07 1.36.22.11.56.2.43-.27-.09-.33-.4-1.48-.5-1.98 1.18-.97 1.9-2.39 1.9-3.86 0-2.76-2.69-5-6-5zm-1.75 3a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm3.75 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2z"/></svg>';
     const WL_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 14.93V19h-2v-2.07c-2.83-.48-5-2.94-5-5.93 0-3.31 2.69-6 6-6s6 2.69 6 6c0 2.99-2.17 5.45-5 5.93zM12 8c-2.21 0-4 1.79-4 4 0 1.86 1.28 3.41 3 3.86V8.14C11.67 8.05 11.83 8 12 8zm1 7.86c1.72-.45 3-2 3-3.86 0-2.21-1.79-4-4-4-.17 0-.33.05-.5.09v7.72c.17.03.33.05.5.05z"/></svg>';
     const TG_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M21.6 3.3 2.9 10.6c-1.2.5-1.2 1.2-.2 1.5l4.8 1.5 1.8 5.7c.2.6.1.9.8.9.5 0 .7-.2 1-.5l2.3-2.3 4.8 3.6c.9.5 1.5.2 1.7-.8l3.2-14.9c.3-1.3-.5-1.9-1.5-1.5Zm-3 3.4-8.5 7.7-.3 3.5-1.6-5.2 9.8-6.2c.5-.3.9-.1.6.2Z"/></svg>';
+    const WA_ICON_SVG = '<svg viewBox="0 0 24 24"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.79 14.07c-.24.68-1.41 1.3-1.95 1.38-.5.08-1.14.11-1.84-.11-.42-.14-.97-.32-1.67-.62-2.94-1.27-4.86-4.24-5.01-4.44-.15-.2-1.2-1.6-1.2-3.05 0-1.45.76-2.16 1.03-2.46.27-.29.59-.37.79-.37.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.59.83 2.04.9 2.19.07.15.12.32.02.52-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.61.17.29.76 1.26 1.64 2.04 1.13 1.01 2.08 1.32 2.38 1.47.29.15.46.12.64-.07.17-.2.74-.86.93-1.16.2-.29.39-.24.66-.15.27.1 1.72.81 2.01.96.29.15.49.22.56.34.07.12.07.71-.17 1.39z"/></svg>';
     const TAC_ICON_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="3" r="2"/><circle cx="3" cy="12" r="2"/><circle cx="13" cy="12" r="2"/><path d="M7 5 4 10m5-5 3 5M5 12h6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
 
     function isUnifiedMode() {
@@ -4725,7 +4726,7 @@
             const active = window.HomeDesktopAgents?.activeSession?.();
             return Boolean(active && active.provider === source.slice(8) && active.id === id);
         }
-        if (['weixin', 'welink', 'telegram'].includes(source)) {
+        if (['weixin', 'welink', 'telegram', 'whatsapp'].includes(source)) {
             const active = window.HomeWelinkThreads?.active?.();
             return Boolean(active && (active.channel || source) === source && `${active.kind}:${active.id}` === id);
         }
@@ -4824,6 +4825,8 @@
                 logoHtml = `<span class="home-chat-agent-ico home-chat-agent-svg" title="WeLink">${WL_ICON_SVG}</span>`;
             } else if (item._sourceType === 'telegram') {
                 logoHtml = `<span class="home-chat-agent-ico home-chat-agent-svg" title="Telegram">${TG_ICON_SVG}</span>`;
+            } else if (item._sourceType === 'whatsapp') {
+                logoHtml = `<span class="home-chat-agent-ico home-chat-agent-svg" title="WhatsApp">${WA_ICON_SVG}</span>`;
             } else if ((!item._sourceType || item._sourceType === 'mine') && window.HomeSharedConversations?.isShared?.(item.id || item._id)) {
                 logoHtml = window.HomeSharedConversations.rowIcon();
             } else if (item.discussionMode === 'group') {
@@ -5288,7 +5291,7 @@
                 if (!item) return;
                 if (['codex', 'claudecode', 'antigravity', 'workbuddy'].includes(item._sourceType)) {
                     window.HomeDesktopAgents?.open?.(item._raw);
-                } else if (['weixin', 'welink', 'telegram'].includes(item._sourceType)) {
+                } else if (['weixin', 'welink', 'telegram', 'whatsapp'].includes(item._sourceType)) {
                     window.HomeWelinkThreads?.open?.(item._raw);
                 } else {
                     openChatFromList(item._raw || item);

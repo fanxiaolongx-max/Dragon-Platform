@@ -870,12 +870,10 @@ textarea { flex: 1; resize: none; white-space: pre; overflow: auto; line-height:
     border-color: #f59e0b !important;
     background: linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(217, 119, 6, 0.2)) !important;
     color: #fef3c7 !important;
-    animation: uivPulseAmber 2s infinite ease-in-out;
+    position: relative;
 }
-@keyframes uivPulseAmber {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
-    50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
-}
+.response-focus-choose-btn.btn-multi-match::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 2px rgba(245, 158, 11, .7); pointer-events: none; animation: uivPulseAmber 2s ease-in-out infinite; }
+@keyframes uivPulseAmber { 0%, 100% { opacity: .9; } 50% { opacity: .15; } }
 
 /* 模态框中命中关键词卡片 */
 .matched-keyword-card {

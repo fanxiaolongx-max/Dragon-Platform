@@ -1340,7 +1340,7 @@
         .ai-remote-track { position: relative; flex: 1 1 120px; min-width: 80px; height: 5px; border-radius: 99px; background: rgba(148, 163, 184, .22); overflow: hidden; }
         .ai-remote-track i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: #38bdf8; transition: width .2s ease; }
         .ai-remote-progress.is-indeterminate .ai-remote-track i { width: 30% !important; animation: ai-remote-slide 1.1s ease-in-out infinite; }
-        @keyframes ai-remote-slide { from { left: -30%; } to { left: 100%; } }
+        @keyframes ai-remote-slide { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
         .ai-remote-progress.is-failed { color: #f87171; }
         .ai-remote-progress.is-failed .ai-remote-track { display: none; }
         .ai-remote-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }

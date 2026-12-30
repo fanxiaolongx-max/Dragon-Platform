@@ -20,9 +20,10 @@ html.desktop-win:not(.desktop-fullscreen) .dc-terminal-panel{padding-top:38px}
 .dc-term-tab-close svg{width:12px;height:12px}
 .dc-term-tab[data-state=exited] span{text-decoration:line-through;opacity:.7}
 .dc-term-tab[data-state=connecting] span{opacity:.6}
-.dc-term-dot{width:7px;height:7px;border-radius:50%;background:#2da44e;box-shadow:0 0 0 0 #2da44e88;animation:dcTermPulse 1.4s infinite;flex-shrink:0}
-@keyframes dcTermPulse{70%{box-shadow:0 0 0 6px #2da44e00}100%{box-shadow:0 0 0 0 #2da44e00}}
-@media(prefers-reduced-motion:reduce){.dc-term-dot{animation:none}}
+.dc-term-dot{width:7px;height:7px;border-radius:50%;background:#2da44e;position:relative;flex-shrink:0}
+.dc-term-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; pointer-events: none; opacity: 0; animation: dcTermPulse 1.4s ease-out infinite; }
+@keyframes dcTermPulse { 0% { transform: scale(1); opacity: .6; } 100% { transform: scale(2.7); opacity: 0; } }
+@media(prefers-reduced-motion:reduce){.dc-term-dot::after{animation:none}}
 .dc-term-new{display:flex;align-items:center;flex-shrink:0;color:var(--dc-term-muted)}
 .dc-term-new button{padding:5px}.dc-term-new button+button{padding:5px 3px;margin-left:-2px}
 .dc-term-actions{display:flex;align-items:center;margin-left:auto;flex-shrink:0;color:var(--dc-term-muted)}

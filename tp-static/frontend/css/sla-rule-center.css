@@ -198,7 +198,7 @@ html.rc-lock #dataSourceBadge { display: none !important; }
 .rc-empty.small { padding: 24px 0; justify-items: start; text-align: left; color: var(--rc-ink-3); }
 .rc-skeleton { height: 44px; margin-bottom: 14px; border-radius: 10px; background: linear-gradient(90deg, #edf2f6 25%, #f7f9fb 50%, #edf2f6 75%) 0 0 / 200% 100%; animation: rc-shimmer 1.3s linear infinite; }
 .rc-skeleton.tall { height: 170px; }
-@keyframes rc-shimmer { to { background-position: -200% 0; } }
+@keyframes rc-shimmer { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 
 @media (max-width: 1180px) {
     .rc-dialog { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) 280px; grid-template-areas: "head head" "nav nav" "main side" "foot foot"; }
