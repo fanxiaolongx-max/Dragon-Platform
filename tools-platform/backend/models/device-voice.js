@@ -13,7 +13,7 @@ const MAX_INPUT_BYTES = DEVICE_SAMPLE_RATE * 2 * MAX_INPUT_SECONDS;
 const MIN_INPUT_BYTES = DEVICE_SAMPLE_RATE * 2 * 0.3;
 const AUDIO_FRAME_BYTES = 4096;
 const MAX_SPOKEN_CHARS = 400;
-const FRAME_TYPES = new Set(['S', 'T', 'R', 'A', 'E', 'D', 'I']);   // I：歌名和歌词，只有听歌时才有
+const FRAME_TYPES = new Set(['S', 'T', 'R', 'A', 'E', 'D', 'I', 'V']);   // I：歌名和歌词，只有听歌时才有；V：画面，只有看电视时才有
 
 function frame(type, payload) {
     if (!FRAME_TYPES.has(type)) throw new Error(`unknown frame type ${type}`);

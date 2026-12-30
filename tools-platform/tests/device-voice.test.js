@@ -277,15 +277,15 @@ test('standby status is a small text with agent quotas and host usage, scoped to
         }
     };
     assert.deepEqual(status.agentRows(result, now), [
-        { name: 'Codex', five: 34, week: 46, reset: '22:54' },
-        { name: 'Claude', five: -1, week: -1, reset: '' },
-        { name: 'Gemini', five: 100, week: 0, reset: '12/27' },
-        { name: 'AG Claude', five: 100, week: 93, reset: '' }
+        { name: 'Codex', five: 34, week: 46, reset: '22:54', fiveLeft: 7795, weekLeft: 384415 },
+        { name: 'Claude', five: -1, week: -1, reset: '', fiveLeft: -1, weekLeft: -1 },
+        { name: 'Gemini', five: 100, week: 0, reset: '12/27', fiveLeft: 1195, weekLeft: 296155 },
+        { name: 'AG Claude', five: 100, week: 93, reset: '', fiveLeft: -1, weekLeft: -1 }
     ]);
     assert.equal(status.resetText(at(24, 0, 54), now), '00:54', 'past midnight is still a time');
     assert.equal(status.resetText(at(23, 20, 0), now), '', 'already over');
-    assert.equal(status.format({ now, agents: [{ name: 'Co\tdex\n', five: 34, week: 46, reset: '22:54' }], meters: [{ name: '内存', used: 76 }] }),
-        `T\t74645\t12月23日 周三\nA\tCo dex\t34\t46\t22:54\nM\t内存\t76\n`);
+    assert.equal(status.format({ now, agents: [{ name: 'Co\tdex\n', five: 34, week: 46, reset: '22:54', fiveLeft: 7795 }], meters: [{ name: '内存', used: 76 }] }),
+        `T\t74645\t12月23日 周三\nA\tCo dex\t34\t46\t22:54\t7795\t-1\nM\t内存\t76\n`);
     const vm = ['Mach Virtual Memory Statistics: (page size of 16384 bytes)', 'Pages wired down:   200.', 'Pages purgeable:   10.', 'Anonymous pages:   310.', 'Pages occupied by compressor:   250.'].join('\n');
     assert.equal(status.parseVmStat(vm, 1000 * 16384), 75);
     assert.equal(status.parseVmStat('', 1000), -1);

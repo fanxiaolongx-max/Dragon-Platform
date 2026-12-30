@@ -25,6 +25,12 @@ function resetText(value, now) {
     return at - now < 20 * 3600 * 1000 ? `${two(at.getHours())}:${two(at.getMinutes())}` : `${at.getMonth() + 1}/${at.getDate()}`;
 }
 
+/** 离恢复还有几秒，卡片把它画成一排小点；没有或已过期返回 -1。 */
+function secondsUntil(value, now) {
+    const left = value ? new Date(value) - now : NaN;
+    return left > 0 ? Math.ceil(left / 1000) : -1;
+}
+
 /** 额度 → 每行一个：名称、5 小时剩余%、本周剩余%、恢复时间。 */
 function agentRows(result, now = new Date()) {
     const rows = [];
@@ -43,7 +49,8 @@ function agentRows(result, now = new Date()) {
             const blocking = weekLeft === 0 ? week : five;
             rows.push({
                 name: PROVIDER_NAMES[provider] || ANTIGRAVITY_NAMES[group.id] || clean(group.label).slice(0, 9) || provider,
-                five: percent(five?.remainingPercent), week: weekLeft, reset: resetText(blocking?.resetsAt, now)
+                five: percent(five?.remainingPercent), week: weekLeft, reset: resetText(blocking?.resetsAt, now),
+                fiveLeft: secondsUntil(five?.resetsAt, now), weekLeft: secondsUntil(week?.resetsAt, now)
             });
         }
     }
@@ -118,7 +125,7 @@ function format({ now, agents, meters, build = '', alert = null, agenda = null }
     const seconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
     return [
         ['T', seconds, `${now.getMonth() + 1}月${now.getDate()}日 周${WEEKDAYS[now.getDay()]}`],
-        ...agents.map(row => ['A', clean(row.name), row.five, row.week, row.reset]),
+        ...agents.map(row => ['A', clean(row.name), row.five, row.week, row.reset, row.fiveLeft ?? -1, row.weekLeft ?? -1]),
         ...meters.map(row => ['M', clean(row.name), row.used]),
         ...(build ? [['F', build.slice(0, 16)]] : []),
         ...(alert ? [['N', alert.id, alert.waiting, clean(alert.title), ...(alert.loud ? [1] : [])]] : []),

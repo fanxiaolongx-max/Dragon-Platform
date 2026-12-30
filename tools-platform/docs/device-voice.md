@@ -93,7 +93,7 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 | 行 | 字段 |
 | --- | --- |
 | `T` | 当天已过秒数（服务器时区）、日期文字 |
-| `A` | 三方 Agent 名称、5 小时窗口剩余 %、本周剩余 %、恢复时间（20 小时内写时间，更久写日期；本周用完时写本周的）；-1 表示读不到 |
+| `A` | 三方 Agent 名称、5 小时窗口剩余 %、本周剩余 %、恢复时间（20 小时内写时间，更久写日期；本周用完时写本周的）、5 小时窗口几秒后恢复、本周几秒后恢复；-1 表示读不到（卡片用最后两项画小点，旧固件忽略） |
 | `M` | 本机占用：名称、已用 %（CPU、内存、系统盘、服务数据所在的外接盘） |
 | `X` | 服务器支持的可选功能，空格分隔：`draft`（抢先识别）、`threads`（跟踪对话）；只发给眼镜 |
 | `F` | 已发布固件的构建标识前 16 位（没发布过就没有这一行）；和设备自己的不同，设备菜单就提示有新版本 |
@@ -217,6 +217,35 @@ node scripts/device-key.js public-url https://你的域名   # off 取消
 - `size` 为 14、16、18、20、24、28；`gap` 为 1–3；`speed` 为 0.5、0.75、1、1.25、1.5、2。语音按正常速度合成一次并缓存（最多 500 MB，先删最旧的），语速由 ffmpeg 调。`cont=1` 表示接着上一页念，开头的半句不重复。
 - 歌的 `I` 帧：`S\t编号\t总毫秒\t歌手\t歌名\n`，然后每句歌词 `L\t毫秒\t文字\n`（最多 300 句、约 6 KB）。`by` 是从 `id` 往后（负数往前）几首，`shuffle=1` 按随机顺序；`ms` 从中间开始放。需要电脑装有 ffmpeg，否则返回 503。为了小喇叭不破音，放歌时去掉 150 Hz 以下并限幅；第一次放时量一次低音（`bass`，记在歌的信息里），低音太重的歌再压低 400 Hz 以下过响的部分。存的文件不变。歌的 ADPCM 由 `models/device-adpcm-music.js` 编码：解码方式不变，编码时按频谱把误差藏到音乐下面，安静的弹拨和钢琴少很多“沙沙”声。
 
+## /api/device/apps（小应用）
+
+卡片的小应用不在固件里：打开时下载到卡片，放满 16 个后换掉最久没用的。在固件仓库编译，在这里发布，不用重启服务：
+
+```sh
+python3 tools/build_apps.py <目录>            # 固件仓库
+node scripts/device-apps.js publish <目录>    # 这里
+node scripts/device-apps.js show
+```
+
+文件放在数据目录的 `device-apps/`，按内容的 SHA-256 命名，留最近两次发布的。全部是 GET，用设备钥匙鉴权：
+
+| 路径 | 返回 |
+| --- | --- |
+| `/?abi=1&nonce=<32 位十六进制随机数>` | 三行文本：签名、目录的字节数、目录的 SHA-256。签名 = `HMAC-SHA256(H, "dragon-apps-v1\|<nonce>\|<abi>\|<字节数>\|<SHA-256>")`，`H = SHA256(钥匙)`。没有给这个 ABI 发布过返回 404 |
+| `/image?sha256=<SHA-256>` | 目录或应用包。目录里有每个应用的 SHA-256，卡片每次打开都核对 |
+| `/data/<应用>?…` | 应用要的文字，最多 6 KB，每行用制表符分开：`weather?city`、`radio`、`calendar?month`、`world`、`words?from`、`poem?at`、`water` |
+| `/play/<应用>?…` | 声音的帧流（24 kHz ADPCM 的 `A` 和最后的 `D`），卡片走开就停：`radio?id`、`noise?kind`、`poem?at`；`tv?id&level&v` 是 16 kHz，另有 `V` 帧（画面） |
+
+数据在 `models/device-app-data.js`。天气来自 open-meteo.com（15 分钟内不重复问，只发城市坐标），默认城市按电脑的时区；电台是各台公开的直播地址，由 ffmpeg 转码；电视见下面；白噪音现算；单词和古诗在 `device-app-words.json`、`device-app-poems.json`，用字要在卡片字库里。
+
+电视（`models/device-tv.js`，频道表也在里面）：ffmpeg 收各台公开的直播，转成 320×176 的画面和 16 kHz 声音，按正常速度推，最多提前 2.5 秒；声音比画面早 1.1 秒到，卡片按 `V` 帧里的时间等声音放到那里再画。`level` 0–3 是画质：`v=2`（固件 1.14 起）每秒 8.3/12.5/12.5/12.5 幅，画面每秒约 18/34/52/76 KB，都是电视台 25 幅的整数分之一，间隔均匀；不带 `v` 的旧固件是 6/8/10/12 幅，约 16/32/55/80 KB，卡片断流两次就降一档重新要。经公网时看不出卡片收得多快（中间会先存下来），所以由卡片决定。
+
+提前缓冲（`models/device-live.js`，电视和电台都用）：正在放的台放稳后，电脑把频道表里前后的台也收着，按正常速度丢掉旧的，换过去直接从现在的位置放；刚离开的台也留着。电脑空闲超过一半收前后各 2 个，内存偏紧或没那么空时各 1 个，很忙或内存告急时不收；所有卡片加起来最多 6 路。一个台看了 10 分钟不换就不再多收，不看以后 20 秒全部关掉，收不到的台 1 分钟内不再试。每路电视约占 0.1 个 CPU 核、30–80 MB 内存，外加这个台本身的下载流量。
+
+`v=3`（固件 1.15 起，`models/device-video3.js`，卡片端是固件的 `main/tv_codec.c`）每秒 8.3/12.5/12.5/12.5 幅，画面每秒约 20/36/52/72 KB。卡片记得上一幅，多数格子只发从哪里挪来（四分之一点）和补多少差别，同样的流量比 `v=2` 清楚得多。整幅画面卡片放不下，所以压着存（46 KB），编码时照同样的办法压一遍再当参考，两边一点不差；每一包都依赖前面的，不能漏发。格式写在文件开头，改了要两边一起改。
+
+旧固件的 `V` 帧（`models/device-video.js`）：毫秒（4 字节小端）、量化系数、第一格、格数，然后是比特流。画面切成 20×11 个 16×16 的格子，每格 1 比特表示变没变，变了的按 JPEG 的办法编码（4:2:0，标准的量化表和霍夫曼表，直流预测每包从 0 开始），不参考前面的画面。`v=2` 时量化系数最高位是 1，变了的格子再多 1 比特：1 表示粗略的，亮度只发一块缩小一半的 8×8，卡片放大一倍画。在动的地方用粗略的，停下来再补清楚，同样的流量帧率能高一半，卡片的运算也少一半。旧固件不认识 `V` 帧，但也不会请求 `tv`。
+
 ## GET /api/device/firmware（在线更新）
 
 在服务器上发布，设备菜单里选「在线更新」安装，不用插 USB：
@@ -226,7 +255,7 @@ node scripts/device-firmware.js publish <FoloToy-AI-Passport.bin>   # 应用固�
 node scripts/device-firmware.js show
 ```
 
-固件放在数据目录的 `device-firmware/`，只留最近两份；发布时检查芯片、项目名、大小（一个固件槽 `0x3E0000`）和文件完整性。两个接口都用设备钥匙鉴权：
+固件放在数据目录的 `device-firmware/`，只留最近两份；发布时检查芯片、项目名、大小（最多 `0x360000`：固件槽是 `0x3E0000`，最后 512 KB 留给小应用）和文件完整性。两个接口都用设备钥匙鉴权：
 
 - `GET /api/device/firmware?nonce=<32 位十六进制随机数>`：五行文本，依次为签名、版本、字节数、固件文件的 SHA-256、构建标识（ELF 的 SHA-256）。签名 = `HMAC-SHA256(H, "dragon-firmware-v1|<nonce>|<版本>|<字节数>|<SHA-256>|<构建标识>")`，`H = SHA256(钥匙)`。没有发布过返回 404。
 - `GET /api/device/firmware/image?sha256=<SHA-256>`：固件内容。
@@ -236,7 +265,7 @@ node scripts/device-firmware.js show
 ## 验证
 
 ```sh
-node --test tests/device-voice.test.js tests/device-companion.test.js tests/device-recordings.test.js tests/voiceprints.test.js tests/speaker-segments.test.js
+node --test tests/device-apps.test.js tests/device-voice.test.js tests/device-companion.test.js tests/device-recordings.test.js tests/voiceprints.test.js tests/speaker-segments.test.js
 ```
 
 端到端：用 macOS `say` 生成中文问句，`afconvert -f WAVE -d LEI16@16000 -c 1` 转成 16 kHz，去掉 WAV 头后 POST 到接口，逐帧解析输出。已在 Gemini 识别 + Gemini 合成下验证：识别约 2.5 秒、对话约 1 秒、合成约 10 秒（合成为主要延迟）。改用 Fish Audio 流式 PCM 后，单独测量首个音频字节约 1 秒。

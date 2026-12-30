@@ -446,6 +446,7 @@ const deviceRecordingRoutes = require('./routes/device-recordings');
 app.use('/api/device/recording', deviceRecordingRoutes.createDeviceRouter());
 const deviceLibraryRoutes = require('./routes/device-library');
 app.use('/api/device/library', deviceLibraryRoutes.createDeviceRouter());
+app.use('/api/device/apps', require('./routes/device-apps').createDeviceRouter());
 app.use('/api/device', deviceRoutes.createVoiceRouter());
 
 app.use('/api', checkAuth); // Protect all /api/* (except login, which is handled inside checkAuth)

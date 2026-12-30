@@ -1,0 +1,54 @@
+'use strict';
+// 硬件设备的小应用：下载应用、取数据、放声音。挂在登录鉴权之前：/api/device/apps，用设备钥匙鉴权。
+// 内容见 models/device-apps.js 和 device-app-data.js，协议见 docs/device-voice.md。
+const express = require('express');
+const store = require('../models/device-apps');
+const { hashKey } = require('../models/device-keys-repository');
+const { runWithTenant } = require('../models/tenant-context');
+const { fishStreamPcm } = require('./device');
+const { deviceRoute, playing } = require('./device-library');
+
+const TEXT_MAX = 6144;   // 设备一次最多放这么多进内存
+
+function createDeviceRouter({ keys = require('../models/device-keys-repository'), data = require('../models/device-app-data'), tv = require('../models/device-tv'), streamTts = fishStreamPcm, audio = require('../models/device-book-audio').createBookAudio() } = {}) {
+    const router = express.Router();
+    const route = deviceRoute(keys);
+    router.get('/', route(async ({ req, res }) => {
+        const text = await store.manifestText({ keyHash: hashKey(String(req.headers.authorization).slice(7).trim()), nonce: req.query.nonce, abi: req.query.abi });
+        if (!text) return res.status(404).json({ code: 'APPS_NONE', error: '还没有给这个版本的固件发布应用' });
+        res.type('text/plain').send(text);
+    }));
+    router.get('/image', route(async ({ req, res }) => {
+        const image = await store.image(req.query.sha256);
+        if (!image) return res.status(404).json({ code: 'APP_UNKNOWN', error: '没有这个应用' });
+        res.type('application/octet-stream').send(image);
+    }));
+    router.get('/data/:id', route(async ({ req, res }) => {
+        const text = await data.read(req.params.id, req.query);
+        if (text === null) return res.status(404).json({ code: 'APP_DATA_UNKNOWN', error: '这个应用没有数据' });
+        if (Buffer.byteLength(text) > TEXT_MAX) throw new Error(`${req.params.id} 的数据太长`);
+        res.type('text/plain').send(text);
+    }));
+    router.get('/play/:id', route(async context => {
+        const { req, res, device, user, controller } = context, { signal } = controller;
+        const fail = (code, error) => res.status(404).json({ code, error });
+        if (req.params.id === 'radio') {
+            if (!data.station(req.query.id)) return fail('STATION_UNKNOWN', '没有这个电台');
+            await playing(context, out => data.radio({ id: req.query.id, owner: device.id, signal, onPcm: out.musicAudio }));
+        } else if (req.params.id === 'tv') {
+            if (!tv.channel(req.query.id)) return fail('CHANNEL_UNKNOWN', '没有这个频道');
+            await playing(context, out => tv.play({ id: req.query.id, owner: device.id, level: req.query.level, version: Number(req.query.v) || 1, signal, out }));
+        } else if (req.params.id === 'noise') {
+            if (!data.NOISES.includes(req.query.kind)) return fail('NOISE_UNKNOWN', '没有这种声音');
+            await playing(context, out => data.noise({ kind: req.query.kind, signal, onPcm: out.musicAudio }));
+        } else if (req.params.id === 'poem') {
+            const synth = ({ text, signal: stop, onPcm }) => runWithTenant(user.tenantId, () => streamTts({ text, user, signal: stop, onPcm, voiceId: device.voiceId }));
+            await playing(context, out => audio.speak({ text: data.poemSpeech(req.query.at), voiceId: device.voiceId, synth, signal, onPcm: out.audio }));
+        } else {
+            fail('APP_SOUND_UNKNOWN', '这个应用没有声音');
+        }
+    }));
+    return router;
+}
+
+module.exports = { createDeviceRouter };

@@ -8,7 +8,7 @@ const path = require('path');
 const { getDataDir, DEFAULT_TENANT_ID } = require('./tenant-context');
 
 const PROJECT = 'FoloToy-AI-Passport';
-const SLOT_BYTES = 0x3E0000;       // 设备分区表里一个固件槽的大小
+const SLOT_BYTES = 0x360000;       // 一个固件槽是 0x3E0000，最后 512 KB 留给小应用（device-apps.js）
 const CHIP_ESP32C3 = 5;
 const DESCRIPTOR_OFFSET = 32;      // 24 字节镜像头 + 8 字节段头，之后是 esp_app_desc_t
 const LABEL = 'dragon-firmware-v1';

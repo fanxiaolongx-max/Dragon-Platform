@@ -49,41 +49,44 @@ function frameWriter(res, signal) {
     return { write, audio, musicAudio };
 }
 
+/** 用设备钥匙鉴权，并切到钥匙所属账号的团队；设备走开时 controller 中止。 */
+const deviceRoute = keys => work => async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    req.resume();
+    const controller = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) controller.abort(); });
+    try {
+        const header = String(req.headers.authorization || '');
+        const identity = await keys.authenticate(header.startsWith('Bearer ') ? header.slice(7).trim() : '');
+        if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
+        await runWithTenant(identity.user.tenantId, () => work({ req, res, controller, username: identity.user.username, ...identity }));
+    } catch (error) {
+        if (!error.statusCode) console.error('[device] library failed:', error.message);
+        if (!res.headersSent) res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_LIBRARY_ERROR', error: error.statusCode ? error.message : '读取失败' });
+    } finally {
+        if (!res.writableEnded && res.headersSent) res.end();
+    }
+};
+/** 出声音的一轮：和对话共用“一台设备同时只有一轮”。 */
+const playing = async ({ res, device, controller }, work) => {
+    const release = await claimDevice(device.id, controller);
+    if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮还没结束' });
+    try {
+        res.status(200).type('application/x-device-voice-frames');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders();
+        const out = frameWriter(res, controller.signal);
+        await work(out);
+        await out.audio(Buffer.alloc(0), true);
+        await out.write('D', JSON.stringify({ ok: true }));
+    } finally { release(); }
+};
+
 /** 挂在登录鉴权之前：/api/device/library */
 function createDeviceRouter({ keys = require('../models/device-keys-repository'), books = require('../models/device-books'), music = require('../models/device-music'), fonts = require('../models/book-font'), streamTts = fishStreamPcm, audio = require('../models/device-book-audio').createBookAudio() } = {}) {
     const router = express.Router();
     const { SPEEDS } = require('../models/device-book-audio');
-    const route = work => async (req, res) => {
-        res.setHeader('Cache-Control', 'no-store');
-        req.resume();
-        const controller = new AbortController();
-        res.on('close', () => { if (!res.writableEnded) controller.abort(); });
-        try {
-            const header = String(req.headers.authorization || '');
-            const identity = await keys.authenticate(header.startsWith('Bearer ') ? header.slice(7).trim() : '');
-            if (!identity) return res.status(401).json({ code: 'DEVICE_AUTH_REQUIRED', error: '设备钥匙无效或已作废' });
-            await runWithTenant(identity.user.tenantId, () => work({ req, res, controller, username: identity.user.username, ...identity }));
-        } catch (error) {
-            if (!error.statusCode) console.error('[device] library failed:', error.message);
-            if (!res.headersSent) res.status(error.statusCode || 500).json({ code: error.code || 'DEVICE_LIBRARY_ERROR', error: error.statusCode ? error.message : '读取失败' });
-        } finally {
-            if (!res.writableEnded && res.headersSent) res.end();
-        }
-    };
-    /** 出声音的一轮：和对话共用“一台设备同时只有一轮”。 */
-    const playing = async ({ res, device, controller }, work) => {
-        const release = await claimDevice(device.id, controller);
-        if (!release) return res.status(429).json({ code: 'DEVICE_BUSY', error: '上一轮还没结束' });
-        try {
-            res.status(200).type('application/x-device-voice-frames');
-            res.setHeader('X-Accel-Buffering', 'no');
-            res.flushHeaders();
-            const out = frameWriter(res, controller.signal);
-            await work(out);
-            await out.audio(Buffer.alloc(0), true);
-            await out.write('D', JSON.stringify({ ok: true }));
-        } finally { release(); }
-    };
+    const route = deviceRoute(keys);
 
     // 字体每行“F、编号、名字”，书每行“B、编号、看到百分之几、书名”，最近看的在前。
     router.get('/books', route(async ({ res, username }) => {
@@ -199,4 +202,4 @@ function createLibraryRouter({ books = require('../models/device-books'), music 
     return router;
 }
 
-module.exports = { createDeviceRouter, createLibraryRouter };
+module.exports = { createDeviceRouter, createLibraryRouter, deviceRoute, playing };
