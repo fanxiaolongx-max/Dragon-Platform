@@ -3005,53 +3005,101 @@
         el.attachments.hidden = !state.attachments.length;
         el.attachments.innerHTML = state.attachments.map(item => {
             const metaText = item.status === 'uploading'
-                ? tx('attachUploading')
+                ? (item.uploadLabel || tx('attachUploading'))
                 : item.status === 'error'
                     ? tx('attachFailed')
                     : (item.workspacePath ? `${formatBytes(item.size)} · ${item.sharedOwner ? `${item.sharedOwner} 工作区` : '共享工作区'}` : formatBytes(item.size));
+            const trajBadge = item.status === 'ready' && item.trajectory
+                ? `<span class="dc-attachment-traj-badge" title="${escapeHtml(`${item.trajectory.mode} · ${item.trajectory.totalPoints || 0} pts · CRC32 ${item.trajectory.crc32 || ''}`)}">${lang() === 'en-US' ? 'Traj✓' : '轨迹✓'}</span>`
+                : '';
             const titleText = item.error || (item.workspacePath ? `${item.name} -> ${item.workspacePath}` : item.name);
             return `<span class="dc-attachment is-${item.status}" title="${escapeHtml(titleText)}">
             <span class="dc-attachment-name">${escapeHtml(item.name)}</span>
+            ${trajBadge}
             <span class="dc-attachment-meta">${escapeHtml(metaText)}</span>
             <button type="button" class="dc-attachment-remove" data-attachment-remove="${item.id}" aria-label="${escapeHtml(tx('attachRemove'))}" title="${escapeHtml(tx('attachRemove'))}">×</button></span>`;
         }).join('');
         updateSendButton();
     }
-    async function addAttachments(fileList) {
+    async function addAttachments(fileList, options = {}) {
         const files = Array.from(fileList || []);
         if (!files.length) return;
         const room = 5 - state.attachments.length;
         if (files.length > room) showToast(tx('attachTooMany'));
-        const items = files.slice(0, Math.max(0, room)).map(file => ({ id: `a${++attachmentSeq}`, name: file.name, size: file.size, status: 'uploading', file }));
+        const useTrajectory = options.mode === 'trajectory' && Boolean(window.DragonTrajectoryUpload?.uploadFile);
+        const items = files.slice(0, Math.max(0, room)).map(file => ({
+            id: `a${++attachmentSeq}`,
+            name: file.name,
+            size: file.size,
+            status: 'uploading',
+            uploadLabel: useTrajectory ? (lang() === 'en-US' ? 'Trajectory 0%' : '轨迹 0%') : '',
+            file
+        }));
         if (!items.length) return;
         state.attachments.push(...items);
         renderAttachments();
-        await Promise.all(items.map(async item => {
+
+        const runOne = async (item, index) => {
+            const sourceFile = item.file;
+            if (!sourceFile) return;
             try {
-                // 小文件走单次 multipart；大于约 450KB（或单次失败）时，回退到 base64 分块，每包 <500KB，绕开网络对请求体大小的限制
-                const data = item.file.size >= SINGLE_UPLOAD_MAX
-                    ? await uploadChunked(item.file)
-                    : await uploadSingle(item.file).catch(error => {
-                        if (error?.fatal) throw error; // 文件类型/额度等明确错误不必再试分块
-                        return uploadChunked(item.file);
+                let data;
+                if (useTrajectory) {
+                    data = await window.DragonTrajectoryUpload.uploadFile(sourceFile, {
+                        uploadFields: uploadFields(),
+                        authHeaders: authHeaders(),
+                        queueIndex: index + 1,
+                        queueTotal: items.length,
+                        onProgress: pct => {
+                            item.uploadLabel = lang() === 'en-US' ? `Trajectory ${pct}%` : `轨迹 ${pct}%`;
+                            renderAttachments();
+                        },
+                        onRetry: () => {
+                            if (!state.attachments.includes(item)) return;
+                            item.status = 'uploading';
+                            item.error = '';
+                            item.file = sourceFile;
+                            item.uploadLabel = lang() === 'en-US' ? 'Trajectory 0%' : '轨迹 0%';
+                            renderAttachments();
+                            runOne(item, index);
+                        }
                     });
+                } else {
+                    // 小文件走单次 multipart；大于约 450KB（或单次失败）时，回退到 base64 分块，每包 <500KB，绕开网络对请求体大小的限制
+                    data = sourceFile.size >= SINGLE_UPLOAD_MAX
+                        ? await uploadChunked(sourceFile)
+                        : await uploadSingle(sourceFile).catch(error => {
+                            if (error?.fatal) throw error; // 文件类型/额度等明确错误不必再试分块
+                            return uploadChunked(sourceFile);
+                        });
+                }
                 if (!data.files?.[0]) throw new Error(data.error || '上传失败');
                 Object.assign(item, {
                     status: 'ready',
+                    uploadLabel: '',
                     path: data.files[0].path,
                     workspacePath: data.files[0].workspacePath || '',
                     sharedOwner: data.files[0].sharedOwner || '',
                     name: data.files[0].name,
-                    size: data.files[0].size
+                    size: data.files[0].size,
+                    trajectory: data.trajectory || null
                 });
-            } catch (error) {
-                Object.assign(item, { status: 'error', error: error.message });
-                showToast(`${tx('attachFailed')}：${item.name} · ${error.message}`);
-            } finally {
                 delete item.file;
+            } catch (error) {
+                if (error?.cancelled) {
+                    state.attachments = state.attachments.filter(entry => entry.id !== item.id);
+                    delete item.file;
+                } else {
+                    Object.assign(item, { status: 'error', uploadLabel: '', error: error.message });
+                    if (!useTrajectory) delete item.file;
+                    showToast(`${tx('attachFailed')}：${item.name} · ${error.message}`);
+                }
+            } finally {
                 renderAttachments();
             }
-        }));
+        };
+
+        await Promise.all(items.map((item, index) => runOne(item, index)));
     }
     const SINGLE_UPLOAD_MAX = 450 * 1024;   // 单次请求体安全上限（<500KB）
     const CHUNK_CHARS = 360 * 1000;         // 每个分块的 base64 字符数，留足请求体余量
@@ -5620,12 +5668,19 @@
 
     // 桌面输入框里有没发出的话：告诉用户在哪个对话、写了什么，由用户决定先发它、放一边还是清空
     function offerDraftChoices(status, error, withAttachments) {
-        const en = lang() === 'en-US', draft = error.draft, here = Boolean(draft.sessionId) && external.exportSession?.id === `antigravity-${draft.sessionId}`;
+        const en = lang() === 'en-US', draft = error.draft;
+        const appName = draft.provider === 'claudecode' ? 'Claude' : draft.provider === 'codex' ? 'Codex' : 'Antigravity';
+        const here = Boolean(draft.sessionId) && (
+            external.exportSession?.id === `antigravity-${draft.sessionId}` ||
+            external.exportSession?.id === `claudecode-${draft.sessionId}` ||
+            external.exportSession?.id === draft.sessionId ||
+            String(external.exportSession?.id || '').endsWith(`-${draft.sessionId}`)
+        );
         const line = (className, text) => { const node = document.createElement('div'); node.className = className; node.textContent = text; return node; };
         const place = here ? (en ? 'this conversation' : '当前这个对话') : draft.title ? (en ? `“${draft.title}”` : `「${draft.title}」对话`) : draft.sessionId ? (en ? 'another conversation' : '另一个对话') : (en ? 'the new conversation page' : '新对话页面');
         status.classList.remove('is-error');
         status.classList.add('is-draft');
-        status.replaceChildren(line('dc-external-draft-place', en ? `Not sent yet. Antigravity still holds unsent text in ${place}:` : `你这条还没发送。Antigravity 的${place}里有一段没发出的内容：`), line('dc-external-draft', draft.text));
+        status.replaceChildren(line('dc-external-draft-place', en ? `Not sent yet. ${appName} still holds unsent text in ${place}:` : `你这条还没发送。${appName} 的${place}里有一段没发出的内容：`), line('dc-external-draft', draft.text));
         const actions = line('dc-external-draft-actions', '');
         const add = (action, label, ask) => {
             const button = document.createElement('button');
@@ -5815,6 +5870,7 @@
             else el.attachInput.click();
         });
         el.attachInput?.addEventListener('change', () => { addAttachments(el.attachInput.files); el.attachInput.value = ''; });
+        el.trajectoryAttachInput?.addEventListener('change', () => { addAttachments(el.trajectoryAttachInput.files, { mode: 'trajectory' }); el.trajectoryAttachInput.value = ''; });
         el.attachments?.addEventListener('click', event => {
             const id = event.target.closest('[data-attachment-remove]')?.dataset.attachmentRemove;
             if (!id) return;
@@ -5831,7 +5887,8 @@
             el.form.classList.remove('is-dropping');
             if (!canAttach() || !event.dataTransfer?.files?.length) return;
             event.preventDefault();
-            addAttachments(event.dataTransfer.files);
+            const useTrajectory = Boolean(event.shiftKey && window.DragonTrajectoryUpload?.isEnabled?.());
+            addAttachments(event.dataTransfer.files, useTrajectory ? { mode: 'trajectory' } : {});
         });
         // 光标不在输入框里也能粘贴文件；正在别的输入框、弹窗里粘贴时不管
         document.addEventListener('paste', event => {
@@ -6093,6 +6150,7 @@
         el.attachments = document.getElementById('dcAttachments');
         el.attach = document.getElementById('dcAttach');
         el.attachInput = document.getElementById('dcAttachInput');
+        el.trajectoryAttachInput = document.getElementById('dcTrajectoryAttachInput');
         el.prompts = document.getElementById('dcPrompts');
         el.greeting = document.getElementById('dcGreeting');
         el.newChat = document.getElementById('dcNewChat');
@@ -6196,7 +6254,7 @@
             }
             return composePrompt(lines, { send: false, append: true });
         }
-        window.DragonClaw = { dismissPanel, panelDismissed, refreshModelPicker: renderModelPicker, startWithSkill, showTourLanding, startTourDemo, enterExternal, exitExternal, newChat, openSchedules: openSchedulePanel, openChat: openChatFromList, appendSharedMessages, handleSharedLiveEvent, openLatest:openLatestChat, currentSessionId:()=>state.sessionId, lang, isExternal: () => external.active, composePrompt, attachPickedElement, getRunStatus: () => ({ generating: Boolean(state.controller), sessionId: state.sessionId, external: external.active }), markActiveChat, readAloud: { refresh: () => refreshReadAloudCapability(true), stop: stopReadAloud, splitChunks: splitReadAloudChunks, getState: () => ({ enabled: readAloud.enabled, speaking: Boolean(readAloud.activeButton), voiceId: selectedReadAloudVoiceId(), voices: readAloud.voices }) } };
+        window.DragonClaw = { dismissPanel, panelDismissed, refreshModelPicker: renderModelPicker, startWithSkill, showTourLanding, startTourDemo, enterExternal, exitExternal, newChat, openSchedules: openSchedulePanel, openChat: openChatFromList, appendSharedMessages, handleSharedLiveEvent, openLatest:openLatestChat, currentSessionId:()=>state.sessionId, lang, isExternal: () => external.active, composePrompt, attachPickedElement, addTrajectoryAttachments: files => addAttachments(files, { mode: 'trajectory' }), getRunStatus: () => ({ generating: Boolean(state.controller), sessionId: state.sessionId, external: external.active }), markActiveChat, readAloud: { refresh: () => refreshReadAloudCapability(true), stop: stopReadAloud, splitChunks: splitReadAloudChunks, getState: () => ({ enabled: readAloud.enabled, speaking: Boolean(readAloud.activeButton), voiceId: selectedReadAloudVoiceId(), voices: readAloud.voices }) } };
         // 其他页面或新标签打开的 /?skill=<id>：直接进入该技能的新对话
         const linkedSkill = new URLSearchParams(location.search).get('skill');
         if (linkedSkill) {

@@ -136,7 +136,7 @@ html[data-theme="light"] .tvn::backdrop,body.theme-light .tvn::backdrop{backgrou
             learn.checked = can;
             learn.disabled = !can;
             learnRow.classList.toggle('is-off', !can);
-            learnText.textContent = can ? L('记住这个声音，以后的录音自动认出', 'Remember this voice for future recordings')
+            learnText.textContent = can ? L('记住或强化这个声音，以后的录音认得更准', 'Remember or refine this voice for better accuracy')
                 : L(`不能记住这个声音：${message}`, `This voice cannot be remembered: ${message}`);
             refresh();
         });

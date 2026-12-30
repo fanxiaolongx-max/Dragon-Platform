@@ -174,6 +174,7 @@
     let themeMenuOpen = false;
     function closePop() {
         clearTimeout(hoverTimer);
+        window.HomeToolMenu?.close?.();
         themeMenuOpen = false;
         closeLinks();
         closeCat();
@@ -242,7 +243,7 @@
     }
     function closeOutsidePop(event) {
         if (!openPop) return;
-        if (event.target?.closest?.('.v2-tour-root')) return;
+        if (event.target?.closest?.('.v2-tour-root, .tool-context-menu')) return;
         // 捕获阶段处理，避免正文/工具自身的 stopPropagation 阻止菜单关闭。
         const path = event.composedPath();
         if (path.includes(openPop.pop) || path.includes(openPop.anchor) || path.includes(linksPanel) || path.includes(catPanel)) return;
@@ -256,7 +257,15 @@
             if (openPop && document.activeElement instanceof HTMLIFrameElement) closePop();
         }, 0);
     });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape') closePop(); });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            if (window.HomeToolMenu?.isOpen?.()) {
+                window.HomeToolMenu.close();
+                return;
+            }
+            closePop();
+        }
+    });
     window.addEventListener('resize', closePop);
 
     const menuItem = (icon, label, action, hint = '') => `<button type="button" class="v2-pop-item" role="menuitem" data-v2-do="${action}"><span class="v2-ico" data-icon="${icon}"></span><span>${esc(label)}</span>${hint ? `<span class="v2-pop-hint">${esc(hint)}</span>` : ''}</button>`;
@@ -388,7 +397,7 @@
             const workflow = (window.NavWorkflow?.links() || []).filter(item => item && (isSuper || typeof window.isPlatformPageShared !== 'function' || window.isPlatformPageShared(item.id)));
             const workflowIds = new Set([...(window.NavWorkflow?.ids || []), 'home']);
             const seenPaths = new Set(workflow.map(item => normalizeNavPath(item.href)));
-            const toolLink = (href, label) => `<a class="v2-pop-item" role="menuitem" href="${esc(href)}"><span class="v2-ico v2-app-glyph" data-icon="${appGlyph(href)}"></span><span>${esc(label)}</span></a>`;
+            const toolLink = (href, label, id = '') => `<a class="v2-pop-item" role="menuitem" href="${esc(href)}" data-app-href="${esc(href)}"${id ? ` data-app-id="${esc(id)}"` : ''}><span class="v2-ico v2-app-glyph" data-icon="${appGlyph(href)}"></span><span>${esc(label)}</span></a>`;
             const shortcutItems = (window.ToolsPlatform?.catalog() || [])
                 .filter(item => {
                     const pathKey = normalizeNavPath(item.href);
@@ -399,13 +408,13 @@
             // One cascade row per category, in the order set under 全局设置 → 分类与排序.
             shortcutGroups = groupShortcuts(shortcutItems).map(group => ({
                 name: group.name,
-                html: group.items.map(item => toolLink(item.href, getNavLabel(item))).join(''),
+                html: group.items.map(item => toolLink(item.href, getNavLabel(item), item.id)).join(''),
                 count: group.items.length
             }));
             const links = shortcutGroups.map((group, index) => `<button type="button" class="v2-pop-item" role="menuitem" aria-haspopup="menu" aria-controls="v2ShortcutSubmenu" aria-expanded="false" data-v2-cat="${index}"><span class="v2-ico" data-icon="grid"></span><span>${esc(group.name)}</span><span class="v2-pop-hint">${group.count} ›</span></button>`);
             const personal = window.HomeSidebarMenu;
             return [
-                workflow.length ? `<div class="v2-pop-cap">${esc(window.NavWorkflow.label())}</div>${workflow.map(item => toolLink(item.href, getNavLabel(item))).join('')}` : '',
+                workflow.length ? `<div class="v2-pop-cap">${esc(window.NavWorkflow.label())}</div>${workflow.map(item => toolLink(item.href, getNavLabel(item), item.id)).join('')}` : '',
                 personal ? '<div class="v2-sidebar-more-items"></div>' : [
                     menuItem('link', t('links'), 'links', '›').replace('role="menuitem"', 'role="menuitem" aria-haspopup="menu" aria-controls="v2LinksSubmenu" aria-expanded="false"')
                 ].join(''),
@@ -427,6 +436,7 @@
             || flyPop.matches(':hover')
             || linksPanel?.matches?.(':hover')
             || catPanel?.matches?.(':hover')
+            || window.HomeToolMenu?.isOpen?.()
         )
     );
     function isInsideFlyoutTree(node) {
@@ -436,6 +446,7 @@
             || flyPop.contains(node)
             || catPanel?.contains?.(node)
             || linksPanel?.contains?.(node)
+            || node.closest?.('.tool-context-menu')
         );
     }
     function scheduleFlyoutClose(delay = 220) {
@@ -512,6 +523,13 @@
         if (!item || item.dataset.v2Do === 'links') return;
         closePop();
     });
+    flyPop.addEventListener('contextmenu', event => {
+        const link = event.target.closest('a.v2-pop-item[href]');
+        if (!link || link.classList.contains('friend-link')) return;
+        const href = link.dataset.appHref || link.getAttribute('href') || '';
+        const title = link.querySelector('span:not(.v2-ico):not(.v2-pop-hint)')?.textContent?.trim() || link.textContent?.trim() || '';
+        openToolContextMenu(event, { id: link.dataset.appId || '', title, href }, link, { keepOpenActions: [] });
+    });
 
     // ── 快捷工具：按「分类与排序」里的分类做二级菜单 ──
     function groupShortcuts(items) {
@@ -571,6 +589,13 @@
             catPanel.addEventListener('click', event => {
                 if (event.target.closest('.v2-cat-back')) { closeCat(true); return; }
                 if (event.target.closest('a[href]')) closePop();
+            });
+            catPanel.addEventListener('contextmenu', event => {
+                const link = event.target.closest('a.v2-pop-item[href]');
+                if (!link) return;
+                const href = link.dataset.appHref || link.getAttribute('href') || '';
+                const title = link.querySelector('span:not(.v2-ico):not(.v2-pop-hint)')?.textContent?.trim() || link.textContent?.trim() || '';
+                openToolContextMenu(event, { id: link.dataset.appId || '', title, href }, link, { keepOpenActions: [] });
             });
             catPanel.addEventListener('keydown', event => {
                 if (event.key === 'ArrowLeft' || event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeCat(true); return; }
@@ -690,7 +715,57 @@
     flyPop.addEventListener('scroll', positionLinksSubmenu);
 
     // ── 发现应用 ──
-    const discover = { pop: makePop('v2-discover'), cat: 'recommended', query: '', pinyin: null };
+    function openAppInline(href) {
+        if (!href) return;
+        try {
+            const url = new URL(href, location.origin);
+            if (url.origin !== location.origin) {
+                window.open(url.href, '_blank', 'noopener');
+                return;
+            }
+        } catch { /* Fall through to shell navigation. */ }
+        if (document.documentElement.classList.contains('is-clean-tool')) {
+            location.assign(window.ToolsNavigation?.toolUrl?.(href) || href);
+            return;
+        }
+        if (!window.HomeToolFrame?.open?.(href)) {
+            location.assign(window.ToolsNavigation?.shellUrl?.(href) || href);
+        }
+    }
+    function openToolContextMenu(event, app, rowEl, { keepOpenActions = ['fav', 'distribution', 'copyLink'], onAction = null, onOpen = null, onAfterMutate = null } = {}) {
+        if (!app?.href || !window.HomeToolMenu?.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        rowEl?.classList.add('is-context-open');
+        const matched = apps().find(entry => (app.id && entry.id === app.id) || entry.href === app.href) || app;
+        const targetHref = matched.href || app.href;
+        window.HomeToolMenu.open({
+            x: event.clientX,
+            y: event.clientY,
+            prioritizeNavigation: true,
+            item: {
+                kind: 'tool',
+                id: matched.id || app.id || '',
+                title: matched.title || app.title || '',
+                href: targetHref
+            },
+            onOpen: () => {
+                if (typeof onOpen === 'function') onOpen(targetHref);
+                else {
+                    closePop();
+                    openAppInline(targetHref);
+                }
+            },
+            onAction: actionId => {
+                if (typeof onAction === 'function') onAction(actionId);
+                else if (!keepOpenActions.includes(actionId)) closePop();
+            },
+            onRename: () => { onAfterMutate?.(); },
+            onDelete: () => { onAfterMutate?.(); },
+            onClose: () => { rowEl?.classList.remove('is-context-open'); }
+        });
+    }
+    const discover = { pop: makePop('v2-discover'), cat: 'recommended', query: '', pinyin: null, renderedApps: [] };
     discover.pop.setAttribute('role', 'dialog');
     discover.pop.innerHTML = `<div class="v2-discover-search"><span class="v2-ico" data-icon="search"></span><input type="search" autocomplete="off" spellcheck="false"></div><div class="v2-discover-chips"></div><div class="v2-discover-list"></div><div class="v2-discover-foot"></div>`;
     fillIcons(discover.pop);
@@ -763,12 +838,13 @@
         return hrefs.map(href => all.find(app => app.href === href || app.id === href)).filter(Boolean).slice(0, 5);
     }
     const appRow = app => {
+        const idx = discover.renderedApps.push(app) - 1;
         const isSuper = typeof window.isNavSuperAdmin === 'function' ? window.isNavSuperAdmin() : (localStorage.getItem('tools_super') === '1');
         const isShared = Boolean(app.shared || app.sharedAccess);
         const badge = isSuper
             ? `<span class="v2-badge-shared-pill ${isShared ? 'is-shared' : 'is-unshared'}">${isShared ? (lang() === 'en-US' ? 'Shared' : '全员开放') : (lang() === 'en-US' ? 'Not shared' : '未全员开放')}</span>`
             : '';
-        return `<a class="v2-app" href="${esc(app.href)}"><span class="v2-app-icon v2-app-glyph">${svg(appGlyph(app.href))}</span><span class="v2-app-text"><strong>${esc(app.title)}${badge}</strong><small>${esc(app.description || app.group || '')}</small></span><span class="v2-app-go">${esc(t('open'))}</span></a>`;
+        return `<a class="v2-app" href="${esc(app.href)}" data-app-index="${idx}" data-app-href="${esc(app.href)}"><span class="v2-app-icon v2-app-glyph">${svg(appGlyph(app.href))}</span><span class="v2-app-text"><strong>${esc(app.title)}${badge}</strong><small>${esc(app.description || app.group || '')}</small></span><span class="v2-app-go">${esc(t('open'))}</span></a>`;
     };
     const section = (title, list) => (list.length ? `<div class="v2-pop-cap">${esc(title)}</div>${list.map(appRow).join('')}` : '');
     function matches(app, query) {
@@ -777,6 +853,7 @@
         return Boolean((window.ToolsPinyinSearch || discover.pinyin)?.pinyinMatches?.(app.title, query));
     }
     function renderDiscover() {
+        discover.renderedApps = [];
         const all = apps();
         const groups = [...new Set(all.map(app => app.group).filter(Boolean))];
         const isSuper = typeof window.isNavSuperAdmin === 'function' ? window.isNavSuperAdmin() : (localStorage.getItem('tools_super') === '1');
@@ -847,6 +924,17 @@
         if (event.target.closest('.v2-app, a[href], [data-v2-do]')) {
             closePop();
         }
+    });
+    discover.pop.addEventListener('contextmenu', event => {
+        const row = event.target.closest('a.v2-app');
+        if (!row) return;
+        const app = discover.renderedApps[Number(row.dataset.appIndex)] || {
+            href: row.dataset.appHref || row.getAttribute('href') || '',
+            title: row.querySelector('.v2-app-text strong')?.childNodes?.[0]?.textContent?.trim() || ''
+        };
+        openToolContextMenu(event, app, row, {
+            onAfterMutate: () => { if (openPop?.pop === discover.pop) renderDiscover(); }
+        });
     });
     dInput.addEventListener('keydown', event => {
         if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
@@ -2507,7 +2595,7 @@
             return (data?.items || []).slice(0, 10).map(session => ({ type: 'agents', icon: 'terminal', title: session.title, sub: session.provider, open: () => { window.HomeMode?.set('chat'); window.HomeWelinkThreads?.setSource?.('agents'); window.HomeDesktopAgents?.open?.(session); } }));
         },
         apps(q) {
-            return apps().filter(app => matches(app, q)).slice(0, 12).map(app => ({ type: 'apps', icon: 'grid', title: app.title, sub: app.group || '', open: () => { if (!window.HomeToolFrame?.open?.(app.href)) location.href = window.ToolsNavigation?.shellUrl?.(app.href) || app.href; } }));
+            return apps().filter(app => matches(app, q)).slice(0, 12).map(app => ({ type: 'apps', icon: 'grid', title: app.title, sub: app.group || '', app, open: () => { if (!window.HomeToolFrame?.open?.(app.href)) location.href = window.ToolsNavigation?.shellUrl?.(app.href) || app.href; } }));
         },
         skills(q) {
             return (window.HomeSkills?.items?.() || []).filter(skill => textMatch(`${skill.name || ''} ${skill.title || ''} ${skill.description || ''}`, q)).slice(0, 10)
@@ -2610,9 +2698,25 @@
                 const item = event.target.closest('[data-search-index]');
                 if (item) openResult(Number(item.dataset.searchIndex));
             });
+            search.el.addEventListener('contextmenu', event => {
+                const row = event.target.closest('[data-search-index]');
+                if (!row) return;
+                const entry = search.results[Number(row.dataset.searchIndex)];
+                if (!entry || entry.type !== 'apps' || !entry.app?.href) return;
+                openToolContextMenu(event, entry.app, row, {
+                    onOpen: href => { closeSearch(); openAppInline(href); },
+                    onAction: actionId => {
+                        if (!['fav', 'distribution', 'copyLink'].includes(actionId)) closeSearch();
+                    }
+                });
+            });
             search.el.addEventListener('keydown', event => {
                 if (event.isComposing || event.keyCode === 229) return;
-                if (event.key === 'Escape') { event.preventDefault(); closeSearch(); }
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    if (window.HomeToolMenu?.isOpen?.()) { window.HomeToolMenu.close(); return; }
+                    closeSearch();
+                }
                 else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault();
                     if (!search.results.length) return;
