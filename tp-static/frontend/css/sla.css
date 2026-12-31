@@ -138,6 +138,9 @@ body.sla-page {
 .month-input-group label { font-size: 12px; color: #2c4659; width: 35px; font-weight: bold; }
 .month-input-group input { flex: 1; border: none; background: transparent; font-size: 13px; text-align: right; outline: none; font-weight: bold; color: #16324a; width: 100%; }
 .month-input-group input::placeholder { color: #b4c3cf; font-weight: normal; }
+.month-input-group.current-target-month { border-color: #1f5f96; border-style: solid; }
+#target-modal.target-modal-single .target-view-toggle { display: none; }
+#target-modal.target-modal-single .target-row { margin-bottom: 0; }
 .month-input-group:focus-within { border-color: #1f5f96; background: #ffffff; box-shadow: 0 0 0 2px rgba(74,144,226,0.1); }
 .target-month-input.empty-target-input::placeholder { color: #b26a00; }
 .condition-select { padding: 4px; border: 1px solid #dbe4ec; border-radius: 4px; background: #ffffff; font-size: 12px; color: #2c4659; outline: none; cursor: pointer; }

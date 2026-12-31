@@ -147,8 +147,15 @@ html[data-theme=dark] .dc-browser-zoom-reset{background:rgba(255,255,255,.1)!imp
 @media(min-width:861px){
  html.platform-home body.dc-pip.dc-pip .home-content.home-workspace{grid-template-columns:var(--v2-side-width,240px) minmax(0,1fr)}
  html.platform-home body.dc-pip.dc-pip.v2-side-collapsed .home-content.home-workspace{grid-template-columns:minmax(0,1fr)}
+ /* 小窗在时仍可打开右侧的工作区、文件预览或终端：对话让出这一列，小窗浮在最上面 */
+ html.platform-home body.dc-pip.dc-workspace-open .home-content{--dc-pip-aside:var(--ai-preview-width,var(--workspace-panel-width,var(--ws-panel-w,340px)))}
+ html.platform-home body.dc-pip.dc-terminal-open .home-content{--dc-pip-aside:var(--terminal-panel-width,560px)}
+ html.platform-home body.dc-pip.dc-pip:is(.dc-workspace-open,.dc-terminal-open) .home-content.home-workspace{grid-template-columns:var(--v2-side-width,240px) minmax(0,1fr) var(--dc-pip-aside)}
+ html.platform-home body.dc-pip.dc-pip.v2-side-collapsed:is(.dc-workspace-open,.dc-terminal-open) .home-content.home-workspace{grid-template-columns:minmax(0,1fr) var(--dc-pip-aside)}
+ html.platform-home body.dc-pip :is(.home-workspace-panel,.dc-terminal-panel){grid-column:-2/-1;grid-row:1}
  html.platform-home body.dc-pip :is(.home-main,.dc-browser-panel){position:fixed;top:0;left:var(--dc-pip-left,0px);width:calc(100vw - var(--dc-pip-left,0px));height:100dvh;min-height:0;max-height:none;margin:0;border-left:0;transform-origin:0 0;z-index:20;background:var(--v2-bg);overflow:hidden;will-change:transform}
  html.platform-home body.dc-pip:not(.v2-tool-open) .home-main{overflow:auto}
+ html.platform-home body.dc-pip .home-main:not(.is-pip){width:calc(100vw - var(--dc-pip-left,0px) - var(--dc-pip-aside,0px))}
  html.platform-home body.dc-pip :is(.home-main,.dc-browser-panel).is-pip{z-index:30;border-radius:0 0 var(--dc-pip-radius) var(--dc-pip-radius);pointer-events:none}
  html.platform-home body.dc-pip.dc-pip-swapping :is(.home-main,.dc-browser-panel).is-pip{z-index:10}
  html.platform-home body.dc-pip.dc-pip-swapping :is(.home-main,.dc-browser-panel):not(.is-pip){z-index:30}

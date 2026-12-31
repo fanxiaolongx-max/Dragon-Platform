@@ -514,7 +514,7 @@
         if (!panel || (auto && window.DragonClaw?.panelDismissed?.('terminal'))) return;
         window.ChatFiles?.closePreview?.();
         window.DragonClawWorkspace?.closePanel?.();
-        if (document.body.classList.contains('dc-browser-open')) window.DragonBrowserSidebar?.close?.();
+        if (document.body.classList.contains('dc-browser-open')) window.DragonBrowserSidebar?.makeRoom?.();
         open = true; visibility();
         const restored = restoreSessions();
         try { await ensureAgentTab(); } catch (error) { showError(L('终端组件加载失败：', 'Failed to load terminal: ') + error.message); }

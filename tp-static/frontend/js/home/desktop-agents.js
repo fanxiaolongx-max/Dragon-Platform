@@ -363,7 +363,7 @@
     function fillMessage(node, item) { if (item.role !== 'user') {
         const avatar=node.querySelector('.dc-msg-avatar');if(avatar){avatar.src=`./tp-static/frontend/assets/desktop-agents/${state.active.provider}.png`;avatar.alt=names[state.active.provider];}
         node.classList.add('dc-provider-message');
-        morph(node.querySelector('.dc-msg-body'), state.api.renderMarkdown(item.content) + (typeof item.widget?.html === 'string' ? widgetHtml(item.widget) : ''));
+        morph(node.querySelector('.dc-msg-body'), (item.content ? state.api.renderMarkdown(item.content) : '') + (typeof item.widget?.html === 'string' ? widgetHtml(item.widget) : ''));
     }
     else
         node.querySelector('.dc-msg-body').textContent = state.api.splitAttachments?.(item.content).text ?? item.content; const copy = node.querySelector('[data-dc-copy]'); if (copy)
