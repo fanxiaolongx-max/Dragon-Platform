@@ -104,11 +104,77 @@ function createTurner(screen, engine) {
     };
 }
 
+/** 松手时的速度：最后 90 毫秒里每毫秒走多少；停住了再松手就是 0。 */
+const speedOf = (trail, time) => {
+    const last = trail.at(-1), first = trail.find(point => last.time - point.time < 90) || last;
+    return time - last.time > 80 || last === first ? 0 : (last.at - first.at) / (last.time - first.time);
+};
+
+/** 清单上下滚：跟着手指走，松手后慢慢停下，到头了拉得动一点、松手弹回来。和手机自己的列表一样的算法。 */
+function createScroller(engine) {
+    const TALL = 236, SLOW = 0.998, SPRING = 0.0125;    // 一屏多高；每毫秒慢下来多少；弹回来多快
+    const stretch = over => (1 - 1 / (over * 0.55 / TALL + 1)) * TALL, unstretch = seen => (1 / (1 - Math.min(seen, TALL * 0.9) / TALL) - 1) * TALL / 0.55;
+    let frame = 0, from = 0, rest = 0;
+    const stop = () => { const was = frame; cancelAnimationFrame(frame); clearTimeout(rest); frame = 0; return Boolean(was); };
+    const settle = at => { stop(); engine().scrollTo(at, true); };
+    // place(过了多少毫秒, 能滚到哪里) → 位置，null = 到了
+    const play = (place, after) => {
+        const began = performance.now();
+        const run = () => {
+            const scroll = engine()?.scroll;
+            if (!scroll) { stop(); return; }             // 换到别的画面了
+            const at = place(performance.now() - began);
+            if (at === null) { frame = 0; after(scroll); return; }
+            engine().scrollTo(at, false);
+            frame = requestAnimationFrame(run);
+        };
+        stop();
+        frame = requestAnimationFrame(run);
+    };
+    const spring = (at, speed, goal) => {
+        const off = at - goal, push = speed + SPRING * off;
+        play(t => { const now = (off + push * t) * Math.exp(-SPRING * t); return t > 60 && Math.abs(now) < 0.3 ? null : goal + now; }, () => settle(goal));
+    };
+    return {
+        stop,
+        begin() {
+            stop();
+            const { at, max } = engine().scroll;
+            from = at < 0 ? -unstretch(-at) : at > max ? max + unstretch(at - max) : at;
+        },
+        /** moved：手指从开始到现在走了多少，往上是负的。 */
+        move(moved) {
+            const scroll = engine().scroll, to = from - moved;
+            if (scroll) engine().scrollTo(to < 0 ? -stretch(-to) : to > scroll.max ? scroll.max + stretch(to - scroll.max) : to, false);
+        },
+        /** 松手。speed：每毫秒滚多少，往后是正的。 */
+        end(speed) {
+            if (!engine().scroll) return;
+            const { at, max } = engine().scroll, rate = Math.log(SLOW);
+            if (at < 0 || at > max) { spring(at, speed * 0.3, at < 0 ? 0 : max); return; }
+            if (Math.abs(speed) < 0.03) { settle(at); return; }
+            let hit = null;
+            play(t => {
+                const now = speed * SLOW ** t, on = at + (now - speed) / rate;
+                if (on < 0 || on > max) { hit = { goal: on < 0 ? 0 : max, now }; return null; }
+                return Math.abs(now) < 0.012 ? null : on;
+            }, scroll => { if (hit) spring(hit.goal, hit.now, hit.goal); else settle(scroll.at); });
+        },
+        /** 滚轮和触控板：系统已经带了惯性，照着走就行。 */
+        wheel(by) {
+            const { at, max } = engine().scroll;
+            stop();
+            engine().scrollTo(Math.max(0, Math.min(max, at + by)), false);
+            rest = setTimeout(() => { const scroll = engine()?.scroll; if (scroll) settle(scroll.at); }, 150);
+        }
+    };
+}
+
 /** 手指和鼠标在屏幕上的动作。 */
 function listenPointer(canvas, screen, engine, { onVolume }) {
     const HOLD_MS = 480, STEP = 34;
     let touch = null;
-    const turner = createTurner(screen, engine), swipe = way => { if (engine().view.home) turner.go(way === 0 || way === 2 ? 1 : -1); else engine().swipe(way); };
+    const turner = createTurner(screen, engine), scroller = createScroller(engine), swipe = way => { if (engine().view.home) turner.go(way === 0 || way === 2 ? 1 : -1); else engine().swipe(way); };
     const direction = (dx, dy) => Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 0 : 1) : (dy < 0 ? 2 : 3);
     const finish = event => {
         if (!touch || touch.id !== event.pointerId) return;
@@ -118,16 +184,19 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
         if (t.key >= 0) engine().key(t.key, false);
         else if (t.dragging) engine().drop();
         else if (t.trail) {
-            const last = t.trail.at(-1), first = t.trail.find(point => last.time - point.time < 90) || last;
-            turner.end(event.timeStamp - last.time > 80 || last === first ? 0 : (last.x - first.x) / (last.time - first.time));
+            const speed = speedOf(t.trail, event.timeStamp);
+            if (t.list) scroller.end(-speed); else turner.end(speed);
         }
+        else if (t.caught) scroller.end(0);
         else if (!t.used && event.type === 'pointerup') engine().tap(t.x, t.y);
     };
     canvas.addEventListener('pointerdown', event => {
         if (!engine() || touch || event.button) return;
         event.preventDefault();
         canvas.setPointerCapture(event.pointerId);
-        const { x, y } = screen.at(event), key = engine().zone(x, y), t = touch = { id: event.pointerId, x, y, fromX: x, fromY: y, key, used: false, dragging: false, axis: -1 };
+        const caught = scroller.stop();      // 正在滚：按住就停，这一下不算点
+        const { x, y } = screen.at(event), key = engine().zone(x, y), t = touch = { id: event.pointerId, x, y, fromX: x, fromY: y, key, used: false, dragging: false, axis: -1, caught };
+        if (caught) return;
         if (key >= 0) { engine().key(key, true); return; }
         t.dragging = engine().drag(x, y);
         if (t.dragging) { t.used = true; return; }
@@ -149,13 +218,21 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
             t.used = true; t.trail = []; t.fromX = x;
             turner.begin();
         }
+        if (!t.used && Math.max(Math.abs(dx), Math.abs(dy)) > (t.caught ? 2 : 6) && engine().scroll) {
+            clearTimeout(t.timer);
+            t.used = true;
+            if (Math.abs(dx) > Math.abs(dy) && !t.caught) { t.idle = true; return; }        // 清单里横着滑没有用处
+            t.trail = []; t.list = true;
+            scroller.begin();
+        }
+        if (t.idle) return;
         if (t.trail) {
             // 位置要带小数，不然慢慢拖时一格一格地跳
-            const at = event.clientX / canvas.getBoundingClientRect().width * 240;
+            const rect = canvas.getBoundingClientRect(), at = t.list ? event.clientY / rect.height * 320 : event.clientX / rect.width * 240;
             t.start ??= at;
-            t.trail.push({ x: at, time: event.timeStamp });
+            t.trail.push({ at, time: event.timeStamp });
             if (t.trail.length > 20) t.trail.shift();
-            turner.move(at - t.start);
+            (t.list ? scroller : turner).move(at - t.start);
             return;
         }
         if (Math.max(Math.abs(dx), Math.abs(dy)) < (t.used ? STEP : 20)) return;
@@ -179,6 +256,10 @@ function listenPointer(canvas, screen, engine, { onVolume }) {
     canvas.addEventListener('wheel', event => {
         event.preventDefault();
         if (!engine()) return;
+        if (engine().scroll) {
+            if (!touch) scroller.wheel(event.deltaY * (event.deltaMode ? 16 : 1) / canvas.getBoundingClientRect().height * 320);
+            return;
+        }
         const now = performance.now(), d = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY, across = d === event.deltaX && d;
         if (now - quiet > 250) turned = 0;
         quiet = now;
@@ -368,12 +449,13 @@ export async function start({ base, card = null }) {
         question.value = '';
         if (!wide.matches) { ask.hidden = true; root.classList.remove('asking'); question.blur(); }
     });
+    const louder = () => { const b = el('button', 'cw-button', '调到 60%'); b.type = 'button'; b.addEventListener('click', () => { setVolume(60); say(''); }); return b; };
     const noMic = () => {
         const go = el('button', 'cw-button', '打开能说话的网址');
         go.type = 'button';
         go.addEventListener('click', secure);
         const possible = !isSecureContext && pass.info()?.publicUrl;
-        say(isSecureContext ? '这个浏览器不能用麦克风，请打字问。' : possible ? '浏览器只在加密网址里才给用麦克风。' : '这个网址不能用麦克风，请打字问。', possible ? go : null);
+        say(isSecureContext ? '这个浏览器不能用麦克风，请打字问。' : possible ? '录音和说话要用加密网址，浏览器才给用麦克风。' : '这个网址不能用麦克风，请打字问。', possible ? go : null);
     };
     talk.addEventListener('pointerdown', event => {
         event.preventDefault();
@@ -417,6 +499,8 @@ export async function start({ base, card = null }) {
                 onProgress: part => { fill.style.width = `${4 + part * 96}%`; },
                 onBacklight: percent => { screen.canvas.style.opacity = percent ? '' : '0'; },   // 亮度归手机管，只认关屏
                 onRestart: () => { engine = null; run(); },
+                onNoMic: () => noMic(),
+                onQuiet: () => say('这个网页的音量是 0，听不到声音。', louder()),
                 onCrash: () => { engine = null; fail('卡片停下来了。'); }
             });
             cover.hidden = true;

@@ -93,6 +93,7 @@ export function createScreen() {
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', '卡片屏幕');
     const page = sheet(W, H), to = page.getContext('2d', { alpha: false }), halo = sheet(W, H);
+    let shift = { up: 0, top: 0, bottom: 0 };                         // 清单滚到半个点上：见 clip
     let scale = 1, dirty = false, lit = false, redraw = () => {}, clip = '';
     let turned = false, wide = false, shape = '';                     // 电视：正着给人看；占满整个屏幕，不是 4:3 的
     const art = { icons: {}, images: {}, pictures: {} }, cache = new Map(), sharp = new Map();
@@ -135,13 +136,16 @@ export function createScreen() {
 
     // —— 固件要画的 ——
     const drawing = {
+        shift(up, top, bottom) { shift = { up, top, bottom }; },
         clip(x, y, w, h) {
-            const next = `${x},${y},${w},${h}`;
+            const { up, top, bottom } = shift, next = `${x},${y},${w},${h},${up}`;
             dirty = true;
             if (next === clip) return;
             clip = next;
             to.restore(); to.save();
-            to.beginPath(); to.rect(px(x), px(y), px(w), px(h)); to.clip();
+            const from = up && y !== top ? y - up : y, until = up && y + h - 1 !== bottom ? y + h - up : y + h;
+            to.beginPath(); to.rect(px(x), px(from), px(w), px(until - from)); to.clip();
+            if (up) to.translate(0, -px(up));
         },
         fill(x, y, w, h, r, rgb, opa) {
             to.fillStyle = css(rgb, opa);
@@ -170,7 +174,9 @@ export function createScreen() {
             const thick = Math.min(width, r), deg = Math.PI / 180;
             if (until < from) until += 360;
             to.strokeStyle = css(rgb, opa); to.lineWidth = px(thick); to.lineCap = round ? 'round' : 'butt';
-            to.beginPath(); to.arc(px(x), px(y), px(r - thick / 2), from * deg, Math.min(until, from + 360) * deg); to.stroke();
+            const end = Math.min(until, from + 360), half = (from + end) / 2;
+            // 分两段：iPhone 上只描一段圆弧时不管裁剪，会画到外面去
+            to.beginPath(); to.arc(px(x), px(y), px(r - thick / 2), from * deg, half * deg); to.arc(px(x), px(y), px(r - thick / 2), half * deg, end * deg); to.stroke();
         },
         line(x0, y0, x1, y1, width, rgb, opa, round) {
             const mid = width % 2 / 2 + (width === 1 ? 0 : 0);

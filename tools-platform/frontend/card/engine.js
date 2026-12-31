@@ -111,6 +111,7 @@ function createAudio() {
             const samples = createResampler(16000, context.sampleRate)(input);
             if (samples.length) place(samples, context.currentTime + 0.01);
         },
+        level: () => volume,
         volume(percent) {
             volume = (percent / 100) ** 1.5;
             if (gain) gain.gain.setTargetAtTime(volume, context.currentTime, 0.02);
@@ -203,9 +204,9 @@ const storage = {
 /**
  * 打开一张网页上的卡片。
  * request(path, options)：带着登录去访问 DragonClaw，返回 fetch 的 Response；screen：画在哪里，见 draw.js；
- * onBacklight(percent)、onLog(text)、onProgress(0..1)、onRestart()。
+ * onBacklight(percent)、onLog(text)、onProgress(0..1)、onRestart()；onNoMic()：要用麦克风但用不了；onQuiet()：要出声但音量是 0。
  */
-export async function createEngine({ request, screen, onBacklight = () => {}, onLog = () => {}, onProgress = () => {}, onRestart = () => {}, onCrash = () => {}, store = storage }) {
+export async function createEngine({ request, screen, onBacklight = () => {}, onLog = () => {}, onProgress = () => {}, onRestart = () => {}, onCrash = () => {}, onNoMic = () => {}, onQuiet = () => {}, store = storage }) {
     const manifest = await request('/api/device/sim').then(async response => {
         if (!response.ok) throw Object.assign(new Error((await response.json().catch(() => ({}))).error || '取不到网页版卡片'), { status: response.status });
         return response.json();
@@ -351,17 +352,17 @@ export async function createEngine({ request, screen, onBacklight = () => {}, on
                 .then(async response => [response.status, await response.text()], () => [0, ''])
                 .then(([status, reply]) => enter(() => withText(reply.slice(0, 200), pointer => core.sim_post_done(status, pointer))));
         },
-        js_audio_start: (rate, prebuffer) => audio.start(rate, prebuffer),
+        js_audio_start: (rate, prebuffer) => { audio.start(rate, prebuffer); if (!audio.level()) onQuiet(); },
         js_audio_push: (at, count) => audio.push(new Int16Array(memory.buffer, at, count)),
         js_audio_end: () => audio.end(),
         js_audio_stop: () => audio.stop(),
         js_audio_state: at => new Float64Array(memory.buffer, at, 3).set(audio.state()),
         js_note: (at, count) => audio.note(new Int16Array(memory.buffer, at, count)),
         js_volume: percent => audio.volume(percent),
-        js_mic: on => mic.set(Boolean(on)),
+        js_mic: on => { mic.set(Boolean(on)); if (on && !mic.possible) onNoMic(); },
         js_mic_state: () => mic.state(),
         // 画：编号和颜色是无符号的
-        js_clip: draw.clip, js_fill: draw.fill, js_shade: draw.shade, js_border: draw.border, js_arc: draw.arc, js_line: draw.line, js_triangle: draw.triangle,
+        js_shift: draw.shift, js_clip: draw.clip, js_fill: draw.fill, js_shade: draw.shade, js_border: draw.border, js_arc: draw.arc, js_line: draw.line, js_triangle: draw.triangle,
         js_text: (at, length, font, x, base, width, rgb, opa) => draw.text(decoder.decode(bytes(at, length)), font, x, base, width, rgb, opa),
         js_image: (key, format, at, stride, w, h, x, y, zoom, rgb, opa) => draw.image(key >>> 0, format, () => bytes(at, stride * h * 2 + 1024), stride, w, h, x, y, zoom, rgb, opa),
         js_page: (key, start, bits, inks) => draw.page(key >>> 0, start, () => bytes(bits, 19200), new Uint16Array(memory.buffer, inks, 4)),
@@ -448,6 +449,10 @@ export async function createEngine({ request, screen, onBacklight = () => {}, on
         swipe: direction => enter(() => core.sim_swipe(direction)),
         /** 主界面旁边那一页（1 下一页，-1 上一页）马上画出来，0 = 变回来；没有那一页时返回 false。 */
         peek: direction => Boolean(enter(() => core.sim_peek(direction))),
+        /** 清单滚到了哪里：{ at, max }，单位是卡片屏幕上的点；这里不是清单时是 null。 */
+        get scroll() { const max = enter(() => core.sim_scroll_max()) ?? -1; return max < 0 ? null : { at: core.sim_scroll_at(), max }; },
+        /** settled = 停下了。可以拉过头，也可以带小数。 */
+        scrollTo: (at, settled) => enter(() => core.sim_scroll_to(at, settled ? 1 : 0)),
         home: () => enter(() => core.sim_home()),
         open: id => Boolean(enter(() => withText(id, at => core.sim_open(at)))),
         ask: question => enter(() => withText(question, at => core.sim_ask(at))),

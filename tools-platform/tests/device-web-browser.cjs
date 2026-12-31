@@ -97,6 +97,26 @@ async function main() {
     assert.equal(await first(), true, '到头了');
     assert.equal(await run('return card.debug().view.home'), true, '翻页不能当成点');
 
+    // 清单跟着手指滚：松手有惯性，按住就停、不算点；拉过头会弹回来
+    await run('card.debug().open("settings")'); await pause(200);
+    const roll = async (ys, wait) => { for (const [i, y] of ys.entries()) { page.webContents.sendInputEvent({ type: i ? 'mouseMove' : 'mouseDown', ...spot(120, y), button: 'left', clickCount: 1, modifiers: ['leftButtonDown'] }); await pause(wait); } };
+    const where = () => run('return card.debug().scroll');
+    const { max } = await where();
+    assert.ok(max > 30, '设置要比一屏长');
+    await roll([250, 240, 230, 220], 40); await pause(120);
+    mouse('mouseUp', spot(120, 220)); await pause(200);
+    const slow = await where();
+    assert.ok(slow.at > 15 && slow.at <= 31, `手指走多少就滚多少：${slow.at}`);
+    await roll([250, 200, 140, 80], 16); mouse('mouseUp', spot(120, 80)); await pause(900);
+    assert.ok(Math.abs((await where()).at - max) < 0.01, '甩到底，弹回来停在最后');
+    await roll([80, 140, 200, 260], 30);
+    assert.ok((await where()).at < 0, '到头了还能拉一点');
+    await shot('stretched');
+    mouse('mouseUp', spot(120, 260)); await pause(900);
+    assert.equal((await where()).at, 0, '弹回来');
+    await run('card.debug().home()'); await pause(150);
+    assert.equal(await where(), null, '主界面不是清单');
+
     // 打飞机：飞机跟着手指走；放开以后点一下不会乱跑
     const open = async id => { assert.equal(await run(`return card.debug().open('${id}')`), true, id); await pause(900); };
     const ship = () => run(`const c = document.querySelector(".cw-canvas"), g = c.getContext("2d"), y = Math.round(c.height * 268 / 320), row = g.getImageData(0, y, c.width, 1).data; let sum = 0, n = 0; for (let x = Math.round(c.width * 0.08); x < c.width * 0.92; x++) if (row[x * 4 + 2] > 200 && row[x * 4] < 170) { sum += x; n++; } return n ? sum / n / c.width * 240 : -1`);

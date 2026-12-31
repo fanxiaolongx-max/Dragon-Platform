@@ -1,12 +1,12 @@
 {
   "zh": [
-    "AI Passport 网页版卡片更清晰：文字、图标和书页按手机屏幕的清晰度显示，电视支持高清画面，并按网络情况自动调整画质。",
-    "网页版卡片主界面翻页跟随手指滑动，松手后平滑翻页或回弹；滚轮和键盘翻页也有相同的动画。",
-    "使用指南全面更新：补充 AI Passport、Telegram 与 WhatsApp 频道、语音输入和移动端说明，并更正过时内容。"
+    "AI Passport 网页版卡片的清单跟随手指滚动：歌单、书单、设置等可停在任意位置，松手有惯性，拉到头会回弹。",
+    "网页版卡片在不能录音时会提示打开加密网址；网页音量为 0 时会提醒，并可一键调到 60%。",
+    "修复 iPhone 上打飞机的爆炸火光残留在标题上的问题。"
   ],
   "en": [
-    "Sharper AI Passport web card: text, icons and book pages render at your phone's native resolution, and TV plays in high definition with quality that adapts to the network.",
-    "Home screen pages on the web card now follow your finger, then glide to the next page or spring back; wheel and keyboard paging use the same animation.",
-    "Refreshed user guide: added AI Passport, Telegram and WhatsApp channels, voice input and mobile app sections, and corrected outdated information."
+    "Lists on the AI Passport web card now scroll with your finger: song lists, book lists, settings and more can rest anywhere, glide with momentum and bounce at the ends.",
+    "When recording is unavailable, the web card now offers to open the secure address; it also warns you when its volume is 0 and can set it to 60% in one tap.",
+    "Fixed explosion flashes from the shooter game lingering over the title on iPhone."
   ]
 }
