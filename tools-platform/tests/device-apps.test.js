@@ -126,7 +126,10 @@ test('small texts fit the card and use only what it can show', async () => {
     for (const poem of data.POEMS) assert.ok(poem.lines.length <= 8 && poem.lines.every(line => line.length <= 8), poem.title);
     assert.ok(data.WORDS.every(word => word.length === 4 && /^[a-zæðŋɑɔəɜɡɪʃʊʌʒθˈˌː]+$/.test(word[3]) && !word.join('').includes('\t')));
     for (const line of (await data.read('tv', {})).trimEnd().split('\n')) assert.match(line, /^[a-z0-9]{1,23}\t[^\t]{1,12}$/);
-    for (const line of data.radioList().trimEnd().split('\n')) assert.match(line, /^[a-z0-9]{1,23}\t[^\t]+$/);
+    const stations = data.radioList().trimEnd().split('\n');
+    for (const line of stations) assert.match(line, /^[a-z0-9]{1,23}\t[^\t]{1,22}\t[^\t]{1,12}\t[nmrjc]$/);
+    assert.equal(new Set(stations.map(line => line.split('\t')[0])).size, stations.length);
+    assert.ok(stations.length < 99 && Buffer.byteLength(data.radioList()) < 6000, 'the card keeps 6 KB and counts to 99');
     assert.equal(await data.read('constructor', {}), null);
 });
 

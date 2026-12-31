@@ -1,12 +1,10 @@
 {
   "zh": [
-    "AI Passport 新增「传送门（/gate/）」：通过服务器浏览器远程上网，流量经卡片所在 Wi-Fi 出口；支持一次性防转发扫码口令、卡片端可操作开关、专属收藏夹与新闻首页，卡片开启后平台侧栏自动出现直达入口。",
-    "AI Passport 新增「卡片 VPN」：借助本机 sing-box 将卡片注册为 Tailscale 出口节点，支持在仅访问局域网与全部流量走卡片之间一键切换。",
-    "AI Passport 卡片主界面新增传送门与 VPN 图标，并优化 /card/ 与 /gate/ 缓存头及静态资源指纹，避免代理缓存导致新页面混用旧样式。"
+    "AI Passport 电台从 18 个扩充至 78 个全球公开直播台，涵盖内地、港澳台、新加坡、日本、英美、欧洲、澳新及中东非洲等地区，并标注地区与曲风分类（供卡片按风格展示声波）。",
+    "AI Passport 电台播放新增动态响度均衡，切换不同电台时音量保持平稳一致。"
   ],
   "en": [
-    "Added AI Passport Portal (/gate/): browse remotely via a dedicated server browser routed through the card's Wi-Fi, with single-use anti-forwarding QR tokens, card-side control toggle, bookmarks and a news home page, plus an automatic sidebar entry while the portal is active.",
-    "Added AI Passport Card VPN: registers the card as a Tailscale exit node through local sing-box, with one-tap switching between LAN-only and all-traffic routing.",
-    "Added Portal and VPN icons to the AI Passport launcher, and updated /card/ and /gate/ cache headers and asset fingerprinting to prevent stale cached stylesheets."
+    "Expanded AI Passport Radio from 18 to 78 public live stations worldwide (Mainland China, HK/TW, Singapore, Japan, UK/US, Europe, ANZ, Middle East and Africa) with region and genre tags for genre-matched waveforms.",
+    "Added dynamic loudness normalization for AI Passport Radio so volume stays consistent when switching stations."
   ]
 }

@@ -76,27 +76,102 @@ async function weather({ city }, { fetcher = fetch, now = Date.now(), zone } = {
 
 // ---------- 电台：各台自己公开的直播地址 ----------
 
+// 编号、台名、哪里、类型（n 新闻谈话，m 流行，r 摇滚和电子，j 爵士，c 古典和安静的；卡片按它画声波）、网址。
+// 都是各台自己公开的直播；收不到时用 ffmpeg 试一下网址，多半是换了。
 const STATIONS = [
-    ['zgzs', '中国之声', 'https://ngcdn001.cnr.cn/live/zgzs/index.m3u8'], ['jjzs', '经济之声', 'https://ngcdn001.cnr.cn/live/jjzs/index.m3u8'],
-    ['yyzs', '音乐之声', 'https://ngcdn001.cnr.cn/live/yyzs/index.m3u8'], ['dszs', '经典音乐广播', 'http://ngcdn001.cnr.cn/live/dszs/index.m3u8'],
-    ['wyzs', '文艺之声', 'https://ngcdn001.cnr.cn/live/wyzs/index.m3u8'], ['lnzs', '老年之声', 'https://ngcdn001.cnr.cn/live/lnzs/index.m3u8'],
-    ['jtgb', '交通广播', 'https://ngcdn002.cnr.cn/live/gsgljtgb/index.m3u8'], ['hqzx', '环球资讯', 'http://sk.cri.cn/905.m3u8'],
-    ['cri', '环球广播', 'http://sk.cri.cn/hyhq.m3u8'], ['en', '英语广播', 'https://sk.cri.cn/am846.m3u8'],
-    ['cctv13', '央视新闻', 'https://piccpndali.v.myalicdn.com/audio/cctv13_2.m3u8'], ['cctv4', '央视中文国际', 'https://piccpndali.v.myalicdn.com/audio/cctv4_2.m3u8'],
-    ['cctv1', '央视综合', 'https://piccpndali.v.myalicdn.com/audio/cctv1_2.m3u8'], ['cctv2', '央视财经', 'https://piccpndali.v.myalicdn.com/audio/cctv2_2.m3u8'],
-    ['bjyy', '北京音乐广播', 'https://brtv-radiolive.rbc.cn/alive/fm974.m3u8'], ['bjxw', '北京新闻广播', 'https://brtv-radiolive.rbc.cn/alive/fm1006.m3u8'],
-    ['bjwy', '北京文艺广播', 'https://brtv-radiolive.rbc.cn/alive/fm876.m3u8'], ['asia', '亚洲音乐台', 'https://live.xmcdn.com/live/764/64.m3u8'],
+    ['zgzs', '中国之声', '中国', 'n', 'https://ngcdn001.cnr.cn/live/zgzs/index.m3u8'],
+    ['jjzs', '经济之声', '中国', 'n', 'https://ngcdn001.cnr.cn/live/jjzs/index.m3u8'],
+    ['yyzs', '音乐之声', '中国', 'm', 'https://ngcdn001.cnr.cn/live/yyzs/index.m3u8'],
+    ['dszs', '经典音乐广播', '中国', 'c', 'http://ngcdn001.cnr.cn/live/dszs/index.m3u8'],
+    ['wyzs', '文艺之声', '中国', 'c', 'https://ngcdn001.cnr.cn/live/wyzs/index.m3u8'],
+    ['lnzs', '老年之声', '中国', 'n', 'https://ngcdn001.cnr.cn/live/lnzs/index.m3u8'],
+    ['jtgb', '交通广播', '中国', 'n', 'https://ngcdn002.cnr.cn/live/gsgljtgb/index.m3u8'],
+    ['hqzx', '环球资讯', '中国', 'n', 'http://sk.cri.cn/905.m3u8'],
+    ['cri', '环球广播', '中国', 'n', 'http://sk.cri.cn/hyhq.m3u8'],
+    ['en', '英语广播', '中国', 'n', 'https://sk.cri.cn/am846.m3u8'],
+    ['cctv13', '央视新闻', '中国', 'n', 'https://piccpndali.v.myalicdn.com/audio/cctv13_2.m3u8'],
+    ['cctv4', '央视中文国际', '中国', 'n', 'https://piccpndali.v.myalicdn.com/audio/cctv4_2.m3u8'],
+    ['cctv1', '央视综合', '中国', 'n', 'https://piccpndali.v.myalicdn.com/audio/cctv1_2.m3u8'],
+    ['cctv2', '央视财经', '中国', 'n', 'https://piccpndali.v.myalicdn.com/audio/cctv2_2.m3u8'],
+    ['bjyy', '北京音乐广播', '中国', 'm', 'https://brtv-radiolive.rbc.cn/alive/fm974.m3u8'],
+    ['bjxw', '北京新闻广播', '中国', 'n', 'https://brtv-radiolive.rbc.cn/alive/fm1006.m3u8'],
+    ['bjwy', '北京文艺广播', '中国', 'c', 'https://brtv-radiolive.rbc.cn/alive/fm876.m3u8'],
+    ['asia', '亚洲音乐台', '中国', 'm', 'https://live.xmcdn.com/live/764/64.m3u8'],
+    ['rthk1', '香港电台第一台', '香港', 'n', 'https://rthkradio1-live.akamaized.net/hls/live/2035313/radio1/master.m3u8'],
+    ['rthk2', '香港电台第二台', '香港', 'm', 'https://rthkradio2-live.akamaized.net/hls/live/2040078/radio2/master.m3u8'],
+    ['rthk3', 'RTHK Radio 3', '香港', 'n', 'https://rthkradio3-live.akamaized.net/hls/live/2040079/radio3/master.m3u8'],
+    ['rthk4', 'RTHK Radio 4', '香港', 'c', 'https://rthkradio4-live.akamaized.net/hls/live/2040080/radio4/master.m3u8'],
+    ['icrt', 'ICRT', '台湾', 'm', 'https://n27a-eu.rcs.revma.com/nkdfurztxp3vv'],
+    ['cap958', 'Capital 958 城市频道', '新加坡', 'n', 'https://playerservices.streamtheworld.com/api/livestream-redirect/CAPITAL958FM_PREM.aac'],
+    ['cna938', 'CNA938', '新加坡', 'n', 'https://playerservices.streamtheworld.com/api/livestream-redirect/938NOW_PREM.aac'],
+    ['nhk', 'NHK World', '日本', 'n', 'https://masterpl.hls.nhkworld.jp/hls/r1/live/master.m3u8'],
+    ['jpop', 'J-Pop Powerplay', '日本', 'm', 'https://kathy.torontocast.com:3060/;?shoutcast'],
+    ['rficn', 'RFI 中文', '法国', 'n', 'https://rfienchinois64k.ice.infomaniak.ch/rfienchinois-64.mp3'],
+    ['bbcws', 'BBC World Service', '英国', 'n', 'http://stream.live.vc.bbcmedia.co.uk/bbc_world_service'],
+    ['bbc1', 'BBC Radio 1', '英国', 'm', 'http://as-hls-ww-live.akamaized.net/pool_01505109/live/ww/bbc_radio_one/bbc_radio_one.isml/bbc_radio_one-audio%3d96000.norewind.m3u8'],
+    ['bbc1x', 'BBC Radio 1Xtra', '英国', 'r', 'http://as-hls-ww-live.akamaized.net/pool_92079267/live/ww/bbc_1xtra/bbc_1xtra.isml/bbc_1xtra-audio%3d96000.norewind.m3u8'],
+    ['bbc2', 'BBC Radio 2', '英国', 'm', 'http://as-hls-ww-live.akamaized.net/pool_74208725/live/ww/bbc_radio_two/bbc_radio_two.isml/bbc_radio_two-audio%3d96000.norewind.m3u8'],
+    ['bbc3', 'BBC Radio 3', '英国', 'c', 'http://as-hls-ww-live.akamaized.net/pool_23461179/live/ww/bbc_radio_three/bbc_radio_three.isml/bbc_radio_three-audio%3d96000.norewind.m3u8'],
+    ['bbc4', 'BBC Radio 4', '英国', 'n', 'http://as-hls-ww-live.akamaized.net/pool_55057080/live/ww/bbc_radio_fourfm/bbc_radio_fourfm.isml/bbc_radio_fourfm-audio%3d96000.norewind.m3u8'],
+    ['bbc5', 'BBC Radio 5 Live', '英国', 'n', 'http://as-hls-ww-live.akamaized.net/pool_89021708/live/ww/bbc_radio_five_live/bbc_radio_five_live.isml/bbc_radio_five_live-audio%3d96000.norewind.m3u8'],
+    ['bbc6', 'BBC Radio 6 Music', '英国', 'r', 'http://as-hls-ww-live.akamaized.net/pool_81827798/live/ww/bbc_6music/bbc_6music.isml/bbc_6music-audio%3d96000.norewind.m3u8'],
+    ['bbcasia', 'BBC Asian Network', '英国', 'm', 'http://as-hls-ww-live.akamaized.net/pool_22108647/live/ww/bbc_asian_network/bbc_asian_network.isml/bbc_asian_network-audio%3d96000.norewind.m3u8'],
+    ['classicfm', 'Classic FM', '英国', 'c', 'https://media-ssl.musicradio.com/ClassicFM'],
+    ['capital', 'Capital FM', '英国', 'm', 'https://media-ssl.musicradio.com/CapitalUK'],
+    ['heart', 'Heart', '英国', 'm', 'https://media-ssl.musicradio.com/HeartUK'],
+    ['smooth', 'Smooth Radio', '英国', 'm', 'https://media-ssl.musicradio.com/SmoothUK'],
+    ['lbc', 'LBC News', '英国', 'n', 'https://media-ssl.musicradio.com/LBCUK'],
+    ['virgin', 'Virgin Radio UK', '英国', 'r', 'https://radio.virginradio.co.uk/stream'],
+    ['talksport', 'talkSPORT', '英国', 'n', 'https://radio.talksport.com/stream'],
+    ['npr', 'NPR', '美国', 'n', 'https://npr-ice.streamguys1.com/live.mp3'],
+    ['wnyc', 'WNYC 纽约', '美国', 'n', 'https://fm939.wnyc.org/wnycfm'],
+    ['wqxr', 'WQXR 纽约古典', '美国', 'c', 'https://stream.wqxr.org/wqxr'],
+    ['bloomberg', 'Bloomberg Radio', '美国', 'n', 'http://18853.live.streamtheworld.com/WBBRAMAAC_SC'],
+    ['kiis', 'KIIS FM 洛杉矶', '美国', 'm', 'https://stream.revma.ihrhls.com/zc185'],
+    ['z100', 'Z100 纽约', '美国', 'm', 'http://stream.revma.ihrhls.com/zc1469'],
+    ['kexp', 'KEXP 西雅图', '美国', 'r', 'https://kexp.streamguys1.com/kexp160.aac'],
+    ['kcrw', 'KCRW 洛杉矶', '美国', 'm', 'https://streams.kcrw.com/kcrw_aac'],
+    ['jazz24', 'Jazz24', '美国', 'j', 'https://knkx-live-a.edge.audiocdn.com/6285_128k'],
+    ['paradise', 'Radio Paradise', '美国', 'r', 'https://stream.radioparadise.com/mp3-128'],
+    ['groove', 'SomaFM Groove Salad', '美国', 'r', 'https://ice1.somafm.com/groovesalad-128-mp3'],
+    ['drone', 'SomaFM Drone Zone', '美国', 'c', 'https://ice1.somafm.com/dronezone-128-mp3'],
+    ['fip', 'FIP', '法国', 'j', 'https://icecast.radiofrance.fr/fip-midfi.mp3'],
+    ['fipjazz', 'FIP Jazz', '法国', 'j', 'https://icecast.radiofrance.fr/fipjazz-midfi.mp3'],
+    ['inter', 'France Inter', '法国', 'n', 'https://icecast.radiofrance.fr/franceinter-midfi.mp3'],
+    ['franceinfo', 'franceinfo', '法国', 'n', 'https://icecast.radiofrance.fr/franceinfo-midfi.mp3'],
+    ['francemus', 'France Musique', '法国', 'c', 'https://icecast.radiofrance.fr/francemusique-midfi.mp3'],
+    ['nrj', 'NRJ', '法国', 'm', 'https://streaming.nrjaudio.fm/oumvmk8fnozc'],
+    ['rfi', 'RFI Monde', '法国', 'n', 'https://rfimonde64k.ice.infomaniak.ch/rfimonde-64.mp3'],
+    ['dlf', 'Deutschlandfunk', '德国', 'n', 'https://st01.sslstream.dlf.de/dlf/01/128/mp3/stream.mp3'],
+    ['klassik', 'Klassik Radio', '德国', 'c', 'https://live.streams.klassikradio.de/klassikradio-deutschland/stream/mp3'],
+    ['rockant', 'Rock Antenne', '德国', 'r', 'http://stream.rockantenne.de/alternative'],
+    ['swclassic', 'Radio Swiss Classic', '瑞士', 'c', 'https://stream.srg-ssr.ch/m/rsc_de/mp3_128'],
+    ['swjazz', 'Radio Swiss Jazz', '瑞士', 'j', 'https://stream.srg-ssr.ch/m/rsj/mp3_128'],
+    ['swpop', 'Radio Swiss Pop', '瑞士', 'm', 'https://stream.srg-ssr.ch/m/rsp/mp3_128'],
+    ['rai1', 'Rai Radio 1', '意大利', 'n', 'https://icestreaming.rai.it/1.mp3'],
+    ['rmc', 'Radio Monte Carlo', '意大利', 'm', 'https://icy.unitedradio.it/RMC.aac'],
+    ['venice', 'Venice Classic Radio', '意大利', 'c', 'https://uk2.streamingpulse.com/ssl/vcr2'],
+    ['rneclas', 'Radio Clásica', '西班牙', 'c', 'https://dispatcher.rndfnk.com/crtve/rnerc/main/mp3/high'],
+    ['ibiza', 'Ibiza Global Radio', '西班牙', 'r', 'https://listenssl.ibizaglobalradio.com:8024/ibizaglobalradio.mp3'],
+    ['triplej', 'triple j', '澳大利亚', 'r', 'https://mediaserviceslive.akamaized.net/hls/live/2038308/triplejnsw/index.m3u8'],
+    ['abcclas', 'ABC Classic', '澳大利亚', 'c', 'https://mediaserviceslive.akamaized.net/hls/live/2038316/classicfmnsw/index.m3u8'],
+    ['abcnews', 'ABC NewsRadio', '澳大利亚', 'n', 'http://abc.streamguys1.com/live/newsradio/icecast.audio'],
+    ['rnz', 'RNZ National', '新西兰', 'n', 'https://stream-ice.radionz.co.nz/national_aac64'],
+    ['aljazeera', 'Al Jazeera English', '卡塔尔', 'n', 'https://live-hls-web-aje-gcp.thehlive.com/VOICE-AJE/index.m3u8'],
+    ['nilefm', 'Nile FM 开罗', '埃及', 'm', 'https://audio.nrpstream.com/listen/nile_fm/radio.mp3'],
+    ['quran', '古兰经广播 开罗', '埃及', 'c', 'http://n12.radiojar.com/8s5u5tpdtwzuv'],
 ];
-const radioList = () => STATIONS.map(([id, name]) => `${id}\t${name}\n`).join('');
+const KINDS = { n: '新闻谈话', m: '流行', r: '摇滚电子', j: '爵士', c: '古典文艺' };
+const radioList = () => STATIONS.map(([id, name, place, kind]) => `${id}\t${name}\t${place} · ${KINDS[kind]}\t${kind}\n`).join('');
 const station = id => STATIONS.find(item => item[0] === id);
 
-/** 边收边转成 24 kHz 单声道；电台断了自己重连，直到设备走开。 */
+/** 边收边转成 24 kHz 单声道，各台的响度拉到差不多；电台断了自己重连，直到设备走开。 */
 async function radio({ id, signal, onPcm, owner, pool = live.pool }, ffmpeg = require('./device-music').ffmpegPath()) {
     const at = STATIONS.findIndex(item => item[0] === id);
     if (at < 0) throw failure(404, 'STATION_UNKNOWN', '没有这个电台');
     if (!ffmpeg) throw failure(503, 'MUSIC_NO_FFMPEG', '电脑上没有装 ffmpeg，放不了电台');
     const one = n => [`radio:${STATIONS[n][0]}`, () => live.openSource(ffmpeg, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'http,https,tcp,tls,crypto,hls', '-rw_timeout', '10000000',
-        '-i', STATIONS[n][2], '-vn', '-af', 'highpass=f=120,alimiter=limit=0.9', '-ar', String(RATE), '-ac', '1', '-f', 's16le', 'pipe:1'], [{ fd: 1, size: RATE / 5, stepMs: 100, most: RATE * 2 * 10 }])];
+        '-i', STATIONS[n][4], '-vn', '-af', 'highpass=f=120,dynaudnorm=f=300:g=7:m=5:p=0.9,alimiter=limit=0.9', '-ar', String(RATE), '-ac', '1', '-f', 's16le', 'pipe:1'], [{ fd: 1, size: RATE / 5, stepMs: 100, most: RATE * 2 * 10 }])];
     const [key, open] = one(at);
     const { source, end } = owner ? pool.play(owner, key, open, count => live.around(STATIONS.length, at, count).map(one), () => blocks > 0) : (own => ({ source: own, end: () => own.close() }))(open());
     const [sound] = source.outs;
