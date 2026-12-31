@@ -62,8 +62,8 @@
       "description": "数通协议知识库：OSPF、Juniper 跨厂商策略等知识的分类整理，配合二维拓扑、报文时序、按位图解与分步实验，理解复杂协议机制。",
       "href": "./datacom-protocol-expert/index.html",
       "encrypted": false,
-      "fingerprint": "f918f566460c662f37d0a67c73be3f3c394d2232eb16cbd3955ddcef864266f0",
-      "updatedAt": "2026-12-30T22:11:23.641Z"
+      "fingerprint": "a712ee26e6b39cc575044ac0ee184b1e1dcefdb4b022a11eb6edd9b4b5eb564e",
+      "updatedAt": "2026-12-31T08:23:36.582Z"
     },
     {
       "slug": "department-reward-penalty",
@@ -71,8 +71,8 @@
       "description": "用于维护部门负向事件与违规记录、扣罚规则、人员名册与操作审计日志，支持草稿发布、规则分类筛选和人员 CSV 导入导出。",
       "href": "./department-reward-penalty/index.html",
       "encrypted": false,
-      "fingerprint": "c2de0afd556b68626bad200da01ffa937b4917b7747bfbce21cbe6edab2dbce0",
-      "updatedAt": "2026-12-30T22:11:23.195Z"
+      "fingerprint": "18743d6ee12e3610b20d444ce2da6d3bce0c52b441bfcde93a35715031ef77ad",
+      "updatedAt": "2026-12-31T08:23:36.196Z"
     },
     {
       "slug": "reward-program",
@@ -107,8 +107,8 @@
       "description": "查询产品是否属于强控业务比对范围，支持产品数据导入导出、服务器保存、模糊检索和静态快照同步。",
       "href": "./tool-mumxi3px/index.html",
       "encrypted": false,
-      "fingerprint": "369af95b3d8f38b71db8dd5385e7864351da07511c93f5234b4d53fc7a4f68de",
-      "updatedAt": "2026-12-30T22:11:23.526Z"
+      "fingerprint": "08c15bf0b49278155a53931cf236ab9086895f228bb1e7a8844e6ca64f5dd365",
+      "updatedAt": "2026-12-31T08:23:36.467Z"
     },
     {
       "slug": "tool-mqp55fna",

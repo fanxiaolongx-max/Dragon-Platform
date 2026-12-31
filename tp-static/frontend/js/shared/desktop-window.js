@@ -22,7 +22,7 @@
         html.desktop-mac { --desktop-controls-w: 76px; }
         html.desktop-win { --desktop-controls-w: 0px; --desktop-win-controls: 190px; }
         html.is-desktop-app .desktop-drag, html.is-desktop-app .v2-side-tools, html.is-desktop-app .v2-tool-frame-bar,
-        html.is-desktop-app .dc-chat-head, html.is-desktop-app .v2-hub-top { -webkit-app-region: drag; }
+        html.is-desktop-app .dc-chat-head, html.is-desktop-app .v2-hub-top, html.is-desktop-app .ai-panel.fullscreen .ai-header { -webkit-app-region: drag; }
         html.is-desktop-app :is(button, a, input, select, textarea, label, summary, iframe, [role="button"], [role="tab"], [role="menuitem"], [role="separator"], .dc-sidebar-resize, .ai-file-preview-resize, [contenteditable="true"], .v2-hub-card, .v2-hub-grid, .v2-hub-featured, .v2-hub-bar, .v2-hub-menu, .v2-pop, .dc-find) { -webkit-app-region: no-drag; }
         html.desktop-mac .v2-side-tools { min-height: 32px; padding-left: var(--desktop-controls-w); }
         html.desktop-mac .v2-side-float { left: calc(var(--desktop-controls-w) + 10px); }
@@ -88,7 +88,7 @@
             content: ""; display: none; position: fixed; top: 10px; left: var(--v2-side-width, 240px); right: calc(var(--desktop-win-controls, 138px) + 2px); height: 18px;
             -webkit-app-region: drag;
         }
-        html.is-desktop-app.platform-home body:not(.v2-hub-open):not(.v2-tool-open):not(.ai-kg-open) .desktop-drag-welcome::after { display: block; }
+        html.is-desktop-app.platform-home body:not(.v2-hub-open):not(.v2-tool-open):not(.ai-kg-open):not(.ai-chat-fullscreen) .desktop-drag-welcome::after { display: block; }
         html.desktop-mac .desktop-drag-welcome::after { right: 0; }
         /* 收起后左上角是「侧边栏 + 新建对话」两个浮动按钮，拖动区从它们右侧开始 */
         html.desktop-mac body.v2-side-collapsed .desktop-drag-welcome::after { left: calc(var(--desktop-controls-w) + 92px); }
@@ -96,7 +96,7 @@
         /* Keep the hub header below the window controls and use the gap for dragging. */
         .desktop-drag-hub { display: none; position: fixed; top: 8px; left: var(--v2-side-width, 240px); right: calc(var(--desktop-win-controls, 138px) + 2px); height: 28px; z-index: 2147482000; -webkit-app-region: drag; }
         html.desktop-mac .desktop-drag-hub { right: 0; }
-        html.is-desktop-app.platform-home body.v2-hub-open .desktop-drag-hub { display: block; }
+        html.is-desktop-app.platform-home body.v2-hub-open:not(.ai-chat-fullscreen) .desktop-drag-hub { display: block; }
         html.is-desktop-app.platform-home body.v2-hub-open .home-main { padding-top: 44px; }
         html.is-desktop-app.platform-home body.v2-side-collapsed.v2-hub-open .home-main { padding-top: 56px; }
         html.desktop-mac body.v2-side-collapsed .desktop-drag-hub { left: calc(var(--desktop-controls-w) + 92px); }
@@ -110,6 +110,46 @@
             -webkit-app-region: drag;
         }
         html.desktop-mac .ai-kg-overlay::before { right: 12px; }
+
+        /* 客服助手全屏：顶栏主动让出桌面端窗口控制按钮区（Windows 右上缩放+三键 / Mac 左上红绿灯），
+           同时隐藏宿主高 z-index 浮层按钮，避免与助手自身功能键重合。 */
+        html.is-desktop-app body.ai-chat-fullscreen :is(.v2-side-float, .v2-tool-frame-actions) { display: none !important; }
+        html.is-desktop-app:not(.desktop-fullscreen) .ai-archive-overlay { padding-top: 44px; }
+        html.desktop-mac:not(.desktop-fullscreen) .ai-panel.fullscreen .ai-header {
+            padding-left: calc(var(--desktop-controls-w, 76px) + 16px);
+        }
+        html.desktop-win:not(.desktop-fullscreen) .ai-panel.fullscreen .ai-header {
+            position: relative;
+            min-height: 54px;
+            padding: 8px calc(var(--desktop-win-controls, 190px) + 22px) 8px 18px;
+        }
+        html.desktop-win:not(.desktop-fullscreen) .ai-panel.fullscreen .ai-header::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            right: calc(var(--desktop-win-controls, 190px) + 10px);
+            width: 1px;
+            height: 20px;
+            transform: translateY(-50%);
+            background: rgba(148, 163, 184, 0.36);
+            pointer-events: none;
+        }
+        html.desktop-win:not(.desktop-fullscreen) .ai-panel.fullscreen[data-theme="graph"] .ai-header::after,
+        html.desktop-win:not(.desktop-fullscreen)[data-theme="dark"] .ai-panel.fullscreen .ai-header::after {
+            background: rgba(148, 163, 184, 0.24);
+        }
+        /* 浅色外框下若客服助手切到深色图谱主题并全屏，窗口三键同步切浅色字以保证清晰对比度 */
+        html.desktop-win:not([data-theme="dark"]) body.ai-chat-fullscreen[data-ai-fullscreen-theme="graph"] .desktop-controls button { color: #d1d5db; }
+        html.desktop-win:not([data-theme="dark"]) body.ai-chat-fullscreen[data-ai-fullscreen-theme="graph"] .desktop-controls button:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+        html.desktop-win:not([data-theme="dark"]) body.ai-chat-fullscreen[data-ai-fullscreen-theme="graph"] .desktop-controls button:active { background: rgba(255, 255, 255, 0.2); }
+        html.desktop-win:not([data-theme="dark"]) body.ai-chat-fullscreen[data-ai-fullscreen-theme="graph"] .desktop-controls [data-act="zoom"].is-manual { color: #93c5fd; }
+        @media (max-width: 720px) {
+            html.desktop-win:not(.desktop-fullscreen) .ai-panel.fullscreen .ai-header {
+                min-height: 52px;
+                padding: 36px 14px 10px 14px;
+            }
+            html.desktop-win:not(.desktop-fullscreen) .ai-panel.fullscreen .ai-header::after { display: none; }
+        }
 
         /* Windows 右上角窗口控制按钮栏 */
         .desktop-controls {

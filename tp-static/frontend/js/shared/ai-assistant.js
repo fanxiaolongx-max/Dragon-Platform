@@ -349,14 +349,21 @@
             bottom: 40px;
         }
         .ai-panel.fullscreen {
+            --ai-fs-col: 1080px;
+            --ai-fs-input-col: 1040px;
             inset: 0;
-            width: 100vw;
-            height: 100vh;
+            width: auto;
+            height: auto;
             max-width: none;
             max-height: none;
             border: 0;
             border-radius: 0;
             transform-origin: center;
+        }
+        .ai-panel.fullscreen.is-wide,
+        html.v2-wide .ai-panel.fullscreen {
+            --ai-fs-col: min(1600px, calc(100% - 56px));
+            --ai-fs-input-col: min(1600px, calc(100% - 56px));
         }
         body.ai-chat-fullscreen {
             overflow: hidden !important;
@@ -399,6 +406,8 @@
             color: #0f172a;
             letter-spacing: 0.01em;
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .ai-brand-subtitle {
             margin-top: 3px;
@@ -407,6 +416,8 @@
             color: #64748b;
             font-weight: 500;
             white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .ai-brand-title-compact,
         .ai-brand-subtitle-compact { display:none; }
@@ -426,6 +437,31 @@
             display: flex;
             align-items: center;
             gap: 6px;
+            flex: 0 0 auto;
+        }
+        .ai-action-btn.ai-wide-toggle { display: none; }
+        .ai-panel.fullscreen .ai-action-btn.ai-expand { display: none; }
+        .ai-panel.fullscreen .ai-action-btn.ai-wide-toggle { display: flex; }
+        .ai-action-btn.ai-wide-toggle.is-active {
+            background: rgba(16, 163, 127, 0.14);
+            border-color: rgba(16, 163, 127, 0.45);
+            color: #087f62 !important;
+        }
+        .ai-action-btn.ai-wide-toggle.is-active:hover {
+            background: rgba(16, 163, 127, 0.22);
+            border-color: rgba(16, 163, 127, 0.62);
+            color: #066a52 !important;
+        }
+        html[data-theme="dark"] .ai-action-btn.ai-wide-toggle.is-active,
+        .ai-panel[data-theme="graph"] .ai-action-btn.ai-wide-toggle.is-active {
+            background: rgba(62, 207, 158, 0.18);
+            border-color: rgba(62, 207, 158, 0.5);
+            color: #5eead4 !important;
+        }
+        html[data-theme="dark"] .ai-action-btn.ai-wide-toggle.is-active:hover,
+        .ai-panel[data-theme="graph"] .ai-action-btn.ai-wide-toggle.is-active:hover {
+            background: rgba(62, 207, 158, 0.26);
+            color: #99f6e4 !important;
         }
         .ai-action-btn {
             background: #f1f5f9;
@@ -528,10 +564,16 @@
             border: 1px solid #e6eaf2;
         }
         .ai-panel.fullscreen .ai-chat-body {
-            padding-left: max(28px, calc((100vw - 1080px) / 2));
-            padding-right: max(28px, calc((100vw - 1080px) / 2));
+            padding-left: max(28px, calc((100% - var(--ai-fs-col, 1080px)) / 2));
+            padding-right: max(28px, calc((100% - var(--ai-fs-col, 1080px)) / 2));
         }
         .ai-panel.fullscreen .ai-msg { max-width: min(82%, 880px); }
+        .ai-panel.fullscreen.is-wide .ai-msg,
+        html.v2-wide .ai-panel.fullscreen .ai-msg { max-width: min(88%, 1320px); }
+        .ai-panel.fullscreen.is-wide .ai-msg.user,
+        html.v2-wide .ai-panel.fullscreen .ai-msg.user { max-width: min(74%, 960px); }
+        .ai-panel.fullscreen.is-wide .ai-msg.ai:has(.ai-markdown-table),
+        html.v2-wide .ai-panel.fullscreen .ai-msg.ai:has(.ai-markdown-table) { max-width: min(94%, 1480px); }
         .ai-msg p { margin: 0 0 8px 0; }
         .ai-msg p:last-child { margin: 0; }
         .ai-msg ul, .ai-msg ol {
@@ -837,9 +879,10 @@
             max-width:138px;
         }
         .ai-panel.fullscreen .ai-suggestions,
-        .ai-panel.fullscreen .ai-input-area {
-            padding-left: max(24px, calc((100vw - 1040px) / 2));
-            padding-right: max(24px, calc((100vw - 1040px) / 2));
+        .ai-panel.fullscreen .ai-input-area,
+        .ai-panel.fullscreen .ai-history-panel {
+            padding-left: max(24px, calc((100% - var(--ai-fs-input-col, 1040px)) / 2));
+            padding-right: max(24px, calc((100% - var(--ai-fs-input-col, 1040px)) / 2));
         }
         .ai-suggestions:empty {
             display: none;
@@ -958,8 +1001,30 @@
         .ai-panel[data-theme="graph"] .ai-header {
             border-bottom:1px solid rgba(137,152,201,.18);
             background:radial-gradient(circle at 16% 0%,rgba(91,112,211,.2),transparent 34%),linear-gradient(135deg,#111a2c,#151b30 62%,#211938);
+            color:#e6e8eb;
         }
         .ai-panel[data-theme="graph"] .ai-brand-mark { background:#151d31; border-color:rgba(153,169,224,.25); }
+        .ai-panel[data-theme="graph"] .ai-brand-title { color:#e6e8eb; }
+        .ai-panel[data-theme="graph"] .ai-brand-subtitle { color:#94a3b8; }
+        .ai-panel[data-theme="graph"] .ai-action-btn {
+            background:rgba(30,37,48,.88);
+            border-color:rgba(137,152,201,.28);
+            color:#cbd5e1 !important;
+        }
+        .ai-panel[data-theme="graph"] .ai-action-btn:hover {
+            background:rgba(44,56,78,.95);
+            border-color:rgba(148,163,216,.46);
+            color:#ffffff !important;
+        }
+        .ai-panel[data-theme="graph"] .ai-action-btn.ai-close {
+            background:rgba(239,68,68,.16);
+            border-color:rgba(239,68,68,.32);
+            color:#f87171 !important;
+        }
+        .ai-panel[data-theme="graph"] .ai-action-btn.ai-close:hover {
+            background:rgba(239,68,68,.28);
+            color:#fca5a5 !important;
+        }
         .ai-panel[data-theme="graph"] .ai-chat-body {
             background:radial-gradient(circle at 14% 0%,rgba(86,104,196,.08),transparent 34%),linear-gradient(180deg,#0d1422,#0a101b);
         }
@@ -1005,8 +1070,8 @@
             }
             .ai-panel.fullscreen {
                 inset: 0;
-                width: 100vw;
-                height: 100vh;
+                width: auto;
+                height: auto;
                 border-radius: 0;
             }
             .ai-brand-subtitle { display: none; }
@@ -1040,6 +1105,7 @@
             open: '打开Dragon Claw智能体', title: 'Dragon Claw智能体', titleCompact: 'Dragon Claw', subtitle: '项目知识 · 数据分析 · 运营建议', subtitleCompact: '知识 · 数据 · 运营',
             alertClose: '关闭提醒', alertMonth: '{month} 月报表', alertMore: '展开说说', alertLess: '少提醒点', alertLessDone: '好，接下来 {days} 天不主动打扰你。',
             graph: '知识与指标图谱', history: '历史问答', archive: '查看归档会话', graphTheme: '切换图谱深色主题', lightTheme: '切换明亮主题', expand: '放大窗口', restore: '恢复默认大小',
+            wideMode: '开启宽屏模式（跟随全局）', standardMode: '切回标准宽度（跟随全局）',
             fullscreen: '全屏聊天', exitFullscreen: '退出全屏', close: '关闭', send: '发送消息', stop: '停止生成',
             welcome: '👋 正在读取当前页面，准备为你概括内容…', thinking: 'Dragon Claw 正在思考...',
             placeholder: '向 Dragon Claw 提问有关本页面的内容...', graphLoadFailed: '知识图谱组件加载失败',
@@ -1061,6 +1127,7 @@
             open: 'Open Dragon Claw Agent', title: 'Dragon Claw Agent', titleCompact: 'Dragon Claw', subtitle: 'Project knowledge · Data analysis · Operations', subtitleCompact: 'Knowledge · Data · Ops',
             alertClose: 'Dismiss', alertMonth: 'Month {month} report', alertMore: 'Tell me more', alertLess: 'Remind me less', alertLessDone: 'Got it. I will stay quiet for {days} days.',
             graph: 'Knowledge & Metrics Graph', history: 'Chat history', archive: 'View archived chats', graphTheme: 'Switch to graph dark theme', lightTheme: 'Switch to light theme', expand: 'Expand window', restore: 'Restore default size',
+            wideMode: 'Enable wide layout (global)', standardMode: 'Switch to standard width (global)',
             fullscreen: 'Full-screen chat', exitFullscreen: 'Exit full screen', close: 'Close', send: 'Send message', stop: 'Stop generating',
             welcome: '👋 Reading the current page to prepare a brief overview…', thinking: 'Dragon Claw is thinking...',
             placeholder: 'Ask Dragon Claw about this page or the project...', graphLoadFailed: 'Failed to load the knowledge graph',
@@ -1145,6 +1212,9 @@
                 <button class="ai-action-btn ai-expand" type="button" title="放大窗口" aria-label="放大窗口" aria-pressed="false">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 5V3h12v12h-2"/></svg>
                 </button>
+                <button class="ai-action-btn ai-wide-toggle" type="button" title="开启宽屏模式（跟随全局）" aria-label="开启宽屏模式（跟随全局）" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5v14M20.5 5v14"/><path d="M7 12h10M9.5 9 6.5 12l3 3m5-6 3 3-3 3"/></svg>
+                </button>
                 <button class="ai-action-btn ai-fullscreen" type="button" title="全屏聊天" aria-label="全屏聊天" aria-pressed="false">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
                 </button>
@@ -1194,6 +1264,7 @@
     const archiveCount = archiveOverlay.querySelector('.ai-archive-count');
     const themeBtn = panel.querySelector('.ai-theme-toggle');
     const expandBtn = panel.querySelector('.ai-expand');
+    const wideBtn = panel.querySelector('.ai-wide-toggle');
     const fullscreenBtn = panel.querySelector('.ai-fullscreen');
     const initialMessage = panel.querySelector('#aiInitialMessage');
 
@@ -1236,11 +1307,76 @@
         panel.dataset.theme = assistantTheme;
         proactiveAlert.dataset.theme = assistantTheme;
         archiveOverlay.dataset.theme = assistantTheme;
+        if (panel.classList.contains('fullscreen')) {
+            document.body.dataset.aiFullscreenTheme = assistantTheme;
+        }
         themeBtn.setAttribute('aria-pressed', String(assistantTheme === 'graph'));
         setActionText(themeBtn, aiT(assistantTheme === 'graph' ? 'lightTheme' : 'graphTheme'));
         if (persist) {
             try { localStorage.setItem(AI_THEME_KEY, assistantTheme); } catch (_error) {}
         }
+    }
+    const WIDE_STORAGE_KEY = 'tools_home_wide';
+    function getSameOriginTopWindow() {
+        try {
+            if (window.top && window.top !== window && window.top.location.origin === location.origin) return window.top;
+        } catch (_error) {}
+        return null;
+    }
+    function readGlobalWideMode() {
+        const topWin = getSameOriginTopWindow();
+        if (window.HomeShell?.isWide) return Boolean(window.HomeShell.isWide());
+        if (topWin?.HomeShell?.isWide) return Boolean(topWin.HomeShell.isWide());
+        if (document.documentElement.classList.contains('v2-wide')) return true;
+        if (topWin?.document?.documentElement?.classList?.contains('v2-wide')) return true;
+        try { return localStorage.getItem(WIDE_STORAGE_KEY) === '1'; } catch (_error) { return false; }
+    }
+    function keepChatScrollPosition(change) {
+        if (!chatBody || chatBody.scrollHeight <= chatBody.clientHeight + 1) return change();
+        const atBottom = chatBody.scrollHeight - chatBody.scrollTop - chatBody.clientHeight < 6;
+        const top = chatBody.getBoundingClientRect().top;
+        const anchor = atBottom ? null : [...chatBody.querySelectorAll('.ai-msg')].find(node => node.getBoundingClientRect().bottom > top + 1);
+        const box = anchor?.getBoundingClientRect();
+        const hidden = box && box.height ? Math.max(0, top - box.top) / box.height : 0;
+        const offset = box ? Math.max(0, box.top - top) : 0;
+        change();
+        if (atBottom) chatBody.scrollTop = chatBody.scrollHeight;
+        else if (anchor?.isConnected) {
+            const next = anchor.getBoundingClientRect();
+            chatBody.scrollTop += next.top + hidden * next.height - chatBody.getBoundingClientRect().top - offset;
+        }
+    }
+    function applyWideMode(on) {
+        const wide = Boolean(on);
+        const changed = panel.classList.contains('is-wide') !== wide;
+        if (changed) keepChatScrollPosition(() => panel.classList.toggle('is-wide', wide));
+        if (wideBtn) {
+            wideBtn.classList.toggle('is-active', wide);
+            wideBtn.setAttribute('aria-pressed', String(wide));
+            setActionText(wideBtn, aiT(wide ? 'standardMode' : 'wideMode'));
+        }
+    }
+    function syncGlobalWideMode() {
+        applyWideMode(readGlobalWideMode());
+    }
+    function toggleGlobalWideMode() {
+        const next = !panel.classList.contains('is-wide');
+        const topWin = getSameOriginTopWindow();
+        const shell = window.HomeShell?.setWide ? window.HomeShell : (topWin?.HomeShell?.setWide ? topWin.HomeShell : null);
+        if (shell) {
+            shell.setWide(next);
+        } else {
+            document.documentElement.classList.toggle('v2-wide', next);
+            try { localStorage.setItem(WIDE_STORAGE_KEY, next ? '1' : '0'); } catch (_error) {}
+            window.dispatchEvent(new CustomEvent('tools:widechange', { detail: { wide: next } }));
+            if (topWin) {
+                try {
+                    topWin.document.documentElement.classList.toggle('v2-wide', next);
+                    topWin.dispatchEvent(new CustomEvent('tools:widechange', { detail: { wide: next } }));
+                } catch (_error) {}
+            }
+        }
+        applyWideMode(next);
     }
     function applyContextTheme() {
         applyAssistantTheme(detectPageAssistantTheme() || getFallbackAssistantTheme());
@@ -1260,6 +1396,7 @@
         setActionText(archiveBtn, aiT('archive'));
         setActionText(themeBtn, aiT(assistantTheme === 'graph' ? 'lightTheme' : 'graphTheme'));
         setActionText(expandBtn, panel.classList.contains('expanded') ? aiT('restore') : aiT('expand'));
+        if (wideBtn) setActionText(wideBtn, aiT(panel.classList.contains('is-wide') ? 'standardMode' : 'wideMode'));
         setActionText(fullscreenBtn, panel.classList.contains('fullscreen') ? aiT('exitFullscreen') : aiT('fullscreen'));
         setActionText(panel.querySelector('.ai-close'), aiT('close'));
         archiveOverlay.querySelector('.ai-archive-title').textContent = aiT('archiveTitle');
@@ -1570,12 +1707,37 @@
         panel.style.bottom = panel.dataset.dragBottom;
     }
 
+    function setFullscreen(on, { focusInput = false } = {}) {
+        const fullscreen = Boolean(on);
+        const wasFullscreen = panel.classList.contains('fullscreen');
+        if (fullscreen && !wasFullscreen) {
+            panel.dataset.dragLeft = panel.style.left || '';
+            panel.dataset.dragTop = panel.style.top || '';
+            panel.dataset.dragRight = panel.style.right || '';
+            panel.dataset.dragBottom = panel.style.bottom || '';
+            panel.style.left = '';
+            panel.style.top = '';
+            panel.style.right = '';
+            panel.style.bottom = '';
+        } else if (!fullscreen && wasFullscreen) {
+            restorePanelDragPosition();
+        }
+        panel.classList.toggle('fullscreen', fullscreen);
+        document.body.classList.toggle('ai-chat-fullscreen', fullscreen);
+        if (fullscreen) {
+            document.body.dataset.aiFullscreenTheme = assistantTheme;
+            syncGlobalWideMode();
+        } else {
+            delete document.body.dataset.aiFullscreenTheme;
+        }
+        fullscreenBtn.setAttribute('aria-pressed', fullscreen ? 'true' : 'false');
+        setActionText(fullscreenBtn, fullscreen ? aiT('exitFullscreen') : aiT('fullscreen'));
+        if (focusInput) setTimeout(() => input.focus(), 120);
+    }
+
     panel.querySelector('.ai-close').onclick = () => {
         panel.classList.remove('open');
-        panel.classList.remove('fullscreen');
-        document.body.classList.remove('ai-chat-fullscreen');
-        fullscreenBtn.setAttribute('aria-pressed', 'false');
-        setActionText(fullscreenBtn, aiT('fullscreen'));
+        setFullscreen(false);
         restorePanelDragPosition();
         fab.setAttribute('aria-expanded', 'false');
         scheduleFabIdle();
@@ -1592,23 +1754,8 @@
             panel.style.top = `${position.top}px`;
         });
     };
-    fullscreenBtn.onclick = () => {
-        const fullscreen = panel.classList.toggle('fullscreen');
-        if (fullscreen) {
-            panel.dataset.dragLeft = panel.style.left || '';
-            panel.dataset.dragTop = panel.style.top || '';
-            panel.dataset.dragRight = panel.style.right || '';
-            panel.dataset.dragBottom = panel.style.bottom || '';
-            panel.style.left = '';
-            panel.style.top = '';
-            panel.style.right = '';
-            panel.style.bottom = '';
-        } else restorePanelDragPosition();
-        document.body.classList.toggle('ai-chat-fullscreen', fullscreen);
-        fullscreenBtn.setAttribute('aria-pressed', fullscreen ? 'true' : 'false');
-        setActionText(fullscreenBtn, fullscreen ? aiT('exitFullscreen') : aiT('fullscreen'));
-        setTimeout(() => input.focus(), 120);
-    };
+    if (wideBtn) wideBtn.onclick = toggleGlobalWideMode;
+    fullscreenBtn.onclick = () => setFullscreen(!panel.classList.contains('fullscreen'), { focusInput: true });
     panel.querySelector('.ai-knowledge-graph').onclick = () => openKnowledgeGraph({ mode: 'knowledge' });
     panel.querySelector('.ai-history').onclick = async () => {
         historyPanel.classList.toggle('open');
@@ -1689,11 +1836,7 @@
             return;
         }
         if (!panel.classList.contains('fullscreen')) return;
-        panel.classList.remove('fullscreen');
-        document.body.classList.remove('ai-chat-fullscreen');
-        fullscreenBtn.setAttribute('aria-pressed', 'false');
-        setActionText(fullscreenBtn, aiT('fullscreen'));
-        restorePanelDragPosition();
+        setFullscreen(false);
         input.focus();
     });
     
@@ -1701,6 +1844,22 @@
     scheduleFabIdle(FAB_IDLE_DELAY_MS);
     setTimeout(notifyFabPosition, 0);
     window.addEventListener('tools:languagechange', applyAiLanguage);
+    window.addEventListener('tools:widechange', event => {
+        if (typeof event.detail?.wide === 'boolean') applyWideMode(event.detail.wide);
+        else syncGlobalWideMode();
+    });
+    window.addEventListener('storage', event => {
+        if (!event.key || event.key === WIDE_STORAGE_KEY) syncGlobalWideMode();
+    });
+    try {
+        const wideObserver = new MutationObserver(syncGlobalWideMode);
+        wideObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        const topWin = getSameOriginTopWindow();
+        if (topWin?.document?.documentElement) {
+            wideObserver.observe(topWin.document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        }
+    } catch (_error) {}
+    syncGlobalWideMode();
     applyAiLanguage();
 
     // 代码块右上角的复制按钮：所有用公共 Markdown 渲染的地方（聊天、共享对话、悬浮助手、文件预览）共用一个监听
@@ -2306,13 +2465,14 @@
 
     function buildProactivePrompt(digest, point) {
         const en = getAiLang() === 'en';
+        const reference = digest.taskRef && (!point || point.topic === '临期任务') ? ' ' + digest.taskRef : '';
         if (point) {
-            return en ? `Explain this item from the month ${digest.month} report: ${point.text}. Compare it with earlier snapshots, say which groups hold it back, and what to do first. Do not show ticket numbers.`
-                : `说说 ${digest.month} 月报表里的这一项：${point.text}。对比之前的快照，看看主要是哪些客户群拖后腿，先做什么最有用。不要展示具体单号。`;
+            return en ? `Explain this item from the month ${digest.month} report: ${point.text}. Compare it with earlier snapshots, say which groups hold it back, and what to do first. Do not show ticket numbers in this reply.${reference}`
+                : `说说 ${digest.month} 月报表里的这一项：${point.text}。对比之前的快照，看看主要是哪些客户群拖后腿，先做什么最有用。本轮不要展示具体单号。${reference}`;
         }
         const lines = digest.points.map(item => `- ${item.text}`).join('\n');
-        return en ? `${digest.headline}\n${lines}\nWalk me through these items from the month ${digest.month} report: what changed, and what to do first. Do not show ticket numbers.`
-            : `${digest.headline}\n${lines}\n结合 ${digest.month} 月报表和之前的快照，展开说说这几项：变化在哪，先处理哪个。不要展示具体单号。`;
+        return en ? `${digest.headline}\n${lines}\nWalk me through these items from the month ${digest.month} report: what changed, and what to do first. Do not show ticket numbers in this reply.${reference}`
+            : `${digest.headline}\n${lines}\n结合 ${digest.month} 月报表和之前的快照，展开说说这几项：变化在哪，先处理哪个。本轮不要展示具体单号。${reference}`;
     }
 
     function hideProactiveAlert({ reason = 'auto' } = {}) {
