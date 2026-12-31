@@ -64,6 +64,14 @@ app.whenReady().then(async () => {
     await evaluate('document.querySelector(".ai-fab").dispatchEvent(new PointerEvent("pointerenter"));0');
     assert.equal(await shown(), false, 'hovering the icon stays quiet otherwise');
 
+    digest.taskRef = '[expedite:42:1798711200000:1]';
+    digest.points[0] = { topic: '临期任务', text: '2 单一天内到期' };
+    await open(); await until(shown, 'task reminder');
+    await evaluate('document.querySelector(".ai-proactive-alert-point").click();0');
+    await until(() => chats.length === 2, 'task chat');
+    assert.ok(chats[1].messages.at(-1).content.includes(digest.taskRef));
+    assert.equal(await evaluate('document.body.innerText.includes("[expedite:")'), false);
+
     accept = false;
     await open(); await until(() => sent.length === 1, 'claim');
     await wait(300);

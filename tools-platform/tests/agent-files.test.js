@@ -56,8 +56,9 @@ test.before(async () => {
     await new Promise(resolve => server.once('listening', resolve));
     base = `http://127.0.0.1:${server.address().port}`;
 });
-test.after(() => {
+test.after(async () => {
     server?.close();
+    await require('../backend/models/control-db').closeDatabase().catch(() => {});
     fs.rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -249,4 +250,49 @@ test('audio files can be viewed inline via /view and downloaded via /download', 
     const statData = await statRes.json();
     assert.equal(statData.kind, 'audio');
     assert.equal(statData.previewable, true);
+});
+
+test('non-default team tenant multipart /api/ai/uploads preserves tenant context for preview and agent vision tools', async () => {
+    const authUsers = require('../backend/models/auth-users-repository');
+    const authSessions = require('../backend/models/auth-sessions-repository');
+    const { checkAuth } = require('../backend/middleware/auth');
+    const { tenantMiddleware } = require('../backend/models/tenant-context');
+    const artifacts = require('../backend/models/agent-artifacts');
+    const aiRoutes = require('../backend/routes/ai');
+
+    await authUsers.createUser({ username: 'nicole', role: 'admin', tenantId: 'team_nicole', passwordHash: 'fixture' });
+    const token = 'test-nicole-token-' + Date.now();
+    await authSessions.saveSession(token, 'nicole', 'admin', Date.now() + 60_000, 'team_nicole');
+
+    const app = express();
+    app.use('/api', checkAuth);
+    app.use('/api', tenantMiddleware);
+    app.use('/api/ai', aiRoutes);
+    app.use('/api/agent-files', router);
+    const srv = app.listen(0, '127.0.0.1');
+    await new Promise(resolve => srv.once('listening', resolve));
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    try {
+        const fd = new FormData();
+        fd.append('files', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])], { type: 'image/jpeg' }), 'festival.jpg');
+        const up = await fetch(`${url}/api/ai/uploads`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            body: fd
+        });
+        assert.equal(up.status, 200);
+        const data = await up.json();
+        const file = data.files[0];
+        assert.ok(file?.path.includes('team_nicole-'), `expected team_nicole dir, got: ${file?.path}`);
+        assert.ok(!file.path.includes('default-'), `must not fall back to default tenant: ${file.path}`);
+        assert.equal(artifacts.ownsFile('team_nicole::nicole', file.path), true);
+        assert.deepEqual(artifacts.uploadsIn('team_nicole::nicole', [`- [festival.jpg](<${file.path}>)`]), [file.path]);
+
+        const raw = await fetch(`${url}/api/agent-files/raw?path=${encodeURIComponent(file.path)}`, {
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        assert.equal(raw.status, 200, 'team user must be able to preview their own uploaded image');
+    } finally {
+        srv.close();
+    }
 });

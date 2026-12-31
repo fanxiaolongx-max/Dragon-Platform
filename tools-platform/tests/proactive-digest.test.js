@@ -18,7 +18,7 @@ const ticket = (id, daysUntilDue, owner = '张三 00123456') => ({ id, owner, da
 const event = (name, date, hour = 10, topics = []) => ({ event: name, date, hour, topics, digestId: 'a' });
 
 test('merges changes, tasks and good news into one short reminder', () => {
-    const digest = buildDigest({ now: NOW, habits: none, followups: { items: [ticket('SECRET-1', 1), ticket('SECRET-2', 1, '李四'), ticket('SECRET-3', 6)] }, metrics: metrics([
+    const digest = buildDigest({ now: NOW, habits: none, followups: { snapshot: { rowId: 42 }, items: [ticket('SECRET-1', 1), ticket('SECRET-2', 1, '李四'), ticket('SECRET-3', 6)] }, metrics: metrics([
         row('稽查', 'TE', '84%', '71%', '≥ 80%', { previousFailing: false }),
         row('拦截', 'ORG', '10', '51', '≤ 50', { previousFailing: false }),
         row('收编', 'ET', '11%', '11%', '≥ 55%'), row('收编', 'VDF', '39%', '39%', '≥ 55%'),
@@ -28,6 +28,7 @@ test('merges changes, tasks and good news into one short reminder', () => {
         '2 单一天内到期（张三等 2 人）', '稽查 84% → 71%，目标 80%（TE）', '拦截 10 → 51，上限 50（ORG）'
     ]);
     assert.equal(digest.urgent, true);
+    assert.equal(digest.taskRef, `[expedite:42:${NOW}:1]`);
     assert.doesNotMatch(JSON.stringify(digest), /SECRET-|00123456/);
 });
 

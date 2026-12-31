@@ -11,6 +11,7 @@ const aiSettingsRepo = require('../models/ai-settings-repository');
 const aiProviderClient = require('../models/ai-provider-client');
 const images = require('../models/ai-report-images');
 const multer = require('multer');
+const { getTenantId, runWithTenant } = require('../models/tenant-context');
 const { redactValue, redactText } = require('../models/ai-sensitive-data');
 
 const { AsyncLocalStorage } = require('node:async_hooks');
@@ -1007,7 +1008,10 @@ async function galleryPictureForAi(item){
         return null;
     }
 }
-router.post('/images', (req, res, next) => multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('file')(req, res, error => error ? res.status(400).json({ error: error.code === 'LIMIT_FILE_SIZE' ? '图片不能超过 5MB' : error.message }) : next()),
+router.post('/images', (req, res, next) => {
+    const tenantId = getTenantId();
+    multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } }).single('file')(req, res, error => runWithTenant(tenantId, () => (error ? res.status(400).json({ error: error.code === 'LIMIT_FILE_SIZE' ? '图片不能超过 5MB' : error.message }) : next())));
+},
     handle(async (req, res) => res.json(await images.save({ bytes: req.file?.buffer, name: req.file?.originalname || '上传的图片', source: 'upload', user: user(req) }))));
 router.get('/images/:id', handle(async (req, res) => {
     const image = await images.read(req.params.id);

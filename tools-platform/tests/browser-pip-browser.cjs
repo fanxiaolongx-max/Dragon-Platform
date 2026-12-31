@@ -112,6 +112,43 @@ app.whenReady().then(async () => {
     await shot('pip-web-chat-full');
     await run(`document.querySelector('.dc-pip-card [data-pip=close]').click()`);
     await until(async () => !(await run(`document.body.classList.contains('dc-pip')`)), 'browser closed from the card');
+    // 小窗出现后一直保留：换对话、工作区展开、技能中心、换工具都不收起，只有用户关闭或改为并排才消失
+    await run(`localStorage.setItem('dragon_browser_layout_chat','split');HomeToolFrame.open('/tools/fixture');void 0`);
+    await run('DragonBrowserSidebar.open()'); await until(docked, 'browser over the tool');
+    const staysSmall = async label => {
+        await until(async () => await docked() && await run(`document.querySelector('.dc-browser-panel').classList.contains('is-pip')`), label);
+        const [page, view] = [await box('.home-main'), await box('.dc-browser-panel')];
+        assert.ok(view.w > 200 && view.w < 430 && page.w > 700, label + ': ' + JSON.stringify([page, view]));
+        assert.equal(await run('DragonBrowserSidebar.isOpen()'), true, label);
+    };
+    // 期间一帧都不能消失
+    await run(`window.gone=0;new MutationObserver(()=>{if(!document.body.classList.contains('dc-pip'))gone++;}).observe(document.body,{attributes:true,attributeFilter:['class']});void 0`);
+    await run(`document.querySelector('[data-v2-float=newChat]').click()`);
+    await staysSmall('a new conversation keeps the small browser');
+    assert.equal(await run(`document.body.classList.contains('v2-tool-open')`), false);
+    await run(`DragonClawWorkspace.showExternal({ title: 'Side', open: true });void 0`);
+    await staysSmall('the workspace opens beside it');
+    const [chat, side] = [await box('.home-main'), await box('#dcWorkspacePanel')];
+    assert.ok(side.w > 250 && Math.abs(chat.x + chat.w - side.x) <= 2 && side.x + side.w <= 1502, 'the conversation makes room for the workspace: ' + JSON.stringify([chat, side]));
+    await shot('pip-web-workspace');
+    // 抓取自动唤起浏览器时，不收起正在看的工作区
+    await run(`dispatchEvent(new CustomEvent('dragon-claw:browser-update',{detail:{}}));void 0`); await wait(200);
+    assert.equal(await run('DragonClawWorkspace.isPanelOpen()'), true, 'automatic updates leave the workspace open');
+    await run(`dispatchEvent(new CustomEvent('home:hub',{detail:{open:true}}));void 0`);
+    await staysSmall('the skill hub keeps it');
+    await run(`dispatchEvent(new CustomEvent('home:hub',{detail:{open:false}}));HomeToolFrame.open('/tools/second');void 0`);
+    await staysSmall('another tool keeps it');
+    await run(`document.querySelector('.dc-pip-hit').click()`);
+    await until(async () => await docked() && await run(`document.querySelector('.home-main').classList.contains('is-pip')`), 'browser in front');
+    await run(`document.getElementById('homeSidebar').insertAdjacentHTML('beforeend','<button data-conversation-id="c1"></button>');document.querySelector('[data-conversation-id=c1]').click()`);
+    await staysSmall('choosing a conversation brings it to the front');
+    await run(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await wait(100);
+    await staysSmall('Escape does not close the small browser');
+    assert.equal(await run('gone'), 0, 'it never disappeared while switching');
+    await run(`document.querySelector('.dc-pip-card [data-pip=close]').click()`);
+    await until(async () => !(await run(`document.body.classList.contains('dc-pip')`)), 'closed by the user');
+    await run(`document.querySelector('[data-v2-float=newChat]').click()`); await wait(200);
+    assert.equal(await run('DragonBrowserSidebar.isOpen()'), false, 'it stays closed afterwards');
     host.setSize(600, 800); await wait(150);
     await run('DragonBrowserSidebar.open()'); await wait(200);
     assert.equal(await run(`document.body.classList.contains('dc-pip')`), false, 'narrow screens keep the drawer');
@@ -123,7 +160,9 @@ app.whenReady().then(async () => {
     await open(true);
     const native = await stack.openAgentPage({ url: base + '/page', pipAware: true });
     await native.webContents.loadURL(base + '/page');
-    const views = () => host.getBrowserViews();
+    // 缩成小窗后页面仍挂在主窗口上，只在右下角露 1 个像素，不算显示
+    const views = () => host.getBrowserViews().filter(view => { const b = view.getBounds(), [w, h] = host.getContentSize(); return b.x < w - 1 && b.y < h - 1; });
+    const lively = async label => { const frames = await native.webContents.executeJavaScript(`new Promise(r=>{let n=0;setTimeout(()=>r(n),500);(function f(){n++;requestAnimationFrame(f)})()})`); assert.ok(frames > 10, label + ': the page keeps rendering, got ' + frames); };
     const overlay = () => views().find(view => view.webContents.getURL().endsWith('pip-overlay.html'));
     await until(() => views().length === 2 && overlay(), 'native page and mirrored card');
     assert.equal(views().at(-1), overlay(), 'the mirrored card stays above the native page');
@@ -159,6 +198,7 @@ app.whenReady().then(async () => {
     await until(async () => { const r = await native.webContents.executeJavaScript('window.__dragonPipRect'), p = await panelBox(); return p.bottom <= r.y || p.right <= r.x || p.y >= r.y + r.height || p.x >= r.x + r.width; }, 'the panel keeps clear while the card moves');
     await pointer([['down', 0, 0], ['up', 0, 0]]);
     await until(async () => views().length === 0 && await docked(), 'browser shrinks into the card');
+    await lively('small');
     assert.ok((await box('.home-main')).w >= 1490);
     const snapshotColor = await run(`(() => { const i = document.querySelector('.dc-pip-snapshot'), c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return [i.hidden, ...x.getImageData(50, 50, 1, 1).data]; })()`);
     assert.ok(snapshotColor[0] === false && snapshotColor[2] > 130 && snapshotColor[1] < 60, 'the small browser keeps showing the page: ' + snapshotColor);
@@ -169,12 +209,21 @@ app.whenReady().then(async () => {
     await until(async () => { const r = await panelBox(); return views().length === 0 && Math.abs(r.vh - r.bottom - 18) <= 1; }, 'the panel returns to its corner once the card is gone');
     await run(`document.querySelector('.dc-pip-hit').click()`);
     await until(() => views().length === 2, 'browser back to full size');
+    await lively('full again');
     assert.deepEqual(await native.webContents.executeJavaScript('widths'), [], 'the web page is not re-laid out by swapping');
     // 浏览器开着时打开另一个工具：工具铺满，浏览器留作小窗
     await run(`HomeToolFrame.open('/tools/second');void 0`);
     await until(async () => views().length === 0 && await docked(), 'new tool in front, browser kept');
+    // 离开工具去新对话：小窗留着，画面继续更新（抓取在后台照常进行）
+    await run(`document.querySelector('[data-v2-float=newChat]').click()`); await wait(400);
+    assert.deepEqual(await run(`[document.body.classList.contains('dc-pip'),document.body.classList.contains('v2-tool-open')]`), [true, false], 'the desktop browser stays small over a new conversation');
+    await until(async () => views().length === 0 && await docked(), 'still the small card');
+    await lively('small over a conversation');
+    await native.webContents.executeJavaScript(`document.body.style.background='#06f'`);
+    await until(() => run(`(() => { const i = document.querySelector('.dc-pip-snapshot'), c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const p = x.getImageData(50, 50, 1, 1).data; return p[2] > 200 && p[0] < 80; })()`), 'the page keeps running and showing');
     await run(`document.querySelector('.dc-pip-card [data-pip=close]').click()`);
     await until(() => run(`document.getElementById('dcBrowserPanel').hidden`), 'close from the card');
+    await until(() => host.getBrowserViews().length === 0, 'nothing is left on the window after closing');
     assert.equal(BrowserWindow.getAllWindows().length <= 2, true, 'the parking window is released');
     console.log('PASS: picture in picture on web and desktop — full-size browser, live draggable card, swap both ways, split preference, no re-layout.');
 }).catch(error => { console.error(error); failed = true; }).finally(async () => {

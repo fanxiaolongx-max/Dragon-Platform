@@ -79,3 +79,26 @@ test('refuses an oversized packet and an over-limit decompressed file', () => {
         assert.throws(() => chunks.assemble(id, 'alice'), /20MB/);
     });
 });
+
+test('supports fine-grained 12KB-60KB chunks for large images without hitting MAX_CHUNKS', () => {
+    runWithTenant('default', () => {
+        const original = crypto.randomBytes(4 * 1024 * 1024); // 4MB incompressible image-like payload
+        const base64 = original.toString('base64');
+        const sha256 = crypto.createHash('sha256').update(original).digest('hex');
+        const chunkChars = 12 * 1024; // smallest adaptive tier (456 chunks > old 256 limit!)
+        const parts = [];
+        for (let i = 0; i < base64.length; i += chunkChars) parts.push(base64.slice(i, i + chunkChars));
+        assert.ok(parts.length > 400, `expected >400 chunks at 12KB tier, got ${parts.length}`);
+        const id = uploadId();
+        let progress;
+        parts.forEach((data, index) => {
+            progress = chunks.receive(index === 0
+                ? { uploadId: id, index, total: parts.length, data, name: 'photo.png', gzip: false, sha256 }
+                : { uploadId: id, index, data }, 'alice');
+        });
+        assert.equal(progress.done, true);
+        const file = chunks.assemble(id, 'alice');
+        assert.equal(file.originalname, 'photo.png');
+        assert.ok(original.equals(file.buffer), '4MB fine-grained chunked image restores byte-exact');
+    });
+});

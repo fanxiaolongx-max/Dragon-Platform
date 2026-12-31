@@ -13,16 +13,20 @@
             'sla.dialog.cancel': '取消',
             'sla.description': 'Task SLA & 风险监控全局中台，整改/常规/专项三表合一，SLA预警呼吸灯',
             'sla.sticky.title': '核心数据舱：',
+            'sla.sticky.titleCount': '核心数据舱（{count}个指标）：',
             'sla.sticky.empty': '(当前未配置指标，请在下方独立表格中点击"指标"添加)',
             'sla.sticky.noData': '(当前未导入数据，点击右侧"预警配置"可配置已知指标目标)',
             'sla.sticky.noMatchedRules': '(已有数据源但暂无匹配指标，请点击表格“指标”或“指标总览”检查规则关键字)',
             'sla.sticky.targetConfig': '预警配置',
             'sla.sticky.expand': '展开多行',
             'sla.sticky.jump': '点击查看对应的表',
+            'sla.sticky.configHint': '右键修改预警配置',
             'sla.sticky.jumpMissing': '这个指标的来源表没有在本次导入中',
             'sla.sticky.collapse': '收起多行',
             'sla.modal.targetTitle': '配置分月目标与预警方向',
             'sla.modal.saveTargets': '保存全网预警配置',
+            'sla.modal.targetOneTitle': '预警配置：{name}',
+            'sla.modal.saveOneTarget': '保存这个指标',
             'sla.modal.rulesTitle': '全量指标规则总览',
             'sla.modal.rulesSearch': '搜索表名、指标名、字段、关键字、分类...',
             'sla.modal.crossOnly': '只看跨表规则',
@@ -433,16 +437,20 @@
             'sla.dialog.cancel': 'Cancel',
             'sla.description': 'Global Task SLA and risk monitoring console combining rectification, regular risk, and special risk tables.',
             'sla.sticky.title': 'Core Metrics:',
+            'sla.sticky.titleCount': 'Core Metrics ({count}):',
             'sla.sticky.empty': '(No metrics configured. Click "Metrics" in a table below to add one.)',
             'sla.sticky.noData': '(No data imported. Use "Alert Config" on the right to configure known metric targets.)',
             'sla.sticky.noMatchedRules': '(Data imported, but no rules matched yet. Check table "Metrics" or "All Metrics" keywords.)',
             'sla.sticky.targetConfig': 'Alert Config',
             'sla.sticky.expand': 'Expand',
             'sla.sticky.jump': 'Click to open the source sheet',
+            'sla.sticky.configHint': 'Right-click to edit its alert',
             'sla.sticky.jumpMissing': 'The source sheet of this metric is not in the current import',
             'sla.sticky.collapse': 'Collapse',
             'sla.modal.targetTitle': 'Configure Monthly Targets and Alert Direction',
             'sla.modal.saveTargets': 'Save Global Alert Config',
+            'sla.modal.targetOneTitle': 'Alert Config: {name}',
+            'sla.modal.saveOneTarget': 'Save This Metric',
             'sla.modal.rulesTitle': 'All Metric Rules',
             'sla.modal.rulesSearch': 'Search table, metric, field, keyword, category...',
             'sla.modal.crossOnly': 'Cross-table rules only',
@@ -878,7 +886,8 @@
         setText('.sticky-bar-title', t('sla.sticky.title'));
         setHtml('#sticky-bar-content', `<span style="color:#888;">${t('sla.sticky.empty')}</span>`);
         setText('#btn-target-config', t('sla.sticky.targetConfig'));
-        setText('#btn-expand-metrics', t('sla.sticky.expand'));
+        const stickyBarEl = document.getElementById('global-sticky-bar');
+        setText('#btn-expand-metrics', t(stickyBarEl?.classList.contains('expanded') ? 'sla.sticky.collapse' : 'sla.sticky.expand'));
         setText('#target-modal h3', t('sla.modal.targetTitle'));
         setText('#target-modal .btn-save', t('sla.modal.saveTargets'));
         const targetViewToggle = document.getElementById('target-view-toggle');

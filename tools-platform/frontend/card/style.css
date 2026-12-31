@@ -78,6 +78,8 @@ body { max-width: none; padding: 0; color: var(--cw-text); font: 16px/1.6 -apple
 .cw.theater .cw-cue { bottom: 24px; }
 .cw.theater .cw-leave { display: grid; place-items: center; position: fixed; z-index: 21; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 50%; background: #0008; color: #fff; opacity: .55; }
 .cw .cw-leave span { display: none; }
+.cw.theater .cw-spin { display: none; }
+@media (orientation: portrait) { .cw.theater.tv .cw-spin { display: grid; right: calc(64px + env(safe-area-inset-right)); } }
 
 /* 手机横过来：按钮放到右边 */
 @media (orientation: landscape) and (max-height: 520px) {

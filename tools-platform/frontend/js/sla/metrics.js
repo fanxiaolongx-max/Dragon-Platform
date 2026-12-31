@@ -203,6 +203,51 @@ function initSLATargetMonthSelect() {
 
 window.expandedSubMetrics = window.expandedSubMetrics || new Set();
 
+let metricI18nFetchPromise = null;
+
+function getSLAMetricI18nMap(explicitMap) {
+    const cached = (typeof window.getCachedMetricRulePrefs === 'function' && window.getCachedMetricRulePrefs()?.i18nMap) || {};
+    const globalMap = (window.GlobalMetricI18nMap && typeof window.GlobalMetricI18nMap === 'object') ? window.GlobalMetricI18nMap : {};
+    if (explicitMap && typeof explicitMap === 'object' && Object.keys(explicitMap).length) {
+        return { ...cached, ...globalMap, ...explicitMap };
+    }
+    return { ...cached, ...globalMap };
+}
+
+function translateSLAMetricLabel(label, explicitMap) {
+    const raw = String(label || '').trim();
+    if (!raw) return '';
+    const lang = window.ToolsI18n ? window.ToolsI18n.getLanguage() : 'zh-CN';
+    if (lang !== 'en-US') return raw;
+    const map = getSLAMetricI18nMap(explicitMap);
+    if (map[raw]) return map[raw];
+    const stripped = raw.replace(/^[^\p{L}\p{N}\u4e00-\u9fff]+/u, '').trim();
+    return (stripped && map[stripped]) || raw;
+}
+
+function ensureSLAMetricI18nMap() {
+    if (typeof API === 'undefined' || !API || typeof API.get !== 'function') return;
+    if (Object.keys(getSLAMetricI18nMap()).length > 0 || metricI18nFetchPromise) return;
+    const mode = typeof API.getSourceMode === 'function' ? API.getSourceMode('sla_data') : 'auto';
+    const query = mode === 'auto' ? '' : `?mode=${encodeURIComponent(mode)}`;
+    metricI18nFetchPromise = API.get(`/api/sla/config${query}`).then(configData => {
+        const map = configData?.prefs?.i18nMap;
+        if (map && typeof map === 'object' && Object.keys(map).length > 0) {
+            window.GlobalMetricI18nMap = { ...(window.GlobalMetricI18nMap || {}), ...map };
+            renderTopStickyBar();
+        }
+    }).catch(() => {}).finally(() => {
+        metricI18nFetchPromise = null;
+    });
+}
+
+function getSubMetricToggleLabel(isOpen) {
+    const key = isOpen ? 'sla.rules.collapse' : 'sla.rules.expand';
+    const translated = typeof SLAT === 'function' ? SLAT(key) : key;
+    if (translated && translated !== key) return translated;
+    return isOpen ? '收起子指标' : '展开子指标';
+}
+
 function toggleMetricSub(btn, explicitKey) {
     const item = btn ? btn.closest('.info-item') : null;
     const group = btn ? btn.closest('.info-group') : null;
@@ -217,7 +262,7 @@ function toggleMetricSub(btn, explicitKey) {
         if (item) item.classList.add('sub-open');
         if (group) group.classList.add('sub-open');
         btn.innerHTML = '▴';
-        btn.title = '收起子指标';
+        btn.title = getSubMetricToggleLabel(true);
         if (metricKey) window.expandedSubMetrics.add(metricKey);
         if (item && typeof item.scrollIntoView === 'function') {
             try { item.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' }); } catch (e) {}
@@ -228,7 +273,7 @@ function toggleMetricSub(btn, explicitKey) {
         if (item) item.classList.remove('sub-open');
         if (group) group.classList.remove('sub-open');
         btn.innerHTML = '▾';
-        btn.title = '展开子指标';
+        btn.title = getSubMetricToggleLabel(false);
         if (metricKey) window.expandedSubMetrics.delete(metricKey);
     }
     syncStickyBarSubExpandedState();
@@ -255,7 +300,9 @@ function getMetricWarningState(metric, targetMap, month) {
     const type = targetMap.type || 'gte';
     const isWarn = (type === 'gte' && current < target) || (type === 'lte' && current > target);
     const suffix = String(metric.value).includes('%') ? '%' : '';
-    return { isWarn, gap: isWarn ? `${type === 'lte' ? '超' : '差'} ${+Math.abs(target - current).toFixed(2)}${suffix}` : '' };
+    const isEn = typeof window !== 'undefined' && window.ToolsI18n && window.ToolsI18n.getLanguage() === 'en-US';
+    const prefix = isEn ? (type === 'lte' ? 'Over' : 'Short') : (type === 'lte' ? '超' : '差');
+    return { isWarn, gap: isWarn ? `${prefix} ${+Math.abs(target - current).toFixed(2)}${suffix}` : '' };
 }
 
 function renderTopStickyBar() {
@@ -263,20 +310,29 @@ function renderTopStickyBar() {
     const btnExpand = document.getElementById('btn-expand-metrics');
     const btnTarget = document.getElementById('btn-target-config');
     const title = document.querySelector('.sticky-bar-title');
-    const collator = new Intl.Collator('zh-Hans-CN-u-co-pinyin', {
+    const isEn = window.ToolsI18n && window.ToolsI18n.getLanguage() === 'en-US';
+    if (isEn) ensureSLAMetricI18nMap();
+    const collator = new Intl.Collator(isEn ? 'en' : 'zh-Hans-CN-u-co-pinyin', {
         numeric: true,
         sensitivity: 'base'
     });
-    const keys = Object.keys(window.GlobalMetrics).sort((a, b) => {
+    const keys = Object.keys(window.GlobalMetrics || {}).sort((a, b) => {
         const left = window.GlobalMetrics[a] || {};
         const right = window.GlobalMetrics[b] || {};
-        const labelCompare = collator.compare(String(left.label || ''), String(right.label || ''));
+        const leftLabel = translateSLAMetricLabel(left.label);
+        const rightLabel = translateSLAMetricLabel(right.label);
+        const labelCompare = collator.compare(leftLabel, rightLabel);
         return labelCompare || String(a).localeCompare(String(b), 'en', { numeric: true });
     });
     const cm = getSLATargetMonth();
     if (title) {
-        const baseTitle = SLAT('sla.sticky.title') || '核心数据舱：';
-        title.textContent = `${baseTitle.replace(/：$/, '')}（${keys.length}个指标）：`;
+        const counted = SLAT('sla.sticky.titleCount', { count: keys.length });
+        if (counted && counted !== 'sla.sticky.titleCount') {
+            title.textContent = counted;
+        } else {
+            const baseTitle = SLAT('sla.sticky.title') || '核心数据舱：';
+            title.textContent = `${baseTitle.replace(/[：:]$/, '')}（${keys.length}个指标）：`;
+        }
     }
     
     // Always show target config button so users can configure targets without importing files
@@ -301,10 +357,11 @@ function renderTopStickyBar() {
     }
 
     let html = '';
-    const jumpTitle = escapeHTML(SLAT('sla.sticky.jump'));
+    const jumpTitle = escapeHTML(`${SLAT('sla.sticky.jump')} · ${SLAT('sla.sticky.configHint')}`);
     keys.forEach(k => {
         const m = window.GlobalMetrics[k];
-        const { isWarn, gap } = getMetricWarningState(m, window.GlobalTargets[k], cm);
+        const displayLabel = translateSLAMetricLabel(m.label);
+        const { isWarn, gap } = getMetricWarningState(m, (window.GlobalTargets || {})[k], cm);
         const gapHtml = gap ? `<span class="metric-gap">${gap}</span>` : '';
         const highlightClass = isWarn ? 'metric-warn-highlight' : '';
         const colorClass = isWarn ? 'danger' : m.color;
@@ -316,19 +373,20 @@ function renderTopStickyBar() {
             const openClass = isSubOpen ? 'open' : '';
             subHtml = `<div class="sub-metrics-list ${openClass}" style="${displayStyle} margin-top:4px; padding-top:4px; border-top:1px dashed rgba(255,255,255,0.2); font-size:12px;">`;
             const subItems = m.subMetrics.map((sm, index) => {
-                return `<span class="metric-sub-jump" role="button" tabindex="0" data-sub-index="${index}" title="${escapeHTML(m.label)} (${escapeHTML(sm.category)}) · ${jumpTitle}">${escapeHTML(sm.category)}: <strong style="color:#e9b560">${escapeHTML(String(sm.value))}</strong></span>`;
+                const displayCat = translateSLAMetricLabel(sm.category);
+                return `<span class="metric-sub-jump" role="button" tabindex="0" data-sub-index="${index}" title="${escapeHTML(displayLabel)} (${escapeHTML(displayCat)}) · ${jumpTitle}">${escapeHTML(displayCat)}: <strong style="color:#e9b560">${escapeHTML(String(sm.value))}</strong></span>`;
             });
             subHtml += subItems.join(' | ') + `</div>`;
         }
 
         const expandBtn = (m.subMetrics && m.subMetrics.length > 0)
-            ? `<span onclick="toggleMetricSub(this)" class="metric-sub-toggle-btn" title="${isSubOpen ? '收起子指标' : '展开子指标'}">${isSubOpen ? '▴' : '▾'}</span>`
+            ? `<span onclick="toggleMetricSub(this)" class="metric-sub-toggle-btn" title="${escapeHTML(getSubMetricToggleLabel(isSubOpen))}">${isSubOpen ? '▴' : '▾'}</span>`
             : '';
 
         const itemSubClass = isSubOpen ? 'sub-open' : '';
         html += `<div class="info-group ${itemSubClass}"><div class="info-item ${highlightClass} ${itemSubClass}" data-metric-key="${escapeHTML(k)}" style="flex-direction:column; align-items:flex-start;">
             <div style="display:flex; align-items:center; width:100%;">
-                <span class="metric-jump" role="button" tabindex="0" title="${jumpTitle}"><span class="info-label">${escapeHTML(m.label)}:</span>
+                <span class="metric-jump" role="button" tabindex="0" title="${jumpTitle}"><span class="info-label">${escapeHTML(displayLabel)}:</span>
                 <span class="info-value ${colorClass}">${escapeHTML(String(m.value))}</span>${gapHtml}</span>${expandBtn}
             </div>
             ${subHtml}
@@ -366,6 +424,7 @@ function collectSavedCustomMetricTargets(prefs, targetKeys, labelMap) {
 
 let targetModalState = {
     view: 'cards',
+    only: '',   // 只配置这一个指标（在数据舱里右键打开），空为全部
     items: [],
     draft: {}
 };
@@ -466,6 +525,10 @@ function getTargetModalStats() {
 function renderTargetModalTitleStats() {
     const title = document.querySelector('#target-modal .modal-header h3');
     if (!title) return;
+    if (targetModalState.only) {
+        title.textContent = SLAT('sla.modal.targetOneTitle', { name: targetModalState.items[0]?.displayLabel || '' });
+        return;
+    }
     const stats = getTargetModalStats();
     const titleText = SLAT('sla.modal.targetTitle');
     title.innerHTML = `${escapeHTML(titleText)} <span class="target-title-stats">${escapeHTML(SLAT('sla.metric.targetStats', stats))}</span>`;
@@ -500,7 +563,8 @@ function renderTargetCards() {
             const rawValue = Object.prototype.hasOwnProperty.call(draft, String(i)) ? draft[String(i)] : '';
             const value = rawValue ?? '';
             const emptyClass = String(value).trim() === '' ? ' empty-target-cell' : '';
-            inputsHtml += `<div class="month-input-group${emptyClass}">
+            const currentClass = targetModalState.only && String(i) === String(getSLATargetMonth()) ? ' current-target-month' : '';
+            inputsHtml += `<div class="month-input-group${emptyClass}${currentClass}">
                 <label>${SLAT('sla.metric.monthLabel', { month: i })}</label>
                 <input class="target-month-input${emptyClass ? ' empty-target-input' : ''}" type="number" step="0.01" data-key="${item.key}" data-month="${i}" value="${escapeHTML(value)}" placeholder="${SLAT('sla.metric.targetPh')}">
             </div>`;
@@ -571,14 +635,19 @@ function renderTargetModalList() {
     const modalList = document.getElementById('target-modal-list');
     if (!modalList) return;
     const modal = document.getElementById('target-modal');
-    if (modal) modal.classList.toggle('target-modal-table-mode', targetModalState.view === 'table');
+    const asTable = targetModalState.view === 'table' && !targetModalState.only;
+    if (modal) {
+        modal.classList.toggle('target-modal-table-mode', asTable);
+        modal.classList.toggle('target-modal-single', Boolean(targetModalState.only));
+        modal.querySelector('.btn-save').textContent = SLAT(targetModalState.only ? 'sla.modal.saveOneTarget' : 'sla.modal.saveTargets');
+    }
     renderTargetViewToggle();
     if (!targetModalState.items.length) {
         renderTargetModalTitleStats();
         modalList.innerHTML = `<div style="text-align:center;padding:30px;color:#5f7484;font-size:16px;">${SLAT('sla.metric.noConfig')}</div>`;
         return;
     }
-    modalList.innerHTML = targetModalState.view === 'table' ? renderTargetTable() : renderTargetCards();
+    modalList.innerHTML = asTable ? renderTargetTable() : renderTargetCards();
     bindTargetInputEmptyState();
     renderTargetModalTitleStats();
 }
@@ -589,18 +658,14 @@ window.toggleTargetViewMode = function() {
     renderTargetModalList();
 };
 
-window.openTargetModal = async function() {
+/** onlyKey：只打开这一个指标的配置，保存时也只写它 */
+window.openTargetModal = async function(onlyKey = '') {
     const modalList = document.getElementById('target-modal-list');
     let targetKeys = Object.keys(window.GlobalMetrics);
     let labelMap = {};
     let currentValues = {};
     let metricI18nMap = {};
-    const translateMetricLabel = (label) => {
-        const raw = String(label || '').trim();
-        const lang = window.ToolsI18n ? window.ToolsI18n.getLanguage() : 'zh-CN';
-        if (lang !== 'en-US') return raw;
-        return metricI18nMap[raw] || raw;
-    };
+    const translateMetricLabel = (label) => translateSLAMetricLabel(label, metricI18nMap);
     
     // If no metrics are currently loaded (e.g. no file imported), fetch all known custom metrics and manual targets
     if (targetKeys.length === 0) {
@@ -612,6 +677,7 @@ window.openTargetModal = async function() {
             window.GlobalTargets = configData.targets || {};
             const prefs = configData.prefs || {};
             metricI18nMap = prefs.i18nMap || {};
+            if (Object.keys(metricI18nMap).length) window.GlobalMetricI18nMap = { ...(window.GlobalMetricI18nMap || {}), ...metricI18nMap };
             if (window.renderSLASourcePanel) window.renderSLASourcePanel();
 
             const knownLabels = collectSavedCustomMetricTargets(prefs, targetKeys, labelMap);
@@ -647,6 +713,7 @@ window.openTargetModal = async function() {
             const query = mode === 'auto' ? '' : `?mode=${encodeURIComponent(mode)}`;
             const configData = await API.get(`/api/sla/config${query}`);
             metricI18nMap = (configData && configData.prefs && configData.prefs.i18nMap) || {};
+            if (Object.keys(metricI18nMap).length) window.GlobalMetricI18nMap = { ...(window.GlobalMetricI18nMap || {}), ...metricI18nMap };
             window.GlobalTargets = configData.targets || window.GlobalTargets || {};
             collectSavedCustomMetricTargets((configData && configData.prefs) || {}, targetKeys, labelMap);
             if (window.renderSLASourcePanel) window.renderSLASourcePanel();
@@ -659,6 +726,8 @@ window.openTargetModal = async function() {
         });
     }
 
+    if (onlyKey) targetKeys = targetKeys.filter(k => k === onlyKey);
+    targetModalState.only = targetKeys.length ? onlyKey : '';
     targetModalState.items = targetKeys.map(k => {
         const label = labelMap[k] || (window.GlobalTargets[k] && window.GlobalTargets[k].label) || k;
         return {
@@ -671,6 +740,11 @@ window.openTargetModal = async function() {
     targetModalState.draft = buildTargetDraft(targetKeys, labelMap);
     renderTargetModalList();
     document.getElementById('target-modal').style.display = 'flex';
+    if (targetModalState.only) {
+        const input = modalList.querySelector('.current-target-month input');
+        input?.focus();
+        input?.select();
+    }
 };
 
 window.closeTargetModal = function() {
@@ -722,7 +796,7 @@ window.saveTargets = async function() {
         }
         showToast(SLAT('sla.metric.saved'));
         API.logHistory('sla', '保存预警目标', `patched:${changedTargets.length}`);
-    } catch (e) { showToast(SLAT('sla.metric.saveFail'), 'error'); }
+    } catch (e) { return showToast(SLAT('sla.metric.saveFail'), 'error'); }   // 弹窗留着，填好的内容不丢
     closeTargetModal();
     renderTopStickyBar();
 };
@@ -787,6 +861,18 @@ document.addEventListener('DOMContentLoaded', () => {
         event.preventDefault();
         jumpToMetricSection(event.target);
     });
+    // 右键（触屏长按、键盘菜单键）指标：直接改这一个指标的预警配置；点在子指标上也是改它所属的指标
+    content.addEventListener('contextmenu', event => {
+        const item = event.target.closest('.info-group')?.querySelector('.info-item');
+        if (!item) return;
+        event.preventDefault();
+        openTargetModal(item.dataset.metricKey);
+    });
+    document.getElementById('target-modal')?.addEventListener('keydown', event => {
+        if (!targetModalState.only || event.isComposing) return;
+        if (event.key === 'Escape') { event.preventDefault(); closeTargetModal(); }
+        else if (event.key === 'Enter' && event.target.matches('.target-month-input')) { event.preventDefault(); saveTargets(); }
+    });
     // 数据舱展开后会变高：页面内容和跳转落点都按实际高度让开，不被它盖住
     const syncBarHeight = () => document.body.style.setProperty('--sla-bar-h', `${bar.offsetHeight}px`);
     if (typeof ResizeObserver === 'function') new ResizeObserver(syncBarHeight).observe(bar);
@@ -824,5 +910,5 @@ window.toggleMetricSub = toggleMetricSub;
 window.syncStickyBarSubExpandedState = syncStickyBarSubExpandedState;
 window.evaluateAllMetrics = evaluateAllMetrics;
 window.evaluateAllMetricsAsync = evaluateAllMetricsAsync;
-window.SLAMetrics = { getMetricWarningState, evaluateAllMetrics, renderTopStickyBar, toggleMetricSub, syncStickyBarSubExpandedState };
+window.SLAMetrics = { getMetricWarningState, evaluateAllMetrics, renderTopStickyBar, toggleMetricSub, syncStickyBarSubExpandedState, translateLabel: translateSLAMetricLabel };
 window.SLATargetMonth = { get: getSLATargetMonth, set: setSLATargetMonth, init: initSLATargetMonthSelect };

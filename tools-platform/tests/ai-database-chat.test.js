@@ -140,7 +140,13 @@ test('home administrator can commit and verify database edits without a workspac
                 [id, timestamp, JSON.stringify({ timestamp, expiringTickets })], error => error ? reject(error) : resolve());
         });
         await insert('old-followup-snapshot', '2026-11-20T00:00:00Z', [
-            { collection: 'risk', data: { risk_id: 'old-risk-id' } }
+            { collection: 'risk', data: { risk_id: 'old-risk-id' } },
+            ...['RECT-A', 'RECT-B', 'RECT-C', 'RECT-D'].map((task_id, index) => ({
+                collection: 'rectification', deadline: index === 3 ? '2026-11-25' : '2026-11-21',
+                data: { task_id, sr_num: 'not-the-task', task_status: 'Checking', network_name: 'East',
+                    task_create_time: '2026-11-01', product_line_name: 'Access', task_title: 'Inspect site',
+                    description: 'password=do-not-share', token: 'never-share', fullname: index === 2 ? 'Other Owner' : 'Owner One 00123456' }
+            }))
         ]);
         await insert('latest-followup-snapshot', '2026-11-17T00:00:00Z', [
             { collection: 'special', deadline: '2026-11-18T10:30:00Z', _slaDays: 2, data: { risk_id: 'CPT-1', cur_assignee: 'Owner A' } },
@@ -178,6 +184,43 @@ test('home administrator can commit and verify database edits without a workspac
     assert.equal(example.status, 200);
     assert.match((await example.json()).reply, /已根据快照/);
     assert.equal((await tenant.runWithTenant('other', () => followupService.getLatestSnapshotFollowups())).available, false);
+
+    const question = 'Owner One的那单整改单号多少';
+    const message = { role: 'user', content: '2 单一天内到期 [expedite:1:' + Date.parse('2026-11-20T12:00:00Z') + ':1]' };
+    const lookup = followupService.snapshotLookup(question, [message]);
+    const read = (options, id = 'default') => tenant.runWithTenant(id, () => followupService.getLatestSnapshotFollowups(options));
+    assert.deepEqual((await read(lookup)).items.map(item => item.id), ['RECT-A', 'RECT-B']);
+    assert.equal((await read({ ...lookup, query: 'Unknown User的那单整改单号多少' })).total, 0);
+    assert.equal((await read({ ...lookup, query: 'Owner One的那单2026-11-25到期的整改单号' })).total, 0);
+    assert.equal((await read(lookup, 'other')).available, false);
+    assert.equal((await read({ reminder: { ...lookup.reminder, rowId: 9999 } })).available, false);
+    assert.deepEqual((await read(followupService.snapshotLookup(message.content))).items.map(item => item.id), [null, null, null]);
+    assert.ok(followupService.snapshotLookup('单号呢？', [message]).reminder);
+    assert.equal(followupService.snapshotLookup('订单号是多少'), null);
+    const history = [message, { role: 'user', content: question }, { role: 'model', content: 'RECT-A、RECT-B' }];
+    const details = await read(followupService.snapshotLookup('处理到哪一步了？哪个网络？', history));
+    assert.deepEqual(details.items.map(item => item.id), ['RECT-A', 'RECT-B']);
+    assert.deepEqual(details.items[0].fields, { task_status: 'Checking', network_name: 'East' });
+    const single = await read(followupService.snapshotLookup('RECT-B 的全部字段', history));
+    assert.deepEqual(single.items.map(item => item.id), ['RECT-B']);
+    assert.equal(single.items[0].fields.task_title, 'Inspect site');
+    assert.equal(single.items[0].fields.task_create_time, '2026-11-01');
+    assert.equal(single.items[0].fields.product_line_name, 'Access');
+    assert.doesNotMatch(JSON.stringify(single), /do-not-share|never-share/);
+    assert.deepEqual((await read(followupService.snapshotLookup('优先级呢？', history))).items[0].fields, {});
+    for (const agent of ['page-assistant', 'dragon-claw-home']) {
+        const check = async options => {
+            assert.match(options.systemInstruction, /RECT-A.*Checking.*East.*RECT-B/);
+            assert.doesNotMatch(options.systemInstruction, /RECT-C|RECT-D|not-the-task/);
+            return { text: 'RECT-A、RECT-B', toolCalls: [] };
+        };
+        provider.createClient = () => ({ model: 'mock', generateChat: check, generateText: check });
+        const reply = await request('admin-default', { agent, persist: false, messages: [
+            message, { role: 'model', content: '整改即将到期' }, { role: 'user', content: question + '，状态和网络呢？' }
+        ] });
+        assert.equal(reply.status, 200);
+        assert.match((await reply.json()).reply, /RECT-A/);
+    }
 
     // 不写 @：普通对话和已选 Downloads 目录的 full 工作区都自动加载脚本流程并真正复制入库。
     await appDb.run('CREATE TABLE uiv_scripts (id TEXT PRIMARY KEY, name TEXT, category TEXT, url TEXT, payload_json TEXT, updated_at TEXT)');

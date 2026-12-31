@@ -35,7 +35,7 @@
 .nds-row:first-child{border-top:0}
 .nds-name{font-weight:800;overflow-wrap:anywhere}
 .nds-off{color:#dc2626}
-.nds-btn{height:32px;padding:0 12px;border:1px solid var(--nsw-line,#cbd5e1);border-radius:8px;background:var(--nsw-bg,#fff);color:var(--nsw-ink,#0f172a);font-size:12px;font-weight:700;cursor:pointer}
+.nds-btn{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;height:32px;padding:0 12px;border:1px solid var(--nsw-line,#cbd5e1);border-radius:8px;background:var(--nsw-bg,#fff);color:var(--nsw-ink,#0f172a);font-size:12px;font-weight:700;line-height:1;text-decoration:none;white-space:nowrap;cursor:pointer}
 .nds-btn.is-danger{color:#dc2626}.nds-btn:disabled{opacity:.55;cursor:not-allowed}
 .nds-btn.is-main{background:#0f766e;border-color:#0f766e;color:#fff}
 .nds-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -184,7 +184,7 @@
                 <p class="nds-meta">${L('最近使用', 'Last used')}：${esc(when(item.lastUsedAt))}</p></div>
                 <div class="nds-actions">${view.deleting === item.id ? `<span class="nds-meta">${L('删除后不能恢复，要再用得重新配对', 'This cannot be undone; pair again to reuse')}</span>
                 <button type="button" class="nds-btn" data-device="keep" ${off}>${L('取消', 'Cancel')}</button><button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('确定删除', 'Delete')}</button>`
-                : `${item.kind === 'glasses' || item.disabled ? '' : `<a class="nds-btn" style="text-decoration:none" href="/card/?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener">${L('网页版', 'Open on web')}</a>`}${recordButton(item, off)}${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
+                : `${item.kind === 'glasses' || item.disabled ? '' : `<a class="nds-btn" href="/card/?id=${encodeURIComponent(item.id)}" target="_blank" rel="noopener">${L('网页版', 'Open on web')}</a>`}${recordButton(item, off)}${item.disabled ? '' : `<button type="button" class="nds-btn" data-device="test" ${off}>${L('测试提醒', 'Test alert')}</button>`}
                 ${item.reports ? `<button type="button" class="nds-btn" data-device="reports" aria-expanded="${view.reports?.id === item.id}" ${off}>${L('出错记录', 'Crash reports')} ${item.reports}</button>` : ''}
                 <button type="button" class="nds-btn" data-device="toggle" ${off}>${item.disabled ? L('恢复使用', 'Enable') : L('停用', 'Disable')}</button>
                 <button type="button" class="nds-btn is-danger" data-device="delete" ${off}>${L('删除', 'Delete')}</button>`}</div>${view.reports?.id === item.id ? reportList() : ''}</div>`).join('');

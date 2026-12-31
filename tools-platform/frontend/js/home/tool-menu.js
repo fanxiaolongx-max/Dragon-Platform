@@ -11,7 +11,12 @@
             confirmSubmitPrompt: '提交更新审核前，请确认您已在本地充分使用、测试过此{kind}，确认好用且适合全员共享。确认现在提交吗？',
             confirmSubmitBtn: '确认提交',
             moreOptions: '更多操作',
-            shareAll: '全员开放', unshareAll: '关闭开放', accessSaved: '开放设置已保存', personalHide: '从我的列表移除', personalHideHint: '你可以在应用市场恢复此条目。',
+            shareAll: '全员开放', unshareAll: '关闭开放', accessSaved: '开放设置已保存',
+            allowPublic: '允许免登录', disallowPublic: '关闭免登录',
+            publicAccessEnabled: '已开启免登录访问',
+            publicAccessEnabledNeedShare: '已开启免登录访问（同时开启「全员开放」后，未登录访客即可直接打开）',
+            publicAccessDisabled: '已关闭免登录，需登录后访问',
+            personalHide: '从我的列表移除', personalHideHint: '你可以在应用市场恢复此条目。',
             useSkill: '在对话中使用',
             improveSkill: '完善技能', improveCopy: '完善我的副本',
             skillHistory: '版本历史与回退',
@@ -45,7 +50,12 @@
             confirmSubmitPrompt: 'Before submitting for review, please make sure you have thoroughly tested and used this {kind} locally, and confirmed it is ready and suitable for sharing. Submit now?',
             confirmSubmitBtn: 'Confirm Submit',
             moreOptions: 'More options',
-            shareAll: 'Share with everyone', unshareAll: 'Stop sharing', accessSaved: 'Access settings saved', personalHide: 'Remove from my list', personalHideHint: 'You can restore this item from the tool market.',
+            shareAll: 'Share with everyone', unshareAll: 'Stop sharing', accessSaved: 'Access settings saved',
+            allowPublic: 'Allow public access', disallowPublic: 'Require sign-in',
+            publicAccessEnabled: 'Sign-in-free public access enabled',
+            publicAccessEnabledNeedShare: 'Public access enabled (also turn on “Share with everyone” for signed-out visitors)',
+            publicAccessDisabled: 'Public access disabled; sign-in required',
+            personalHide: 'Remove from my list', personalHideHint: 'You can restore this item from the tool market.',
             useSkill: 'Use in chat',
             improveSkill: 'Improve Skill', improveCopy: 'Improve my copy',
             skillHistory: 'Version history',
@@ -90,6 +100,8 @@
         cube: '<path d="m12 2 8 4.5v11l-8 4.5-8-4.5v-11L12 2Zm0 9v11M4 6.5l8 4.5 8-4.5"/>',
         refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4"/>',
         arrowUpRight: '<path d="M7.5 16.5 16.5 7.5M9 7.5h7.5V15"/>',
+        globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>',
+        lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
         external: '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M17 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1H10"/>'
     };
 
@@ -354,6 +366,52 @@
         };
     }
 
+    function publicAccessAction(target) {
+        if (localStorage.getItem('tools_super') !== '1' || !window.isNavSuperAdmin?.() || (localStorage.getItem('tools_tenant_id') || 'default') !== 'default') return null;
+        if (target.kind !== 'tool' || !target.slug || !target.customTool) return null;
+        const entry = target.customTool;
+        if (entry.shared || entry.hostedApp || entry.category === 'hosted-app') return null;
+        const currentPublic = entry.publicAccess === true;
+        const publicAccess = !currentPublic;
+        return {
+            id: 'publicAccess',
+            label: t(publicAccess ? 'allowPublic' : 'disallowPublic'),
+            icon: publicAccess ? 'globe' : 'lock',
+            run: async () => {
+                try {
+                    const res = await API.patch(`/api/custom-tools/${encodeURIComponent(target.slug)}/access`, { publicAccess });
+                    const updated = res?.tool;
+                    entry.publicAccess = updated ? updated.publicAccess === true : publicAccess;
+                    const homeMatch = (window.__homeCustomTools || []).find(item => item.slug === target.slug);
+                    if (homeMatch) homeMatch.publicAccess = entry.publicAccess;
+                    if (Array.isArray(window.navState?.customTools)) {
+                        const navIdx = window.navState.customTools.findIndex(item => item.slug === target.slug);
+                        if (navIdx >= 0) {
+                            window.navState.customTools[navIdx] = {
+                                ...window.navState.customTools[navIdx],
+                                ...(updated || {}),
+                                publicAccess: entry.publicAccess
+                            };
+                        }
+                        window.writeNavigationBootstrapCache?.();
+                    }
+                    if (typeof window.reloadHomeCustomTools === 'function') {
+                        await window.reloadHomeCustomTools();
+                    } else if (typeof window.loadCustomTools === 'function') {
+                        await window.loadCustomTools();
+                    }
+                    await window.refreshCustomToolNavLinks?.();
+                    window.dispatchEvent(new CustomEvent('home:tools-updated'));
+                    if (entry.publicAccess) {
+                        toast(t(entry.sharedAccess === true ? 'publicAccessEnabled' : 'publicAccessEnabledNeedShare'));
+                    } else {
+                        toast(t('publicAccessDisabled'));
+                    }
+                } catch (error) { toast(error.message, 'error'); }
+            }
+        };
+    }
+
     const MAX_UPDATE_BYTES = 8 * 1024 * 1024;
 
     function pickUpdateFile(accept, callback) {
@@ -523,6 +581,8 @@
         const actions = [];
         const distribution = distributionAction(target);
         if (distribution) actions.push(distribution);
+        const publicAccess = publicAccessAction(target);
+        if (publicAccess) actions.push(publicAccess);
         const admin = canManage();
 
         if (target.kind === 'skill') {

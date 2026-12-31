@@ -5,8 +5,8 @@
     "name": "VBP在线计费状态机",
     "nameEn": "VBP Online Charging FSM",
     "icon": "⚡",
-    "description": "3GPP PCC 架构（PCEF [SPS+SAS] ↔ Gy: OCS & Gx: PCRF）下的华为 VBP 在线计费知识体系与交互式状态机推演器：覆盖 7 大核心概念、SAS 7 态 × SPS 10 态耦合状态机、8 页 Visio 错误码/超时/CCSF 决策引擎、参数速查与 23 条核查台账。",
-    "descriptionEn": "Huawei VBP online charging (Gy/Gx) knowledge base and interactive state-machine simulator under 3GPP PCC (PCEF [SPS+SAS] ↔ OCS & PCRF): covers 7 core concepts, coupled SAS-7 × SPS-10 FSM, 8-page Visio decision engine, parameter reference, and 23-item audit ledger.",
+    "description": "3GPP PCC 架构（PCEF [SPS+SAS] ↔ Gy: OCS & Gx: PCRF）下的华为 VBP 在线计费知识体系、交互式状态机推演器与在线互动图解书：对齐权威清单 v1.0.5 及 C 源码，含深度冲突/存疑拆解、CMD/MSCC/OCS 故障/超时与 CCSF 切备推演、Continue & Retry (R26C10)、Sheet 8 返回码强转、8 章由浅入深互动学习手册与视频录制大纲，以及离线清单 Excel 一键下载。",
+    "descriptionEn": "Huawei VBP online charging (Gy/Gx) knowledge base, live state-machine simulator, and interactive illustrated book/video course under 3GPP PCC (PCEF [SPS+SAS] ↔ OCS & PCRF), aligned with Checklist v1.0.5 & C source: detailed conflict/doubt breakdown, CMD/MSCC/OCS Fault/Timeout & CCSF simulation, Continue & Retry (R26C10), Sheet 8 rounding tester, 8-chapter progressive illustrated book & video script blueprint, and offline Excel download.",
     "tags": [
       "DPI信令",
       "VBP在线计费",
@@ -16,9 +16,9 @@
     ],
     "href": "/tools/vbp-online-charging-kb",
     "filePath": "/custom-tools/vbp-online-charging-kb/index.html",
-    "publicAccess": true,
+    "publicAccess": false,
     "createdAt": "2026-12-30T19:52:00.000Z",
-    "updatedAt": "2026-12-30T18:05:17.353Z"
+    "updatedAt": "2026-12-31T10:05:00.000Z"
   },
   "history": null
 }

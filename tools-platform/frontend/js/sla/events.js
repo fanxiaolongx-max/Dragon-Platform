@@ -988,6 +988,12 @@ async function refreshMetricRulePrefsCache() {
         const data = await API.get(`/api/sla/config${query}`);
         cachedMetricRuleConfig = data || {};
         cachedMetricRulePrefs = data && data.prefs ? data.prefs : {};
+        if (cachedMetricRulePrefs.i18nMap && typeof cachedMetricRulePrefs.i18nMap === 'object') {
+            window.GlobalMetricI18nMap = { ...(window.GlobalMetricI18nMap || {}), ...cachedMetricRulePrefs.i18nMap };
+            if (window.SLAMetrics && typeof window.SLAMetrics.renderTopStickyBar === 'function') {
+                window.SLAMetrics.renderTopStickyBar();
+            }
+        }
         if (window.renderSLASourcePanel) window.renderSLASourcePanel();
     } catch (e) {
         console.warn('[SLA Metric Rules] 读取已保存规则失败，仅展示当前导入规则', e);

@@ -95,7 +95,7 @@ export function createScreen() {
     const page = sheet(W, H), to = page.getContext('2d', { alpha: false }), halo = sheet(W, H);
     let shift = { up: 0, top: 0, bottom: 0 };                         // 清单滚到半个点上：见 clip
     let scale = 1, dirty = false, lit = false, redraw = () => {}, clip = '';
-    let turned = false, wide = false, shape = '';                     // 电视：正着给人看；占满整个屏幕，不是 4:3 的
+    let turned = false, wide = false, over = false, shape = '';                     // 电视：正着给人看；占满整个屏幕，不是 4:3 的
     const art = { icons: {}, images: {}, pictures: {} }, cache = new Map(), sharp = new Map();
     const pictures = createPictures(() => { dirty = true; });
     let tv = null, shownAt = 0, missing = () => {}, slide = null;
@@ -231,11 +231,11 @@ export function createScreen() {
         },
         glow(rgba) { halo.getContext('2d').putImageData(new ImageData(rgba, W, H), 0, 0); lit = dirty = true; },
         tv(flags, text, socColor, netColor, how, volume) {
-            const [name, before, after, status, clock, soc] = text.split('\n'), on = Boolean(flags & 1);
+            const [name, before, after, status, clock, soc, bolt] = text.split('\n'), on = Boolean(flags & 1);
             if (!on || status) pictures.clear();
             const told = `${name}${status}${volume}`;
             if (tv?.told !== told) shownAt = performance.now();
-            tv = on ? { name, before, after, status, clock, soc, socColor, netColor, full: flags & 4 ? how : 0, volume, told } : null;
+            tv = on ? { name, before, after, status, clock, soc, bolt, socColor, netColor, full: flags & 4 ? how : 0, volume, told } : null;
             dirty = true;
         },
         tvDecode: (ms, jpeg) => pictures.decode(ms, jpeg),
@@ -248,7 +248,7 @@ export function createScreen() {
         const u = Math.min(wide_ / 320, high / 240), on = front;
         on.setTransform(1, 0, 0, 1, 0, 0);
         on.fillStyle = '#000'; on.fillRect(0, 0, canvas.width, canvas.height);
-        if (!upright) on.setTransform(0, 1, -1, 0, canvas.width, 0);  // 卡片横着拿时顶在左边
+        if (!upright) over ? on.setTransform(0, -1, 1, 0, 0, canvas.height) : on.setTransform(0, 1, -1, 0, canvas.width, 0);  // 卡片横着拿时顶在左边；over 是另一边
         const picture = pictures.current, filled = wide || tv.full, top = filled ? 0 : 30 * u, tall = filled ? high : 180 * u;
         if (tv.status) {
             ['#e5e7eb', '#eab308', '#22d3ee', '#22c55e', '#d946ef', '#ef4444', '#2563eb'].forEach((color, i, all) => { on.fillStyle = color; on.fillRect(Math.floor(i * wide_ / all.length), top, Math.ceil(wide_ / all.length), tall); });
@@ -261,7 +261,7 @@ export function createScreen() {
             on.imageSmoothingQuality = 'high';
             on.drawImage(picture, (wide_ - w) / 2, top + (tall - h) / 2, w, h);
         }
-        const say = (text, size, x, y, color, align) => { on.font = `${size * u}px ${VOICE}`; on.fillStyle = color; on.textAlign = align; on.textBaseline = 'middle'; on.fillText(text, x, y); };
+        const say = (text, size, x, y, color, align) => { on.font = `${size * u}px ${VOICE}, "card-symbols"`; on.fillStyle = color; on.textAlign = align; on.textBaseline = 'middle'; on.fillText(text, x, y); };
         if (tv.status) {
             on.font = `${17 * u}px ${VOICE}`;
             const w = on.measureText(tv.status).width + 28 * u;
@@ -280,7 +280,8 @@ export function createScreen() {
         const side = 20 * u, foot = wide ? high - 20 * u : 224 * u, faint = '#8a94a6';
         say(tv.clock, 13, side, 16 * u, faint, 'left');
         if (!wide) {
-            say(tv.soc, 13, wide_ - side, 16 * u, css(tv.socColor), 'right');
+            say(tv.soc, 13, wide_ - side - (tv.bolt ? 11 * u : 0), 16 * u, css(tv.socColor), 'right');
+            if (tv.bolt) say('\uF0E7', 12, wide_ - side, 16 * u, css(Number(tv.bolt)), 'right');
             on.fillStyle = css(tv.netColor); on.beginPath(); on.arc(wide_ - side - 50 * u, 16 * u, 4 * u, 0, 7); on.fill();
         }
         if (tv.volume >= 0) {
@@ -333,12 +334,12 @@ export function createScreen() {
             if (slide) paintSlide();
             if (lit) front.drawImage(halo, 0, 0, canvas.width, canvas.height);
         },
-        /** 按显示出来的大小准备画布。turn = 电视正着给人看；fill = 电视占满屏幕。 */
-        fit(turn, fill) {
+        /** 按显示出来的大小准备画布。turn = 电视正着给人看；fill = 电视占满屏幕；flip = 横着时顶在另一边。 */
+        fit(turn, fill, flip = false) {
             const at = canvas.getBoundingClientRect(), dpr = Math.min(4, devicePixelRatio || 1);
-            const w = Math.max(1, Math.round((at.width || W) * dpr)), h = Math.max(1, Math.round((at.height || H) * dpr)), next = `${w}x${h}:${turn}:${fill}`;
+            const w = Math.max(1, Math.round((at.width || W) * dpr)), h = Math.max(1, Math.round((at.height || H) * dpr)), next = `${w}x${h}:${turn}:${fill}:${flip}`;
             if (next === shape) return;
-            shape = next; turned = turn; wide = fill;
+            shape = next; turned = turn; wide = fill; over = flip;
             canvas.width = w; canvas.height = h;
             shownAt = performance.now();
             if (!turn && !fill) resize(Math.max(1, Math.min(6, Math.ceil(w / W - 0.12))));   // 整数倍才不会有接缝
@@ -348,7 +349,7 @@ export function createScreen() {
         /** 网页上的位置 → 卡片屏幕上的点。 */
         at(event) {
             const rect = canvas.getBoundingClientRect(), x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
-            const on = turned ? [(1 - y) * W, x * H] : [x * W, y * H];
+            const on = turned ? [(1 - y) * W, x * H] : over ? [(1 - x) * W, (1 - y) * H] : [x * W, y * H];
             return { x: Math.max(0, Math.min(W - 1, Math.round(on[0]))), y: Math.max(0, Math.min(H - 1, Math.round(on[1]))) };
         },
         onRedraw(ask) { redraw = ask; },

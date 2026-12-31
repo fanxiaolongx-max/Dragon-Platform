@@ -11,6 +11,7 @@ const ICONS = {
     mic: 'M12 4a2.6 2.6 0 0 1 2.6 2.6v5a2.6 2.6 0 0 1-5.2 0v-5A2.6 2.6 0 0 1 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3',
     full: 'M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4',
     more: 'M5 7h9M18 7h1M5 12h2M11 12h8M5 17h7M16 17h3M16 5.4v3.2M9 10.4v3.2M14 15.4v3.2',
+    turn: 'M18.5 12a6.5 6.5 0 1 1-2-4.7M17 3.5v4h-4',
     close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
     send: 'M5 12h13M12.5 6.5 18 12l-5.5 5.5',
     sound: 'M5 10v4h3l4 3.5v-11L8 10zM15.5 9.5a4 4 0 0 1 0 5M17.8 7a7 7 0 0 1 0 10',
@@ -318,7 +319,8 @@ export async function start({ base, card = null }) {
     again.type = 'button';
     cover.append(cry, bar, again);
     const leave = button('close', '退出全屏', 'cw-leave');
-    frame.append(screen.canvas, cover, leave);
+    const spin = button('turn', '旋转画面', 'cw-leave cw-spin');
+    frame.append(screen.canvas, cover, leave, spin);
     const cue = el('div', 'cw-cue');
     cue.setAttribute('role', 'status');
     const say = (text, action) => {
@@ -408,13 +410,14 @@ export async function start({ base, card = null }) {
     document.body.append(root);
 
     // —— 大小和方向 ——
-    let tv = false;
+    // 竖着的手机全屏看电视：0 往一边横，1 往另一边横，2 正着。记在这台手机上。手机自己横过来时总是正的
+    let tv = false, lie = Number(saved.get('card:tv-turn')) % 3 || 0;
     function fit() {
-        const turn = tv && (!theater || innerWidth > innerHeight);
+        const turn = tv && (!theater || innerWidth > innerHeight || lie === 2);
         root.classList.toggle('turned', turn);
         root.classList.toggle('tv', tv);
         root.classList.toggle('theater', theater);
-        screen.fit(turn, tv && theater);
+        screen.fit(turn, tv && theater, tv && !turn && lie === 1);
     }
     new ResizeObserver(fit).observe(frame);
     const setTheater = on => {
@@ -422,7 +425,7 @@ export async function start({ base, card = null }) {
         if (on) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
         else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         fit();
-        if (on && tv && innerWidth < innerHeight) say('把手机横过来看');
+        if (on && tv && innerWidth < innerHeight && lie !== 2) say('把手机横过来看，方向不对点旋转');
     };
     document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && theater) { theater = false; fit(); } });
 
@@ -438,6 +441,7 @@ export async function start({ base, card = null }) {
     home.addEventListener('click', () => { engine?.home(); open(false); });
     full.addEventListener('click', () => setTheater(true));
     leave.addEventListener('click', () => setTheater(false));
+    spin.addEventListener('click', () => { lie = (lie + 1) % 3; saved.set('card:tv-turn', lie ? String(lie) : null); fit(); });
     more.addEventListener('click', () => { if (!root.classList.contains('open')) pick(card ? 'manage' : 'apps'); open(!root.classList.contains('open')); });
     type.addEventListener('click', () => { ask.hidden = !ask.hidden; root.classList.toggle('asking', !ask.hidden); if (!ask.hidden) question.focus(); });
     ask.addEventListener('submit', event => {
@@ -538,7 +542,7 @@ export async function start({ base, card = null }) {
     setInterval(renew, 15000);
 
     // 电量和倾斜用这台手机的；苹果要先问人，就不用了
-    navigator.getBattery?.().then(battery => { const tell = () => engine?.battery(Math.round(battery.level * 100)); battery.addEventListener('levelchange', tell); setInterval(tell, 30000); setTimeout(tell, 3000); }).catch(() => {});
+    navigator.getBattery?.().then(battery => { const tell = () => engine?.battery(Math.round(battery.level * 100), battery.charging); battery.addEventListener('levelchange', tell); battery.addEventListener('chargingchange', tell); setInterval(tell, 30000); setTimeout(tell, 3000); }).catch(() => {});
     if (typeof DeviceMotionEvent !== 'undefined' && !DeviceMotionEvent.requestPermission) {
         addEventListener('devicemotion', ({ accelerationIncludingGravity: g }) => { if (g?.x != null) engine?.tilt(g.x * -102, g.y * -102, g.z * -102); });
     }

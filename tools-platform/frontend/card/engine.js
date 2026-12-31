@@ -461,7 +461,7 @@ export async function createEngine({ request, screen, onBacklight = () => {}, on
         set volume(percent) { enter(() => core.sim_volume(percent)); },
         /** 现在在哪里 */
         get view() { const v = enter(() => core.sim_view()) ?? 0; return { id: v & 255, home: Boolean(v & 256), tv: Boolean(v & 512), busy: Boolean(v & 1024), touch: Boolean(v & 2048), arrows: Boolean(v & 4096) }; },
-        battery: percent => enter(() => core.sim_battery(percent)),
+        battery: (percent, charging = false) => enter(() => core.sim_battery(percent, charging ? 1 : 0)),
         tilt: (x, y, z) => enter(() => core.sim_tilt(x, y, z)),
         /** 桌面上的图标，按顺序：编号、名字、颜色和 28×28 的图案（每点一个透明度；对话没有图案）。 */
         desk() {

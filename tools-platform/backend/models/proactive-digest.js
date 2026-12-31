@@ -213,6 +213,9 @@ function buildDigest({ metrics, followups, habits, now = Date.now(), language = 
         urgent: Boolean(tasks?.urgent),
         month: metrics.snapshot.month,
         headline: openingLine(facts, en),
+        ...(tasks && followups.snapshot?.rowId && {
+            taskRef: `[expedite:${followups.snapshot.rowId}:${now}:${tasks.within}]`
+        }),
         points: points.map(point => ({ topic: point.topic, text: pointText(point, en) }))
     };
 }

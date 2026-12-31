@@ -13,6 +13,7 @@
     function create(host) {
         const { panel, surface, bridge } = host;
         let front = null;               // 当前占满主区的一方：'browser' | 'page'；null 表示未启用
+        let kept = false;               // 小窗出现后一直保留：换对话、换页面都不收起，直到用户关闭或改为并排
         let settled = true, epoch = 0, overlayKey = '', snapshotTimer = null;
         let place = { x: 1, y: 1 };     // 小窗在可用范围内的相对位置，窗口变化后仍贴着原来的角
         try { const saved = JSON.parse(localStorage.getItem('dragon_pip_place_v1')); if (saved && [saved.x, saved.y].every(v => v >= 0 && v <= 1)) place = saved; } catch { /* 用默认右下角 */ }
@@ -191,13 +192,15 @@
 
         /** 面板显示状态、所处页面或窗口大小变化后调用 */
         function sync(visible, want) {
-            const enabled = visible && supported() && preferred();
+            const enabled = visible && supported() && (kept || preferred());
             if (!enabled) { leave({ animate: !visible }); return; }
-            if (!front) enter(want || 'browser');
+            // 被独立页面临时挡住后回来：仍是小窗，不盖住正在看的页面
+            if (!front) { enter(want || (kept ? 'page' : 'browser')); kept = true; }
             else if (want && want !== front) swap(want);
             else { paint(); if (settled) syncOverlay(true); }
         }
-        function setPreferred(pip) { try { localStorage.setItem(prefKey(), pip ? 'pip' : 'split'); } catch { /* 仅本次生效 */ } host.changed(); }
+        const forget = () => { kept = false; };
+        function setPreferred(pip) { if (!pip) forget(); try { localStorage.setItem(prefKey(), pip ? 'pip' : 'split'); } catch { /* 仅本次生效 */ } host.changed(); }
 
         // 拖动与点击：网页小窗的指针事件和桌面镜像转来的事件走同一套逻辑
         let drag = null, primed = null;   // primed：按下时就开始截图，松开切换时不用再等
@@ -226,7 +229,7 @@
         function act(name) {
             if (name === 'swap') swap();
             else if (name === 'split') setPreferred(false);
-            else if (front === 'browser') window.HomeToolFrame?.close?.();
+            else if (front === 'browser') { forget(); window.HomeToolFrame?.close?.(); }   // 关掉的是工具小窗，浏览器回到对话默认的布局
             else host.close();
         }
         let origin = null;
@@ -237,7 +240,7 @@
         bridge?.onPip?.(pointer);
         window.addEventListener('tools:languagechange', paint);
 
-        return { sync, swap, setPreferred, preferred, supported, nativeAllowed, syncOverlay, get front() { return front; } };
+        return { sync, swap, forget, get kept() { return kept; }, setPreferred, preferred, supported, nativeAllowed, syncOverlay, get front() { return front; } };
     }
     window.DragonBrowserPip = { create };
 })();

@@ -265,3 +265,93 @@ test('multiple sub-metrics keep sub-expanded until all are collapsed', () => {
     assert.equal(item2.list.style.display, 'none');
     assert.equal(bar.classList.contains('sub-expanded'), false, 'bar should restore when all items are closed');
 });
+
+test('renderTopStickyBar translates Core Metrics labels, sub-metrics, title count, and warning gaps in English', async () => {
+    const { content, title, doc } = createMockDom();
+    let lang = 'zh-CN';
+    let configFetches = 0;
+    const dict = {
+        'zh-CN': {
+            'sla.sticky.title': '核心数据舱：',
+            'sla.sticky.titleCount': '核心数据舱（{count}个指标）：',
+            'sla.sticky.jump': '点击查看对应的表',
+            'sla.sticky.configHint': '右键修改预警配置',
+            'sla.rules.expand': '展开子指标',
+            'sla.rules.collapse': '收起子指标'
+        },
+        'en-US': {
+            'sla.sticky.title': 'Core Metrics:',
+            'sla.sticky.titleCount': 'Core Metrics ({count}):',
+            'sla.sticky.jump': 'Click to open the source sheet',
+            'sla.sticky.configHint': 'Right-click to edit its alert',
+            'sla.rules.expand': 'Expand sub-metrics',
+            'sla.rules.collapse': 'Collapse sub-metrics'
+        }
+    };
+    const SLAT = (key, params = {}) => {
+        const tpl = dict[lang][key] || key;
+        return Object.keys(params).reduce((s, k) => s.replaceAll(`{${k}}`, params[k]), tpl);
+    };
+
+    const context = {
+        document: doc,
+        window: {},
+        escapeHTML: str => String(str || ''),
+        SLAT,
+        getSLATargetMonth: () => 12,
+        Intl,
+        API: {
+            getSourceMode: () => 'auto',
+            get: async url => {
+                configFetches++;
+                assert.equal(url, '/api/sla/config');
+                return { prefs: { i18nMap: { '业务收入': 'Revenue', '超期工单': 'Overdue Tickets', '埃及代表处': 'Egypt Office' } } };
+            }
+        },
+        requestAnimationFrame: () => {}
+    };
+    context.window = context;
+    context.window.ToolsI18n = { getLanguage: () => lang };
+    context.window.GlobalMetrics = {
+        sec1_a: { label: '业务收入', value: '95%', color: 'success', subMetrics: [{ category: '埃及代表处', value: '96%' }] },
+        sec1_b: { label: '超期工单', value: '12', color: 'danger', subMetrics: [] }
+    };
+    context.window.GlobalTargets = {
+        sec1_a: { type: 'gte', 12: 100 },
+        sec1_b: { type: 'lte', 12: 10 }
+    };
+
+    vm.runInNewContext(metricsSource, context);
+
+    // 1. Chinese mode keeps original labels and Chinese count/gap
+    context.renderTopStickyBar();
+    assert.equal(title.textContent, '核心数据舱（2个指标）：');
+    assert.match(content.innerHTML, /业务收入:/);
+    assert.match(content.innerHTML, /埃及代表处:/);
+    assert.match(content.innerHTML, /差 5%/);
+    assert.match(content.innerHTML, /超 2/);
+    assert.equal(configFetches, 0);
+
+    // 2. Switch to English with empty cache -> fetches /api/sla/config once and re-renders translated labels
+    lang = 'en-US';
+    context.renderTopStickyBar();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(configFetches, 1);
+    assert.equal(title.textContent, 'Core Metrics (2):');
+    assert.match(content.innerHTML, /Revenue:/);
+    assert.match(content.innerHTML, /Overdue Tickets:/);
+    assert.match(content.innerHTML, /Egypt Office:/);
+    assert.match(content.innerHTML, /Short 5%/);
+    assert.match(content.innerHTML, /Over 2/);
+    assert.doesNotMatch(content.innerHTML, /业务收入|超期工单|埃及代表处|个指标/);
+    // Canonical GlobalMetrics labels stay untouched for saving/snapshots
+    assert.equal(context.window.GlobalMetrics.sec1_a.label, '业务收入');
+
+    // 3. Switch back to Chinese -> immediately restores Chinese labels without refetching
+    lang = 'zh-CN';
+    context.renderTopStickyBar();
+    assert.equal(configFetches, 1);
+    assert.equal(title.textContent, '核心数据舱（2个指标）：');
+    assert.match(content.innerHTML, /业务收入:/);
+    assert.match(content.innerHTML, /差 5%/);
+});

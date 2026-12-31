@@ -4,6 +4,7 @@ const repo = require('../models/import-source-repository');
 const engine = require('../../frontend/js/monthly-designer/document-engine');
 const monthlyTemplates = require('../models/monthly-template-repository');
 const { requireAdmin } = require('../middleware/auth');
+const { getTenantId, runWithTenant } = require('../models/tenant-context');
 const router = express.Router();
 const upload = multer({storage:multer.memoryStorage(),limits:{files:1,fileSize:128*1024*1024,fields:2,fieldSize:2000}});
 // Parent router is mounted after authentication, tenant context and admin write guard.
@@ -11,7 +12,7 @@ const handle = fn => async (req,res) => { try {res.setHeader('X-Data-Source','sq
 router.get('/import-settings',handle(async(req,res)=>{res.setHeader('Cache-Control','no-store');res.json(await repo.getImportSettings());}));
 router.put('/import-settings',handle(async(req,res)=>res.json(await repo.saveImportSettings(req.body))));
 router.post('/source-batches',handle(async(req,res)=>res.json(await repo.createBatch(req.body))));
-router.post('/source-batches/:id/files',(req,res,next)=>upload.single('file')(req,res,error=>error?res.status(400).json({error:error.message,code:'SOURCE_UPLOAD_ERROR'}):next()),handle(async(req,res)=>{
+router.post('/source-batches/:id/files',(req,res,next)=>{const tenantId=getTenantId();upload.single('file')(req,res,error=>runWithTenant(tenantId,()=>error?res.status(400).json({error:error.message,code:'SOURCE_UPLOAD_ERROR'}):next()));},handle(async(req,res)=>{
     if(!req.file)return res.status(400).json({error:'Missing original file'});
     res.json(await repo.saveFile(req.params.id,{...req.file,originalName:req.body.originalName},req.body.kind==='structured'?'structured':'original'));
 }));
@@ -98,7 +99,7 @@ router.get('/source-snapshots/:id',handle(async(req,res)=>{const snapshot=await 
 router.get('/source-snapshots/:id/sections/:key',handle(async(req,res)=>{const section=await repo.getSection(req.params.id,req.params.key);res.status(section?200:404).json(section || {error:'Extracted source section not found'});}));
 router.get('/source-snapshots/:id/metrics/:key/rows',handle(async(req,res)=>{const table=await repo.getMetricTable(req.params.id,req.params.key);res.status(table?200:404).json(table || {error:'Metric source table not found'});}));
 router.get('/monthly-logos',handle(async(req,res)=>res.json(await repo.listLogos())));
-router.post('/monthly-logos',(req,res,next)=>multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1}}).single('file')(req,res,error=>error?res.status(400).json({error:error.message}):next()),handle(async(req,res)=>res.json(await repo.saveLogo(req.file))));
+router.post('/monthly-logos',(req,res,next)=>{const tenantId=getTenantId();multer({storage:multer.memoryStorage(),limits:{fileSize:8*1024*1024,files:1}}).single('file')(req,res,error=>runWithTenant(tenantId,()=>error?res.status(400).json({error:error.message}):next()));},handle(async(req,res)=>res.json(await repo.saveLogo(req.file))));
 router.get('/monthly-logos/:id/image',handle(async(req,res)=>{const logo=await repo.getLogo(req.params.id);if(!logo)return res.status(404).json({error:'Logo not found'});res.setHeader('X-Content-Type-Options','nosniff');res.type('png').send(logo.image_blob);}));
 router.get('/monthly-mapping-presets',handle(async(req,res)=>res.json(await repo.listMappingPresets())));
 router.post('/monthly-mapping-presets',handle(async(req,res)=>res.json(await repo.saveMappingPreset(req.body))));

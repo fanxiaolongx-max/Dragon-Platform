@@ -363,7 +363,7 @@
     function fillMessage(node, item) { if (item.role !== 'user') {
         const avatar=node.querySelector('.dc-msg-avatar');if(avatar){avatar.src=`/assets/desktop-agents/${state.active.provider}.png`;avatar.alt=names[state.active.provider];}
         node.classList.add('dc-provider-message');
-        morph(node.querySelector('.dc-msg-body'), state.api.renderMarkdown(item.content) + (typeof item.widget?.html === 'string' ? widgetHtml(item.widget) : ''));
+        morph(node.querySelector('.dc-msg-body'), (item.content ? state.api.renderMarkdown(item.content) : '') + (typeof item.widget?.html === 'string' ? widgetHtml(item.widget) : ''));
     }
     else
         node.querySelector('.dc-msg-body').textContent = state.api.splitAttachments?.(item.content).text ?? item.content; const copy = node.querySelector('[data-dc-copy]'); if (copy)
@@ -471,6 +471,17 @@
         if (initial || (near && (fresh.length || working)))
             api.scrollToBottom();
     }
+    // 排队的消息：正文一行，图片显示成小缩略图、文件只显示名字；完整路径是给桌面 Agent 读的，不给人看
+    const QUEUED_FILES = 3;
+    function queuedHtml(item) {
+        const { text, files } = state.api?.splitAttachments?.(item.text) || { text: item.text, files: [] }, chat = window.ChatFiles;
+        const chips = files.slice(0, QUEUED_FILES).map(file => {
+            const html = chat?.isLocalFile(file.path) ? chat.chipHtml(file.path, file.name) : '';
+            return html.startsWith('<span class="ai-md-image"') ? html : `<span class="desktop-queued-file" title="${esc(file.name)}">${esc(file.name)}</span>`;
+        }).join('');
+        const more = files.length - QUEUED_FILES;
+        return `<span class="desktop-queued-text" title="${esc(text)}">${esc(text)}</span>${files.length ? `<span class="desktop-queued-files" role="group" aria-label="${esc(L(`${files.length} 个附件`, `${files.length} attachment${files.length > 1 ? 's' : ''}`))}">${chips}${more > 0 ? `<em title="${esc(files.slice(QUEUED_FILES).map(file => file.name).join('\n'))}">+${more}</em>` : ''}</span>` : ''}`;
+    }
     // 输入框上方的运行中条：选择排队或引导，并列出排队中的消息（可取消）
     function renderDock() {
         const session = state.active, d = state.detail;
@@ -512,7 +523,7 @@
             return;
         state.dock.dataset.signature = signature;
         const choiceHtml = interaction ? `<section class="desktop-agent-choice" aria-label="${esc(L('Claude 等待选择', 'Claude needs a choice'))}"><strong role="status">${esc(L('Claude 等待你的选择', 'Claude is waiting for your choice'))}</strong><p>${esc(interaction.prompt)}</p><div>${interaction.options.map(option => `<button type="button" data-desktop-choice="${esc(option)}" ${state.choosing || !session.canSend ? 'disabled' : ''}>${esc(option)}</button>`).join('')}</div>${!session.canSend ? `<small>${esc(L('当前连接只读，请在电脑上的 Claude 中选择', 'Read-only connection. Choose in Claude on your computer.'))}</small>` : ''}</section>` : '';
-        state.dock.innerHTML = `${choiceHtml}${showMode ? `<div class="desktop-agent-mode"><span>${esc(L(names[session.provider] + ' 运行中，新消息：', names[session.provider] + ' is running. New messages:'))}</span><div role="group"><button type="button" data-desktop-mode="queue" aria-pressed="${mode === 'queue'}" title="${esc(L('本轮结束后自动发送', 'Sent when this turn finishes'))}">${esc(L('排队', 'Queue'))}</button>${d.canSteer ? `<button type="button" data-desktop-mode="steer" aria-pressed="${mode === 'steer'}" title="${esc(L('并入当前这一轮，Agent 会马上看到', 'Joins the running turn right away'))}">${esc(L('引导', 'Steer'))}</button>` : ''}</div></div>` : ''}${queue.map(item => `<div class="desktop-agent-queued" data-status="${esc(item.status)}"><i>${esc(label[item.status] || '')}</i><span>${esc(item.text)}</span>${item.error ? `<small>${esc(item.error)}</small>` : ''}${item.status !== 'sending' ? `<button type="button" data-desktop-cancel="${esc(item.requestId)}">${esc(item.status === 'failed' ? L('移除', 'Remove') : L('取消', 'Cancel'))}</button>` : ''}</div>`).join('')}`;
+        state.dock.innerHTML = `${choiceHtml}${showMode ? `<div class="desktop-agent-mode"><span>${esc(L(names[session.provider] + ' 运行中，新消息：', names[session.provider] + ' is running. New messages:'))}</span><div role="group"><button type="button" data-desktop-mode="queue" aria-pressed="${mode === 'queue'}" title="${esc(L('本轮结束后自动发送', 'Sent when this turn finishes'))}">${esc(L('排队', 'Queue'))}</button>${d.canSteer ? `<button type="button" data-desktop-mode="steer" aria-pressed="${mode === 'steer'}" title="${esc(L('并入当前这一轮，Agent 会马上看到', 'Joins the running turn right away'))}">${esc(L('引导', 'Steer'))}</button>` : ''}</div></div>` : ''}${queue.map(item => `<div class="desktop-agent-queued" data-status="${esc(item.status)}"><i>${esc(label[item.status] || '')}</i>${queuedHtml(item)}${item.error ? `<small>${esc(item.error)}</small>` : ''}${item.status !== 'sending' ? `<button type="button" data-desktop-cancel="${esc(item.requestId)}">${esc(item.status === 'failed' ? L('移除', 'Remove') : L('取消', 'Cancel'))}</button>` : ''}</div>`).join('')}`;
     }
     async function chooseInteraction(option) {
         if (state.choosing || !state.active || !state.detail?.interaction || !state.active.canSend) return;
@@ -631,7 +642,7 @@
             subText = d.reason || L('空闲', 'Idle');
         const mode = busyMode(), queueLabel = { queued: L('排队中', 'Queued'), sending: L('投递中', 'Sending'), failed: L('未发送', 'Not sent') };
         const modesHtml = working && session.canSend && !d.interaction ? `<div class="daw-modes" role="group"><span>${esc(L('新消息', 'New message'))}</span><button type="button" data-desktop-ws-mode="queue" aria-pressed="${mode === 'queue'}" title="${esc(L('本轮结束后自动发送', 'Sent when this turn finishes'))}">${esc(L('排队', 'Queue'))}</button><button type="button" data-desktop-ws-mode="steer" aria-pressed="${mode === 'steer'}" title="${esc(d.canSteer ? L('并入当前这一轮，Agent 会马上看到', 'Joins the running turn right away') : L(`${names[session.provider]} 不支持运行中引导`, `${names[session.provider]} can't steer a running turn`))}"${d.canSteer ? '' : ' disabled'}>${esc(L('引导', 'Steer'))}</button></div>` : '';
-        const queueHtml = queue.length ? `<div class="daw-queue">${queue.map(item => `<div class="daw-queue-item" data-status="${esc(item.status)}"><i>${esc(queueLabel[item.status] || '')}</i><span title="${esc(item.text)}">${esc(item.text)}</span>${item.error ? `<small title="${esc(item.error)}">${esc(item.error)}</small>` : ''}${item.status !== 'sending' ? `<button type="button" data-desktop-ws-cancel="${esc(item.requestId)}">${esc(item.status === 'failed' ? L('移除', 'Remove') : L('取消', 'Cancel'))}</button>` : ''}</div>`).join('')}</div>` : '';
+        const queueHtml = queue.length ? `<div class="daw-queue">${queue.map(item => `<div class="daw-queue-item" data-status="${esc(item.status)}"><i>${esc(queueLabel[item.status] || '')}</i>${queuedHtml(item)}${item.error ? `<small title="${esc(item.error)}">${esc(item.error)}</small>` : ''}${item.status !== 'sending' ? `<button type="button" data-desktop-ws-cancel="${esc(item.requestId)}">${esc(item.status === 'failed' ? L('移除', 'Remove') : L('取消', 'Cancel'))}</button>` : ''}</div>`).join('')}</div>` : '';
         const statusHtml = `<div class="daw-status" data-level="${esc(health.level)}"><div class="daw-status-head"><i class="daw-dot" aria-hidden="true"></i><b data-desktop-status>${esc(statusText())}</b>${working ? `<span class="daw-live">${esc(L('轮询中', 'Live'))}</span>` : ''}</div><p class="daw-status-sub">${esc(subText)}</p>${modesHtml}${queueHtml}</div>`;
         const perf=m.performance,known=value=>typeof value==='number'&&Number.isFinite(value),rate=value=>known(value)?value.toLocaleString(undefined,{maximumFractionDigits:1}):'—';
         const metric=(id,label,value,unit,note,help)=>`<div class="daw-metric" data-metric="${id}" title="${esc(help||note)}" tabindex="0"><div class="daw-metric-label">${esc(label)}</div><div class="daw-metric-value">${esc(value)}${unit?`<em>${esc(unit)}</em>`:''}</div>${note?`<div class="daw-metric-note">${esc(note)}</div>`:''}</div>`;

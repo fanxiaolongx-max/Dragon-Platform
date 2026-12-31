@@ -1,13 +1,13 @@
-// 首页对话附件的分块上传：网页侧把文件（可选 gzip）编码成 base64，切成 <500KB 的小包逐个传来，
+// 首页对话附件的分块上传：网页侧把文件（仅压缩后更小时 gzip）编码成 base64，切成小包逐个传来，
 // 这里按 uploadId 攒齐、校验 sha256、还原成原始 buffer，交给 agent-artifacts 落盘。
-// 为的是绕开网络对单个请求体大小的限制，并在单次上传失败时优雅回退。
+// 为的是适配网关/代理对单个请求体大小的限制，并在单次上传失败时优雅回退。
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { getTenantId } = require('./tenant-context');
 
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024;   // 与 UPLOAD_LIMITS.fileBytes 一致
 const MAX_CHUNK_CHARS = 500 * 1000;         // 单包 base64 字符上限，留足余量给 <500KB 的请求体
-const MAX_CHUNKS = 256;
+const MAX_CHUNKS = 2400;                    // 支持 20MB 不可压缩文件按 12KB~60KB 小块分片上传
 const MAX_SESSIONS_PER_OWNER = 5;
 const TTL = 10 * 60 * 1000;
 
@@ -76,4 +76,4 @@ function assemble(uploadId, owner) {
     return { originalname: session.name, buffer };
 }
 
-module.exports = { receive, assemble, MAX_CHUNK_CHARS, MAX_TOTAL_BYTES, _sessions: sessions };
+module.exports = { receive, assemble, MAX_CHUNK_CHARS, MAX_CHUNKS, MAX_TOTAL_BYTES, _sessions: sessions };

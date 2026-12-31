@@ -446,7 +446,12 @@
         async function initSLASourceMeta() {
             const mode = API.getSourceMode('sla_data');
             const query = mode === 'auto' ? '' : `?mode=${encodeURIComponent(mode)}`;
-            try { await API.get(`/api/sla/config${query}`); } catch (e) {window.ToolsPageStartup?.issue('meta',e);}
+            try {
+                const cfg = await API.get(`/api/sla/config${query}`);
+                if (cfg?.prefs?.i18nMap && typeof cfg.prefs.i18nMap === 'object') {
+                    window.GlobalMetricI18nMap = { ...(window.GlobalMetricI18nMap || {}), ...cfg.prefs.i18nMap };
+                }
+            } catch (e) {window.ToolsPageStartup?.issue('meta',e);}
             try { await API.get(`/api/sla/targets${query}`); } catch (e) {window.ToolsPageStartup?.issue('meta',e);}
             try { await API.get(`/api/sla/categories${query}`); } catch (e) {window.ToolsPageStartup?.issue('meta',e);}
             try { await API.get(`/api/sla/groups${query}`); } catch (e) {window.ToolsPageStartup?.issue('meta',e);}

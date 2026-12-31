@@ -1070,10 +1070,21 @@
             thread.scrollTop += next.top + hidden * next.height - thread.getBoundingClientRect().top - offset;
         }
     }
-    function setWide(on) {
-        keepThreadPosition(() => root.classList.toggle('v2-wide', on));
-        try { localStorage.setItem('tools_home_wide', on ? '1' : '0'); } catch { /* 无痕模式下只在本页生效 */ }
+    function setWide(on, { persist = true, notify = true } = {}) {
+        const next = Boolean(on);
+        keepThreadPosition(() => root.classList.toggle('v2-wide', next));
+        if (persist) {
+            try { localStorage.setItem('tools_home_wide', next ? '1' : '0'); } catch { /* 无痕模式下只在本页生效 */ }
+        }
         window.dispatchEvent(new Event('resize'));
+        if (notify) {
+            window.dispatchEvent(new CustomEvent('tools:widechange', { detail: { wide: next } }));
+            try {
+                const frameWin = document.querySelector('#v2ToolFrame iframe.v2-tool-frame-view')?.contentWindow;
+                frameWin?.dispatchEvent?.(new CustomEvent('tools:widechange', { detail: { wide: next } }));
+            } catch { /* 跨源工具 iframe 忽略 */ }
+        }
+        if (openPop?.pop === userPop) renderUserMenu();
     }
     function renderUserMenu() {
         const name = localStorage.getItem('tools_user') || '';
@@ -3091,10 +3102,21 @@
             root.setAttribute('data-theme-mode', nextPref);
             if (openPop?.pop === userPop) renderUserMenu();
         }
+        if (!event.key || event.key === 'tools_home_wide') {
+            const nextWide = event.key === 'tools_home_wide'
+                ? event.newValue === '1'
+                : (() => { try { return localStorage.getItem('tools_home_wide') === '1'; } catch { return false; } })();
+            setWide(nextWide, { persist: false });
+        }
         if (!event.key || ['tools_user', 'tools_role', 'tools_super'].includes(event.key)) {
             renderUser();
             if (openPop?.pop === userPop) renderUserMenu();
         }
+    });
+    window.addEventListener('tools:widechange', event => {
+        if (typeof event.detail?.wide !== 'boolean') return;
+        if (root.classList.contains('v2-wide') === event.detail.wide) return;
+        setWide(event.detail.wide, { persist: true, notify: false });
     });
     window.addEventListener('tools:languagechange', () => {
         applyText();
@@ -3109,5 +3131,5 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
     else init();
 
-    window.HomeShell = { setSideCollapsed, isSideCollapsed, setTheme, getThemePreference, closePop, fillIcons, openLinks, updateChannelsNavState, renderUser };
+    window.HomeShell = { setSideCollapsed, isSideCollapsed, setTheme, getThemePreference, setWide, isWide: () => root.classList.contains('v2-wide'), closePop, fillIcons, openLinks, updateChannelsNavState, renderUser };
 })();

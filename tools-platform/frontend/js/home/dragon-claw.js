@@ -3065,13 +3065,15 @@
                         }
                     });
                 } else {
-                    // 小文件走单次 multipart；大于约 450KB（或单次失败）时，回退到 base64 分块，每包 <500KB，绕开网络对请求体大小的限制
-                    data = sourceFile.size >= SINGLE_UPLOAD_MAX
-                        ? await uploadChunked(sourceFile)
-                        : await uploadSingle(sourceFile).catch(error => {
-                            if (error?.fatal) throw error; // 文件类型/额度等明确错误不必再试分块
-                            return uploadChunked(sourceFile);
-                        });
+                    const onChunkProgress = pct => {
+                        item.uploadLabel = lang() === 'en-US' ? `Uploading ${pct}%` : `分片上传 ${pct}%`;
+                        renderAttachments();
+                    };
+                    // 优先尝试正常单次 multipart 上传；仅当遇到无业务错误码的 403/413 等网关拦截或网络失败时，自动降级为小分片上传（60KB → 24KB → 12KB）
+                    data = await uploadSingle(sourceFile).catch(error => {
+                        if (error?.fatal) throw error; // 文件类型/额度等明确错误不必再试分块
+                        return uploadChunked(sourceFile, onChunkProgress);
+                    });
                 }
                 if (!data.files?.[0]) throw new Error(data.error || '上传失败');
                 Object.assign(item, {
@@ -3101,8 +3103,7 @@
 
         await Promise.all(items.map((item, index) => runOne(item, index)));
     }
-    const SINGLE_UPLOAD_MAX = 450 * 1024;   // 单次请求体安全上限（<500KB）
-    const CHUNK_CHARS = 360 * 1000;         // 每个分块的 base64 字符数，留足请求体余量
+    const CHUNK_CHAR_TIERS = [60 * 1024, 24 * 1024, 12 * 1024]; // 均为 4 的倍数（严格对齐 base64 3字节边界）
     function uploadFields() {
         const fields = {};
         if (!external.active && state.sessionId) fields.sessionId = state.sessionId;
@@ -3115,18 +3116,21 @@
         form.append('files', file, file.name);
         const res = await fetch('/api/ai/uploads', { method: 'POST', headers: authHeaders(), body: form });
         const data = await res.json().catch(() => ({}));
-        // 只有平台自己明确拒绝（带 code，如类型不支持、共享失效）才不再试；网络设备拦截的 403/413 没有 code，要改走分块
-        if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { fatal: Boolean(data.code) && [400, 403].includes(res.status) });
+        // 只有平台自己明确拒绝（带 code，如类型不支持、共享失效）才不再试；网关限制的 403/413 没有 code，改走小分片
+        if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, fatal: Boolean(data.code) && [400, 403].includes(res.status) });
         return data;
     }
     async function toGzipBase64(file) {
         const raw = new Uint8Array(await file.arrayBuffer());
         let bytes = raw, gzip = false;
-        if (typeof CompressionStream === 'function') {
+        if (typeof CompressionStream === 'function' && raw.length >= 1024) {
             try {
                 const stream = new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip')));
-                bytes = new Uint8Array(await stream.arrayBuffer());
-                gzip = true;
+                const compressed = new Uint8Array(await stream.arrayBuffer());
+                if (compressed.length < raw.length) {
+                    bytes = compressed;
+                    gzip = true;
+                }
             } catch (_) { bytes = raw; gzip = false; }
         }
         let binary = '';
@@ -3136,7 +3140,7 @@
         const sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
         return { base64, gzip, sha256 };
     }
-    async function postChunk(payload, attempt = 0) {
+    async function postChunk(payload, attempt = 0, maxRetries = 3) {
         try {
             const res = await fetch('/api/ai/uploads/chunk', {
                 method: 'POST',
@@ -3144,27 +3148,44 @@
                 body: JSON.stringify(payload)
             });
             const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { fatal: Boolean(data.code) && [400, 403, 404, 413].includes(res.status) });
+            if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, bodyLimit: !data.code && [403, 413].includes(res.status), fatal: Boolean(data.code) && [400, 403, 404, 413].includes(res.status) });
             return data;
         } catch (error) {
-            if (error.fatal || attempt >= 3) throw error; // 每个小包最多重试 3 次，优雅回退
+            if (error.fatal || error.bodyLimit || attempt >= maxRetries) throw error;
             await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
-            return postChunk(payload, attempt + 1);
+            return postChunk(payload, attempt + 1, maxRetries);
         }
     }
-    async function uploadChunked(file) {
+    async function uploadChunked(file, onProgress) {
         const { base64, gzip, sha256 } = await toGzipBase64(file);
-        const total = Math.max(1, Math.ceil(base64.length / CHUNK_CHARS));
-        const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-        let result = null;
-        for (let index = 0; index < total; index++) {
-            const data = base64.slice(index * CHUNK_CHARS, (index + 1) * CHUNK_CHARS);
-            const payload = index === 0
-                ? { uploadId, index, total, data, name: file.name, gzip, sha256, ...uploadFields() }
-                : { uploadId, index, data, ...uploadFields() };
-            result = await postChunk(payload);
+        const fields = uploadFields();
+        let lastError = null;
+        for (let tier = 0; tier < CHUNK_CHAR_TIERS.length; tier++) {
+            const chunkChars = CHUNK_CHAR_TIERS[tier];
+            const total = Math.max(1, Math.ceil(base64.length / chunkChars));
+            if (total > 2400) continue;
+            const uploadId = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+            let result = null;
+            try {
+                for (let index = 0; index < total; index++) {
+                    const data = base64.slice(index * chunkChars, (index + 1) * chunkChars);
+                    const payload = index === 0
+                        ? { uploadId, index, total, data, name: file.name, gzip, sha256, ...fields }
+                        : { uploadId, index, data, ...fields };
+                    result = await postChunk(payload);
+                    if (total > 1 && typeof onProgress === 'function') {
+                        onProgress(Math.min(99, Math.round(((index + 1) / total) * 100)));
+                    }
+                }
+                return result || {};
+            } catch (error) {
+                lastError = error;
+                // 若因无 code 的 403/413 被上游网关按请求体大小拦截，且下一档分片确实更小，则自动降档重试
+                if (error?.bodyLimit && tier < CHUNK_CHAR_TIERS.length - 1 && base64.length > CHUNK_CHAR_TIERS[tier + 1]) continue;
+                throw error;
+            }
         }
-        return result || {};
+        throw lastError || new Error('上传失败');
     }
     let attachmentSeq = 0;
 

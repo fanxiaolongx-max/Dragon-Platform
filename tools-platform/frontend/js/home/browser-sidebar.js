@@ -218,6 +218,8 @@
         const label=pip.front?L('改为并排显示','Show side by side'):L('改为画中画','Use picture in picture');button.title=label;button.setAttribute('aria-label',label);
         if(had&&!pip.front&&visible){autoFit=true;requestAnimationFrame(fit);}
     }
+    /** 画中画时让对话或工具回到前面，浏览器缩成小窗 */
+    function showPage(){if(pip?.front==='browser'){pipWant='page';syncPip();}}
     function startRefresh(){
         if(bridge||timer)return;
         lastHeartbeat=Date.now();
@@ -229,7 +231,8 @@
     }
     async function show({createEmpty=true,liveCanvas=false,auto=false}={}){
         if(auto&&!open&&window.DragonClaw?.panelDismissed?.('browser'))return;
-        window.ChatFiles?.closePreview();window.DragonClawWorkspace?.closePanel?.();window.DragonTerminalSidebar?.close?.();
+        // 已经是小窗时，抓取自动唤起不打断右侧正在看的工作区、终端和文件预览
+        if(!(auto&&open&&pip?.front==='page')){window.ChatFiles?.closePreview();window.DragonClawWorkspace?.closePanel?.();window.DragonTerminalSidebar?.close?.();}
         if(!liveCanvas&&panel?.classList.contains('is-swarm-canvas'))window.DragonHtmlSwarm?.deactivate?.();
         // 普通桌面工具与侧栏并排显示；独立原生工具视图仍暂停挂载，避免互相覆盖。
         // 网页端没有用户操作时不把浏览器盖到正在用的工具上。
@@ -245,6 +248,7 @@
     }
     function close(userDismissed=false){
         if(open&&userDismissed)window.DragonClaw?.dismissPanel?.('browser');
+        pip?.forget();
         window.DragonHtmlSwarm?.deactivate?.();
         clearKeyboard();pendingTab=null;tabSignature='';
         menu='';renderMenu();
@@ -936,14 +940,18 @@
             if(key==='tool'){
                 toolAllowsBrowser=Boolean(event.detail?.open&&event.detail?.browserAllowed);
                 // 浏览器开着时再打开工具：工具铺满，浏览器缩成小窗继续可见
-                if(toolAllowsBrowser&&open&&!suspended.size&&pip?.supported()&&pip.preferred()){pipWant='page';visibility();return;}
+                if(toolAllowsBrowser&&open&&!suspended.size&&pip?.supported()&&(pip.kept||pip.preferred())){pipWant='page';visibility();return;}
             }
+            // 小窗已经在：技能中心等页面同样铺满，小窗留在上面；离开工具回到对话时也一样
+            if(open&&pip?.front&&pip.kept&&(key==='hub'||!event.detail?.open)){suspended.delete(key);pipWant='page';visibility();return;}
             event.detail?.open?suspended.add(key):suspended.delete(key);visibility();
         });
+        // 浏览器铺满时点左侧的对话：对话回到前面，浏览器缩成小窗
+        document.getElementById('homeSidebar')?.addEventListener('click',event=>{if(event.target.closest('[data-conversation-id],[data-desktop-session]')&&!event.target.closest('[aria-haspopup]'))showPage();});
         window.addEventListener('dragon-claw:sidebar-layout',layout);window.addEventListener('dragon-claw:browser-update',event=>{if(bridge)return;if(event.detail?.tool==='browser_navigate'){autoFit=true;pageWidth=0;}if(innerWidth>860||open)show({auto:true});});
         window.matchMedia('(max-width: 860px)').addEventListener('change',event=>{if(event.matches)close();});window.addEventListener('resize',()=>{if(autoFit)fit();if(open)syncPip();layout();});new MutationObserver(()=>{if(pip?.front)syncPip();}).observe(document.body,{attributes:true,attributeFilter:['class']});window.addEventListener('tools:languagechange',render);
         window.addEventListener('beforeunload',()=>{if(manualToken)api('release',{},true).catch(()=>{});bridge?.bounds(null);bridge?.reading?.(false);});document.addEventListener('visibilitychange',()=>{layout();if(document.hidden){if(gesture?.remote){gesture.ended=true;remotePointer(gesture,'cancel',{});gesture=null;}streamController?.abort();}else if(open){refresh(true);}});
-        document.addEventListener('pointerdown',event=>{if(innerWidth<=860&&open&&!panel.contains(event.target)&&!toggle.contains(event.target)&&!event.target.closest('[aria-modal="true"],.app-dialog'))close(true);});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu){menu='';renderMenu();layout();event.preventDefault();return;}if(event.key==='Escape'&&open&&!event.defaultPrevented&&!document.querySelector('[aria-modal="true"]'))close(true);});
+        document.addEventListener('pointerdown',event=>{if(innerWidth<=860&&open&&!panel.contains(event.target)&&!toggle.contains(event.target)&&!event.target.closest('[aria-modal="true"],.app-dialog'))close(true);});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu){menu='';renderMenu();layout();event.preventDefault();return;}if(event.key==='Escape'&&open&&pip?.front!=='page'&&!event.defaultPrevented&&!document.querySelector('[aria-modal="true"]'))close(true);});
         new ResizeObserver(layout).observe(surface);new MutationObserver(records=>{if(records.every(record=>record.target.closest?.('.dc-msg-body')))return;layout();}).observe(document.body,{attributes:true,childList:true,subtree:true,attributeFilter:['class','hidden','open','style']});/* 回答流式输出只改消息正文，不影响侧栏位置：跳过，免得每帧都量一次布局 */
         bridge?.onUivImport?.(href=>{
             // Import in the existing authenticated tool frame, retaining the capture tab.
@@ -956,7 +964,7 @@
         const pickBtn=panel?.querySelector('[data-browser="pick-element"]');
         if(pickBtn){pickBtn.title=L('Design Mode · 拾取页面元素注入对话','Design Mode · Pick page element into chat');pickBtn.setAttribute('aria-label',pickBtn.title);}
         if(bridge){bridge.onState(value=>{const before=state.tabs.find(tab=>tab.id===state.activeId)?.url,after=value.tabs.find(tab=>tab.id===value.activeId)?.url;if(before!==after){autoFit=true;pageWidth=0;setPickActive(false);}state=value;watchDownloads(value.downloads);if(open&&!state.tabs.length)close();else{render();requestAnimationFrame(fit);}});bridge.onPickedElement?.(payload=>{setPickActive(false);if(payload)window.DragonClaw?.attachPickedElement?.(payload);});bridge.onReveal(reason=>{if(innerWidth>860||open)show({createEmpty:false,auto:reason==='automatic'});});bridge.onFocusUrl(()=>{address.focus();address.select();});bridge.onPoppedOut(()=>{docked=false;close(true);});bridge.connect().then(value=>{connected=value;docked=value;layout();}).catch(()=>{});}
-        render();window.DragonBrowserSidebar={open:show,close,showAgentView:show,isOpen:()=>open,/** 画中画时让对话或工具回到前面，浏览器缩成小窗 */showPage:()=>{if(pip?.front==='browser'){pipWant='page';syncPip();}}};
+        render();window.DragonBrowserSidebar={open:show,close,showAgentView:show,isOpen:()=>open,showPage,/** 工作区、终端要用右侧位置：小窗不占位置，留着；并排时才收起 */makeRoom:()=>{if(pip?.front)showPage();else close();}};
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

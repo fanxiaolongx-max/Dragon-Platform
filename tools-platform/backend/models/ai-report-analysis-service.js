@@ -166,9 +166,70 @@ function getProactiveTaskOwner(ticket) {
     const data = ticket && ticket.data && typeof ticket.data === 'object' ? ticket.data : {};
     const owner = data.fullname || data.cur_assignee || data.task_owner || data.sr_owner || data.owner
         || data.current_handler_name || data.owner_show || data.current_handler || data.risk_eliminate_plan_owner_name
-        || data.owner_name || data.handler || data.assignee || data.responsible_person
+        || data.task_owner_name || data.owner_name || data.handler || data.assignee || data.responsible_person
         || data['责任人'] || data['负责人'] || data['当前处理人'];
     return cleanProactiveTaskText(owner, '未明确负责人');
+}
+
+// Only project known business columns. Imported rows may contain credentials or internal runtime fields.
+const TICKET_FIELDS = [
+    [/状态|进度|闭环|关闭|处理到|完成了|完成没|处理完|status|progress|closed/i,
+        'task_status|task_status_cn|task_status_en|状态-Status|风险状态|risk_status|sr_status_name|status|状态|处理状态|act_close_date'],
+    [/网络|客户|代表处|国家|network|customer|country|office/i,
+        'network_name|network|network_customer_name|customer_name|country_name_cn|repoffice_name_cn|网络名称|网络|客户名称|客户|代表处'],
+    [/产品|product/i, 'product_line_name|product_line_map|product_level_l1|product|产品线|产品'],
+    [/时间|日期|创建|创单|开单|什么时候|何时|哪天|挂起|计划|date|when|time|created/i,
+        'task_create_time|create_time|create_time_new|创建日期-Create Date|创单时间|创建时间|open_date|rectify_plan_end_time|exp_close_date|sus_exp_close_date|act_close_date|required_completion_time|plan_complete_date|ticket_close_due_date|due_time|suspend_due_date|期望关闭时间|期望关闭时间-挂起|要求完成日期-Required Completion Date'],
+    [/优先级|级别|等级|严重|紧急|severity|urgency|priority/i,
+        'hw_sev_name|urgency|priority|severity|risk_level|风险等级|优先级|严重程度'],
+    [/处理人|谁在|谁负责|经办|责任人|负责人|owner|handler|assignee/i,
+        'current_handler_name|current_handler|cur_assignee|owner_show|task_owner_name|task_owner|fullname|sr_owner|t1_operator|责任人|当前处理人|负责人'],
+    [/标题|内容|描述|名称|原因|什么问题|措施|摘要|什么事|什么风险|改什么|整改什么|问题点|title|description|summary|subject/i,
+        'task_name|task_title|task_desc|task_description|title|description|summary|subject|risk_name|risk_desc|risk_description|sr_title|vulnerability_name|issue_description|problem_description|rectify_content|rectify_measure|root_cause|漏洞名称|标题|问题描述|整改内容|整改措施|原因|风险描述']
+].map(([pattern, names]) => [pattern, names.split('|')]);
+
+function requestedTicketFields(text) {
+    const all = /详情|明细|详细|字段|details/i.test(text);
+    const lower = text.toLowerCase();
+    return TICKET_FIELDS.flatMap(([pattern, keys]) => all || pattern.test(text)
+        ? keys : keys.filter(key => lower.includes(key.toLowerCase())));
+}
+
+function ticketFields(data, keys) {
+    const fields = {};
+    for (const key of keys) {
+        const value = data[key];
+        if (!['string', 'number', 'boolean'].includes(typeof value)) continue;
+        const text = String(value).trim();
+        if (!text || /password|passwd|secret|token|authorization|cookie|bearer\s|api[ _-]?key|private[ _-]?key|密码|口令|密钥|令牌|私钥|\bsk-[\w-]{16,}|:\/\/[^/\s]+:[^/\s]+@/i.test(text)) continue;
+        fields[key] = text.length > 320 ? text.slice(0, 320) + '…' : text;
+    }
+    return fields;
+}
+
+function snapshotLookup(question, history = []) {
+    const text = String(question || '');
+    const marker = /\[expedite:(\d{1,15}):(\d{13}):([137])\]/;
+    const parse = match => ({ rowId: Number(match[1]), remindedAt: Number(match[2]), within: Number(match[3]) });
+    const current = text.match(marker);
+    if (current) return { reminder: parse(current), hideIds: true };
+    const recent = history.slice(-6).reverse();
+    const index = recent.findIndex(message => message.role === 'user' && marker.test(message.content));
+    const previous = recent[index]?.content;
+    const context = previous || recent.some(message => /整改|催办|临期|工单|单.{0,8}到期|tickets?|tasks? due/i.test(message.content));
+    const ticket = /整改|工单|风险单|专项风险|漏洞单|漏洞预警|\bSR\b|催办|临期|[这那哪]一?单|tickets?|rectification|tasks? due/i;
+    const detail = /单号|编号|哪几单|哪两单|明细|详情|责任人|负责人|截止日期|ticket (?:number|id)|task (?:number|id)|details/i;
+    const fields = requestedTicketFields(text);
+    if (((detail.test(text) || fields.length) && (ticket.test(text) || context)) ||
+        (context && /[这那]一?单|这几单|这两单|那几单|那两单|which tickets?/i.test(text))) {
+        const reminder = previous && !/最新|latest/i.test(text) ? parse(previous.match(marker)) : null;
+        const prior = recent.slice(0, index < 0 ? recent.length : index).find(message => message.role === 'user'
+            && (ticket.test(message.content) || detail.test(message.content) || /[a-z]+-\w+/i.test(message.content)));
+        const focus = fields.length && prior && !/最新|latest|全部|所有|两单|几单|另一/i.test(text)
+            ? prior.content : '';
+        return { reminder, query: text, focus };
+    }
+    return asksForSnapshotFollowups(text) ? {} : null;
 }
 
 function asksForSnapshotFollowups(question) {
@@ -177,15 +238,19 @@ function asksForSnapshotFollowups(question) {
         && /风险|整改|工单|单据|任务|快照|指标|risks?|tickets?|tasks?|snapshots?|targets?/i.test(text);
 }
 
-async function getLatestSnapshotFollowups({ now = Date.now() } = {}) {
+async function getLatestSnapshotFollowups({ now = Date.now(), reminder, query, focus, hideIds } = {}) {
     const db = await openReadOnlyDb();
     if (!db) return { available: false, reason: '报表数据库尚未创建' };
     try {
         const snapshot = await dbGet(db,
-            'SELECT snapshot_id, month, created_at, raw_data_json FROM ReportSnapshots ORDER BY id DESC LIMIT 1');
+            'SELECT id, snapshot_id, month, created_at, raw_data_json FROM ReportSnapshots'
+            + (reminder ? ' WHERE id = ?' : '') + ' ORDER BY id DESC LIMIT 1', reminder ? [reminder.rowId] : []);
+        if (reminder && !snapshot) return { available: false, reason: '原提醒快照已不可用' };
         if (!snapshot) return { available: false, reason: '尚无入库报表' };
         const raw = parseSnapshotRaw(snapshot);
         const tickets = Array.isArray(raw.expiringTickets) ? raw.expiringTickets : [];
+        const fields = query && !hideIds ? requestedTicketFields(query) : [];
+        const sourceRows = new Map();
         const items = tickets.filter(item => item && typeof item === 'object').map(ticket => {
             const data = ticket.data || {};
             const dueDate = [
@@ -195,10 +260,13 @@ async function getLatestSnapshotFollowups({ now = Date.now() } = {}) {
             const dueTime = dueDate ? Date.parse(dueDate) : null;
             const recordedDays = ticket._slaDays == null || ticket._slaDays === '' ? NaN : Number(ticket._slaDays);
             const owner = getProactiveTaskOwner(ticket);
-            const id = data.sr_num || data.sr_id || data.task_id || data.risk_id || data.ticket_id
+            const primaryId = ticket.collection === 'rectification' ? data.task_id
+                : data.sr_num || data.sr_id || data.task_id || data.risk_id;
+            const id = primaryId || data.ticket_id
+                || (ticket.collection === 'vulnerability' && (data.vuln_id || data.vulnerability_id || data['漏洞编号']))
                 || data['单号'] || data['问题风险编号'] || data['问题编号'];
-            return {
-                id: id ? String(id).slice(0, 100) : null,
+            const item = {
+                id: !hideIds && id ? String(id).slice(0, 100) : null,
                 kind: ticket.collection === 'special' ? 'CPT 专项风险'
                     : PROACTIVE_TASK_TYPE_LABELS[ticket.collection] || cleanProactiveTaskText(ticket.title, '其他任务').slice(0, 80),
                 owner: owner === '未明确负责人' ? null : owner.slice(0, 100),
@@ -207,19 +275,51 @@ async function getLatestSnapshotFollowups({ now = Date.now() } = {}) {
                 daysAtSnapshot: Number.isFinite(recordedDays) && Math.abs(recordedDays) < 999999 ? recordedDays : null,
                 status: dueTime === null ? 'unknown' : dueTime < now ? 'overdue' : 'upcoming'
             };
+            if (fields.length) sourceRows.set(item, data);
+            return item;
         });
         const urgencyOrder = { upcoming: 0, overdue: 1, unknown: 2 };
         items.sort((a, b) => urgencyOrder[a.status] - urgencyOrder[b.status]
             || (a.dueDate ? Date.parse(a.dueDate) - Date.parse(b.dueDate) : (a.daysAtSnapshot ?? Infinity) - (b.daysAtSnapshot ?? Infinity)));
+        // Reconstruct the original reminder window even if the deadline has since passed.
+        let matches = items;
+        if (reminder) {
+            matches = items.filter(item => {
+                const delta = Date.parse(item.dueDate) - reminder.remindedAt;
+                return delta >= 0 && delta <= reminder.within * 86400000;
+            });
+        }
+        if (query) {
+            const normalize = value => String(value || '').toLowerCase().replace(/\s+/g, ' ').trim();
+            let search = normalize(query);
+            const mentions = (item, line) => (item.id && line.includes(normalize(item.id)))
+                || (item.owner && line.includes(normalize(item.owner).replace(/\s*\b[a-z]?\d{6,}$/, '')));
+            if (focus && !matches.some(item => mentions(item, search)) && !/的那单|的这单|单号/.test(query)) {
+                search = normalize(focus) + '，' + search;
+            }
+            if (/整改|rectification/i.test(search)) matches = matches.filter(item => item.kind === '整改');
+            const byId = matches.filter(item => item.id && search.includes(normalize(item.id)));
+            if (byId.length) matches = byId;
+            const due = search.match(/(\d{4}-\d{2}-\d{2})\s*(?:到期|截止)/)?.[1];
+            if (due) matches = matches.filter(item => item.dueDate?.startsWith(due));
+            const explicitOwner = search.match(/([a-z][a-z.'-]*(?: [a-z][a-z.'-]*)+)\s*的(?:那|这|整改|工单|单号)/)?.[1];
+            const named = matches.filter(item => {
+                const name = normalize(item.owner).replace(/\s*\b[a-z]?\d{6,}$/, '').trim();
+                return name && (explicitOwner ? name === explicitOwner : search.includes(name));
+            });
+            if (explicitOwner || named.length) matches = named;
+        }
         return {
             available: true,
-            snapshot: { id: snapshot.snapshot_id, month: snapshot.month, collectedAt: raw.timestamp || snapshot.created_at },
+            snapshot: { rowId: snapshot.id, id: snapshot.snapshot_id, month: snapshot.month, collectedAt: raw.timestamp || snapshot.created_at },
             source: 'report.db / ReportSnapshots.raw_data_json.expiringTickets',
             checkedAt: new Date(now).toISOString(),
-            total: items.length,
-            dueWithin3Days: items.filter(item => item.status === 'upcoming' && item.daysUntilDue <= 3).length,
-            overdue: items.filter(item => item.status === 'overdue').length,
-            items: items.slice(0, 60)
+            total: matches.length,
+            dueWithin3Days: matches.filter(item => item.status === 'upcoming' && item.daysUntilDue <= 3).length,
+            overdue: matches.filter(item => item.status === 'overdue').length,
+            items: fields.length ? matches.slice(0, 20).map(item => ({
+                ...item, fields: ticketFields(sourceRows.get(item), fields)
+            })) : matches.slice(0, 60)
         };
     } finally {
         await closeDb(db);
@@ -1084,6 +1184,7 @@ module.exports = {
     parseRequestedMonth,
     parseRequestedDate,
     analyzeQuestion,
+    snapshotLookup,
     asksForSnapshotFollowups,
     getLatestSnapshotFollowups,
     formatAnalysisForPrompt,

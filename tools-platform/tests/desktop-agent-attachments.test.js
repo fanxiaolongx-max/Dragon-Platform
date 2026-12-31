@@ -77,3 +77,95 @@ test('Claude inline images become previewable local attachments on the correct m
         if (cached) await fs.unlink(cached).catch(() => {});
     }
 });
+
+test('Claude SendUserFile deliveries and Read image tool results appear as assistant items', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-tool-images-'));
+    const previous = process.env.TOOLS_DESKTOP_AGENT_HOME;
+    process.env.TOOLS_DESKTOP_AGENT_HOME = root;
+    const pngA = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=', 'base64');
+    const pngB = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mP8z8AARAwMDAwAAgAB/0i9kQAAAABJRU5ErkJggg==', 'base64');
+    const cachedPaths = [];
+    try {
+        const folder = path.join(root, '.claude/projects/fixture');
+        await fs.mkdir(folder, { recursive: true });
+        const events = [
+            { type: 'user', uuid: 'u1', timestamp: '2026-12-31T11:30:00.000Z', message: { role: 'user', content: '发我二维码和图标条' } },
+            // 1. SendUserFile with relative input resolved in toolUseResult.attachments
+            {
+                type: 'assistant', uuid: 'a-use-1', timestamp: '2026-12-31T11:31:00.000Z',
+                message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu_send_ok', name: 'SendUserFile', input: { files: ['scratch/pairing.png'], caption: '工程二维码，13:37 前有效。', display: 'render' } }] }
+            },
+            {
+                type: 'user', uuid: 'send-ok', timestamp: '2026-12-31T11:31:01.000Z',
+                message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_send_ok', content: '1 file delivered to user.' }] },
+                toolUseResult: { caption: '工程二维码，13:37 前有效。', display: 'render', rendered_locally: true, attachments: [{ path: '/private/tmp/claude-test/pairing.png', isImage: true, media_type: 'image/png', pathValidated: true }] }
+            },
+            // 2. Failed SendUserFile (is_error: true) must be skipped
+            {
+                type: 'assistant', uuid: 'a-use-err', timestamp: '2026-12-31T11:31:10.000Z',
+                message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu_send_err', name: 'SendUserFile', input: { files: ['/tmp/missing.png'], caption: '不该出现' } }] }
+            },
+            {
+                type: 'user', uuid: 'send-err', timestamp: '2026-12-31T11:31:11.000Z',
+                message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_send_err', is_error: true, content: '<tool_use_error>Attachment does not exist</tool_use_error>' }] },
+                toolUseResult: 'Error: Attachment does not exist'
+            },
+            // 3. Read image tool_result materializes raster bytes as assistant attachment with original filename
+            {
+                type: 'assistant', uuid: 'a-read', timestamp: '2026-12-31T11:32:00.000Z',
+                message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu_read_img', name: 'Read', input: { file_path: '/private/tmp/claude-test/logos.png' } }] }
+            },
+            {
+                type: 'user', uuid: 'read-img', timestamp: '2026-12-31T11:32:01.000Z',
+                message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_read_img', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: pngA.toString('base64') } }] }] },
+                toolUseResult: { type: 'image', file: { base64: pngA.toString('base64'), type: 'image/png' } }
+            },
+            // 4. Browser MCP screenshot tool_result stays excluded (no Read / no toolUseResult.type === 'image')
+            {
+                type: 'assistant', uuid: 'a-browser', timestamp: '2026-12-31T11:32:10.000Z',
+                message: { role: 'assistant', content: [{ type: 'tool_use', id: 'tu_browser', name: 'mcp__Claude_Browser__computer', input: { action: 'screenshot' } }] }
+            },
+            {
+                type: 'user', uuid: 'browser-shot', timestamp: '2026-12-31T11:32:11.000Z',
+                message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_browser', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: pngB.toString('base64') } }] }] }
+            },
+            // 5. Window-truncated SendUserFile (tool_use before read window, only tool_result with rendered_locally: true)
+            {
+                type: 'user', uuid: 'send-tail', timestamp: '2026-12-31T11:33:00.000Z',
+                message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu_before_window', content: '1 file delivered.' }] },
+                toolUseResult: { caption: '窗口外的交付', rendered_locally: true, attachments: [{ path: '/tmp/tail-preview.png', isImage: true }] }
+            },
+            { type: 'assistant', uuid: 'a-final', timestamp: '2026-12-31T11:33:10.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'DSL 不让用 map 生成子项。' }] } }
+        ];
+        await fs.writeFile(path.join(folder, 'tool-images.jsonl'), events.map(e => JSON.stringify(e)).join('\n'));
+        const catalog = require('../backend/models/desktop-agents/catalog');
+        const session = { provider: 'claudecode', nativeId: 'tool-images' };
+        const first = await catalog.transcript(session);
+        const second = await catalog.transcript(session);
+
+        assert.deepEqual(
+            first.items.map(i => [i.id, i.role, i.content]),
+            [
+                ['u1', 'user', '发我二维码和图标条'],
+                ['send-ok', 'assistant', '工程二维码，13:37 前有效。'],
+                ['read-img', 'assistant', ''],
+                ['send-tail', 'assistant', '窗口外的交付'],
+                ['a-final', 'assistant', 'DSL 不让用 map 生成子项。']
+            ]
+        );
+        assert.deepEqual(first.items[1].attachments, [{ path: '/private/tmp/claude-test/pairing.png', name: 'pairing.png' }]);
+        assert.equal(first.items[2].attachments.length, 1);
+        assert.equal(first.items[2].attachments[0].name, 'logos.png');
+        cachedPaths.push(first.items[2].attachments[0].path);
+        assert.deepEqual(await fs.readFile(first.items[2].attachments[0].path), pngA);
+        assert.equal(second.items[2].attachments[0].path, first.items[2].attachments[0].path, 'polls keep stable materialized paths');
+        assert.deepEqual(first.items[3].attachments, [{ path: '/tmp/tail-preview.png', name: 'tail-preview.png' }]);
+        assert.equal(JSON.stringify(first).includes(pngA.toString('base64')), false);
+        assert.equal(JSON.stringify(first).includes(pngB.toString('base64')), false);
+    } finally {
+        if (previous === undefined) delete process.env.TOOLS_DESKTOP_AGENT_HOME;
+        else process.env.TOOLS_DESKTOP_AGENT_HOME = previous;
+        await fs.rm(root, { recursive: true, force: true });
+        for (const p of cachedPaths) await fs.unlink(p).catch(() => {});
+    }
+});

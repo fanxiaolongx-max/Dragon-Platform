@@ -228,6 +228,9 @@ async function openHistoryModal() {
         latestSLAHistorySnapshots = Array.isArray(data) ? data : [];
         latestSLAHistorySourceFiles = catalog?.files || [];
         latestSLAHistoryI18nMap = (configData && configData.prefs && configData.prefs.i18nMap) || {};
+        if (Object.keys(latestSLAHistoryI18nMap).length) {
+            window.GlobalMetricI18nMap = { ...(window.GlobalMetricI18nMap || {}), ...latestSLAHistoryI18nMap };
+        }
         latestSLAHistoryMetricFormatMap = buildHistoryMetricFormatMap(configData);
         if (window.renderSLASourcePanel) window.renderSLASourcePanel();
 

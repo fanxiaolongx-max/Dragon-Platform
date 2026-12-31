@@ -197,6 +197,22 @@ app.whenReady().then(async () => {
     assert.equal(calls.length, 1, 'queued messages are not sent directly');
     assert.equal(await evaluate('dcInput.value'), '');
     queuedFixture.length = 0;await evaluate('document.querySelector("[data-desktop-refresh]").click()');await until('!document.querySelector(".desktop-agent-queued")');
+    // 排队的消息带附件：图片是小缩略图，文件只显示名字，看不到路径；再长也不会把「取消」顶出去
+    const uploadDir = '/Volumes/512G/data/agent-uploads/default-7505d64a/admin-d033e22a/20261231-075219-38dca1/';
+    queuedFixture.push({ requestId: 'q-files', text: '硬件设备里这个有点错位'.repeat(12) + '\n\n📎 附件：\n' + ['image.png', '设备截图.jpg', '一份名字特别特别长的季度设备巡检报告最终版.pdf', 'log.txt'].map(name => uploadDir + name).join('\n'), status: 'queued', error: '' });
+    await evaluate('document.querySelector("[data-desktop-refresh]").click()');
+    for (const row of ['.desktop-agent-queued', '.daw-queue-item']) {
+        await until(`document.querySelector("${row}")`);
+        assert.deepEqual(await evaluate(`(()=>{const r=document.querySelector("${row}");return [r.querySelectorAll('img[data-ai-zoom]').length,[...r.querySelectorAll('.desktop-queued-file')].map(n=>n.textContent),r.querySelector('em').textContent,/agent-uploads|附件：/.test(r.textContent)]})()`), [2, ['一份名字特别特别长的季度设备巡检报告最终版.pdf'], '+1', false], row);
+    }
+    for (const width of [1440, 390]) {
+        win.setContentSize(width, 950); await wait(250);
+        assert.deepEqual(await evaluate(`(()=>{const r=document.querySelector('.desktop-agent-queued'),b=r.getBoundingClientRect(),c=r.querySelector('button').getBoundingClientRect(),i=r.querySelector('img').getBoundingClientRect(),t=r.querySelector('.desktop-queued-text').getBoundingClientRect();return [b.right<=innerWidth,c.right<=b.right&&c.width>0,Math.round(i.width),Math.round(i.height),t.width>150]})()`), [true, true, 30, 30, true], `queued row fits at ${width}px`);
+        if (process.env.SHOT && width < 640) { await evaluate('DragonClawWorkspace.closePanel?.()'); await wait(400); }
+        if (process.env.SHOT) for (const theme of ['light', 'dark']) { await evaluate(`document.documentElement.classList.add('platform-home');document.documentElement.dataset.theme='${theme}'`); await wait(200); fs.writeFileSync(`${process.env.SHOT}-queue-${width}-${theme}.png`, (await win.webContents.capturePage()).toPNG()); }
+    }
+    win.setContentSize(1440, 950); await wait(200);
+    queuedFixture.length = 0; await evaluate('document.querySelector("[data-desktop-refresh]").click()'); await until('!document.querySelector(".desktop-agent-queued")');
     // 无变化的轮询不重绘工作区；正在变长的回复只追加段落，前面的节点保持不变
     await evaluate('window.__ws=document.querySelector("[data-wsp-ext-body] dl"),true');
     await evaluate('document.querySelector("[data-desktop-refresh]").click()');

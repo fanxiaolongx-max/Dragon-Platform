@@ -34,7 +34,8 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
     let sidebarHost = null, sidebarBounds = null, sidebarMode = false, attachedHost = null;
     // 后台标签（网页发起的抓取）放在一个从不显示的窗口里：页面照常排版、运行，也能截取预览画面；
     // 用户在浏览器里切到它时再移过去，离开后放回来。
-    // 画中画里缩小的浏览器也这样停放，尺寸不变，切回来不会重排。
+    // 画中画里缩小的浏览器留在主窗口里，尺寸不变，只在右下角露 1 个像素：页面一旦从窗口上拿下来就不再逐帧渲染，
+    // 小窗画面会停住，依赖动画帧的抓取也会卡住，而且放回来也恢复不了。还没显示过（不知道尺寸）时才放进隐藏窗口。
     let parking = null, pipParking = false, lastBounds = null;
     const PARKED_SIZE = { width: 1280, height: 800 };
     function park(tab) {
@@ -60,6 +61,7 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
     function setPipParking(value) {
         pipParking = value;
         for (const tab of tabs) if (tab.parked && !tab.background && !(value && tab.id === activeId)) unpark(tab);
+        if (sidebarMode && lastBounds && !sidebarBounds) layout();
         if (value && !attached) park(active());
         releaseParking();
     }
@@ -207,11 +209,19 @@ function createDragonBrowser({ onOpenAppUrl = () => false, partition, whenReady,
     function layout() {
         if (!win || win.isDestroyed() || !shown) return;
         if (sidebarMode) {
-            if (!sidebarHost || sidebarHost.isDestroyed() || !sidebarBounds) { detach(); if (pipParking) setPipParking(true); return; }
+            const tucked = !sidebarBounds && pipParking && lastBounds;
+            if (!sidebarHost || sidebarHost.isDestroyed() || !(sidebarBounds || tucked)) { detach(); if (pipParking && !lastBounds) setPipParking(true); return; }
             const tab = active();
             if (attached !== tab?.page || attachedHost !== sidebarHost) {
                 detach();
                 if (tab) { unpark(tab); sidebarHost.addBrowserView(tab.page); attached = tab.page; attachedHost = sidebarHost; }
+            }
+            if (tucked) {
+                const [width, height] = sidebarHost.getContentSize();
+                detachOperator();
+                tab?.page.setBounds({ x: width - 1, y: height - 1, width: lastBounds.width, height: lastBounds.height });
+                tellPip(tab);
+                return;
             }
             if (tab) { tab.page.setBounds(sidebarBounds); tab.onLayout?.();layoutOperator(tab); }
             pipOverlay.raise();

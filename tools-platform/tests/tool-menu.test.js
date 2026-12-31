@@ -632,3 +632,92 @@ test('HomeToolMenu: prioritizeNavigation puts open/external/copyLink first and i
     assert.equal(win.HomeToolMenu.isOpen(), false);
     assert.equal(closedCount, 3);
 });
+
+test('HomeToolMenu: super admin toggles custom HTML tool publicAccess from context menu and skips hosted/shared/non-super', async () => {
+    const { win, doc, body } = createDOM();
+    const storage = { tools_role: 'admin', tools_super: '1', tools_tenant_id: 'default' };
+    win.localStorage = { getItem: k => storage[k] ?? null };
+    win.isNavSuperAdmin = () => true;
+    const patches = [];
+    const toasts = [];
+    let cacheWritten = 0;
+    let reloaded = 0;
+    let updatedEvents = 0;
+    win.showToast = (msg, type) => toasts.push({ msg, type });
+    win.navState = { customTools: [{ slug: 'vbp-kb', name: 'VBP', publicAccess: false, sharedAccess: true }] };
+    win.writeNavigationBootstrapCache = () => { cacheWritten++; };
+    win.reloadHomeCustomTools = async () => { reloaded++; };
+    win.addEventListener('home:tools-updated', () => { updatedEvents++; });
+    win.__homeCustomTools = [
+        { slug: 'vbp-kb', name: 'VBP', href: '/tools/vbp-kb', publicAccess: false, sharedAccess: true, hostedApp: false },
+        { slug: 'hosted-app', name: 'Hosted', href: '/tools/hosted-app', publicAccess: false, sharedAccess: true, hostedApp: true },
+        { slug: 'team-copy', name: 'Team Copy', href: '/tools/team-copy', publicAccess: false, shared: true }
+    ];
+    const API = {
+        patch: async (url, payload) => {
+            patches.push({ url, payload });
+            return { success: true, tool: { slug: 'vbp-kb', publicAccess: Boolean(payload.publicAccess) } };
+        }
+    };
+
+    const script = fs.readFileSync(path.join(__dirname, '../frontend/js/home/tool-menu.js'), 'utf8');
+    vm.runInNewContext(script, {
+        window: win,
+        document: doc,
+        localStorage: win.localStorage,
+        location: win.location,
+        URL,
+        navigator: win.navigator,
+        API,
+        CustomEvent: class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+        console
+    });
+
+    // 1. Custom HTML tool shows Allow public access (允许免登录) right after distribution
+    win.HomeToolMenu.open({ href: '/tools/vbp-kb' });
+    let menuEl = body.querySelector('.tool-context-menu');
+    let ids = menuEl.querySelectorAll('[data-tool-action]').map(b => b.dataset.toolAction);
+    assert.deepEqual(ids.slice(0, 2), ['distribution', 'publicAccess']);
+    let pubBtn = menuEl.querySelector('[data-tool-action="publicAccess"]');
+    assert.match(pubBtn.textContent, /允许免登录/);
+
+    // Click to enable publicAccess
+    menuEl.dispatchEvent({ type: 'click', target: pubBtn, preventDefault() {}, stopPropagation() {} });
+    await new Promise(r => setImmediate(r));
+    assert.equal(patches[0].url, '/api/custom-tools/vbp-kb/access');
+    assert.equal(patches[0].payload.publicAccess, true);
+    assert.equal(win.__homeCustomTools[0].publicAccess, true);
+    assert.equal(win.navState.customTools[0].publicAccess, true);
+    assert.equal(cacheWritten, 1);
+    assert.equal(reloaded, 1);
+    assert.equal(updatedEvents, 1);
+    assert.match(toasts[0].msg, /已开启免登录访问/);
+
+    // Reopen -> now shows 关闭免登录, click to disable
+    win.HomeToolMenu.open({ href: '/tools/vbp-kb' });
+    menuEl = body.querySelector('.tool-context-menu');
+    pubBtn = menuEl.querySelector('[data-tool-action="publicAccess"]');
+    assert.match(pubBtn.textContent, /关闭免登录/);
+    menuEl.dispatchEvent({ type: 'click', target: pubBtn, preventDefault() {}, stopPropagation() {} });
+    await new Promise(r => setImmediate(r));
+    assert.equal(patches[1].url, '/api/custom-tools/vbp-kb/access');
+    assert.equal(patches[1].payload.publicAccess, false);
+    assert.equal(win.__homeCustomTools[0].publicAccess, false);
+    assert.match(toasts[1].msg, /已关闭免登录/);
+
+    // 2. Hosted app & shared team copy do NOT show publicAccess
+    win.HomeToolMenu.open({ href: '/tools/hosted-app' });
+    ids = body.querySelector('.tool-context-menu').querySelectorAll('[data-tool-action]').map(b => b.dataset.toolAction);
+    assert.equal(ids.includes('publicAccess'), false, 'hosted app has no publicAccess toggle');
+
+    win.HomeToolMenu.open({ href: '/tools/team-copy' });
+    ids = body.querySelector('.tool-context-menu').querySelectorAll('[data-tool-action]').map(b => b.dataset.toolAction);
+    assert.equal(ids.includes('publicAccess'), false, 'shared team copy has no publicAccess toggle');
+
+    // 3. Non-super-admin does NOT see publicAccess
+    storage.tools_super = '0';
+    win.isNavSuperAdmin = () => false;
+    win.HomeToolMenu.open({ href: '/tools/vbp-kb' });
+    ids = body.querySelector('.tool-context-menu').querySelectorAll('[data-tool-action]').map(b => b.dataset.toolAction);
+    assert.equal(ids.includes('publicAccess'), false, 'non-super-admin cannot toggle publicAccess');
+});

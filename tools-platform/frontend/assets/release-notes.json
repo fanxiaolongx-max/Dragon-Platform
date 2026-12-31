@@ -1,12 +1,30 @@
 {
   "zh": [
-    "AI Passport 网页版卡片的清单跟随手指滚动：歌单、书单、设置等可停在任意位置，松手有惯性，拉到头会回弹。",
-    "网页版卡片在不能录音时会提示打开加密网址；网页音量为 0 时会提醒，并可一键调到 60%。",
-    "修复 iPhone 上打飞机的爆炸火光残留在标题上的问题。"
+    "顶部核心数据舱支持右键单独修改某个指标的预警配置：光标直接落在当前目标月份，回车保存，只改这一个指标。",
+    "预警配置保存失败时，弹窗和已填内容会保留，可以直接重试。",
+    "Dragon 浏览器的画中画会一直保留：切换对话、页面或工具都不会消失，直到你关闭它或改为并排显示。",
+    "修复桌面端画中画缩小后画面停住的问题。",
+    "排队中的消息带附件时，图片显示为缩略图、文件只显示名字，不再出现一长串路径。",
+    "核心数据舱的指标名、子指标和提示在英文界面下显示英文。",
+    "AI 助手全屏支持宽屏模式，与首页的宽屏设置同步；桌面端全屏时可以拖动标题栏移动窗口。",
+    "可以追问临期任务提醒里的具体工单：单号、责任人、状态、截止日期等，按提醒当时的报表回答。",
+    "对话附件上传被网络限制拦截时，会自动改用更小的分片重试，并显示上传进度。",
+    "桌面 Agent 对话会显示 Claude 发送的文件和读取的图片，单张图片保持原比例。",
+    "超级管理员可在工具菜单里开启或关闭免登录访问；VBP 在线计费状态机更新了内容和互动图解。",
+    "AI Passport 网页版卡片全屏看电视时可以旋转画面，并显示手机充电状态。"
   ],
   "en": [
-    "Lists on the AI Passport web card now scroll with your finger: song lists, book lists, settings and more can rest anywhere, glide with momentum and bounce at the ends.",
-    "When recording is unavailable, the web card now offers to open the secure address; it also warns you when its volume is 0 and can set it to 60% in one tap.",
-    "Fixed explosion flashes from the shooter game lingering over the title on iPhone."
+    "Right-click a metric in the Core Metrics bar to edit just its alert: the cursor starts on the current target month and Enter saves only that metric.",
+    "If saving alert settings fails, the dialog and your input now stay open so you can retry.",
+    "The Dragon browser's picture-in-picture now stays while you switch chats, pages or tools, until you close it or choose side by side.",
+    "Fixed the desktop picture-in-picture freezing after it was shrunk.",
+    "Queued messages with attachments now show image thumbnails and file names instead of long file paths.",
+    "Core Metrics names, sub-metrics and hints now appear in English in the English interface.",
+    "The full-screen AI assistant has a wide layout synced with the home page, and its header can drag the window on desktop.",
+    "You can ask follow-up questions about tickets in a due-soon reminder, such as number, owner, status and due date, answered from the report behind that reminder.",
+    "When a network limit blocks a chat attachment, the upload retries in smaller pieces and shows progress.",
+    "Desktop Agent chats now show files Claude sends and images it reads; single images keep their proportions.",
+    "Super admins can turn sign-in-free access on or off from the tool menu; the VBP Online Charging FSM has updated content and interactive illustrations.",
+    "The AI Passport web card can rotate the picture in full-screen TV and shows when your phone is charging."
   ]
 }

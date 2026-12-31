@@ -54,17 +54,19 @@ function userText(raw) {
 }
 // 只提取客户端明确标注的附件；不把普通消息里的任意路径当附件。
 // 文件内容继续由 agent-files 的登录、租户和敏感文件门禁校验。
+function addAttachment(files, value, label) {
+    if (typeof value !== 'string' || value.length > 4096 || /[\0\r\n]/.test(value)) return;
+    let file = unescapeXml(value);
+    if (file.startsWith('file://')) {
+        try { file = require('node:url').fileURLToPath(file); } catch { return; }
+    }
+    if (!path.isAbsolute(file) && !file.startsWith('~/')) return;
+    const cleanLabel = typeof label === 'string' && label.length <= 255 && !/[\0\r\n\\/]/.test(label) ? label.trim() : '';
+    if (!files.has(file) && files.size < 30) files.set(file, { path: file, name: cleanLabel || path.basename(file) });
+}
 async function messageAttachments(message, raw, inlineImages = false) {
     const files = new Map();
-    const add = value => {
-        if (typeof value !== 'string' || value.length > 4096 || /[\0\r\n]/.test(value)) return;
-        let file = unescapeXml(value);
-        if (file.startsWith('file://')) {
-            try { file = require('node:url').fileURLToPath(file); } catch { return; }
-        }
-        if (!path.isAbsolute(file) && !file.startsWith('~/')) return;
-        if (!files.has(file) && files.size < 30) files.set(file, { path: file, name: path.basename(file) });
-    };
+    const add = (value, label) => addAttachment(files, value, label);
     for (const match of raw.matchAll(/<image\b[^>]*\bpath="([^"]+)"[^>]*>/g)) add(match[1]);
     for (const match of raw.matchAll(/\[Image: source: ([^\]\n]+)\]/g)) add(match[1]);
     // Codex 的文件清单位于用户请求之前；正文里相同格式的文本不解析。
@@ -80,6 +82,61 @@ async function messageAttachments(message, raw, inlineImages = false) {
         }
     }
     return [...files.values()];
+}
+// Claude Code 桌面/移动客户端会把两类工具产出渲染在助手时间线里：
+// 1) SendUserFile：明确发送给用户的图片/文件及说明文字（toolUseResult.attachments 含校验后的绝对路径）；
+// 2) Read 读取图片：tool_result / toolUseResult(type="image") 中的栅格图片（落盘到隔离临时目录预览）。
+// 其余未声明或浏览器自动化截图类的 tool_result 图片保持忽略，避免刷屏。
+async function claudeToolItems(event, claudeToolUses) {
+    const blocks = Array.isArray(event.message?.content) ? event.message.content : [];
+    const results = blocks.filter(b => b?.type === 'tool_result' && !b.is_error);
+    if (!results.length) return [];
+    const tur = event.toolUseResult && typeof event.toolUseResult === 'object' ? event.toolUseResult : null;
+    const emitted = [];
+    for (const block of results) {
+        const toolUse = typeof block.tool_use_id === 'string' ? claudeToolUses.get(block.tool_use_id) : null;
+        const isSendUserFile = toolUse?.name === 'SendUserFile' || (results.length === 1 && Array.isArray(tur?.attachments) && tur.rendered_locally === true);
+        if (isSendUserFile) {
+            const files = new Map();
+            const turAttachments = results.length === 1 && Array.isArray(tur?.attachments) ? tur.attachments : [];
+            for (const att of turAttachments) addAttachment(files, att?.path);
+            if (!files.size && Array.isArray(toolUse?.input?.files)) {
+                for (const filePath of toolUse.input.files) addAttachment(files, filePath);
+            }
+            const rawCaption = (results.length === 1 && typeof tur?.caption === 'string') ? tur.caption : (typeof toolUse?.input?.caption === 'string' ? toolUse.input.caption : '');
+            const caption = rawCaption.trim();
+            if (files.size || (toolUse?.name === 'SendUserFile' && caption)) {
+                emitted.push({ toolUseId: block.tool_use_id || '', content: caption, attachments: [...files.values()] });
+            }
+            continue;
+        }
+        const imageParts = Array.isArray(block.content) ? block.content.filter(part => part?.type === 'image') : [];
+        const hasTurImage = results.length === 1 && tur?.type === 'image';
+        if (toolUse?.name === 'Read' || (hasTurImage && (imageParts.length > 0 || typeof tur?.file?.base64 === 'string'))) {
+            const files = new Map();
+            const sourcePath = typeof toolUse?.input?.file_path === 'string' ? toolUse.input.file_path : '';
+            const label = sourcePath ? path.basename(sourcePath) : '';
+            for (const part of imageParts) {
+                if (files.size >= 30) break;
+                let added = false;
+                if (part.source?.type === 'base64') {
+                    try {
+                        const cached = await require('./inline-images').materialize(part.source);
+                        if (cached) { addAttachment(files, cached, label); added = true; }
+                    } catch { /* A cache failure must not hide the conversation text. */ }
+                }
+                if (!added) addAttachment(files, part.path || part.image_url || part.source?.path || (part.source?.type === 'file' ? part.source.file_path : null), label);
+            }
+            if (!files.size && hasTurImage && typeof tur?.file?.base64 === 'string' && typeof tur?.file?.type === 'string') {
+                try {
+                    const cached = await require('./inline-images').materialize({ type: 'base64', media_type: tur.file.type, data: tur.file.base64 });
+                    if (cached) addAttachment(files, cached, label);
+                } catch { /* Ignore invalid or uncacheable fallback image payloads. */ }
+            }
+            if (files.size) emitted.push({ toolUseId: block.tool_use_id || '', content: '', attachments: [...files.values()] });
+        }
+    }
+    return emitted;
 }
 const SETTLED = ['end_turn', 'stop_sequence', 'max_tokens', 'refusal'];
 const STALE_MS = 20 * 60 * 1000; // 客户端崩溃时日志停在半轮：太久没有新事件就不再当作运行中
@@ -196,7 +253,7 @@ async function transcript(session) {
     // Claude 按 API 消息 id 归并（用量在 message.usage），Codex 用 token_count 事件；耗时取「上一个边界事件 → 本次调用最后写入」的时间差，是近似值。
     // 一次提问内的所有调用挂到这一问最后一条可见回复上（item.rounds）。
     let boundary = null, codexModel = '', codexTotal = null, codexRecords = false, turnRounds = [], lastAssistant = -1;
-    const claudeCalls = new Map(), performanceTurns=[],turnStarts=new Map();
+    const claudeCalls = new Map(), claudeToolUses = new Map(), performanceTurns=[],turnStarts=new Map();
     let activeTurnId=null,codexCallHasTools=false;
     const finishTurn = () => {
         if (lastAssistant >= 0 && turnRounds.length) items[lastAssistant].rounds = turnRounds.map((round, i) => {
@@ -299,6 +356,23 @@ async function transcript(session) {
         }
         if (!message || !['user', 'assistant'].includes(message.role))
             continue;
+        if (session.provider === 'claudecode' && event.type === 'assistant' && Array.isArray(message.content)) {
+            for (const block of message.content) {
+                if (block?.type === 'tool_use' && typeof block.id === 'string') {
+                    claudeToolUses.set(block.id, { name: block.name, input: block.input });
+                    if (claudeToolUses.size > 2000) claudeToolUses.delete(claudeToolUses.keys().next().value);
+                }
+            }
+        }
+        if (session.provider === 'claudecode' && event.type === 'user' && Array.isArray(message.content)) {
+            const toolItems = await claudeToolItems(event, claudeToolUses);
+            const baseId = event.uuid || String(items.length);
+            toolItems.forEach((toolItem, idx) => {
+                const itemId = toolItems.length === 1 ? baseId : `${baseId}:${toolItem.toolUseId || idx}`;
+                items.push({ id: itemId, role: 'assistant', content: safe(toolItem.content, 40000), ...(toolItem.attachments.length ? { attachments: toolItem.attachments } : {}), channel: null, createdAt: stamp || null });
+                lastAssistant = items.length - 1;
+            });
+        }
         if (message.role === 'assistant' && message.channel && !['final', 'commentary'].includes(message.channel))
             continue;
         const raw = typeof message.content === 'string' ? message.content : (message.content || []).filter(x => ['text', 'input_text', 'output_text'].includes(x.type)).map(x => x.text).join('\n');
