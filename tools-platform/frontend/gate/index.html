@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob:; connect-src 'self' ws: wss:; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme:dark)">
+<title>传送门</title><link rel="stylesheet" href="gate.css"></head>
+<body class="look athome">
+<div id="app">
+  <main id="stage"><canvas id="view" aria-label="网页画面"></canvas><div id="home"></div><div id="fail" hidden></div><button id="kbd" type="button" hidden aria-label="打开键盘"></button></main>
+  <div id="bar"><div id="load"><i></i></div>
+    <button id="back" type="button" aria-label="后退"></button><button id="next" type="button" aria-label="前进"></button>
+    <form id="pill"><button id="more" type="button" aria-label="菜单"></button><button id="where" type="button"><b></b><small></small></button><input id="url" inputmode="url" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="搜索或输入网址" aria-label="搜索或输入网址"><button id="again" type="button" aria-label="刷新"></button></form>
+    <button id="cancel" type="button">取消</button>
+    <button id="star" type="button" aria-label="收藏"></button><button id="start" type="button" aria-label="首页"></button><button id="tabs" type="button" aria-label="标签页"><i>1</i></button>
+  </div>
+</div>
+<textarea id="keys" class="keys" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="在网页里打字"></textarea><input id="secret" class="keys" type="text" autocomplete="off" aria-label="在网页里输入密码">
+<div id="sheet" hidden></div><div id="say" role="status"></div><script src="gate.js"></script></body></html>

@@ -2,18 +2,35 @@
 // 网页版卡片：网页本身（/card/）、登录（/api/device/web）、程序下载（/api/device/sim）。
 // 登录见 models/device-web.js，程序见 models/device-sim.js，协议见 docs/device-voice.md。
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const { getPublicUrl } = require('../models/device-hello');
+const { versionAssetUrls } = require('../models/asset-versioning');
 const store = require('../models/device-sim');
 const web = require('../models/device-web');
 const { deviceRoute } = require('./device-library');
 
 const fail = (res, status, code, error) => res.status(status).json({ code, error });
 
-/** /card/：里面没有任何私人内容，不用登录；每次打开都核对有没有新的。 */
-const createPageRouter = (directory = path.join(__dirname, '../../frontend/card')) => express.static(directory, {
-    setHeaders: res => { res.setHeader('Cache-Control', 'no-cache'); res.setHeader('Referrer-Policy', 'no-referrer'); }
-});
+/**
+ * /card/ 和 /gate/：里面没有任何私人内容，不用登录；每次打开都核对有没有新的。
+ * private 是给 Cloudflare 看的：只写 no-cache 会被它改成缓存 4 小时，新页面就配上了旧样式。
+ */
+const pageHeaders = res => { res.setHeader('Cache-Control', 'private, no-cache'); res.setHeader('Referrer-Policy', 'no-referrer'); };
+const createPageRouter = (directory = path.join(__dirname, '../../frontend/card')) => express.static(directory, { setHeaders: pageHeaders });
+/** /gate/：样式和脚本的地址带上内容的指纹，已经存在手机里的旧文件也用不上了。 */
+function createGatePageRouter(directory = path.join(__dirname, '../../frontend/gate')) {
+    const router = express.Router();
+    router.get(['/', '/index.html'], async (req, res, next) => {
+        if (!req.originalUrl.split('?')[0].endsWith('/') && req.path === '/') return next();   // /gate 先转到 /gate/
+        try {
+            const html = await fs.promises.readFile(path.join(directory, 'index.html'), 'utf8');
+            pageHeaders(res); res.type('html').send(versionAssetUrls(html, { publicDir: path.dirname(directory), baseDir: directory }));
+        } catch (error) { next(error); }
+    });
+    router.use(createPageRouter(directory));
+    return router;
+}
 
 function createDeviceRouter({ keys = require('../models/device-keys-repository'), publicUrl = getPublicUrl } = {}) {
     const router = express.Router();
@@ -78,4 +95,18 @@ function createOwnerRouter({ keys = require('../models/device-keys-repository') 
     return router;
 }
 
-module.exports = { createPageRouter, createDeviceRouter, createOwnerRouter };
+/** 登录的账号看自己的卡片有没有开着传送门；口令只给卡片的主人。挂在 /api/device-gate。 */
+function createGateRouter({ keys = require('../models/device-keys-repository'), gate = require('../models/device-gate') } = {}) {
+    const router = express.Router();
+    router.get('/', async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!req.user?.username) return fail(res, 401, 'AUTH_REQUIRED', '请先登录');
+        try {
+            const cards = (await keys.listKeys(req.user.username)).filter(item => !item.revoked && !item.disabled && item.kind !== 'glasses').length;
+            res.json({ cards, gates: gate.mine(req.user.username) });
+        } catch (error) { console.error('[device] gate list failed:', error.message); fail(res, 500, 'DEVICE_GATE_ERROR', '查不到传送门'); }
+    });
+    return router;
+}
+
+module.exports = { createPageRouter, createGatePageRouter, createDeviceRouter, createOwnerRouter, createGateRouter };

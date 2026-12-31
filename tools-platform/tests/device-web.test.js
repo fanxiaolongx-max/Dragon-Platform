@@ -156,6 +156,6 @@ test('the program is published whole and served only to a signed-in page', async
 test('the page itself needs no sign-in and is always checked for a newer one', async () => {
     const page = await fetch(`${base}/card/`);
     assert.equal(page.status, 200);
-    assert.equal(page.headers.get('cache-control'), 'no-cache');
+    assert.equal(page.headers.get('cache-control'), 'private, no-cache');
     for (const name of ['app.js', 'engine.js', 'style.css']) assert.equal((await fetch(`${base}/card/${name}`)).status, 200);
 });

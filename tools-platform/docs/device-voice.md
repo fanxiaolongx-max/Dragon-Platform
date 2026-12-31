@@ -302,6 +302,28 @@ node scripts/device-sim.js show
 
 浏览器只准 HTTPS 或本机网页用麦克风，所以在局域网扫码打开时，说话要点「打开能说话的网址」换到公网地址，打字不受影响。
 
+## VPN
+
+代码在 `models/device-vpn.js`，转发和传送门共用 `device-gate-link.js`。sing-box（要先装好）在 Tailscale 里登记一台 `passport-card` 当出口节点，手机的连接交给本机代理，再由卡片连出去。不走本站域名：Cloudflare 的条款不许拿它做 VPN。
+
+- 卡片用设备钥匙连 `/api/device/vpn/link`，消息写在代码开头；卡片关掉应用 sing-box 就停。登录信息在 `data/device-vpn/`，谁拿到就能冒充这台设备，不要外传。
+- 内网地址只交给卡片，卡片不在就失败；本机、Tailscale 里的其他设备一律拒绝。"只有局域网"时外网从这台电脑出去，"全部"时也交给卡片。
+- 测试在 `tests/device-vpn.test.js`。
+
+## 传送门（/gate/）
+
+服务器上专用的浏览器，网络从卡片所在的 Wi-Fi 出去。代码在 `models/device-gate.js`（口令和权限）、`device-gate-link.js`（转发，消息格式写在开头）、`device-gate-browser.js`（浏览器）和 `frontend/gate/`。
+
+- 卡片用设备钥匙连 `/api/device/gate/link`（WebSocket），先发 `H`，服务器回分享网址和状态。网页版卡片的通行证不行。
+- 看的人扫码打开 `/gate/#<口令>`。口令只能用一次，打开后换成这台手机自己的通行证（`{"t":"pass"}`，存在 localStorage），卡片马上换新二维码，所以转发的网址打不开；没人扫时每分钟也换一次。（登录了 DragonClaw 的主人打开 `/gate/` 就行，通行证由 `GET /api/device-gate` 给，只给自己的卡片；首页侧栏的入口 `js/home/gate-entry.js` 也看它），页面连 `/api/gate/view`，第一条消息交口令。30 分钟到期，卡片正常关闭时马上作废，断网时等 30 秒。
+- 浏览器只能经 `127.0.0.1` 上的临时代理上网，代理把每条连接都交给卡片；卡片不在线就回 502，不会从服务器直接连出去。转发 HTTP 时不能给 `http.request` 传 `agent`，否则 Node 会忽略 `createConnection` 而直接连。
+- 画面大小跟着正在操作的人的屏幕。下行：文本 `state`、`probe`（输入框在哪、哪里能滚动）、`home`（收藏、新闻、每日一句）、`dialog` 等，画面是 4 字节头长度 + JSON 头 + JPEG，收到后回 `{"a":"f"}`，没回的超过 3 张就只留最新的。
+- 滚动在网页里先动，再和真正的位置对齐；点到输入框时在手指的 `click` 里就聚焦看不见的输入框，iOS 才弹键盘。
+- 收藏存在控制库 `device_gate_marks`，跟着卡片走，只在"可操作"时给看的人。新闻由服务器去取，只有标题和网址。
+- 证书不受信任时（路由器、内网设备常见）显示自己的提示，能操作的人可以点“继续访问”，由 Chrome 放行并记住这个网站到传送门关闭；Chrome 不许跳过的网站只能重试。
+- 浏览器标识照实写（含 `HeadlessChrome`），手机版只改系统那一段；网站要人验证时由看的人自己完成。
+- 只有卡片上打开"可操作"后才收操作。测试：`node --test tests/device-gate.test.js`。
+
 ## 验证
 
 ```sh

@@ -331,6 +331,8 @@ if (desktopLicenseAdminRoutes) app.use(desktopLicenseAdminRoutes.pageRouter);
 // 网页版卡片：页面里没有私人内容，内容都用通行证去取（routes/device-sim.js）
 const deviceSimRoutes = require('./routes/device-sim');
 app.use('/card', deviceSimRoutes.createPageRouter());
+// 传送门：页面里没有私人内容，画面用卡片给的口令去取（models/device-gate.js）
+app.use('/gate', deviceSimRoutes.createGatePageRouter());
 app.use((req, res, next) => {
     if (!shouldProtectHtmlEntry(req)) return next();
     return checkHtmlAuth(req, res, async err => {
@@ -587,6 +589,7 @@ app.use('/api/ai/schedules', require('./routes/dragon-claw-schedules')); // Drag
 app.use('/api/ai', aiRoutes); // AI 服务 API
 app.use('/api/device-keys', deviceRoutes.createKeysRouter()); // 登录用户管理本人的设备钥匙
 app.use('/api/device-web', deviceSimRoutes.createOwnerRouter()); // 登录用户打开本人的网页版卡片
+app.use('/api/device-gate', deviceSimRoutes.createGateRouter()); // 登录用户看本人的卡片有没有开着传送门
 app.use('/api/device-recordings', deviceRecordingRoutes.createPlayRouter()); // 登录用户播放本人设备的录音、给说话人改名
 app.use('/api/voice-people', deviceRecordingRoutes.createPeopleRouter()); // 登录用户管理本人的声纹名单
 app.use('/api/device-library', deviceLibraryRoutes.createLibraryRouter()); // 登录用户管理设备上看的书和听的歌，只有本人能看
@@ -1051,6 +1054,8 @@ async function startServer() {
     // Dragon 浏览器实时画面、托管 Python 应用的 WebSocket；其他路径没有 upgrade 处理方，直接关闭连接
     server.on('upgrade', (req, socket, head) => {
         if (require('./models/agent-browser-live').handleUpgrade(req, socket, head)) return;
+        if (require('./models/device-gate').handleUpgrade(req, socket, head)) return;
+        if (require('./models/device-vpn').handleUpgrade(req, socket, head)) return;
         if (!hostedAppsProxy.handleUpgrade(req, socket, head)) socket.destroy();
     });
     server.on('error', (err) => {

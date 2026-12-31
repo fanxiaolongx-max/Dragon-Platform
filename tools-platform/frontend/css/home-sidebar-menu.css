@@ -13,3 +13,5 @@
 .v2-menu-overlay.is-sorting,.v2-menu-overlay.is-sorting *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
 .v2-menu-drag-preview{position:fixed;z-index:2;pointer-events:none;margin:0;box-shadow:0 12px 30px #0003,0 2px 6px #0002;border-color:var(--v2-line-strong,#b8bdc6);will-change:transform}
 .v2-menu-drag-preview .v2-menu-actions{opacity:0}
+/* 传送门：卡片开着时才出现（js/home/gate-entry.js） */
+.home-gate-entry{margin-top:1px}.home-gate-entry[hidden]{display:none}.home-gate-net{display:flex;align-items:center;gap:6px;min-width:0;margin-left:auto;color:var(--v2-ink3);font-size:12px}.home-gate-net i{flex:none;width:7px;height:7px;border-radius:50%;background:#30b85a}.home-gate-net span{max-width:110px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
