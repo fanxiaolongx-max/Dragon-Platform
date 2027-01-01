@@ -8,6 +8,7 @@ const authSecurityMonitor = require('../models/auth-security-monitor');
 const authSecuritySettingsRepo = require('../models/auth-security-settings-repository');
 const tenantsRepo = require('../models/tenants-repository');
 const auditLog = require('../models/platform-audit-repository');
+const accountPreferences = require('../models/account-preferences');
 const { sameUser } = require('../models/employee-id');
 const { ensureUserSpaceDirs, runWithTenant, DEFAULT_TENANT_ID } = require('../models/tenant-context');
 
@@ -61,6 +62,9 @@ function getAuthCookieOptions(req, extra = {}) {
     };
 }
 
+// 读不到偏好不影响登录：前端收不到这个字段就沿用浏览器里的设置
+const preferencesOf = username => accountPreferences.read(username).catch(error => { console.warn('[auth] 读取账号偏好失败：', error.message); });
+
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
     const { username, password } = req.body || {};
@@ -113,7 +117,7 @@ router.post('/login', async (req, res) => {
         auditLog.record(req, { actor: username, action: 'login', tenantId });
 
         res.cookie('tools_token', token, getAuthCookieOptions(req, { maxAge: sessionMaxAgeMs }));
-        res.json({ success: true, token, role: user.role, username, tenantId, isSuper: user.isSuper });
+        res.json({ success: true, token, role: user.role, username, tenantId, isSuper: user.isSuper, preferences: await preferencesOf(username) });
     } catch (err) {
         console.error('Login error:', err);
         res.status(500).json({ error: '登录失败' });
@@ -179,7 +183,7 @@ router.post('/welink/login', async (req, res) => {
         authSecurityMonitor.clearSuccessfulLoginState(req, user.username);
         touchUserActivity(user.username);
         auditLog.record(req, { actor: user.username, action: 'login', tenantId, detail: `WeLink 扫码登录（${auth.uid}）` });
-        write({ type: 'done', token, role: user.role, username: user.username, tenantId, isSuper: user.isSuper });
+        write({ type: 'done', token, role: user.role, username: user.username, tenantId, isSuper: user.isSuper, preferences: await preferencesOf(user.username) });
     } catch (error) {
         if (!controller.signal.aborted) {
             // detail 给登录页「查看详情」用：命令、排队与耗时、退出码、CLI 最后几行输出
@@ -206,13 +210,25 @@ router.post('/logout', checkAuth, async (req, res) => {
 // GET /api/auth/me
 router.get('/me', checkAuth, async (req, res) => {
     syncAuthCookieIfMissing(req, res);
-    const me = { ...req.user };
+    const me = { ...req.user, preferences: await preferencesOf(req.user.username) };
     touchUserActivity(me.username);
     if (me.isSuper && me.tenantId !== me.homeTenantId) {
         const tenant = await tenantsRepo.getTenantById(me.tenantId).catch(() => null);
         me.viewingTeam = { id: me.tenantId, name: tenant?.name || me.tenantId };
     }
     res.json(me);
+});
+
+// PUT /api/auth/me/preferences：外观、宽屏、完成时通知，只传要改的项
+router.put('/me/preferences', checkAuth, async (req, res) => {
+    const patch = accountPreferences.clean(req.body);
+    if (!Object.keys(patch).length) return res.status(400).json({ error: '没有可保存的设置' });
+    try {
+        res.json({ preferences: await accountPreferences.save(req.user.username, patch) });
+    } catch (err) {
+        console.error('[auth] save preferences failed:', err);
+        res.status(500).json({ error: '保存设置失败' });
+    }
 });
 
 // PUT /api/auth/me/password：本人修改密码（需要当前密码），其他设备上的会话随之失效
@@ -464,6 +480,7 @@ router.delete('/users/:username', checkAuth, requireSuperAdmin, async (req, res)
         if (user.isSuper) return res.status(403).json({ error: '超级管理员不能删除' });
         await authUsersRepo.deleteUser(username);
         await authSessionsRepo.deleteSessionsForUser(username);
+        await accountPreferences.remove(username).catch(error => console.error('[auth] preferences cleanup failed:', error.message));
         await require('../models/voiceprints').removeForUser(username).catch(error => console.error('[auth] voiceprint cleanup failed:', error.message));
         // 账号自己的团队空间：别人仍绑定在这个团队上时保留，不归档
         const tenantId = user.ownTenantId || user.tenantId;

@@ -10,7 +10,7 @@ const { deviceRoute, playing } = require('./device-library');
 
 const TEXT_MAX = 6144;   // 设备一次最多放这么多进内存
 
-function createDeviceRouter({ keys = require('../models/device-keys-repository'), data = require('../models/device-app-data'), tv = require('../models/device-tv'), desk = require('../models/device-desk'), streamTts = fishStreamPcm, audio = require('../models/device-book-audio').createBookAudio() } = {}) {
+function createDeviceRouter({ keys = require('../models/device-keys-repository'), data = require('../models/device-app-data'), tv = require('../models/device-tv'), desk = require('../models/device-desk'), streamTts = fishStreamPcm, audio = require('../models/device-book-audio').createBookAudio(), tvRemote = require('../models/device-tv-remote').shared, tvEar = require('../models/device-tv-ear').shared } = {}) {
     const router = express.Router();
     const route = deviceRoute(keys);
     router.get('/', route(async ({ req, res, username }) => {
@@ -35,11 +35,19 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
         const fail = (code, error) => res.status(404).json({ code, error });
         if (req.params.id === 'radio') {
             if (!data.station(req.query.id)) return fail('STATION_UNKNOWN', '没有这个电台');
-            await playing(context, out => data.radio({ id: req.query.id, owner: device.id, signal, onPcm: out.musicAudio }));
+            await playing(context, async out => {
+                const leave = device.web ? null : tvRemote.listen(device.id, req.query.id);
+                try { await data.radio({ id: req.query.id, owner: device.id, signal, onPcm: out.musicAudio }); }
+                finally { leave?.(); }
+            });
         } else if (req.params.id === 'tv') {
             const { channels } = await tv.settings(username);
             if (!tv.channel(req.query.id, channels)) return fail('CHANNEL_UNKNOWN', '没有这个频道');
-            await playing(context, out => tv.play({ id: req.query.id, channels, owner: device.id, level: req.query.level, version: Number(req.query.v) || 1, signal, out }));
+            await playing(context, async out => {
+                const leave = device.web ? () => {} : tvRemote.sit(device.id, req.query.id, req.query.rc === '1' ? text => out.write('C', text) : null);
+                const ear = device.web ? null : tvEar.listen(device.id, req.query.id, { far: req.secure });
+                try { await tv.play({ id: req.query.id, channels, owner: device.id, level: req.query.level, version: Number(req.query.v) || 1, signal, out, heard: ear?.sound }); } finally { leave(); ear?.end(); }
+            });
         } else if (req.params.id === 'noise') {
             if (!data.NOISES.includes(req.query.kind)) return fail('NOISE_UNKNOWN', '没有这种声音');
             await playing(context, out => data.noise({ kind: req.query.kind, signal, onPcm: out.musicAudio }));

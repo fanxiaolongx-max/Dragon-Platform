@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "tool": {
+    "slug": "wardrobe-journal",
+    "name": "衣橱手记",
+    "nameEn": "Wardrobe Journal",
+    "icon": "🧥",
+    "description": "拍照整理私人衣柜，记录穿搭、试穿背景、搭配规则和待补单品。",
+    "descriptionEn": "A private wardrobe, outfit journal, fitting studio and shopping list.",
+    "tags": [
+      "衣柜",
+      "穿搭",
+      "AI"
+    ],
+    "href": "/tools/wardrobe-journal",
+    "filePath": "/custom-tools/wardrobe-journal/index.html",
+    "publicAccess": false,
+    "createdAt": "2027-01-01T08:37:41.545Z",
+    "updatedAt": "2027-01-01T12:14:50.988Z"
+  }
+}

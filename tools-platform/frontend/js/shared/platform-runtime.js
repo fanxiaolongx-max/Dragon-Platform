@@ -84,6 +84,7 @@ async function syncNavUserSession() {
                 localStorage.setItem('tools_user', data.username);
                 if (data.role) localStorage.setItem('tools_role', data.role);
                 if (await syncTenantWorkspace(data)) return;
+                window.ToolsAccountPrefs?.apply(data.preferences);
                 const currentSuper = localStorage.getItem('tools_super');
                 if (typeof window?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
                     try { window.dispatchEvent(new CustomEvent('tools:authchange')); } catch (_) {}

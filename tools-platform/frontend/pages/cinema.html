@@ -2678,7 +2678,11 @@
             const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
             document.documentElement.dataset.themeMode = theme;
             setTheme(theme);
-            try { localStorage.setItem('tools_theme', theme); } catch (_) {}
+            try {
+                localStorage.setItem('tools_theme', theme);
+                // 跟着账号保存：由平台页面上传（platform-core.js 的 ToolsAccountPrefs）
+                if (localStorage.getItem('tools_token')) localStorage.setItem('tools_account_prefs_pending', JSON.stringify({ ...JSON.parse(localStorage.getItem('tools_account_prefs_pending') || '{}'), theme }));
+            } catch (_) {}
         }
 
         setTheme(document.documentElement.dataset.theme || 'light');

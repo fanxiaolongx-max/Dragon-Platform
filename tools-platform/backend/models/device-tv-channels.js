@@ -177,4 +177,4 @@ const restore = username => change(username, mine => {
     for (const [id] of builtIn()) if (!mine.list.some(item => item.id === id) && resolve(mine).length < MAX) mine.list.push({ id });
 });
 
-module.exports = { MAX, NAME_MAX, load, add, rename, remove, sort, setOften, restore, missing, tryUrl, urlFrom, unreadable };
+module.exports = { MAX, NAME_MAX, load, add, rename, remove, sort, setOften, restore, missing, tryUrl, urlFrom, publicOnly, unreadable };

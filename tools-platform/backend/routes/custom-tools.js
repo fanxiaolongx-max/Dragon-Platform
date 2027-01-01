@@ -40,6 +40,7 @@ const requireDistributedTool = slug => async (req, res, next) => {
 };
 
 router.use('/python-updater', require('./python-updater'));
+router.use('/wardrobe-journal/private', require('./wardrobe-journal'));
 router.use('/tool-mv9strpn/warehouse', requireDistributedTool('tool-mv9strpn'), require('./ezscan-warehouse'));
 
 router.get('/tool-mumxi3px/products', requireDistributedTool('tool-mumxi3px'), async (req, res, next) => {

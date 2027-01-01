@@ -1,5 +1,5 @@
 // 系统通知：离开页面（切到别的标签页 / 窗口）时，对话答完、出错或有操作等你审批就弹一条系统通知，点它回到那个对话。
-// - 默认不开，账号菜单里有开关；第一次遇到较长的回复时问一次。开关只记在本浏览器。
+// - 默认不开，账号菜单里有开关；第一次遇到较长的回复时问一次。开关跟着账号走，浏览器授权按设备各自给。
 // - 消息来自 GET /api/ai/notices 长连接（backend/models/chat-notices.js），不受后台标签页的定时器降频影响；
 //   多个标签页用 Web Locks 只留一个连接。只要有一个平台页面正在前台就不弹。
 // - 桌面 Agent（Codex 等）只看离开时正打开、且还在运行的那个会话。
@@ -135,12 +135,16 @@
     }
 
     // ── 开关 ──
+    const savePref = value => { write(PREF_KEY, value); window.ToolsAccountPrefs?.save({ notify: value }); };
+    /** 该不该问：没选过，或账号里开着但这个浏览器还没授权 */
+    let askDismissed = false;
+    const shouldAsk = () => supported() && !denied() && !askDismissed && (!read(PREF_KEY) || (read(PREF_KEY) === 'on' && Notification.permission === 'default'));
     function changed() { sync(); window.dispatchEvent(new Event('home:chat-notify-changed')); }
     async function setEnabled(on) {
         if (!supported()) return false;
         if (!on) {
             wantedEnable = false;
-            write(PREF_KEY, 'off');
+            savePref('off');
             changed();
             window.showToast?.(L('已关闭完成通知', 'Completion notifications turned off'), 'info', 2200);
             return false;
@@ -177,7 +181,7 @@
             return false;
         }
         wantedEnable = false;
-        write(PREF_KEY, 'on');
+        savePref('on');
         changed();
         window.showToast?.(L('已开启。离开页面时，回复完成或需要审批会通知你。', 'On. You will be notified about finished replies and approvals while you are away.'), 'success', 3500);
         return true;
@@ -187,7 +191,7 @@
     let askTimer = 0;
     function closeAsk() { document.getElementById('dcNotifyAsk')?.remove(); }
     function ask() {
-        if (!supported() || denied() || read(PREF_KEY) || document.getElementById('dcNotifyAsk')) return;
+        if (!shouldAsk() || document.getElementById('dcNotifyAsk')) return;
         if (!document.getElementById('dcNotifyStyle')) {
             const style = document.createElement('style');
             style.id = 'dcNotifyStyle';
@@ -211,12 +215,15 @@
         bar.addEventListener('click', event => {
             if (!event.target.closest('button')) return;
             bar.remove();
-            setEnabled(Boolean(event.target.closest('[data-on]')));
+            const on = Boolean(event.target.closest('[data-on]'));
+            // 账号里已经开着：在这个浏览器上先不授权，不影响其他设备
+            if (!on && read(PREF_KEY) === 'on') askDismissed = true;
+            else setEnabled(on);
         });
         composer.before(bar);
     }
     /** 一轮回复开始 / 结束（dragon-claw.js 的 streamReply） */
-    function replyStarted() { clearTimeout(askTimer); if (supported() && !denied() && !read(PREF_KEY)) askTimer = setTimeout(ask, ASK_AFTER_MS); }
+    function replyStarted() { clearTimeout(askTimer); if (shouldAsk()) askTimer = setTimeout(ask, ASK_AFTER_MS); }
     function replyEnded() { clearTimeout(askTimer); closeAsk(); }
 
     function init() {
@@ -231,7 +238,7 @@
                 status.addEventListener?.('change', () => {
                     if (status.state === 'granted' && wantedEnable) {
                         wantedEnable = false;
-                        write(PREF_KEY, 'on');
+                        savePref('on');
                         window.showToast?.(L('已开启。离开页面时，回复完成或需要审批会通知你。', 'On. You will be notified about finished replies and approvals while you are away.'), 'success', 3500);
                     }
                     changed();

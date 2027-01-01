@@ -238,6 +238,10 @@ function sanitizeResponseForStatus(body) {
 app.use((req, res, next) => {
     const originalUrl = req.originalUrl || req.url || req.path;
     if (!originalUrl.startsWith('/api')) return next(); // 只记录 API 请求
+    if (req.path.startsWith('/api/custom-tools/wardrobe-journal/private/')) {
+        req.suppressBodyLog = true;
+        req.suppressResponseLog = true;
+    }
     const start = Date.now();
     const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
     const safeUrl = sanitizeOriginalUrl(originalUrl);
@@ -258,7 +262,7 @@ app.use((req, res, next) => {
         const querySummary = Object.keys(safeQuery).length ? ` query=${JSON.stringify(safeQuery)}` : '';
         const externalTag = safeUrl.startsWith('/api/external/metrics') ? ' [external-metrics]' : '';
         const isRuntimeLogViewerRequest = safeUrl.startsWith('/api/platform-metrics/service-status/logs');
-        const isChatProgressPoll = safeUrl.startsWith('/api/chat-history/status') || (['/api/ai/device-runs', '/api/device/status', '/api/device/recording/command', '/api/device-keys/recording'].includes(safeUrl) && status < 400);
+        const isChatProgressPoll = safeUrl.startsWith('/api/chat-history/status') || (['/api/ai/device-runs', '/api/device/status', '/api/device/recording/command', '/api/device-keys/recording', '/api/device-tv', '/api/device-tv/media'].includes(safeUrl) && status < 400) || (/^\/api\/device-tv\/(?:part\/|[0-9a-f-]{36}\/sound$)/.test(safeUrl) && status < 400);
         if (!isRuntimeLogViewerRequest && !isChatProgressPoll) {
             console.log(`${color}[${ts}] ${req.method} ${safeUrl} #${req.requestId}${externalTag} → ${status} (${dur}ms) ${bodySize}${querySummary} ip=${client} ua="${userAgent.substring(0, 120)}"${reset}`);
         }
@@ -327,12 +331,27 @@ function shouldProtectHtmlEntry(req) {
 // The journal's canonical mobile link uses the tool's own distribution and guest gate.
 app.get('/tools/motion-journal', (_req, res) =>
     res.set('Cache-Control', 'no-store').redirect('/custom-tools/motion-journal/index.html?standalone=1'));
+// 开启「全员开放 + 允许免登录」的自定义工具，未登录访问 /tools/<slug> 时直接跳到免登录独立页；已登录仍保留平台外框。
+app.get('/tools/:slug', (req, res, next) => {
+    if (req.params.slug === 'motion-journal') return next();
+    return checkHtmlAuth(req, res, () => next(), async () => {
+        try {
+            const resolved = await toolDistribution.resolveTool(req.params.slug, null);
+            if (resolved?.tool?.slug) {
+                return res.set('Cache-Control', 'no-store').redirect(302, `/custom-tools/${encodeURIComponent(resolved.tool.slug)}/index.html?standalone=1`);
+            }
+        } catch (_) { /* 解析异常时回落到标准登录跳转 */ }
+        return redirectHtmlLogin(req, res);
+    });
+});
 if (desktopLicenseAdminRoutes) app.use(desktopLicenseAdminRoutes.pageRouter);
 // 网页版卡片：页面里没有私人内容，内容都用通行证去取（routes/device-sim.js）
 const deviceSimRoutes = require('./routes/device-sim');
 app.use('/card', deviceSimRoutes.createPageRouter());
 // 传送门：页面里没有私人内容，画面用卡片给的口令去取（models/device-gate.js）
 app.use('/gate', deviceSimRoutes.createGatePageRouter());
+// 键鼠遥控：同样要卡片给的口令（models/device-hid.js）
+app.use('/hid', deviceSimRoutes.createGatePageRouter(path.join(__dirname, '../frontend/hid')));
 app.use((req, res, next) => {
     if (!shouldProtectHtmlEntry(req)) return next();
     return checkHtmlAuth(req, res, async err => {
@@ -446,6 +465,27 @@ app.use('/api/motion-journal', (req, res, next) => {
     return checkHtmlAuth(req, res, next, () => next());
 }, tenantMiddleware, require('./routes/motion-journal'));
 
+// 衣橱手记：开启全员开放 + 允许免登录时支持按浏览器设备标识自动隔离用户（总用户上限 5 个）；已登录账号优先按账号隔离。
+const authSessionsRepo = require('./models/auth-sessions-repository');
+app.use('/api/custom-tools/wardrobe-journal/private', async (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+        const bearer = authHeader.slice(7).trim();
+        if (bearer) {
+            try {
+                const session = await authSessionsRepo.getSession(bearer);
+                if (session && session.expiresAt >= Date.now()) {
+                    req.user = session.user;
+                    req.authToken = bearer;
+                    req.authSessionExpiresAt = session.expiresAt;
+                    return next();
+                }
+            } catch (_) { /* 令牌失效时按游客继续，若工具未开启免登录会由衣橱路由拦截 */ }
+        }
+    }
+    return checkHtmlAuth(req, res, next, () => next());
+}, tenantMiddleware, require('./routes/wardrobe-journal'));
+
 // 硬件设备语音对话：设备没有登录会话，路由内用设备钥匙鉴权并切到钥匙所属账号的团队（docs/device-voice.md）
 const deviceRoutes = require('./routes/device');
 const deviceRecordingRoutes = require('./routes/device-recordings');
@@ -527,6 +567,7 @@ app.use('/api', (req, res, next) => {
     if (/^\/meeting-snapshots(?:\/.*)?$/.test(req.path)) return next(); // 登录用户可维护会议考勤历史快照与名单设置
     if (/^\/(?:operation-incentive-snapshots|incentive-snapshots)(?:\/[^/]+)?$/.test(req.path)) return next(); // 登录用户可维护操作激励历史快照
     if (/^\/custom-tools\/[^/]+\/(?:state(?:\/restore)?|history(?:\/[^/]+)?|snapshots(?:\/[^/]+)?)$/.test(req.path)) return next(); // 登录用户可维护自定义工具业务数据及快照
+    if (req.path.startsWith('/custom-tools/wardrobe-journal/private/')) return next(); // 衣橱条目按租户和本人隔离，路由内校验工具访问权限
     if ((req.method === 'POST' && /^\/department-reward-penalty\/(?:records|evidence)$/.test(req.path)) ||
         (req.method === 'DELETE' && /^\/department-reward-penalty\/records\/[^/]+$/.test(req.path))) return next(); // 普通用户可提交草稿、证据和删除草稿，路由内校验发布和归属权限
     if ((req.method === 'POST' && /^\/reward-program\/(?:applications(?:\/[^/]+\/(?:save|submit|publish))?|evidence)$/.test(req.path)) ||
@@ -551,6 +592,7 @@ app.use('/api', (req, res, next) => {
     if (req.method === 'POST' && req.path === '/ai/enhance-prompt') return next(); // 登录用户只改写自己的草稿；无会话、文件或工具操作，路由内鉴权
     if ((req.method === 'POST' && /^\/device-keys(?:\/test-alert|\/pairing|\/voices|\/[^/]+\/(?:disabled|recording))?$/.test(req.path)) || (req.method === 'DELETE' && /^\/device-keys\/(?:voices\/)?[^/]+$/.test(req.path))) return next(); // 登录用户只创建/停用/作废本人的设备钥匙、增删本人收藏的音色，路由内按账号限定
     if (['POST', 'DELETE'].includes(req.method) && /^\/device-library\/(?:books|songs)(?:\/[0-9a-f]{16}(?:\/lyrics)?)?$/.test(req.path)) return next(); // 登录用户只增删本人的书和歌，路由内按账号限定
+    if (req.method === 'POST' && /^\/device-tv\/[0-9a-f-]{36}(?:\/sound)?$/.test(req.path)) return next(); // 登录用户只遥控本人的卡片，路由内按账号限定
     if (req.method === 'POST' && req.path === '/ai/chat') return next(); // 登录用户都可对话；工作区内非管理员只拿到只读工具（路由与 agent-run-manager 内校验）
     if (req.method === 'POST' && /^\/ai\/uploads(?:\/chunk)?$/.test(req.path)) return next(); // 登录用户上传本人对话附件（含大文件分块回退），只存进本人附件目录（路由内按 租户::账号 分目录）
     if (req.method === 'POST' && req.path === '/ai/compact') return next(); // 登录用户仅可压缩本人会话的模型上下文，路由内校验归属
@@ -590,6 +632,7 @@ app.use('/api/ai', aiRoutes); // AI 服务 API
 app.use('/api/device-keys', deviceRoutes.createKeysRouter()); // 登录用户管理本人的设备钥匙
 app.use('/api/device-web', deviceSimRoutes.createOwnerRouter()); // 登录用户打开本人的网页版卡片
 app.use('/api/device-gate', deviceSimRoutes.createGateRouter()); // 登录用户看本人的卡片有没有开着传送门
+app.use('/api/device-tv', require('./routes/device-tv').createRouter()); // 登录用户在网页上看电视、遥控本人的卡片
 app.use('/api/device-recordings', deviceRecordingRoutes.createPlayRouter()); // 登录用户播放本人设备的录音、给说话人改名
 app.use('/api/voice-people', deviceRecordingRoutes.createPeopleRouter()); // 登录用户管理本人的声纹名单
 app.use('/api/device-library', deviceLibraryRoutes.createLibraryRouter()); // 登录用户管理设备上看的书和听的歌，只有本人能看
@@ -1055,6 +1098,7 @@ async function startServer() {
     server.on('upgrade', (req, socket, head) => {
         if (require('./models/agent-browser-live').handleUpgrade(req, socket, head)) return;
         if (require('./models/device-gate').handleUpgrade(req, socket, head)) return;
+        if (require('./models/device-hid').handleUpgrade(req, socket, head)) return;
         if (require('./models/device-vpn').handleUpgrade(req, socket, head)) return;
         if (!hostedAppsProxy.handleUpgrade(req, socket, head)) socket.destroy();
     });

@@ -7,21 +7,21 @@
 //          登录了 DragonClaw 的主人打开 …/gate/ 就行，通行证用 GET /api/device-gate 取（只给这张卡片的主人）
 // 送给看的人：文本 = {t:'state'|'probe'|'home'|'dialog'|'say'…}；画面 = 4 字节头长度 + JSON 头 + JPEG，收到后回 {a:'f'}
 // 通行证 30 分钟到期，卡片关掉应用就作废。默认只能看，要在卡片上打开"可操作"才收操作。
-const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { Link } = require('./device-gate-link');
+const { Tickets } = require('./device-ticket');
 const { GateBrowser } = require('./device-gate-browser');
 const home = require('./device-gate-home');
 
 const LINK = '/api/device/gate/link', VIEW = '/api/gate/view';
 const LIMITS = { lifeMs: 30 * 60 * 1000, graceMs: 30 * 1000, viewers: 4, authMs: 5000, gates: 5, frames: 3, codeMs: 60 * 1000, oldCodeMs: 20 * 1000, passes: 50 };
-const secret = () => crypto.randomBytes(16).toString('base64url');
 const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 16 * 1024 });
 const gates = new Map();             // 卡片编号 → 传送门
 
 class Gate {
     constructor(id, base, owner) {
-        Object.assign(this, { id, base, owner, lead: null, code: secret(), codeAt: Date.now(), old: null, passes: new Set(), ownerPass: secret(), control: false, viewers: new Set(), info: {}, error: '', browser: null, starting: null, gone: null, endsAt: Date.now() + LIMITS.lifeMs, last: { down: 0, up: 0 } });
+        Object.assign(this, { id, base, owner, lead: null, control: false, viewers: new Set(), info: {}, error: '', browser: null, starting: null, gone: null, endsAt: Date.now() + LIMITS.lifeMs, last: { down: 0, up: 0 } });
+        this.tickets = new Tickets(LIMITS, () => this.showCode());
         this.link = new Link({
             onHello: ([, ssid = '', ip = '', gateway = '', dns = '']) => { this.info = { ssid, ip, gateway, dns }; this.tell(); },
             onToggle: () => { this.control = !this.control; this.tell(); void this.home(); }
@@ -38,19 +38,9 @@ class Gate {
         ws.on('close', code => { if (this.ended || this.link.ws) return; this.tell(); if (code === 1000) return this.close('卡片关掉了传送门'); clearTimeout(this.gone); this.gone = setTimeout(() => this.close('卡片断开了'), LIMITS.graceMs); });
         this.starting ||= this.start();
     }
-    showCode() { this.link.send('L', 0, `${this.base}/gate/#${this.code}`); }
-    /** 换新的二维码。没被用过的旧码再留一会儿：有人可能正举着手机在扫。 */
-    newCode(used) { this.old = used ? null : { code: this.code, until: Date.now() + LIMITS.oldCodeMs }; this.code = secret(); this.codeAt = Date.now(); this.showCode(); }
-    /** 口令换通行证；本来就是通行证时原样返回，都不是返回空；人满了返回 'full'，不浪费这个码。 */
-    admit(token) {
-        if (same(token, this.ownerPass) || [...this.passes].some(pass => same(token, pass))) return token;
-        const old = this.old && Date.now() < this.old.until && same(token, this.old.code);
-        if (!old && !same(token, this.code)) return '';
-        if (this.viewers.size >= LIMITS.viewers) return 'full';
-        if (old) this.old = null; else this.newCode(true);
-        if (this.passes.size >= LIMITS.passes) this.passes.delete(this.passes.values().next().value);
-        const pass = secret(); this.passes.add(pass); return pass;
-    }
+    showCode() { this.link.send('L', 0, `${this.base}/gate/#${this.tickets.code}`); }
+    newCode(used) { this.tickets.renew(used); }
+    admit(token) { return this.tickets.admit(token, this.viewers.size >= LIMITS.viewers); }
     async start() {
         const browser = new GateBrowser({ proxy: await this.link.listen(), onFrame: frame => this.show(frame), onState: () => this.tell(), onEvent: event => this.all(event) });
         this.browser = browser;
@@ -82,7 +72,7 @@ class Gate {
     }
     tick() {
         if (Date.now() > this.endsAt) return this.close('时间到了，请在卡片上重新打开');
-        if (Date.now() - this.codeAt > LIMITS.codeMs) this.newCode(false);
+        this.tickets.tick();
         this.tell();
         this.last = { down: this.link.down, up: this.link.up };
     }
@@ -127,7 +117,6 @@ class Gate {
 }
 
 const refuse = (socket, line) => { socket.end(`HTTP/1.1 ${line}\r\nConnection: close\r\n\r\n`); return true; };
-const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 /** HTTP 服务器的 upgrade 事件；不是这两条路径时返回 false。 */
 function handleUpgrade(req, socket, head, { keys = require('./device-keys-repository'), publicUrl = require('./device-hello').getPublicUrl } = {}) {
@@ -175,7 +164,7 @@ function handleUpgrade(req, socket, head, { keys = require('./device-keys-reposi
     return true;
 }
 /** 这个账号的卡片现在开着的传送门。 */
-const mine = username => username ? [...gates.values()].filter(gate => gate.owner === username && gate.link.online).map(({ ownerPass, info, control, endsAt }) => ({ token: ownerPass, ssid: info.ssid || '', control, endsAt })) : [];
+const mine = username => username ? [...gates.values()].filter(gate => gate.owner === username && gate.link.online).map(({ tickets, info, control, endsAt }) => ({ token: tickets.ownerPass, ssid: info.ssid || '', control, endsAt })) : [];
 const closeAll = () => { for (const gate of [...gates.values()]) gate.close('服务器重启了'); };
 // 服务退出时把浏览器一起关掉，再按原来的信号退出（做法和 agent-browser.js 一样）
 let hooked = false;

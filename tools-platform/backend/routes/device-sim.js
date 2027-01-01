@@ -13,12 +13,12 @@ const { deviceRoute } = require('./device-library');
 const fail = (res, status, code, error) => res.status(status).json({ code, error });
 
 /**
- * /card/ 和 /gate/：里面没有任何私人内容，不用登录；每次打开都核对有没有新的。
+ * /card/、/gate/ 和 /hid/：里面没有任何私人内容，不用登录；每次打开都核对有没有新的。
  * private 是给 Cloudflare 看的：只写 no-cache 会被它改成缓存 4 小时，新页面就配上了旧样式。
  */
 const pageHeaders = res => { res.setHeader('Cache-Control', 'private, no-cache'); res.setHeader('Referrer-Policy', 'no-referrer'); };
 const createPageRouter = (directory = path.join(__dirname, '../../frontend/card')) => express.static(directory, { setHeaders: pageHeaders });
-/** /gate/：样式和脚本的地址带上内容的指纹，已经存在手机里的旧文件也用不上了。 */
+/** /gate/ 和 /hid/：样式和脚本的地址带上内容的指纹，已经存在手机里的旧文件也用不上了。 */
 function createGatePageRouter(directory = path.join(__dirname, '../../frontend/gate')) {
     const router = express.Router();
     router.get(['/', '/index.html'], async (req, res, next) => {
@@ -95,15 +95,15 @@ function createOwnerRouter({ keys = require('../models/device-keys-repository') 
     return router;
 }
 
-/** 登录的账号看自己的卡片有没有开着传送门；口令只给卡片的主人。挂在 /api/device-gate。 */
-function createGateRouter({ keys = require('../models/device-keys-repository'), gate = require('../models/device-gate') } = {}) {
+/** 登录的账号看自己的卡片有没有开着传送门或键鼠遥控；口令只给卡片的主人。挂在 /api/device-gate。 */
+function createGateRouter({ keys = require('../models/device-keys-repository'), gate = require('../models/device-gate'), hid = require('../models/device-hid') } = {}) {
     const router = express.Router();
     router.get('/', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         if (!req.user?.username) return fail(res, 401, 'AUTH_REQUIRED', '请先登录');
         try {
             const cards = (await keys.listKeys(req.user.username)).filter(item => !item.revoked && !item.disabled && item.kind !== 'glasses').length;
-            res.json({ cards, gates: gate.mine(req.user.username) });
+            res.json({ cards, gates: gate.mine(req.user.username), hids: hid.mine(req.user.username) });
         } catch (error) { console.error('[device] gate list failed:', error.message); fail(res, 500, 'DEVICE_GATE_ERROR', '查不到传送门'); }
     });
     return router;

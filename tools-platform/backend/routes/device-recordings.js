@@ -40,8 +40,11 @@ function createDeviceRouter({ keys = require('../models/device-keys-repository')
             return result;
         } finally { remote.finished(device.id, command(req), result); }
     }));
-    // 设备每隔几秒来问网页有没有让它录音：指令编号，没有是 0
-    router.get('/command', route((_req, { device }) => remote.poll(device.id)));
+    // 设备每隔几秒来问网页有没有让它录音：指令编号，没有是 0。能遥控电视的固件带 tv=1，编号后面可能还有一条电视指令（models/device-tv-remote.js）
+    router.get('/command', route((req, { device }) => {
+        const tv = device.web ? '' : require('../models/device-tv-remote').shared.poll(device.id, req.query.tv === '1');
+        return `${remote.poll(device.id)}${tv ? ` ${tv}` : ''}`;
+    }));
     // 在设备上看：最近的录音（每行一段）和一段录音的总结
     router.get('/recent', route((req, { user }) => text.recent({ username: user.username, ...(/^\d{1,2}$/.test(req.query.limit || '') ? { limit: Number(req.query.limit) } : {}) })));
     router.get('/notes', route((req, { user }) => text.notes({ username: user.username, id: req.query.id })));

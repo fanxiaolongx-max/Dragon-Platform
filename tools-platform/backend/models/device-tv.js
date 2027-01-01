@@ -124,7 +124,7 @@ function open(ffmpeg, url, { fps, filter, whole, hd }, input) {
  * 一直放到 signal 中止；台停了或收不到时抛错。out.write('V', 包) 发画面，out.musicAudio 发声音。
  * channels = 这个账号的频道表。version = 卡片认得的画面格式（2 有粗略的格子，3 记得上一幅，4 自己摆画面，5 是网页要的高清 JPEG）。owner = 哪张卡片：给了就提前收好前后的台（见 device-live.js）。
  */
-async function play({ id, channels = CHANNELS, level, version = 1, signal, out, input, owner, pool = live.pool, now = Date.now }, ffmpeg = require('./device-music').ffmpegPath()) {
+async function play({ id, channels = CHANNELS, level, version = 1, signal, out, input, owner, heard, pool = live.pool, now = Date.now }, ffmpeg = require('./device-music').ffmpegPath()) {
     const at = channels.findIndex(item => item[0] === id);
     if (at < 0 && !input) throw failure(404, 'CHANNEL_UNKNOWN', '没有这个频道');
     if (!ffmpeg) throw failure(503, 'MUSIC_NO_FFMPEG', '电脑上没有装 ffmpeg，放不了电视');
@@ -172,6 +172,7 @@ async function play({ id, channels = CHANNELS, level, version = 1, signal, out, 
                     const pcm = from.take();
                     seen?.sound(soundMs, pcm);
                     await out.musicAudio(pcm);
+                    heard?.(soundMs, pcm);
                 }
                 else {
                     frames++;

@@ -1531,6 +1531,7 @@
                 localStorage.setItem('tools_tenant_id', data.tenantId || 'default');
                 localStorage.setItem('tools_super', data.isSuper === false ? '0' : '1'); // 旧后端没有该字段时按管理员即超级管理员
                 localStorage.removeItem('dragon_claw_spotlight_dismissed');
+                applyAccountPreferences(data.preferences);
 
                 btn.innerHTML = window.ToolsI18n ? window.ToolsI18n.t('login.success') : '登录成功';
                 btn.removeAttribute('aria-busy');
@@ -1918,6 +1919,13 @@
             }
         }
 
+        // 登录后用账号自己的外观、宽屏和通知设置；登录页上切换的深浅色只影响登录页
+        function applyAccountPreferences(preferences) {
+            const store = { theme: 'tools_theme', wide: 'tools_home_wide', notify: 'dc_notify' };
+            localStorage.removeItem('tools_account_prefs_pending'); // 可能是上一个账号没传完的改动
+            for (const [key, name] of Object.entries(store)) if (preferences?.[key]) localStorage.setItem(name, preferences[key]);
+        }
+
         function toggleLoginTheme() {
             const currentTheme = getLoginTheme();
             const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
@@ -2120,6 +2128,7 @@
             localStorage.setItem('tools_tenant_id', data.tenantId || 'default');
             localStorage.setItem('tools_super', data.isSuper === false ? '0' : '1');
             localStorage.removeItem('dragon_claw_spotlight_dismissed');
+            applyAccountPreferences(data.preferences);
             qr.classList.add('is-done');
             setStatus(() => L('登录成功，正在进入…', 'Signed in. Opening…'));
             setTimeout(() => { window.location.href = '/'; }, 500);

@@ -164,6 +164,7 @@ const STATIONS = [
 const KINDS = { n: '新闻谈话', m: '流行', r: '摇滚电子', j: '爵士', c: '古典文艺' };
 const radioList = () => STATIONS.map(([id, name, place, kind]) => `${id}\t${name}\t${place} · ${KINDS[kind]}\t${kind}\n`).join('');
 const station = id => STATIONS.find(item => item[0] === id);
+const radioChannels = () => STATIONS.map(([id, name, , , url]) => ({ id, name, hls: /\.m3u8(?:$|\?)/i.test(url) }));
 
 /** 边收边转成 24 kHz 单声道，各台的响度拉到差不多；电台断了自己重连，直到设备走开。 */
 async function radio({ id, signal, onPcm, owner, pool = live.pool }, ffmpeg = require('./device-music').ffmpegPath()) {
@@ -379,4 +380,4 @@ const DATA = { weather, radio: radioList, tv: () => require('./device-tv').list(
 /** 某个应用要的文字；不认识的返回 null。 */
 const read = async (id, query) => Object.hasOwn(DATA, id) ? DATA[id](query) : null;
 
-module.exports = { read, weather, cities, sky, radio, radioList, station, noise, createNoise, NOISES, calendar, lunar, dayLabel, world, words, wordSpeech, poem, poemSpeech, today, createUpsampler, WORDS, POEMS, RATE };
+module.exports = { read, weather, cities, sky, radio, radioList, radioChannels, station, noise, createNoise, NOISES, calendar, lunar, dayLabel, world, words, wordSpeech, poem, poemSpeech, today, createUpsampler, WORDS, POEMS, RATE };

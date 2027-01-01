@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN" data-tools-native-i18n>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light">
+    <title>衣橱手记</title>
+    <link rel="stylesheet" href="./wardrobe.css">
+    <script defer src="./wardrobe.js"></script>
+</head>
+<body>
+    <div class="workspace">
+        <header class="masthead"><div id="masthead" class="masthead-inner"></div></header>
+        <nav id="navigation" class="navigation"></nav>
+        <main id="main" class="main"></main>
+        <footer class="wardrobe-credit">
+            <p lang="zh-CN">由 <strong lang="en">Dragon Claw</strong> 提供算力与平台支持</p>
+            <p class="wardrobe-credit-english" lang="en">Powered by <strong>Dragon Claw</strong></p>
+        </footer>
+    </div>
+    <button id="quick-capture" class="quick-capture" type="button"></button>
+    <dialog id="editor" class="sheet"></dialog>
+    <dialog id="viewer" class="viewer"></dialog>
+    <dialog id="camera-studio" class="camera-studio"></dialog>
+    <input id="gallery-input" type="file" accept="image/*,.heic,.heif" multiple hidden>
+    <input id="camera-input" type="file" accept="image/*" capture="environment" hidden>
+    <input id="studio-input" type="file" accept="image/*,.heic,.heif" hidden>
+    <div id="notification" class="notification" role="status" hidden></div>
+</body>
+</html>

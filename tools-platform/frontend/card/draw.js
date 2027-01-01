@@ -231,11 +231,11 @@ export function createScreen() {
         },
         glow(rgba) { halo.getContext('2d').putImageData(new ImageData(rgba, W, H), 0, 0); lit = dirty = true; },
         tv(flags, text, socColor, netColor, how, volume) {
-            const [name, before, after, status, clock, soc, bolt] = text.split('\n'), on = Boolean(flags & 1);
+            const [name, before, after, status, clock, soc, bolt, note = '', warn = ''] = text.split('\n'), on = Boolean(flags & 1);
             if (!on || status) pictures.clear();
             const told = `${name}${status}${volume}`;
             if (tv?.told !== told) shownAt = performance.now();
-            tv = on ? { name, before, after, status, clock, soc, bolt, socColor, netColor, full: flags & 4 ? how : 0, volume, told } : null;
+            tv = on ? { name, before, after, status, clock, soc, bolt, note, warn, socColor, netColor, full: flags & 4 ? how : 0, volume, told } : null;
             dirty = true;
         },
         tvDecode: (ms, jpeg) => pictures.decode(ms, jpeg),
@@ -279,6 +279,7 @@ export function createScreen() {
         }
         const side = 20 * u, foot = wide ? high - 20 * u : 224 * u, faint = '#8a94a6';
         say(tv.clock, 13, side, 16 * u, faint, 'left');
+        say(tv.note, 11.5, wide_ / 2, 16 * u, tv.warn ? '#f5a524' : '#6b7788', 'center');
         if (!wide) {
             say(tv.soc, 13, wide_ - side - (tv.bolt ? 11 * u : 0), 16 * u, css(tv.socColor), 'right');
             if (tv.bolt) say('\uF0E7', 12, wide_ - side, 16 * u, css(Number(tv.bolt)), 'right');
