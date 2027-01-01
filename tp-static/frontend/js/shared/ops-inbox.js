@@ -161,8 +161,10 @@
         panel.innerHTML = `<header class="ops-inbox-heading"><div><span class="ops-eyebrow">${esc(L('会话内运营草稿', 'DRAFTS FOR THIS CONVERSATION'))}</span><h3>${esc(L('待确认消息', 'Messages to review'))}</h3><span class="ops-count">${items.length}</span><small class="ops-total">${esc(L(`全部 ${state.total} 条待确认`, `${state.total} pending overall`))}</small></div><button type="button" data-ops-inbox-action="refresh" ${state.busy ? 'disabled' : ''}>${esc(L('刷新', 'Refresh'))}</button></header>
             <p class="ops-inbox-description">${esc(L('这里显示发往当前会话的草稿。发送前请核对正文和完整收件对象。', 'Drafts for this conversation are shown here. Check the text and all recipients before sending.'))}</p>
             <div class="ops-feedback ${state.tone === 'error' ? 'is-error' : ''}" role="status" ${state.notice ? '' : 'hidden'}>${esc(state.notice)}</div>
+            <div class="ops-wardrobe-slot" hidden></div>
             <div class="ops-card-list">${items.length ? items.map(card).join('') : `<div class="ops-empty">${esc(state.total ? L('当前会话没有待确认草稿，其他会话的草稿请在左侧切换会话查看。', 'No drafts for this conversation. Select another conversation on the left to review its drafts.') : L('所有待确认消息已处理', 'All messages have been reviewed'))}</div>`}</div>
             ${state.offset || state.hasMore ? `<footer class="ops-paging"><button type="button" data-ops-inbox-action="prev" ${!state.offset || state.busy ? 'disabled' : ''}>${esc(L('上一页', 'Previous'))}</button><span>${state.offset + 1}–${state.offset + state.items.length} / ${state.total}</span><button type="button" data-ops-inbox-action="next" ${!state.hasMore || state.busy ? 'disabled' : ''}>${esc(L('下一页', 'Next'))}</button></footer>` : ''}`;
+        window.WardrobeApprovals?.renderInto?.(panel.querySelector('.ops-wardrobe-slot'));
         panel.querySelector('.ops-card-list').scrollTop = scroll;
         if (focusId) {
             const textarea = [...panel.querySelectorAll('[data-ops-edit]')].find(node => node.dataset.opsEdit === focusId);
@@ -180,9 +182,17 @@
         syncPriority();
         banner.innerHTML = `<span class="ops-beacon" aria-hidden="true"><i></i>✦</span><span class="ops-banner-copy"><b>${esc(L(`${state.total} 条消息等待你确认`, `${state.total} messages ready for review`))}</b><small>${esc(L('进入对应的微信 / WeLink 会话处理', 'Review in the matching WeChat / WeLink conversation'))}</small></span><button type="button" class="ops-primary" data-ops-inbox-action="review">${esc(L('进入对话', 'Open chat'))}<span aria-hidden="true"> ↗</span></button><button type="button" class="ops-dismiss" data-ops-inbox-action="mute" aria-label="${esc(L('暂时收起，有新消息时再提醒', 'Dismiss until the next new message'))}">×</button>`;
         mountThreadPanel();
+        const wardrobePending = window.WardrobeApprovals?.count?.() || 0;
         if (home) {
-            home.hidden = !available || state.reviewing;
-            home.innerHTML = `<span class="ops-prompt-dot" aria-hidden="true"></span><span>${esc(L(`有 ${state.total} 条消息待确认`, `${state.total} messages to review`))}</span><span class="ops-prompt-action">${esc(L('进入对话', 'Open chat'))} <span aria-hidden="true">→</span></span>`;
+            const totalTodo = (state.canManage ? state.total : 0) + wardrobePending;
+            home.hidden = !totalTodo || state.reviewing;
+            const homeLabel = state.canManage && state.total && wardrobePending
+                ? L(`有 ${state.total} 条草稿与 ${wardrobePending} 条注册待审批`, `${state.total} drafts and ${wardrobePending} registration approvals pending`)
+                : (!state.total && wardrobePending)
+                    ? L(`有 ${wardrobePending} 条账号注册待审批`, `${wardrobePending} registration approval(s) pending`)
+                    : L(`有 ${state.total} 条消息待确认`, `${state.total} messages to review`);
+            const homeAction = (!state.total && wardrobePending) ? L('立即审批', 'Review now') : L('进入对话', 'Open chat');
+            home.innerHTML = `<span class="ops-prompt-dot" aria-hidden="true"></span><span>${esc(homeLabel)}</span><span class="ops-prompt-action">${esc(homeAction)} <span aria-hidden="true">→</span></span>`;
         }
         const visible = state.items.filter(item => item.targets.some(target => targetKey(target) === targetKey(state.activeThread)));
         if (available && visible.length && !visible.some(item => state.open.has(item.id))) state.open.add(visible[0].id);
@@ -220,17 +230,24 @@
             return;
         }
         await refresh({ force: true });
-        if (refreshError) {
+        await window.WardrobeApprovals?.refresh?.();
+        const wardrobePending = window.WardrobeApprovals?.count?.() || 0;
+        if (refreshError && !wardrobePending) {
             clearOpsHash();
             return quietWhenUnavailable ? undefined : reviewNotice(L('暂时无法加载运维待办，请稍后重试：', 'Could not load ops drafts. Please retry: ') + refreshError);
         }
-        if (!state.canManage) {
+        if (!state.canManage && !wardrobePending) {
             clearOpsHash();
             return quietWhenUnavailable ? undefined : reviewNotice(L('当前账号没有管理运维待办的权限，请使用管理员账号。', 'Your account cannot manage ops drafts. Use an administrator account.'));
         }
+        if (!state.total && wardrobePending) {
+            clearOpsHash();
+            window.WardrobeApprovals.openDrawer();
+            return;
+        }
         if (!state.total) {
             clearOpsHash();
-            return quietWhenUnavailable ? undefined : reviewNotice(L('当前没有待确认消息。微信 / WeLink 的运营消息草稿需要你确认时，会显示在这里。', 'No messages need review. WeChat / WeLink operations drafts appear here when they need your confirmation.'));
+            return quietWhenUnavailable ? undefined : reviewNotice(L('当前没有待办事项。运营草稿与账号注册等审批申请需要你处理时，会显示在这里。', 'No pending ops tasks. Operations drafts and registration approvals appear here when they need your review.'));
         }
         const selected = pendingTargets().find(item => targetKey(item) === targetKey(target)) || state.items[0]?.targets[0];
         if (!selected || !window.HomeWelinkThreads?.open) {
@@ -410,7 +427,7 @@
                 refresh({ force: true });
             }
         });
-        for (const event of ['tools:languagechange', 'tools:custom-languagechange']) window.addEventListener(event, () => {
+        for (const event of ['tools:languagechange', 'tools:custom-languagechange', 'tools:wardrobe-approvals']) window.addEventListener(event, () => {
             render();
         });
     }

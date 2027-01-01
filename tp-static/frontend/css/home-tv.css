@@ -1,0 +1,49 @@
+/* 右下角的电视小窗（js/home/tv-window.js）。画面上的控件始终是深底浅字，不跟主题走。 */
+.home-tv-entry{margin-top:1px}.home-tv-entry[hidden]{display:none}
+.home-tv-entry .v2-ico svg,.radio-dial svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.home-tv-now{min-width:0;margin-left:auto;max-width:110px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--v2-ink3);font-size:12px}
+.tv-win{--tv-accent:#4da3ff;position:fixed;z-index:14000;box-sizing:border-box;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;color:#f4f6fa;font:13px/1.4 system-ui,sans-serif;box-shadow:0 0 0 1px #ffffff1f,0 18px 50px #0006,0 4px 14px #0004;touch-action:none;user-select:none;-webkit-user-select:none;outline:0}
+.tv-win.is-gliding{transition:left .24s cubic-bezier(.22,1,.36,1),top .24s cubic-bezier(.22,1,.36,1),width .24s cubic-bezier(.22,1,.36,1)}
+.tv-win:focus-visible{box-shadow:0 0 0 2px var(--tv-accent),0 18px 50px #0006}
+.tv-win video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.tv-win button{all:unset;box-sizing:border-box;cursor:pointer;color:inherit;-webkit-tap-highlight-color:transparent}
+.tv-win button:focus-visible{outline:2px solid var(--tv-accent);outline-offset:-2px;border-radius:8px}
+.tv-win button:disabled{opacity:.4;cursor:default}
+.tv-win [hidden]{display:none!important}
+.tv-top,.tv-foot{position:absolute;left:0;right:0;display:flex;align-items:center;gap:2px;padding:6px 8px;transition:opacity .2s}
+.tv-top{top:0;padding-bottom:22px;background:linear-gradient(#000c,#0007 55%,#0000);cursor:grab}.tv-win.is-moving,.tv-win.is-moving .tv-top{cursor:grabbing}
+.tv-foot{bottom:0;padding-top:24px;background:linear-gradient(#0000,#0008 45%,#000d)}
+.tv-win:not(.is-awake) :is(.tv-top,.tv-foot,.tv-grip){opacity:0;pointer-events:none}.tv-win:fullscreen:not(.is-awake){cursor:none}
+.tv-win .tv-ico{flex:none;display:inline-flex!important;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px}.tv-win .tv-ico svg{filter:drop-shadow(0 0 2px #000c);width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){.tv-win .tv-ico:hover:not(:disabled){background:#ffffff26}}
+.tv-win .tv-ico.is-on{color:var(--tv-accent)}
+.tv-title{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding-left:4px}.tv-title b{min-width:0;font-weight:600;font-size:13px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-shadow:0 1px 3px #0009}
+.tv-title i{flex:none;font:600 10px/15px system-ui,sans-serif;padding:0 5px;border-radius:4px;background:#ffffff2e}
+.tv-gap{flex:1}
+.tv-vol{width:66px;height:18px;margin:0 6px 0 0;accent-color:#fff;cursor:pointer;touch-action:none}
+.tv-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:36px 24px;pointer-events:none;background:#0007;text-shadow:0 1px 3px #000}
+.tv-mid .tv-spin{width:24px;height:24px;border-radius:50%;border:2.5px solid #ffffff40;border-top-color:#fff;animation:tv-spin .9s linear infinite}@keyframes tv-spin{to{transform:rotate(1turn)}}
+.tv-mid button{pointer-events:auto;padding:5px 13px;border-radius:99px;background:#ffffff2e}
+.tv-panel{position:absolute;inset:0 0 0 auto;width:min(230px,72%);display:flex;flex-direction:column;background:#14171deb;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);touch-action:auto}
+.tv-panel header{display:flex;align-items:center;justify-content:space-between;padding:6px 6px 4px 14px;font-weight:600}
+.tv-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 6px 8px;scrollbar-width:thin;scrollbar-color:#ffffff40 #0000;touch-action:pan-y}
+.tv-list button{display:flex;align-items:center;gap:8px;width:100%;padding:6px 8px;border-radius:8px}.tv-list button span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.tv-list button em{flex:none;width:18px;text-align:right;font:11px system-ui,sans-serif;color:#9aa4b5}
+@media(hover:hover){.tv-list button:hover{background:#ffffff1a}}
+.tv-list button.is-on{background:#2f6fd0}.tv-list button.is-on em{color:#fff}.tv-list button small{margin-left:auto;flex:none;font-size:10px;padding:0 5px;border-radius:4px;background:#ffffff2e}
+.tv-remote{flex:1;min-height:0;overflow-y:auto;padding:0 12px 10px;display:flex;flex-direction:column;gap:8px}
+.tv-remote p{margin:0;color:#b9c2d0;font-size:12px;overflow-wrap:anywhere}.tv-remote p.is-bad{color:#ffb454}
+.tv-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tv-keys button{display:flex;align-items:center;justify-content:center;height:34px;border-radius:10px;background:#ffffff1f}.tv-keys button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.tv-keys .is-wide{grid-column:span 4}.tv-keys .is-half{grid-column:span 2}
+@media(hover:hover){.tv-keys button:hover:not(:disabled){background:#ffffff33}}
+.tv-align{display:flex;align-items:center;gap:6px;font-size:12px;color:#b9c2d0}.tv-align span{flex:1;min-width:0}.tv-align button{height:26px;padding:0 8px;border-radius:8px;background:#ffffff1f;color:#fff;white-space:nowrap}
+.tv-remote select{width:100%;font:inherit;color:inherit;background:#ffffff1f;border:0;border-radius:8px;padding:5px 8px}
+.tv-grip{position:absolute;width:18px;height:18px;z-index:2;touch-action:none}.tv-grip[data-grip=nw]{left:0;top:0;cursor:nwse-resize}.tv-grip[data-grip=ne]{right:0;top:0;cursor:nesw-resize}.tv-grip[data-grip=sw]{left:0;bottom:0;cursor:nesw-resize}.tv-grip[data-grip=se]{right:0;bottom:0;cursor:nwse-resize}
+.tv-win:fullscreen{width:100vw!important;height:100vh!important;left:0!important;top:0!important;border-radius:0;aspect-ratio:auto;box-shadow:none}
+.tv-win:fullscreen .tv-grip{display:none}.tv-win:fullscreen .tv-top{cursor:default;padding:14px 18px 40px}.tv-win:fullscreen .tv-foot{padding:40px 18px 14px}.tv-win:fullscreen .tv-title b{font-size:17px}.tv-win:fullscreen .tv-ico{width:38px;height:38px}.tv-win:fullscreen .tv-ico svg{width:21px;height:21px}.tv-win:fullscreen .tv-panel{width:280px}
+.tv-win.is-small .tv-vol{display:none}
+.radio-win{--tv-accent:#f6c778;background:linear-gradient(135deg,#33251f,#171416 70%)}
+.radio-dial{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;color:var(--tv-accent)}
+.radio-dial svg{width:clamp(28px,18%,60px);height:auto;aspect-ratio:1;padding:8px;box-sizing:content-box;border:1px solid #f6c77855;border-radius:50%;background:#f6c77814}
+.radio-win:has(.tv-mid:not([hidden])) .radio-dial{visibility:hidden}
+.radio-win .tv-list button.is-on{background:#855422}
+@media(pointer:coarse){.tv-win .tv-ico{width:34px;height:34px}.tv-grip{width:26px;height:26px}.tv-list button{padding:9px 8px}}
+@media(prefers-reduced-motion:reduce){.tv-win.is-gliding,.tv-top,.tv-foot{transition:none}}

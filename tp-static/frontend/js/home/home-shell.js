@@ -1076,6 +1076,7 @@
         if (persist) {
             try { localStorage.setItem('tools_home_wide', next ? '1' : '0'); } catch { /* 无痕模式下只在本页生效 */ }
         }
+        if (persist && notify) window.ToolsAccountPrefs?.save({ wide: next ? '1' : '0' });
         window.dispatchEvent(new Event('resize'));
         if (notify) {
             window.dispatchEvent(new CustomEvent('tools:widechange', { detail: { wide: next } }));
@@ -2143,11 +2144,13 @@
             <div class="v2-msg-toolbar"><div class="v2-seg">${[['all', t('filterAll')], ['unread', t('filterUnread')], ['warn', t('filterWarn')]].map(([id, label]) => `<button type="button" role="tab" data-msg-filter="${id}" aria-selected="${msg.filter === id}">${esc(label)}</button>`).join('')}</div><span></span><button type="button" class="v2-account-btn" data-msg-all>${esc(t('markAllRead'))}</button><button type="button" class="v2-account-btn" data-msg-clear>${esc(t('clearAll'))}</button>${window.ApprovalInbox?.available?.() ? `<button type="button" class="v2-account-btn" data-msg-approval-push>${esc(lang() === 'en-US' ? 'Approval push' : '审批推送')}</button>` : ''}</div>
             <div class="v2-msg-approvals" hidden></div>
             <div class="v2-msg-shares" hidden></div>
+            <div class="v2-msg-wardrobe" hidden></div>
             <div class="v2-msg-list"><div class="v2-discover-empty">…</div></div>
             <div class="v2-msg-pages" data-msg-pages hidden></div>`;
         fillIcons(msg.el);
         window.ApprovalInbox?.renderInto?.(msg.el.querySelector('.v2-msg-approvals'));
         window.HomeSharedConversations?.renderInto?.(msg.el.querySelector('.v2-msg-shares'));
+        window.WardrobeApprovals?.renderInto?.(msg.el.querySelector('.v2-msg-wardrobe'));
         msg.el.classList.add('is-open');
         document.body.classList.add('v2-messages-open');
         loadMessages();
@@ -2172,9 +2175,10 @@
     function renderPlatformStatus() {
         const status = window.ToolsPlatform?.status() || {};
         const badge = $('v2AlertCount');
-        // 消息中心角标 = 未读告警 + 等你审批的操作（approval-inbox.js）+ 待处理的共享对话邀请（shared-conversations.js）
-        const total = (Number(status.unread) || 0) + (window.ApprovalInbox?.count?.() || 0) + (window.HomeSharedConversations?.count?.() || 0);
-        if (badge) { badge.hidden = !total; badge.textContent = total > 99 ? '99+' : String(total); badge.classList.toggle('is-approval', (window.ApprovalInbox?.count?.() || 0) > 0); }
+        // 消息中心角标 = 未读告警 + 等你审批的操作（approval-inbox.js）+ 待处理的共享对话邀请（shared-conversations.js）+ 衣橱手记注册审批（wardrobe-approvals.js）
+        const wardrobeCount = window.WardrobeApprovals?.count?.() || 0;
+        const total = (Number(status.unread) || 0) + (window.ApprovalInbox?.count?.() || 0) + (window.HomeSharedConversations?.count?.() || 0) + wardrobeCount;
+        if (badge) { badge.hidden = !total; badge.textContent = total > 99 ? '99+' : String(total); badge.classList.toggle('is-approval', (window.ApprovalInbox?.count?.() || 0) > 0 || wardrobeCount > 0); }
         const version = $('v2Version');
         if (version) version.textContent = status.version || '';
         renderUser();
@@ -2185,10 +2189,21 @@
     window.addEventListener('home:chat-notify-changed', () => { if (openPop?.pop === userPop) renderUserMenu(); });
     window.addEventListener('tools:shared-inbox', renderPlatformStatus);
 
+    let opsDraftsTotal = 0;
+    function renderOpsBadge() {
+        const total = opsDraftsTotal + (window.WardrobeApprovals?.count?.() || 0);
+        const badge = $('v2OpsCount');
+        if (!badge) return;
+        badge.hidden = !total;
+        badge.textContent = total > 99 ? '99+' : String(total);
+    }
     window.addEventListener('tools:ops-inbox-total', event => {
-        const total = Number(event.detail?.total) || 0;
-        $('v2OpsCount').hidden = !total;
-        $('v2OpsCount').textContent = total > 99 ? '99+' : String(total);
+        opsDraftsTotal = Number(event.detail?.total) || 0;
+        renderOpsBadge();
+    });
+    window.addEventListener('tools:wardrobe-approvals', () => {
+        renderPlatformStatus();
+        renderOpsBadge();
     });
 
     // ── 模式切换（对话 / 工具 / 频道会话） ──
@@ -3038,7 +3053,9 @@
         return nextTheme;
     }
     function setTheme(theme) {
-        return applyTheme(theme, { persist: true });
+        const resolved = applyTheme(theme, { persist: true });
+        window.ToolsAccountPrefs?.save({ theme: currentThemePref });
+        return resolved;
     }
     function getThemePreference() {
         return currentThemePref;

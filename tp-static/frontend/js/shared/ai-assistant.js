@@ -1368,6 +1368,7 @@
         } else {
             document.documentElement.classList.toggle('v2-wide', next);
             try { localStorage.setItem(WIDE_STORAGE_KEY, next ? '1' : '0'); } catch (_error) {}
+            window.ToolsAccountPrefs?.save({ wide: next ? '1' : '0' });
             window.dispatchEvent(new CustomEvent('tools:widechange', { detail: { wide: next } }));
             if (topWin) {
                 try {

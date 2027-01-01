@@ -212,7 +212,7 @@ function tenantNavCacheKey() {
 const TENANT_BROWSER_STATE_PREFIX = 'tools_tenant_browser_state:';
 const TENANT_BROWSER_GLOBAL_KEYS = new Set([
     'tools_token', 'tools_user', 'tools_role', 'tools_super', 'tools_tenant_id', 'tools_lang', 'tools_language',
-    'tools_theme' // 深浅色是这台设备的外观偏好，切换团队不跟着变
+    'tools_theme', 'tools_home_wide', 'dc_notify', 'tools_account_prefs_pending' // 跟着账号走（见 ToolsAccountPrefs），切换团队不跟着变
 ]);
 
 function switchTenantBrowserState(fromTenantId, toTenantId) {
@@ -230,10 +230,75 @@ function switchTenantBrowserState(fromTenantId, toTenantId) {
     Object.keys(snapshot).forEach(key => localStorage.removeItem(key));
     try {
         const target = JSON.parse(localStorage.getItem(`${TENANT_BROWSER_STATE_PREFIX}${toTenantId || 'default'}`) || '{}');
-        Object.entries(target || {}).forEach(([key, value]) => localStorage.setItem(key, String(value)));
+        Object.entries(target || {}).forEach(([key, value]) => { if (!TENANT_BROWSER_GLOBAL_KEYS.has(key)) localStorage.setItem(key, String(value)); });
     } catch (_) { }
     sessionStorage.clear();
 }
+
+// 外观、宽屏、完成时通知跟着账号走：服务端存一份，浏览器里留一份供首屏直接使用。
+// 用户改动时先记进 pending 再上传；没传成功（断网、刚好关页面）下次打开页面继续传，不会被旧值盖掉。
+// 不加载本文件的页面（如影院页）改了外观，只需把改动并进 pending。
+window.ToolsAccountPrefs = (() => {
+    const PENDING_KEY = 'tools_account_prefs_pending';
+    const STORE = { theme: 'tools_theme', wide: 'tools_home_wide', notify: 'dc_notify' };
+    const touched = new Set(); // 本页改过或补传过的项：以本地为准，不再用较早返回的服务端值覆盖
+    let sending = false;
+    const pending = () => { try { return JSON.parse(localStorage.getItem(PENDING_KEY) || '{}') || {}; } catch (_) { return {}; } };
+    function setPending(values) {
+        try {
+            if (Object.keys(values).length) localStorage.setItem(PENDING_KEY, JSON.stringify(values));
+            else localStorage.removeItem(PENDING_KEY);
+        } catch (_) { /* 存不下时仅本次生效 */ }
+    }
+    async function flush() {
+        const token = localStorage.getItem('tools_token');
+        const sent = pending();
+        if (sending || !token || !Object.keys(sent).length) return;
+        Object.keys(sent).forEach(key => touched.add(key));
+        sending = true;
+        let done = false;
+        try {
+            const res = await fetch('/api/auth/me/preferences', {
+                method: 'PUT', keepalive: true,
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+                body: JSON.stringify(sent)
+            });
+            done = res.ok || res.status === 400;
+        } catch (_) { /* 下次打开页面再传 */ }
+        sending = false;
+        if (!done || localStorage.getItem('tools_token') !== token) return;
+        const rest = pending();
+        for (const key of Object.keys(sent)) if (rest[key] === sent[key]) delete rest[key];
+        setPending(rest);
+        if (Object.keys(rest).length) flush();
+    }
+    function save(patch) {
+        Object.keys(patch).forEach(key => touched.add(key));
+        setPending({ ...pending(), ...patch });
+        return flush();
+    }
+    /** 用服务端保存的值更新本页；服务端还没有的项，把这个浏览器里已有的设置补存上去 */
+    function apply(server) {
+        if (!server) return; // 旧后端没有这个字段
+        const waiting = pending();
+        const seed = {};
+        for (const [key, storeKey] of Object.entries(STORE)) {
+            if (touched.has(key) || key in waiting) continue;
+            const local = localStorage.getItem(storeKey);
+            if (server[key] === undefined) {
+                if (key === 'theme' ? local : ['1', 'on'].includes(local)) seed[key] = local;
+            } else if (server[key] !== local) {
+                try { localStorage.setItem(storeKey, server[key]); } catch (_) { /* 仅本次生效 */ }
+                // 与其他标签页改动走同一条路，各处监听 storage 的界面一起更新
+                window.dispatchEvent(new StorageEvent('storage', { key: storeKey, oldValue: local, newValue: server[key], storageArea: localStorage }));
+            }
+        }
+        if (Object.keys(seed).length) save(seed); else flush();
+    }
+    // 其他页面留下的改动：它自己会上传的先等它传完
+    window.addEventListener('storage', event => { if (event.key === PENDING_KEY && event.newValue) setTimeout(flush, 1000); });
+    return { save, apply };
+})();
 
 function readNavigationBootstrapCache() {
     try {
