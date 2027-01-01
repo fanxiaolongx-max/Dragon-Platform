@@ -191,8 +191,9 @@ function authButtonHtml() {
     if (!authState) return '';
     if (authState.mode === 'account') {
         const label = authState.user?.displayName || authState.user?.username || t('账号', 'Account');
+        const logout = t('退出登录', 'Sign out');
         return button('auth-open', label, { glyph: 'person', className: 'auth-pill is-signed-in' })
-            + button('auth-logout', t('退出登录', 'Sign out'), { glyph: 'logout', className: 'auth-logout-btn' });
+            + `<button type="button" class="button auth-logout-btn" data-action="auth-logout" aria-label="${logout}">${icon('logout')}<span>${logout}</span></button>`;
     }
     if (authState.mode === 'platform') {
         const label = authState.user?.displayName || authState.user?.username || t('账号', 'Account');
@@ -443,8 +444,10 @@ function iconButton(action, label, glyph, { id = '', kind = '', pressed } = {}) 
 
 function masthead() {
     $('#masthead').innerHTML = `<button class="brand" type="button" data-action="section" data-id="items"><span class="brand-mark">${icon('hanger')}</span><span><strong>${t('衣橱手记', 'Wardrobe Journal')}</strong>${english ? '' : '<small lang="en">Wardrobe Journal</small>'}</span></button>
-        <button type="button" class="button language-button" data-action="language" aria-label="${t('切换为英文', 'Switch to Chinese')}"><span lang="${t('en', 'zh-CN')}">${t('English', '中文')}</span></button>
-        <div class="masthead-actions">${authButtonHtml()}${button('assistant', t('搭配助手', 'Styling assistant'), { glyph: 'chat' })}</div>`;
+        <div class="masthead-actions">
+            <button type="button" class="button" data-action="language" aria-label="${t('切换为英文', 'Switch to Chinese')}"><span lang="${t('en', 'zh-CN')}">${t('English', '中文')}</span></button>
+            ${authButtonHtml()}${button('assistant', t('搭配助手', 'Styling assistant'), { glyph: 'chat' })}
+        </div>`;
     const navigation = $('#navigation');
     navigation.setAttribute('aria-label', t('衣橱导航', 'Wardrobe navigation'));
     navigation.innerHTML = sectionKeys.map(key => {
@@ -1011,6 +1014,9 @@ function closeEditor() {
 const CAM_ANALYZE_W = 64;
 const CAM_ANALYZE_H = 80;
 const CAM_RING_LEN = 226.2; // 2 * Math.PI * 36
+const CAM_STEADY_MS = 1100;
+const CAM_MOTION_LIMIT = 14;
+const CAM_NEW_SCENE_LIMIT = 16;
 const cam = {
     stream: null,
     facing: 'environment',
@@ -1021,7 +1027,7 @@ const cam = {
     timer: 0,
     prevFrame: null,
     lastShotFrame: null,
-    sceneChanged: true,
+    stableFrame: null,
     stableSince: 0,
     cooldownUntil: 0,
     capturing: false,
@@ -1050,6 +1056,11 @@ function playShutterClick() {
     } catch { /* Silent fallback if audio playback is blocked. */ }
 }
 
+function resetCameraStability() {
+    cam.stableFrame = null;
+    cam.stableSince = 0;
+}
+
 function stopCameraStream() {
     clearInterval(cam.timer);
     cam.timer = 0;
@@ -1060,7 +1071,7 @@ function stopCameraStream() {
     cam.torchSupported = false;
     cam.torchOn = false;
     cam.prevFrame = null;
-    cam.stableSince = 0;
+    resetCameraStability();
 }
 
 function resetCameraShots() {
@@ -1072,13 +1083,12 @@ function closeCameraStudio({ keepShots = false } = {}) {
     stopCameraStream();
     if (!keepShots) resetCameraShots();
     cam.lastShotFrame = null;
-    cam.sceneChanged = true;
     cam.error = '';
     if (cameraStudio?.open) cameraStudio.close();
 }
 
 function sampleVideoLuma(video) {
-    if (!video || !video.videoWidth || !video.videoHeight) return null;
+    if (!video || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
     if (!cam.analyzeCanvas) {
         cam.analyzeCanvas = document.createElement('canvas');
         cam.analyzeCanvas.width = CAM_ANALYZE_W;
@@ -1107,18 +1117,29 @@ function sampleVideoLuma(video) {
     return luma;
 }
 
-function meanAbsDiff(a, b) {
-    if (!a || !b || a.length !== b.length) return 255;
-    let sum = 0;
-    // 只比较中心 80% 区域，减少边缘手部干扰
-    for (let y = 8; y < CAM_ANALYZE_H - 8; y++) {
-        const row = y * CAM_ANALYZE_W;
-        for (let x = 6; x < CAM_ANALYZE_W - 6; x++) {
-            sum += Math.abs(a[row + x] - b[row + x]);
+function frameMotion(current, reference, radius = 3) {
+    let best = Infinity;
+    // 在中心区域找最接近的小位移，再扣除有限的整体亮度变化（相机自动曝光）。
+    const count = ((CAM_ANALYZE_H - 16) / 2) * ((CAM_ANALYZE_W - 12) / 2);
+    for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+            let sum = 0, squares = 0;
+            const offset = dy * CAM_ANALYZE_W + dx;
+            for (let y = 8; y < CAM_ANALYZE_H - 8; y += 2) {
+                const row = y * CAM_ANALYZE_W;
+                for (let x = 6; x < CAM_ANALYZE_W - 6; x += 2) {
+                    const delta = current[row + x] - reference[row + x + offset];
+                    sum += delta;
+                    squares += delta * delta;
+                }
+            }
+            const mean = sum / count;
+            const exposure = Math.max(-12, Math.min(12, mean));
+            const error = Math.sqrt(Math.max(0, squares / count - 2 * exposure * mean + exposure ** 2));
+            best = Math.min(best, error + 0.5 * (Math.abs(dx) + Math.abs(dy)));
         }
     }
-    const pixels = (CAM_ANALYZE_H - 16) * (CAM_ANALYZE_W - 12);
-    return sum / pixels;
+    return best;
 }
 
 function updateCamHud({ text = '', progress = 0, locking = false, readyState = false } = {}) {
@@ -1154,7 +1175,7 @@ function renderCamStrip() {
     }
 }
 
-async function snapCameraShot({ auto = false } = {}) {
+async function snapCameraShot({ auto = false, frame } = {}) {
     if (cam.capturing || !cam.stream) return;
     const video = cameraStudio.querySelector('#cam-video');
     if (!video || !video.videoWidth || !video.videoHeight) return;
@@ -1172,6 +1193,7 @@ async function snapCameraShot({ auto = false } = {}) {
             ctx.scale(-1, 1);
         }
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const shotFrame = frame || sampleVideoLuma(video);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
         if (!blob) throw new Error(t('拍照失败，请重试。', 'Could not capture frame.'));
         const file = new File([blob], `wardrobe-${Date.now()}.jpg`, { type: 'image/jpeg' });
@@ -1185,9 +1207,8 @@ async function snapCameraShot({ auto = false } = {}) {
         playShutterClick();
         try { navigator.vibrate?.(25); } catch { /* ignore */ }
         // 记录本次成片帧作为参照，自动模式需等画面明显变化（换下一件）后再触发下一次稳拍
-        cam.lastShotFrame = sampleVideoLuma(video);
-        cam.sceneChanged = false;
-        cam.stableSince = 0;
+        cam.lastShotFrame = shotFrame;
+        resetCameraStability();
         cam.cooldownUntil = Date.now() + 1800;
         renderCamStrip();
         updateCamHud({
@@ -1212,35 +1233,35 @@ function tickAutoCapture() {
     const curr = sampleVideoLuma(video);
     if (!curr) return;
     const now = Date.now();
-    const motion = cam.prevFrame ? meanAbsDiff(curr, cam.prevFrame) : 99;
+    const previous = cam.prevFrame;
     cam.prevFrame = curr;
 
     if (now < cam.cooldownUntil) {
         updateCamHud({ text: t(`已拍 ${cam.shots.length} 件 · 请换下一件衣物`, `${cam.shots.length} captured · Swap to next garment`), progress: 0, locking: false });
         return;
     }
-    if (cam.lastShotFrame && !cam.sceneChanged) {
-        const diffFromShot = meanAbsDiff(curr, cam.lastShotFrame);
-        if (diffFromShot >= 16) {
-            cam.sceneChanged = true;
-            cam.stableSince = 0;
-            updateCamHud({ text: t('检测到新画面，请拿稳…', 'New item detected, hold steady…'), progress: 0, locking: false });
-        } else {
-            updateCamHud({ text: t('请移走或更换下一件衣物', 'Move or swap to the next piece'), progress: 0, locking: false });
-        }
+    if (cam.lastShotFrame && frameMotion(curr, cam.lastShotFrame, 4) < CAM_NEW_SCENE_LIMIT) {
+        resetCameraStability();
+        updateCamHud({ text: t('请移走或更换下一件衣物', 'Move or swap to the next piece'), progress: 0, locking: false });
         return;
     }
-    if (motion < 6.5) {
-        if (!cam.stableSince) cam.stableSince = now;
-        const progress = Math.min(1, (now - cam.stableSince) / 1100);
+    // 同时和锁定开始时的画面对比，避免每帧只移动一点却一直在缓慢扫过衣物。
+    const anchor = cam.stableFrame || previous;
+    if (previous && frameMotion(curr, previous) < CAM_MOTION_LIMIT &&
+        (anchor === previous || frameMotion(curr, anchor) < CAM_MOTION_LIMIT)) {
+        if (!cam.stableFrame) {
+            cam.stableFrame = previous;
+            cam.stableSince = now;
+        }
+        const progress = Math.min(1, (now - cam.stableSince) / CAM_STEADY_MS);
         updateCamHud({
             text: progress > 0.7 ? t('即将自动拍照…', 'Capturing…') : t('画面稳定中，请保持不动…', 'Hold steady to auto-capture…'),
             progress,
             locking: true
         });
-        if (progress >= 1) void snapCameraShot({ auto: true });
+        if (progress >= 1) void snapCameraShot({ auto: true, frame: curr });
     } else {
-        cam.stableSince = 0;
+        resetCameraStability();
         updateCamHud({ text: t('对准衣物后停稳即可自动拍', 'Frame the piece and hold steady'), progress: 0, locking: false });
     }
 }
@@ -1317,7 +1338,7 @@ async function startCameraStream() {
             await video.play().catch(() => {});
         }
         cam.prevFrame = null;
-        cam.stableSince = 0;
+        resetCameraStability();
         cam.cooldownUntil = Date.now() + 900;
         cam.timer = setInterval(tickAutoCapture, 120);
     } catch (error) {
@@ -1335,7 +1356,6 @@ async function openCameraStudio() {
     }
     cam.error = '';
     cam.lastShotFrame = null;
-    cam.sceneChanged = true;
     renderCameraStudioShell();
     if (!cameraStudio.open) cameraStudio.showModal();
     await startCameraStream();
@@ -1381,7 +1401,7 @@ const actions = {
     'cam-auto'() {
         cam.autoMode = !cam.autoMode;
         cam.prevFrame = null;
-        cam.stableSince = 0;
+        resetCameraStability();
         cam.cooldownUntil = Date.now() + 700;
         const btn = cameraStudio?.querySelector('[data-action="cam-auto"]');
         if (btn) {
@@ -1392,7 +1412,7 @@ const actions = {
         renderCamStrip();
         updateCamHud({
             text: cam.autoMode
-                ? (cam.lastShotFrame && !cam.sceneChanged ? t('请移走或更换下一件衣物', 'Swap to the next piece') : t('对准衣物后停稳即可自动拍', 'Frame the piece and hold steady'))
+                ? (cam.lastShotFrame ? t('请移走或更换下一件衣物', 'Swap to the next piece') : t('对准衣物后停稳即可自动拍', 'Frame the piece and hold steady'))
                 : t('已切回手动拍照，点击快门连拍', 'Manual shutter mode'),
             progress: 0,
             locking: false
@@ -1422,7 +1442,7 @@ const actions = {
         try { URL.revokeObjectURL(removed.url); } catch { /* ignore */ }
         if (!cam.shots.length) {
             cam.lastShotFrame = null;
-            cam.sceneChanged = true;
+            resetCameraStability();
         }
         renderCamStrip();
     },

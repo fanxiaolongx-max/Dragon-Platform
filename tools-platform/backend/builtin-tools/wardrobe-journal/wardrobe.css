@@ -162,7 +162,7 @@ p { overflow-wrap: anywhere; }
 dialog { padding: 0; color: var(--ink); background: var(--surface); border: 1px solid var(--line); }
 dialog::backdrop { background: #241b19a6; }
 /* 弹层统一：轻轻上浮淡入，关闭时淡出；不支持的浏览器直接显示 */
-.sheet, .viewer, .confirmation { opacity: 0; transform: translateY(10px); transition: opacity .24s ease, transform .32s cubic-bezier(.2, .8, .2, 1), overlay .24s allow-discrete, display .24s allow-discrete; }
+.sheet, .viewer, .confirmation { position: fixed; inset: 0; margin: auto; opacity: 0; transform: translateY(10px); transition: opacity .24s ease, transform .32s cubic-bezier(.2, .8, .2, 1), overlay .24s allow-discrete, display .24s allow-discrete; }
 .sheet::backdrop, .viewer::backdrop, .confirmation::backdrop { opacity: 0; transition: opacity .24s ease, overlay .24s allow-discrete, display .24s allow-discrete; }
 :is(.sheet, .viewer, .confirmation)[open] { opacity: 1; transform: none; }
 :is(.sheet, .viewer, .confirmation)[open]::backdrop { opacity: 1; }
@@ -205,8 +205,7 @@ dialog::backdrop { background: #241b19a6; }
 .chat-entry { background: var(--paper); padding: 10px 12px; white-space: pre-wrap; }
 .chat-entry.user { background: #f1e4e2; }
 .error { color: var(--accent-dark); }
-.masthead-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.language-button { flex: 0 0 auto; margin-inline-start: auto; }
+.masthead-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-inline-start: auto; }
 .auth-pill.is-signed-in { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); color: var(--accent-dark); }
 .auth-pill.is-pending { background: #fbf1df; border-color: #d8a657; color: #7a4c09; }
 .auth-logout-btn { color: var(--muted); }
@@ -296,7 +295,7 @@ dialog::backdrop { background: #241b19a6; }
 .cam-sec-btn { min-height: 40px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25); background: transparent; color: #ece4de; font-size: 12.5px; white-space: nowrap; }
 .cam-sec-btn:hover { background: rgba(255, 255, 255, .12); }
 @media (max-width: 680px) {
-    .masthead-inner { padding: max(9px, env(safe-area-inset-top)) max(15px, env(safe-area-inset-right)) 9px max(15px, env(safe-area-inset-left)); }
+    .masthead-inner { gap: 6px; padding: max(9px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 9px max(10px, env(safe-area-inset-left)); }
     .masthead { position: sticky; top: 0; z-index: 2; }
     .main { padding: 16px max(14px, env(safe-area-inset-right)) 25px max(14px, env(safe-area-inset-left)); }
     .wardrobe-credit { width: calc(100% - 28px); padding-bottom: calc(106px + env(safe-area-inset-bottom)); }
@@ -323,10 +322,26 @@ dialog::backdrop { background: #241b19a6; }
     .studio-grid { gap: 10px; }
     .studio-grid .card-body { padding: 9px; }
     .studio-grid .row { flex-wrap: wrap; }
-    .sheet { margin: auto 0 0; width: 100%; max-height: min(91dvh, 850px); border-width: 1px 0 0; }
-    .sheet-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    :is(.sheet, .viewer, .confirmation) {
+        --dialog-inline-gap: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+        --dialog-block-gap: max(12px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+        max-width: calc(100% - 2 * var(--dialog-inline-gap));
+        max-height: min(88dvh, calc(100dvh - 2 * var(--dialog-block-gap)));
+    }
+    .brand { flex: 1 1 auto; min-width: 0; min-height: 34px; gap: 5px; }
+    .brand > :last-child { min-width: 0; }
+    .brand-mark { flex: none; width: 22px; height: 22px; }
+    .brand-mark svg { width: 15px; height: 15px; }
+    .brand strong { font-size: clamp(12px, 3.56vw, 17px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand small { display: none; }
+    .masthead-actions { flex: none; flex-wrap: nowrap; gap: 3px; }
+    .masthead-actions .button { flex: none; min-height: 34px; padding: 4px; font-size: 11px; white-space: nowrap; }
+    .masthead-actions svg { display: none; }
+    .masthead-actions .is-signed-in { display: block; flex: 0 1 auto; min-width: 0; max-width: clamp(36px, 12vw, 72px); overflow: hidden; text-overflow: ellipsis; }
+    .masthead-actions .auth-logout-btn { min-width: 26px; }
+    .masthead-actions .auth-logout-btn span { display: none; }
+    .masthead-actions .auth-logout-btn svg { display: block; width: 14px; height: 14px; }
 }
-@media (max-width: 560px) {
-    .masthead-inner { flex-wrap: wrap; row-gap: 8px; }
-    .masthead-actions { flex: 1 0 100%; justify-content: flex-start; }
+@media (max-width: 360px) {
+    .masthead-actions .button { padding-inline: 2px; }
 }

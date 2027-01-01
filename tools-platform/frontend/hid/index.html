@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' ws: wss:; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#eceef1" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#121417" media="(prefers-color-scheme:dark)">
+<title>键鼠遥控</title><link rel="stylesheet" href="hid.css"></head>
+<body>
+<div id="app">
+  <header><i id="dot" aria-hidden="true"></i><p id="status" role="status"></p><button id="gear" type="button" aria-label="设置"></button></header>
+  <section id="pad" tabindex="0" aria-label="触控板"><p id="tip"></p></section>
+  <div id="clicks"><button type="button" data-button="1">左键</button><button type="button" data-button="4">中键</button><button type="button" data-button="2">右键</button></div>
+  <div id="write"><textarea id="keys" rows="1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="打字，直接送到电脑"></textarea><span id="ghost" aria-hidden="true">点这里打字，直接送到电脑</span><button id="stop" type="button" hidden>停止</button></div>
+  <div id="mods" role="group" aria-label="修饰键"></div>
+  <div id="board"></div>
+  <nav id="tabs" role="tablist"></nav>
+</div>
+<div id="over" hidden></div><div id="sheet" hidden></div><div id="say" role="status"></div>
+<script src="hid.js"></script></body></html>

@@ -332,6 +332,16 @@ node scripts/device-sim.js show
 - 浏览器标识照实写（含 `HeadlessChrome`），手机版只改系统那一段；网站要人验证时由看的人自己完成。
 - 只有卡片上打开"可操作"后才收操作。测试：`node --test tests/device-gate.test.js`。
 
+## 键鼠遥控（/hid/）
+
+网页上的打字和鼠标动作 → 服务器 → 卡片（Wi-Fi）→ 旁边的电脑（蓝牙键盘鼠标）。代码在 `models/device-hid.js`（消息格式写在开头）和 `frontend/hid/`，固件是 `main/app_hid.c`、`main/hid_logic.h`。
+
+- 卡片用设备钥匙连 `/api/device/hid/link`，网页连 `/api/hid/view`。口令和通行证与传送门共用 `models/device-ticket.js`；主人登录后打开 `/hid/` 不用扫码，首页侧栏的入口也由 `GET /api/device-gate` 的 `hids` 决定。
+- **不留下按着的键**：网页按着时每 0.4 秒重发，卡片 1.5 秒没收到就全部松开；网页关掉、切到后台、断线时也会松开。
+- 一串字由服务器换成美式键盘的按键，每次给卡片 20 个，卡片打完回 `A` 再给下一段，期间别的按键排队。打不出来的字（中文）告诉操作的人。
+- 卡片开着蓝牙时 Wi-Fi 不许关省电，会有约 0.1 秒的延迟；有人操作时服务器每 40 毫秒发一个空消息让它醒着。
+- 不记录、不打印任何按键内容。测试：`node --test tests/device-hid.test.js`。
+
 ## 验证
 
 ```sh

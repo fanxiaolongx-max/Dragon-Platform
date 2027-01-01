@@ -497,18 +497,18 @@ test('each account arranges and hides the apps on its home screen', async () => 
 
     const before = await desk.hint('ann', '1'), view = await desk.load('ann');
     assert.equal(before, `D\t${plain.sha256.slice(0, 16)}\n`);
-    assert.equal(view.items.length, 17);
+    assert.equal(view.items.length, 18);
     assert.ok(view.items.every(item => !item.hidden && Buffer.from(item.glyph, 'base64').length === 784 && /^[0-9A-F]{6}$/.test(item.color)));
 
     await desk.save('ann', { order: ['words', 'tv', 'gone', 'tv'], hidden: ['snake', 'web', 'settings'] });
-    assert.deepEqual(await fetchCatalog('&desk=1'), ['words', 'tv', 'quick', 'watch', 'info', 'settings', 'resume', 'remote', 'timer', 'stopwatch', 'pomodoro', 'torch', 'gate', 'vpn', 'poem']);
+    assert.deepEqual(await fetchCatalog('&desk=1'), ['words', 'tv', 'quick', 'watch', 'info', 'settings', 'resume', 'remote', 'timer', 'stopwatch', 'pomodoro', 'torch', 'gate', 'vpn', 'hid', 'poem']);
     assert.deepEqual(await fetchCatalog(''), ['words', 'poem'], 'older firmware only gets downloadable apps');
     assert.notEqual(await desk.hint('ann', '1'), before);
     assert.equal((await desk.load('bob')).changed, false, 'other accounts are untouched');
     assert.equal(await desk.image('bob', (await manifest('&desk=1'))[2]), null);
 
     await store.publish(built('desk2', [['snake', '贪吃蛇', code], ['water', '喝水', Buffer.alloc(28, 6)]]));
-    assert.deepEqual((await fetchCatalog('&desk=1')).slice(-2), ['vpn', 'water'], 'a new app shows up at the end');
+    assert.deepEqual((await fetchCatalog('&desk=1')).slice(-2), ['hid', 'water'], 'a new app shows up at the end');
 
     const web = express(), user = { username: 'ann', role: 'admin' };
     web.use('/desk', express.json(), (req, _res, next) => { req.user = user; next(); }, createLibraryRouter());

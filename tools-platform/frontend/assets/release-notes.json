@@ -1,14 +1,10 @@
 {
   "zh": [
-    "新增内置应用「衣橱手记」：支持拍照整理私人衣柜、穿搭图鉴、AI 搭配建议与虚拟试穿，并支持免登录限次试用及独立账号注册审批（管理员可在运维待办与消息中心一键同意或拒绝）。",
-    "衣橱手记新增实时摄像头连拍（含画面稳定自动连拍）、Beta「AI 自动识别与转正」开关（识别自动压缩至 512px 节省 token，成图保留 1440px 高清），以及个人中心 5 小时/周 token 额度看板与平台管理员统一额度设置。",
-    "新增账号级界面偏好同步：外观主题、宽屏模式与完成时通知偏好随账号保存，更换浏览器或重新登录后自动恢复。",
-    "AI Passport 新增网页电视小窗与卡片联动遥控：支持同步频道列表、声音进度对齐及远程换台、调音量与关闭。"
+    "AI Passport 新增「键鼠遥控（/hid/）」：在网页端输入文字与操控鼠标，经服务器与卡片蓝牙转发至目标电脑，支持防卡键自动释放、侧栏自动展示入口及卡片免扫码直连。",
+    "衣橱手记优化移动端顶栏与弹层居中动效，并增强自动稳拍的锚点帧比对逻辑，避免缓慢移动镜头时误触发连拍。"
   ],
   "en": [
-    "Added built-in Wardrobe Journal app for organizing garments, lookbooks, AI outfit styling, and virtual try-ons, with guest trial quotas and standalone account registration reviewed directly in Ops Inbox and Message Center.",
-    "Added live burst camera with steady auto-capture, opt-in AI auto-identify & upright orientation (Beta, using 512px probe images to save tokens while preserving 1440px photos), plus a Personal Center with 5-hour/weekly token usage tracking and admin unified quota settings.",
-    "Added per-account UI preference sync so theme, wide layout, and completion notifications follow your account across browsers and sessions.",
-    "Added AI Passport web TV mini-player with live audio alignment and remote channel, volume, and power control."
+    "Added AI Passport Keyboard & Mouse Remote (/hid/): control a nearby computer over Bluetooth HID via the card from the web UI, with stuck-key safety release, automatic sidebar entry, and owner direct sign-in.",
+    "Improved Wardrobe Journal mobile header layout, centered dialog transitions, and anchor-frame stability detection to prevent false auto-captures while panning."
   ]
 }
