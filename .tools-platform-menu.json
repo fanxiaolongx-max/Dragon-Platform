@@ -62,8 +62,8 @@
       "description": "数通协议知识库：OSPF、Juniper 跨厂商策略等知识的分类整理，配合二维拓扑、报文时序、按位图解与分步实验，理解复杂协议机制。",
       "href": "./datacom-protocol-expert/index.html",
       "encrypted": false,
-      "fingerprint": "482c1301233b292040c6fee0c7a4d092fa50f30c4c0d83651d503a7bc9786609",
-      "updatedAt": "2027-01-01T14:11:25.896Z"
+      "fingerprint": "d397dbf54417464463c007f1791c1e9b430471af46762617d165006fe63c5b04",
+      "updatedAt": "2027-01-02T00:11:26.732Z"
     },
     {
       "slug": "department-reward-penalty",
@@ -107,8 +107,8 @@
       "description": "查询产品是否属于强控业务比对范围，支持产品数据导入导出、服务器保存、模糊检索和静态快照同步。",
       "href": "./tool-mumxi3px/index.html",
       "encrypted": false,
-      "fingerprint": "a4d565b140e06c356043474b77bb65dcd9c538773725d9ee6b83a720f908026e",
-      "updatedAt": "2027-01-01T14:11:25.785Z"
+      "fingerprint": "c742bf27cd26c3e7d6cd177dd661b7c879687c049d7b4dfa7b245de5983006c2",
+      "updatedAt": "2027-01-02T00:11:26.626Z"
     },
     {
       "slug": "tool-mqp55fna",

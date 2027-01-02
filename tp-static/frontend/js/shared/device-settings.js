@@ -1,7 +1,7 @@
 // 全局设置 › 硬件设备：本人的语音设备（设备钥匙），丢了可以停用，找回来再恢复。
 // 有设备后还有声纹管理：名单里的人（/api/voice-people）和最近录音里的说话人（/api/device-recordings），可以试听、改名。
 // 朗读音色：收藏 Fish Audio 上公开的声音（/api/device-keys/voices）。
-// 有 AI Passport 时还有书架和音乐（shared/device-library.js）、电视频道（shared/device-tv.js）、主界面（shared/device-desk.js）、固件版本（shared/device-firmware.js）。
+// 有 AI Passport 时还有书架和音乐（shared/device-library.js）、电视频道（shared/device-tv.js）、广播实时字幕（shared/device-captions.js）、主界面（shared/device-desk.js）、固件版本（shared/device-firmware.js）。
 // 切换到该页签时按需加载；数据来自 /api/device-keys（backend/routes/device.js），只返回当前账号自己的设备，不含钥匙明文。
 (function () {
     'use strict';
@@ -192,7 +192,7 @@
             ${view.notice ? `<div class="nds-notice ${view.notice.ok ? '' : 'is-error'}" role="status">${esc(view.notice.text)}</div>` : ''}
             <div class="nds-card">${view.error ? `<p class="nds-desc">${esc(view.error)}</p>` : rows || `<p class="nds-desc">${L('还没有设备。', 'No devices yet.')}</p>`}</div>
             ${pairingCard()}
-            ${active.some(item => item.kind !== 'glasses') ? '<div class="nds" data-device-library></div><div class="nds" data-device-tv></div><div class="nds" data-device-desk></div><div class="nds" data-device-firmware></div>' : ''}
+            ${active.some(item => item.kind !== 'glasses') ? '<div class="nds" data-device-library></div><div class="nds" data-device-tv></div><div class="nds" data-device-captions></div><div class="nds" data-device-desk></div><div class="nds" data-device-firmware></div>' : ''}
             ${toneCard()}
             ${voiceCard()}
             <p class="nds-desc">${L('设备丢了就先停用：它会立刻连不上你的账号，找回来再恢复，不用重新配置。不再用的可以删除。', 'Lost a device? Disable it: it loses access to your account at once. Enable it again when it turns up; no setup needed. Delete the ones you no longer use.')}</p>
@@ -215,6 +215,7 @@
         await Promise.all([
             mount('[data-device-library]', 'ToolsDeviceLibrary', './tp-static/frontend/js/shared/device-library.js', L('书架加载失败', 'Could not load books and music')),
             mount('[data-device-tv]', 'ToolsDeviceTv', './tp-static/frontend/js/shared/device-tv.js', L('电视频道加载失败', 'Could not load TV channels')),
+            mount('[data-device-captions]', 'ToolsDeviceCaptions', './tp-static/frontend/js/shared/device-captions.js', L('字幕设置加载失败', 'Could not load caption settings')),
             mount('[data-device-desk]', 'ToolsDeviceDesk', './tp-static/frontend/js/shared/device-desk.js', L('卡片主界面加载失败', 'Could not load the home screen')),
             mount('[data-device-firmware]', 'ToolsDeviceFirmware', './tp-static/frontend/js/shared/device-firmware.js', L('固件版本加载失败', 'Could not load firmware versions')),
         ]);

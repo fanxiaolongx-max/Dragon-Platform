@@ -12,6 +12,8 @@
         sync: svg('<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3A4.5 4.5 0 0 0 11 19.4l1-1"/>'),
         remote: svg('<rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="8" r="2"/><path d="M10.5 14h.01M13.5 14h.01M10.5 17.5h.01M13.5 17.5h.01"/>'),
         size: svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12.5 12.5H18V16h-5.5z"/>'),
+        words: svg('<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M6.5 11.5h4m2.5 0h4.5M6.5 15h7m2.5 0h1.5"/>'),
+        notes: svg('<path d="M12 3.5 13.9 9l5.6 2-5.6 2L12 18.5 10.1 13l-5.6-2 5.6-2zM19 16.5v4m-2-2h4"/>'),
         close: svg('<path d="M6 6l12 12M18 6 6 18"/>'), up: svg('<path d="m6 15 6-6 6 6"/>'), down: svg('<path d="m6 9 6 6 6-6"/>'),
         list: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
         full: svg('<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/>'),
@@ -36,7 +38,7 @@
         const KEY = radio ? 'dragon_radio_window_v1' : 'dragon_tv_window_v1', OPEN_KEY = radio ? 'dragon_radio_open' : 'dragon_tv_open';
         const endpoint = radio ? '/api/device-tv/radio' : '/api/device-tv';
         const label = () => radio ? L('广播', 'Radio') : L('电视', 'TV');
-        const prefs = { x: 1, y: 1, width: radio ? 320 : 380, channel: '', sync: !radio, nudge: 0, volume: 0.8, muted: false, ...(read(localStorage, KEY) || {}) };
+        const prefs = { x: 1, y: 1, width: radio ? 320 : 380, channel: '', sync: !radio, words: false, nudge: 0, volume: 0.8, muted: false, ...(read(localStorage, KEY) || {}) };
         const keep = () => write(localStorage, KEY, prefs);
 
         let cards = [], channels = [], entry, entryTimer = 0, win = null;
@@ -87,17 +89,18 @@
             const root = document.createElement('section');
             root.className = radio ? 'tv-win radio-win is-awake' : 'tv-win is-awake'; root.tabIndex = -1; root.setAttribute('role', 'region'); root.setAttribute('aria-label', label());
             const button = (act, icon, text, more = '') => `<button type="button" class="tv-ico" data-act="${act}" title="${esc(text)}" aria-label="${esc(text)}" ${more}>${ICON[icon]}</button>`;
-            root.innerHTML = `${radio ? `<audio></audio><div class="radio-dial" aria-hidden="true">${ICON.radio}</div>` : '<video playsinline webkit-playsinline></video>'}
+            root.innerHTML = `${radio ? '<audio></audio><canvas class="radio-face" aria-hidden="true"></canvas><div class="radio-words" hidden></div>' : '<video playsinline webkit-playsinline></video>'}
                 <div class="tv-mid" hidden><span class="tv-spin"></span><span data-say role="status"></span><button type="button" data-act="retry" hidden></button></div>
                 <div class="tv-top"><div class="tv-title"><b aria-live="polite"></b><i hidden></i></div>${button('sync', 'sync', '')}${radio ? '' : button('remote', 'remote', L('遥控卡片', 'Control the card'))}${button('size', 'size', L('换个大小', 'Change size'))}${button('close', 'close', L('关闭', 'Close'))}</div>
-                <div class="tv-foot">${radio ? button('play', 'play', L('播放', 'Play')) : ''}${button('mute', 'sound', L('静音', 'Mute'))}<input class="tv-vol" type="range" min="0" max="100" aria-label="${esc(L('音量', 'Volume'))}"><span class="tv-gap"></span>${button('prev', 'up', L('上一个台', 'Previous channel'))}${button('next', 'down', L('下一个台', 'Next channel'))}${button('list', 'list', L('频道', 'Channels'))}${radio ? '' : button('full', 'full', L('全屏', 'Full screen'))}</div>
+                <div class="tv-foot">${radio ? button('play', 'play', L('播放', 'Play')) : ''}${button('mute', 'sound', L('静音', 'Mute'))}<input class="tv-vol" type="range" min="0" max="100" aria-label="${esc(L('音量', 'Volume'))}"><span class="tv-gap"></span>${radio ? button('notes', 'notes', L('摘要和全文', 'Summary and transcript'), 'hidden') + button('words', 'words', '') : ''}${button('prev', 'up', L('上一个台', 'Previous channel'))}${button('next', 'down', L('下一个台', 'Next channel'))}${button('list', 'list', L('频道', 'Channels'))}${radio ? '' : button('full', 'full', L('全屏', 'Full screen'))}</div>
                 <div class="tv-panel" data-panel="list" hidden><header>${esc(L('频道', 'Channels'))}${button('back', 'close', L('收起', 'Hide'))}</header><div class="tv-list"></div></div>
                 <div class="tv-panel" data-panel="remote" hidden><header>${esc(L('遥控卡片', 'Control the card'))}${button('back', 'close', L('收起', 'Hide'))}</header><div class="tv-remote"></div></div>
+                ${radio ? `<div class="tv-panel" data-panel="notes" hidden><header>${esc(L('摘要和全文', 'Summary and transcript'))}${button('back', 'close', L('收起', 'Hide'))}</header><div class="rw-box"></div></div>` : ''}
                 ${['nw', 'ne', 'sw', 'se'].map(corner => `<span class="tv-grip" data-grip="${corner}"></span>`).join('')}`;
             const $ = selector => root.querySelector(selector), media = $(radio ? 'audio' : 'video'), act = name => $(`[data-act="${name}"]`);
             const controller = new AbortController(), on = (node, type, work, options = {}) => node.addEventListener(type, work, { signal: controller.signal, ...options });
             let hls = null, channel = '', turn = 0, tuneTimer = 0, stateTimer = 0, sleepTimer = 0, retryTimer = 0, sizeAt = null, closed = false;
-            let picked = '', problem = '', asked = { id: '', until: 0 }, align = null, aligned = '', pausedByUser = paused;
+            let picked = '', problem = '', asked = { id: '', until: 0 }, align = null, aligned = '', pausedByUser = paused, face = null, words = null;
 
             // —— 位置和大小：记的是在可用范围里的比例，窗口变大变小都贴着原来的角 ——
             const full = () => document.fullscreenElement === root;
@@ -154,6 +157,7 @@
                 $('.tv-spin').hidden = !spin;
                 $('[data-say]').textContent = text || '';
                 act('retry').hidden = !label; act('retry').textContent = label;
+                face?.update();
             }
             function unload() {
                 clearTimeout(retryTimer);
@@ -221,7 +225,7 @@
                     media.src = url; media.onerror = fail; begin();
                 } else say(L('这个浏览器放不了直播', 'This browser cannot play live streams'));
             }
-            on(media, 'playing', () => say(''));
+            on(media, 'playing', () => { say(''); if (radio) wake(); });
             on(media, 'waiting', () => { if (!pausedByUser && (!media.paused || hls)) say('', { spin: true }); });
             if (radio) {
                 on(media, 'play', drawPlay);
@@ -233,6 +237,7 @@
                 if (!id || id === channel) return;
                 channel = prefs.channel = id; keep();
                 $('.tv-title b').textContent = nameOf(id);
+                face?.update(); words?.update(id);
                 wake(); listed();
                 clearTimeout(tuneTimer);
                 if (pausedByUser) return;
@@ -326,8 +331,8 @@
             // —— 控件 ——
             function wake() {
                 root.classList.add('is-awake');
-                if (radio) return;
                 clearTimeout(sleepTimer);
+                if (radio && media.paused) return;                            // 没在响时留着播放键，响了再收起
                 sleepTimer = setTimeout(() => { if (![...root.querySelectorAll('.tv-panel')].some(panel => !panel.hidden) && !root.querySelector(':is(.tv-top,.tv-foot) :focus-visible')) root.classList.remove('is-awake'); }, AWAKE_MS);
             }
             function listed() {
@@ -338,12 +343,13 @@
             }
             function panel(name) {
                 for (const node of root.querySelectorAll('.tv-panel')) node.hidden = node.dataset.panel !== name || !node.hidden;
-                drawn = ''; listed(); drawRemote(); wake();
+                drawn = ''; listed(); drawRemote(); words?.draw(); wake();
             }
             function sound() {
                 const quietNow = media.muted || !media.volume, node = act('mute'), text = quietNow ? L('打开声音', 'Unmute') : L('静音', 'Mute');
                 node.innerHTML = quietNow ? ICON.mute : ICON.sound; node.title = text; node.setAttribute('aria-label', text);
                 $('.tv-vol').value = media.muted ? 0 : Math.round(media.volume * 100);
+                face?.update();
             }
             function volume(value) { media.volume = prefs.volume = Math.max(0, Math.min(1, value)); media.muted = prefs.muted = false; keep(); sound(); }
             function mute() { media.muted = prefs.muted = !media.muted; if (!media.muted && !media.volume) media.volume = prefs.volume = 0.5; keep(); sound(); }
@@ -351,6 +357,7 @@
                 const node = act('play'), paused = media.paused || media.ended, text = paused ? L('播放', 'Play') : L('暂停', 'Pause');
                 node.innerHTML = paused ? ICON.play : ICON.pause;
                 node.title = text; node.setAttribute('aria-label', text);
+                face?.update(); words?.update(channel); wake();
             }
             function togglePlay() {
                 if (media.paused || media.ended) {
@@ -363,6 +370,38 @@
                     unload(); say('');
                 }
                 drawPlay();
+            }
+            // —— 收音机上的旋钮和刻度盘 ——
+            function turnKnob(event) {
+                if (event.button) return;
+                const from = media.muted ? 0 : media.volume, x0 = event.clientX, y0 = event.clientY, long = root.clientWidth * 0.45;
+                root.setPointerCapture(event.pointerId);
+                const move = now => { const by = (now.clientX - x0 - (now.clientY - y0)) / long; if (now.pointerId === event.pointerId && Math.abs(by) > 0.01) volume(from + by); };
+                const stop = now => { if (now.pointerId === event.pointerId) for (const [type, work] of [['pointermove', move], ['pointerup', stop], ['pointercancel', stop]]) removeEventListener(type, work); };
+                for (const [type, work] of [['pointermove', move], ['pointerup', stop], ['pointercancel', stop]]) on(window, type, work);
+            }
+            let rolled = 0, rolledAt = 0;
+            function wheel(event) {
+                if (event.target.closest('.tv-panel')) return;
+                event.preventDefault(); wake();
+                const at = face?.hit(event), by = event.deltaMode ? event.deltaY * 20 : event.deltaY || event.deltaX;
+                if (at === 'knob') return volume(media.volume - by / 600);
+                if (at !== 'prev' && at !== 'next') return;
+                if (event.timeStamp - rolledAt > 300) rolled = 0;
+                rolled += by; rolledAt = event.timeStamp;
+                if (Math.abs(rolled) > 60) { step(Math.sign(rolled)); rolled = 0; }
+            }
+            function radioState() {
+                const at = Math.max(0, channels.findIndex(item => item.id === channel)), item = channels[at] || {};
+                const power = !$('.tv-mid').hidden ? (act('retry').hidden ? 'tuning' : 'failed') : media.paused ? 'off' : 'on';
+                return { count: channels.length, at, name: item.name || '', place: item.place || '', kind: item.kind || 'm', seed: window.RadioFace.hash(item.id), power, volume: media.volume, muted: media.muted, words: prefs.words };
+            }
+            // —— 字幕和摘要 ——
+            function drawWords() {
+                const node = act('words'), text = prefs.words ? L('字幕和翻译：开', 'Captions and translation: on') : L('字幕和翻译：关。打开后由 AI 听写', 'Captions and translation: off. AI transcribes when on');
+                node.classList.toggle('is-on', prefs.words); node.setAttribute('aria-pressed', String(prefs.words)); node.title = text; node.setAttribute('aria-label', text);
+                $('.radio-words').hidden = act('notes').hidden = !prefs.words;
+                act('notes').classList.toggle('is-new', Boolean(words?.fresh()));
             }
             function fullscreen() {
                 if (full()) return document.exitFullscreen();
@@ -379,23 +418,29 @@
                 closed = true; turn++;
                 if (full()) document.exitFullscreen();
                 for (const timer of [tuneTimer, sendTimer, stateTimer, sleepTimer]) clearTimeout(timer);
-                controller.abort(); unload(); root.remove(); win = activeWindow = null;
+                controller.abort(); face?.stop(); words?.stop(); unload(); root.remove(); win = activeWindow = null;
                 try { sessionStorage.removeItem(OPEN_KEY); } catch (_) { /* 没存过 */ }
                 drawEntry(); if (focus) entry?.focus({ preventScroll: true }); check();
             }
-            const ACTS = { close, size, mute, play: togglePlay, full: fullscreen, prev: () => step(-1), next: () => step(1), list: () => panel('list'), remote: () => panel('remote'), back: () => panel(''), retry: () => { pausedByUser = false; load(channel); }, sync: () => { prefs.sync = !prefs.sync; keep(); asked = { id: '', until: 0 }; drawSync(); follow(); align?.again(); } };
+            const ACTS = { close, size, mute, play: togglePlay, full: fullscreen, prev: () => step(-1), next: () => step(1), list: () => panel('list'), notes: () => panel('notes'), words: () => { prefs.words = !prefs.words; keep(); panel(''); drawWords(); face.update(); words.update(channel); }, remote: () => panel('remote'), back: () => panel(''), retry: () => { pausedByUser = false; load(channel); }, sync: () => { prefs.sync = !prefs.sync; keep(); asked = { id: '', until: 0 }; drawSync(); follow(); align?.again(); } };
             on(root, 'click', event => {
                 const button = event.target.closest('button');
                 if (button?.dataset.act) { ACTS[button.dataset.act](); wake(); } else if (button?.dataset.key) press(button.dataset.key);
                 else if (button?.dataset.id) choose(button.dataset.id);
-                else if (!event.target.closest('.tv-panel,input')) { if ([...root.querySelectorAll('.tv-panel')].some(node => !node.hidden)) panel(''); }
+                else if (!event.target.closest('.tv-panel,input')) {
+                    if ([...root.querySelectorAll('.tv-panel')].some(node => !node.hidden)) panel('');
+                    else if (face && ($('.tv-mid').hidden || act('retry').hidden)) ({ prev: () => step(-1), next: () => step(1), words: () => { if (!words.touch()) panel('notes'); } })[face.hit(event)]?.();
+                }
             });
             if (!radio) on(root, 'dblclick', event => { if (!event.target.closest('button,input,.tv-panel')) fullscreen(); });
             on(root, 'pointerdown', event => {
                 wake(); root.focus({ preventScroll: true });
+                if (!event.target.closest('.radio-words')) words?.touch();
                 if (event.target.closest('button,input,select,.tv-panel')) return;
+                if (!event.target.dataset.grip && face?.hit(event) === 'knob') return turnKnob(event);
                 drag(event, event.target.dataset.grip);
             });
+            if (radio) { on(root, 'wheel', wheel, { passive: false }); on(root, 'pointermove', event => { const at = event.target.closest('button,input,.tv-panel') ? '' : face?.hit(event); root.dataset.over = at || ''; }); }
             on(root, 'pointermove', wake); on(root, 'focusin', wake);
             on(root, 'change', event => { if (event.target.matches('select')) { picked = event.target.value; problem = ''; drawRemote(); drawSync(); follow(); } });
             on($('.tv-vol'), 'input', event => volume(event.target.value / 100));
@@ -411,6 +456,15 @@
 
             document.body.append(root);
             media.volume = prefs.volume; media.muted = prefs.muted;
+            if (radio) face = window.RadioFace.create($('canvas'), { read: radioState, label: power => (power === 'tuning' ? L('正在收台', 'Tuning') : '') });
+            if (radio) {
+                words = window.RadioWords.create({
+                    glass: $('.radio-words'), box: $('.rw-box'), L, esc, changed: drawWords,
+                    ask: (id, after) => api(`/words/${encodeURIComponent(id)}?after=${after}&lang=${L('zh', 'en')}`),
+                    late: () => (hls?.latency > 0 ? hls.latency * 1000 : 0), live: () => prefs.words && !media.paused
+                });
+                drawWords();
+            }
             put(); sound(); drawSync();
             win = activeWindow = { close, isPaused: () => pausedByUser };
             write(sessionStorage, OPEN_KEY, true);
