@@ -26,7 +26,7 @@
 
     function create(canvas, { read, label = () => '' }) {
         const ctx = canvas.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)'), past = new Array(PAST).fill(0);
-        let cabinet = null, scale = 1, frame = 0, last = 0, clock = 0, due = 0, first = true, now = read(), stopped = false;
+        let view = window, cabinet = null, scale = 1, frame = 0, last = 0, clock = 0, due = 0, first = true, now = read(), stopped = false;
         let SCOPE = now.words ? WIDE : NARROW, pos = 0, speed = 0, light = 0.25, needle = 0, needleSpeed = 0, knob = now.volume, eye = 0;
 
         const box = (c, x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); };
@@ -110,6 +110,7 @@
             ctx.save(); box(ctx, x, y, w, h, 7); ctx.clip();
             ctx.fillStyle = '#123027'; for (let i = 1; i < w / 14; i++) ctx.fillRect(x + i * 14, y, 0.6, h); for (let i = 1; i < 6; i++) ctx.fillRect(x, y + i * 14, w, 0.6);
             ctx.lineJoin = ctx.lineCap = 'round'; ctx.shadowBlur = 7 * scale;
+            if (on && SCOPE === WIDE) { ctx.translate(0, y + h * 0.64); ctx.scale(1, 0.36); ctx.translate(0, -y); }          // 上面要放字幕，波形压低到底下
             if (!on) {                                                        // 调台时一片雪花；关着是一条线
                 ctx.shadowBlur = 0; ctx.fillStyle = '#7fa896';
                 if (now.power === 'tuning') for (let i = 0; i < 90; i++) { const t = Math.floor(clock * 14) + i * 3.7; ctx.globalAlpha = 0.25 + spot(t + 2) * 0.6; ctx.fillRect(x + spot(t) * w, y + spot(t + 1) * h, 1.6, 1); }
@@ -127,7 +128,7 @@
                 const s = 3 + level(i) * (h - 22); ctx.fillStyle = ctx.shadowColor = `hsl(${330 - i * 5} 86% 70%)`; ctx.globalAlpha = 1 - i / 34; box(ctx, x + w - 7 - (i + due / SAMPLE) * 4.6 * k, mid - s / 2, 3, s, 1.5); ctx.fill();
             }
             ctx.globalAlpha = 1; ctx.shadowBlur = 0;
-            if (SCOPE === WIDE && now.power === 'on') { ctx.fillStyle = '#06120ec7'; ctx.fillRect(x, y, w, h); }   // 上面要放字幕，波形退到后面
+            if (on && SCOPE === WIDE) { ctx.fillStyle = '#06120eb8'; ctx.fillRect(x, y, w, h); }
             ctx.fillStyle = shade(ctx, x, y, x + w * 0.5, y + h, [0, '#ffffff24'], [0.34, '#ffffff08'], [0.341, '#0000'], [1, '#0000']); ctx.fillRect(x, y, w, h);
             ctx.restore();
         }
@@ -175,6 +176,7 @@
             clock += dt; due += dt;
             while (due >= SAMPLE) { due -= SAMPLE; const want = on ? loudness(now.kind, now.seed, clock) : tuning ? 0.15 + Math.random() * 0.35 : 0; past.pop(); past.unshift(Math.max(want, past[0] * (on ? 0.72 : 0.84))); }
             if (Math.abs(goal - pos) > 400) pos = goal - Math.sign(goal - pos) * 400;   // 很远的台不用一路滑过来
+            if (now.held) { pos = goal; speed = 0; }                                     // 手拿着刻度盘：紧跟着
             speed += ((goal - pos) * 130 - speed * 17) * dt; pos += speed * dt;          // 有一点惯性，过头再回来
             light += (lamp - light) * Math.min(1, dt * (lamp > light ? 3.2 : 5));        // 灯丝慢慢热起来
             const want = on ? past[0] * 0.92 : 0; needleSpeed += ((want - needle) * 190 - needleSpeed * 20) * dt; needle += needleSpeed * dt;
@@ -190,12 +192,12 @@
             frame = 0;
             if (stopped || !cabinet) return;
             const dt = (at - last) / 1000;
-            if (dt < 0.02) { frame = requestAnimationFrame(loop); return; }   // 一秒三四十张就够
+            if (dt < 0.02) { frame = view.requestAnimationFrame(loop); return; }   // 一秒三四十张就够
             last = at;
             let more = false;
             for (let left = Math.min(dt, 0.12); left > 0.0001; left -= 0.016) more = step(Math.min(left, 0.016));
             draw();
-            if (more) frame = requestAnimationFrame(loop);
+            if (more) frame = view.requestAnimationFrame(loop);
         }
         /** 状态变了就叫一声；没东西在动时不画。 */
         function update() {
@@ -206,17 +208,34 @@
             if (glass !== SCOPE) { SCOPE = glass; if (cabinet) { build(); draw(); } }
             if (!cabinet) return;
             if (still.matches) { settle(); draw(); return; }
-            if (!frame) { last = performance.now() - 20; frame = requestAnimationFrame(loop); }
+            if (!frame) { last = performance.now() - 20; frame = view.requestAnimationFrame(loop); }
         }
-        const sized = new ResizeObserver(() => {
-            const wide = canvas.clientWidth, ratio = Math.min(3, devicePixelRatio || 1);
+        const resized = () => {
+            const wide = canvas.clientWidth, ratio = Math.min(3, view.devicePixelRatio || 1);
             if (!wide || Math.round(wide * ratio) === canvas.width && cabinet) return;
             canvas.width = Math.round(wide * ratio); canvas.height = Math.round(wide * ratio * 9 / 16); scale = canvas.width / W;
             build(); draw(); update();
-        });
+        };
+        let sized = new ResizeObserver(resized);
         sized.observe(canvas); still.addEventListener('change', update);
         return {
             update,
+            /** 搬到另一个窗口后叫一声：动画和量大小都得用那个窗口的，网页收起来时原来的会停。 */
+            moved() {
+                view.cancelAnimationFrame(frame); frame = 0; view = canvas.ownerDocument.defaultView;
+                sized.disconnect(); sized = new view.ResizeObserver(resized); sized.observe(canvas); update();
+            },
+            /** 鼠标在旋钮中心的哪个方向（顺时针变大）、离中心多远（1 = 旋钮边上）；sweep = 从最小到最大一共转多少。 */
+            around(event) {
+                const at = canvas.getBoundingClientRect(), x = (event.clientX - at.left) * W / at.width - KNOB.x, y = (event.clientY - at.top) * W / at.width - KNOB.y;
+                return { angle: Math.atan2(y, x), far: Math.hypot(x, y) / KNOB.r, sweep: 4.712 };
+            },
+            /** 两个台的刻度在屏幕上隔多远。 */
+            gap: () => STEP * canvas.getBoundingClientRect().width / W,
+            onDial(event) {
+                const at = canvas.getBoundingClientRect(), x = (event.clientX - at.left) * W / at.width, y = (event.clientY - at.top) * W / at.width;
+                return x >= DIAL.x && x <= DIAL.x + DIAL.w && y >= DIAL.y && y <= DIAL.y + DIAL.h;
+            },
             /** 点在哪：knob 旋钮，words 字幕，prev / next 刻度盘的左右半边，其他为空。 */
             hit(event) {
                 const at = canvas.getBoundingClientRect(), x = (event.clientX - at.left) * W / at.width, y = (event.clientY - at.top) * W / at.width;
@@ -225,7 +244,7 @@
                 if (x < DIAL.x || x > DIAL.x + DIAL.w || y < DIAL.y || y > DIAL.y + DIAL.h) return '';
                 return Math.abs(x - DIAL.x - DIAL.w / 2) < 14 ? '' : x < DIAL.x + DIAL.w / 2 ? 'prev' : 'next';
             },
-            stop() { stopped = true; cancelAnimationFrame(frame); sized.disconnect(); still.removeEventListener('change', update); }
+            stop() { stopped = true; view.cancelAnimationFrame(frame); sized.disconnect(); still.removeEventListener('change', update); }
         };
     }
     window.RadioFace = { create, hash };

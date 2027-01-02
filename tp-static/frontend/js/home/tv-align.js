@@ -5,7 +5,7 @@
 (function (root) {
     'use strict';
     const KEEP_S = 90, SPAN_S = 20, MOST = 4 * 1024 * 1024, LOOK = [0, -16, 12], AGAIN_MS = 60 * 1000;
-    const FAR_S = 0.35, NEAR_S = 0.04, EASE = 0.05;
+    const FAR_S = 0.35, CALM_S = 1.2, NEAR_S = 0.04, EASE = 0.05, EASE_FAR = 0.08;   // 已经对齐过的，差到 CALM_S 才跳：跳一下画面会顿
 
     // —— 浏览器收到的每一小段 MP4 ——
     const INSIDE = new Set(['moov', 'trak', 'mdia', 'moof', 'traf']);
@@ -102,11 +102,12 @@
             const half = (performance.now() - sent) / 2, target = found.zero + (card.at + half) / 1000 - nudge(), off = target - video.currentTime;
             plain();
             if (Math.abs(off) < NEAR_S) { now('ok'); return 5000; }
-            if (Math.abs(off) < FAR_S) {
-                video.playbackRate = 1 + Math.sign(off) * EASE;
-                slow = setTimeout(plain, Math.abs(off) / EASE * 1000);
+            if (Math.abs(off) < (state === 'ok' ? CALM_S : FAR_S)) {
+                const ease = Math.abs(off) < FAR_S ? EASE : EASE_FAR, last = Math.min(5000, Math.abs(off) / ease * 1000);   // 每 5 秒重新看一次差多少
+                video.playbackRate = 1 + Math.sign(off) * ease;
+                slow = setTimeout(plain, last);
                 now('ok');
-                return Math.abs(off) / EASE * 1000 + 1500;
+                return last + (last < 5000 ? 1500 : 0);
             }
             const ready = [...Array(video.buffered.length).keys()].some(i => video.buffered.start(i) <= target && video.buffered.end(i) > target + 0.5);
             if (!ready && off > 0) {                                             // 网页还没收到那里，跳过去只会卡住
